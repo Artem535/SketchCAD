@@ -1,0 +1,105 @@
+= M05: Editable multi-sketch chain in the application
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/67[#67].
+
+== Goal and scope
+
+Integrate M04's ordered single-body definition into the shared document, storage,
+recovery and M03 workspace. Complete the real route: base sketch -> extrusion ->
+new sketch on the semantic top plane -> through-all cut -> source dimension edit
+and dependent rebuild. No arbitrary OCCT face picking, booleans between bodies,
+or Android support is claimed. The explicit top-plane action is labeled as such.
+
+== Behavior and constraints
+
+* Document owns the optional feature chain and active sketch. Existing tools edit
+  that sketch. Selecting a sketch changes no history, revision or dirty state;
+  geometry edits, adding a supported sketch, committing/removing a terminal
+  operation and changing height all use the existing shared history.
+* Existing one-sketch/v3 documents keep their APIs and are promoted to a feature
+  chain only when a supported sketch is added. Feature IDs are positive and
+  stable; allocation watermarks survive undo/branching and are saved. Entity IDs
+  are local to each sketch; switching sketches must not mix allocator watermarks.
+* An unfinished sketch can exist without a cut. Once consumed by an operation,
+  edits must leave the whole chain valid; failed edits retain the previous source
+  and body. There is no separate committed-model Undo stack. As in M02, invalid
+  contour restructuring requires removing the dependent terminal operation first.
+* The workspace lists all sketches and operations, permits explicit sketch
+  editing, adding a sketch on the current top plane and preview/confirm/cancel of
+  a through-all cut. A cut's profile uses local coordinates centered on its
+  support, as specified by M04. A second cut can follow the same sequence.
+* Extrusion height preview rebuilds descendants. A candidate never changes the
+  document/history. Cancel restores the last-good committed body. Remove only
+  terminal features: never silently cascade-delete dependent geometry.
+* File operations cancel transient tools/operation previews and save the committed
+  chain. v4 is a strict envelope containing revision, next_feature_id and ordered
+  typed features; each sketch embeds the existing validated v1/v2 sketch payload.
+  v1/v2/v3 remain readable and retain their existing encoding when no chain exists.
+  Duplicate/unknown/missing fields, invalid references/watermarks, nested chains,
+  nonfinite parameters and record/byte-limit violations are rejected.
+* Open/restore prepare and kernel-validate the entire replacement before retiring
+  recovery or replacing the current document/path/history. Backend-less builds
+  reject modeled files clearly. Autosave uses committed graph geometry, excluding
+  a live gesture. Active selection is UI state and is not persisted.
+
+== Acceptance and implementation plan
+
+. RED core tests for graph/active sketch history, switching without dirty changes,
+  entity/feature watermark behavior, invalid edits and prepared replacement.
+  Extend Document with optional PartDefinition and a kernel-independent graph
+  validation callback. Reuse its existing states/gesture boundary.
+. RED strict v4 roundtrip/malformed graph tests; implement a bounded nested sketch
+  codec and structural graph checks in the Qt/OCCT-free core. Update future
+  fixtures to v5 and canonical project-format documentation.
+. RED controller/session/recovery tests; use M04 rebuild for graph candidates,
+  promote legacy documents, expose construction rows, active sketch selection,
+  supported sketch creation and through-cut preview. Thread the full graph and
+  allocation watermark through save/open/checkpoint/restore.
+. RED QML route; wire dynamic construction actions and explicit top-plane editing,
+  existing drawing tools and cut confirmation. Verify compact720 mode and source
+  edits/Undo/Redo/save-reopen without losing the body or switching the wrong sketch.
+. Full Release and Debug/Werror, 2D-only checks, real main-app OpenGL route with a
+  cut and source rebuild, Antora, independent review and issue evidence. No
+  commit/push/PR; preserve unrelated local work and user sketches.
+
+A promoted document retains a base-only v4 chain after its terminal extrusion
+is removed, so saving cannot reset the consumed feature-ID watermark. Creating
+a replacement extrusion allocates a fresh ID; M04 still reports no solid for
+a base-only chain, and the application treats it as editable source geometry.
+
+== Execution record
+
+* RED API tests preceded implementation: `issue67-document-red.log`,
+  `issue67-codec-red.log`, `issue67-controller-red.log`; QML failed on the missing
+  top-plane action (`issue67-qml-red.log`).
+* Document owns active sketch and optional graph in its shared history. Allocator
+  snapshots are per feature ID. Switching sketches changes neither revision nor
+  dirty state, and committed recovery ignores the current gesture's geometry.
+  The strict v4 codec embeds validated v1/v2 sketch objects and preserves feature
+  watermarks, including after Undo returns to a pre-promotion state.
+* PartController rebuilds graph previews using M04, supports explicit top-plane
+  sketches, terminal-feature removal and through-cut confirmation. The existing
+  editor operates on either sketch. The QML construction list is dynamic and
+  labels semantic support explicitly; no arbitrary face selection is implied.
+* Regression tests reproduced and fixed mixed allocators during Undo/Redo of
+  different sketch IDs (`issue67-watermark-red.log`), unchanged secondary gestures
+  adding history (`issue67-gesture-red.log`), explicit extrusion removal dropping
+  the persistent allocator (`issue67-removal-red.log`), and Undo-promotion/save
+  resetting feature IDs (`issue67-undo-persist-red.log`).
+* Controller tests cover height rebuild with a cut, save/reopen, backend rejection,
+  autosave/restore, kernel-invalid Open preserving the current path/model, terminal
+  removal/recreation and Undo-promotion -> save/open -> new feature IDs.
+* Actual Linux/X11 OpenGL `--part-smoke` creates the supported sketch and cut,
+  changes base width 50->70 via its dimension, checks dependent volume and
+  Undo/Redo, camera/standard views, grid, a rendered screenshot and clean exit.
+  Screenshot/log: `issue67-part.png`, `issue67-part-smoke.log`.
+* Arbitrary face picking, transient contour restructuring with a dependent solid,
+  Android/touch and native Wayland acceptance remain outside this increment.
+  Existing constraints, dimensions and chamfer/fillet tools retain their paths.
+* Final checks: Release 329/329 in 19.29s, Debug/Werror 329/329 in 19.42s
+  (`issue67-release-final.log`, `issue67-werror-final.log`); the 2D-only build
+  passes `qml_test`/`qml_smoke` in 20.01s (`issue67-2d-final.log`). Real GL
+  smoke exits 0 with screenshot; independent review rechecked the fixes and
+  found no remaining actionable findings. Antora and diff checks pass.
+  Updated application launched for manual desktop acceptance using an isolated
+  recovery directory. Changes remain local, without commit/push/PR.

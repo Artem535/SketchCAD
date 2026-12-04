@@ -1,0 +1,84 @@
+= M04: Rebuild an ordered single-body feature chain
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/66[#66].
+
+== Purpose and boundary
+
+The next foundation after M03 (#65) is an actual multi-sketch modeling pipeline.
+Introduce a Qt/OCCT-free value definition and optional OCCT rebuilder, independent
+of the existing Document/editor. This increment does not migrate the application
+history, project format or UI. It must not claim that the app can already create
+face sketches or holes. Those require the following integration increment.
+
+== Contract
+
+* A PartDefinition is an ordered vector of features with caller-supplied positive
+  uint64 IDs. All IDs are unique. References point only to earlier features of
+  the required type. Order defines the dependency evaluation, so forward links
+  and cycles are rejected. IDs remain unchanged across parameter edits.
+* Supported operations: a planar sketch on global XY; one base extrusion from
+  an XY sketch in +Z with existing M01 height/profile constraints; a planar sketch
+  supported by the current solid's semantic top plane; and a through-all cut
+  consuming that sketch and the current solid. Multiple cuts may follow.
+  A second base extrusion, stale body reference or mismatched sketch support
+  is rejected instead of silently branching into multiple bodies.
+* A top-supported sketch uses local XY coordinates; its origin is the current
+  supporting body's bounding-box XY center and maximum Z. This explicit rule
+  preserves a centered hole when the base width/height changes. It is a semantic
+  support plane, not persistent naming of arbitrary OCCT faces. No promise is
+  made that the support origin lies on material after a prior cut.
+* Through-all cuts build an exact prism from the source profile across the
+  target body's entire Z extent, with 1e-4 mm padding at either end, and run an
+  OCCT boolean subtraction. Keep exact curves; do not mesh for boolean geometry.
+  The result must be a valid, finite positive-volume single solid whose volume
+  decreases by more than max(1e-6 mm3, original volume * 1e-10).
+  Nonintersecting, splitting and complete-removal cuts fail explicitly.
+* The result reports the final body, final solid feature ID and evaluated sketch
+  origins. Errors identify the responsible feature and a classified reason.
+  An empty/sketch-only chain reports no body. Invalid IDs/references, unsupported
+  dependencies, invalid profiles and kernel failures never partially publish.
+* A transactional modeling cache builds a full candidate then replaces its
+  definition/result together. Any reported failure retains the last-good chain,
+  volume and shape. There is no parallel Undo stack: future integration will use
+  the application's shared Document history.
+
+== Acceptance and implementation plan
+
+. RED: `part_rebuild_test` references missing APIs, then asserts a 60x40x16
+  base with a centered radius6 through hole has volume
+  (2400 - 36*pi)*16. The input sketches and stable feature IDs remain unchanged.
+. Add `part_definition.h` as pure domain values and `part_rebuild.h/.cpp` in
+  optional modeling. Use existing exact extrusion plus OCCT boolean subtraction.
+. Test width60->80 and height16->24 rebuild all descendants and move the second
+  sketch origin from (30,20,16) to (40,20,24); the hole remains centered and exact.
+. Test duplicate/zero/forward/wrong-type/stale references, no body, invalid height,
+  open profile, no-intersection, split-body and full-removal cuts; reject without
+  changing the transactional cache. Test a second sequential cut.
+. Run focused kernel tests, full Release and Debug/Werror suites, Antora and diff
+  checks. Independent review checks dependency validation and geometric failure
+  cases. No real UI/tablet claim: the production workflow remains M03.
+. Record RED/GREEN evidence and limitations in the linked issue. No commit/push
+  or project migration without explicit authorization.
+
+== Execution record
+
+* RED `build/issue66-red.log`: `part_rebuild_test` could not compile because the
+  modeling API did not exist. Tests were written before implementation.
+* Domain definitions in `part_definition.h` compile with just C++20 and the core
+  include directory, without Qt/OCCT include paths (`issue66-core-header.log`).
+* The optional modeling adapter evaluates references in order, uses existing
+  exact profile extrusion, sweeps a through-tool and uses nondestructive OCCT
+  boolean subtraction. It validates each result and publishes a complete
+  definition/body snapshot only after a successful rebuild.
+* Eight focused kernel tests pass (`issue66-focused-final.log`). Checks include
+  exact hole/notch volume, actual solid point classification at the new and old
+  hole centers after resizing, two sequential cuts, a draft unused sketch,
+  1e6 mm extrusion height with through padding, invalid dependency references,
+  no-op/tangent cuts, splitting/removal and last-good rollback.
+* Independent read-only review found no actionable findings.
+* Full Release 324/324 in 18.85s and Debug/Werror 324/324 in 19.15s pass
+  (`issue66-release-final.log`, `issue66-werror-final.log`). Antora and diff
+  checks pass. Existing Qt configure warnings about child-scope OCCT imported
+  targets remain; dependency discovery has not been moved into the core scope.
+* Application integration, shared Document history migration, project persistence
+  and face-picking UI remain future work. No new user-facing operation is claimed.

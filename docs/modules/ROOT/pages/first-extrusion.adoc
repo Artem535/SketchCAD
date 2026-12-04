@@ -1,0 +1,186 @@
+= M01: First OCCT extrusion and desktop viewer spike
+:toc:
+
+Issue: https://github.com/Artem535/SketchCAD/issues/62[#62].
+
+== Purpose and boundary
+
+Continue after U13 (xref:sketch-profiles.adoc[]) with the first real solid from a sketch.
+The user approved starting OCCT, the 3D view and first extrusion after merging the 2D branch.
+This increment implements the Linux slice of xref:adr-0001-3d-viewer.adoc[]; it does not
+accept ADR-0001 or close the Android/benchmark spike #19.
+
+== Behavior
+
+* Start from one valid `ProfileFace` in the XY plane, millimetres, including holes,
+  line edges, circular arcs and complete circles. Multiple disjoint faces reject
+  explicitly in this first increment rather than silently discarding islands.
+* Source geometry must satisfy its persistent driving constraints before modeling.
+  Underconstrained sketches are allowed; violated/invalid persistent constraints
+  return `kUnsatisfiedConstraints` without solving or silently moving the source.
+* Extrude a finite positive height in (1e-5, 1e6] mm along +Z. Invalid profiles,
+  zero/negative/nonfinite/out-of-range heights and OCCT failures return typed errors.
+* Construct exact planar wires and face, then a solid with BRepPrimAPI_MakePrism.
+  Check wire/face validity, final B-rep validity, one solid, finite positive volume
+  and agreement with analytical profile area times height using explicit tolerances.
+* Model adapter is a separate `sketchcad_modeling` target depending on core + OCCT,
+  independent of Qt. Existing `sketchcad_core`/solver never includes or links OCCT.
+* First part stores source sketch and extrusion height; changing height or source
+  recomputes a candidate and publishes only a validated result. Failure retains the
+  previous shape and parameters. Persistence/export/history integration are separate
+  tracked increments; no transient result may be written as a fully saved 3D project.
+* Viewer adapter isolates V3d/AIS from the model. Force OpenGL only in the experimental
+  3D executable; existing 2D/software tests continue to run without an OpenGL context.
+  QML controls remain above the viewport. Render-thread ownership and context cleanup
+  are explicit. Mouse orbit, pan, wheel zoom and fit-all are required for desktop.
+* Feature/dependency is optional so the existing 2D build remains usable. OCCT is pinned
+  through the existing vcpkg baseline (8.0.0#1), with build/notice instructions recorded.
+
+== Acceptance
+
+* Rectangle 50x20 extruded 10 mm gives one valid solid, bounds 50x20x10 and volume 10000.
+* Circular hole, filleted/chamfered outline and circular disk retain exact geometry;
+  measured volume agrees with area*height within max(1e-6 mm3, 1e-8 relative).
+  For endpoints joined within the existing 1e-5 mm contour tolerance, OCCT vertices
+  carry that same tolerance and circular curves remain exact. The volume comparison
+  additionally permits only the propagated endpoint uncertainty:
+  `(perimeter * delta + pi * delta^2) * height`, where delta is the measured maximum
+  displacement of a normalized arc endpoint from its exact circular endpoint.
+  Reject delta above 1e-5 mm; exact profiles retain the strict original volume bound.
+* Open/crossing/branched profiles, multiple islands and invalid height reject without
+  replacing the previous successful model. Invalid→corrected input recovers normally.
+* A Linux interactive run shows the actual OCCT result with QML controls; orbit/pan/zoom,
+  resize and fit-all work. Software/offscreen core tests are not viewer acceptance.
+* Android APK, tablet input/context loss, picking and assembly benchmarks remain #19.
+
+== Implementation plan
+
+. Add optional OCCT build integration and focused `modeling_test` RED cases for the
+  rectangle, holes/arcs/circle, unsupported islands and invalid heights. Capture RED.
+. Add `include/sketchcad/extrusion.h` and `src/modeling/extrusion.cpp`: OCCT value-handle result
+  ownership, exact wire construction, prism and typed validation. GREEN core tests.
+. Add recomputable part state with transactional replacement; RED/GREEN height/source
+  changes and failure retention. Preserve original 2D project format.
+. Add isolated Qt Quick / OCCT viewer spike and an experimental executable, then check
+  real Linux OpenGL rendering, QML overlay and camera. Document commands and limitations.
+. Full 2D regression, focused modeling suite, Antora, dependency/notice checks and issue
+  evidence. Do not claim production 3D persistence or Android readiness.
+
+== Primary API references
+
+* https://occt3d.com/dev/doc/refman/html/class_b_rep_prim_a_p_i___make_prism.html
+* https://doc.qt.io/qt-6/qquickframebufferobject.html (OpenGL-only legacy adapter;
+  thread separation via synchronize; evaluate against the existing ADR option A).
+
+== Start evidence (1 November 2026)
+
+Created on `codex/first-extrusion`, isolated from PR #61.
+`tests/extrusion_test.cpp` specifies a 50x20x10 solid, exact hole/arc/cylinder volume
+and invalid-height/open-profile/multiple-island rejection. Initial RED is compile-time:
+`build/issue62-extrusion-red.log` reports missing `sketchcad/extrusion.h`; no OCCT
+modeling implementation exists yet. OCCT 8.0.0#1 is being built in separate
+`build/occt-installed` / `build/occt-buildtrees` directories via vcpkg classic.
+The existing 2D dependency install is unchanged.
+
+== Implementation rulings
+
+* The adapter exposes an OCCT value handle in `Extrusion`; only the optional modeling
+  and viewer targets include that header. Core remains independent. This avoids an
+  unnecessary opaque wrapper between two OCCT consumers.
+* OCCT package configuration adds directory-global compiler definitions. Find it in
+  the modeling CMake subdirectory to prevent leaking those definitions into core.
+* The first real viewer run is Linux/X11 GLX, including XWayland; native Wayland/EGL
+  and Android are not implemented by this spike. OpenGL is forced only in the 3D
+  executable. The existing app and software tests keep their graphics backend.
+* Release compilation with `-Werror` exposed GCC16 O3 maybe-uninitialized diagnostics
+  in existing reflectcpp project decoding. Keep Release checks separate from Debug
+  Werror verification; do not suppress unrelated warnings in product CMake.
+
+== Review regression: arc endpoint tolerance
+
+Independent review reproduced a valid R10 semicircle closed by a line with endpoints
+shifted 2e-7 / 1e-6 mm: the 2D graph accepted it but default OCCT vertex tolerance
+rejected it. RED: `build/issue62-endpoint-red.log`. Explicit vertex tolerance fixes
+radial offsets; tangential offsets also require propagating the already-accepted
+endpoint uncertainty into the area/volume comparison, rather than rounding circles
+or removing the B-rep/volume checks. Source sketch is unchanged.
+
+== Local build and run
+
+OCCT is optional. Normal 2D builds leave both new options OFF. For a complete
+manifest install select feature `modeling` (OCCT 8.0.0#1 from the existing baseline).
+Use one dependency install root for the full manifest so vcpkg wrappers propagate
+static Fontconfig/Freetype dependencies correctly. Local verification uses
+`build/m01-installed`; the older `build/fedora/vcpkg_installed` is untouched.
+
+[source,shell]
+----
+cmake -S . -B build/m01-release -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake \
+  -DVCPKG_MANIFEST_FEATURES=modeling \
+  -DSKETCHCAD_BUILD_MODELING=ON -DSKETCHCAD_BUILD_3D_SPIKE=ON
+cmake --build build/m01-release -j 4
+ctest --test-dir build/m01-release --output-on-failure
+QT_QPA_PLATFORM=xcb build/m01-release/src/modeling/sketchcad_3d
+----
+
+The executable starts with a filleted plate and circular hole. Open a saved 2D
+`.sketchcad` via the button or `--project /absolute/file.sketchcad`. The source file
+is read-only; there is deliberately no save command for the transient part.
+Changing height rebuilds a candidate; failures retain the last good source/height/body.
+Left drag orbits, right/middle drag pans, wheel zooms, and Вписать fits the body.
+
+A real-GL smoke run accepts `--smoke --screenshot /absolute/frame.png`. It checks
+that a shaded surface occupies measurable image area, camera commands change pixels,
+invalid height leaves volume unchanged, valid height rebuilds, and resize/fit renders
+again. The updated frame is saved as `<frame.png>.updated.png`. This is separate from
+software/offscreen CTest state checks.
+
+== Viewer integration evidence
+
+* Native Qt/X11 startup initially crashed in `IA__FcPatternGetBool`, called by
+  Qt Fontconfig code after static OCCT dependencies interposed system symbols.
+  `--exclude-libs,ALL` on Linux viewer consumers keeps bundled static symbols private.
+* Initial real-frame check showed only wireframe: the static OCCT mesh factory was
+  not available. Explicit BRepMesh triangulation before AIS display produces shaded
+  exact B-rep surfaces (render mesh is only a presentation). RED shading smoke:
+  `build/issue62-viewer-shading-red.log`; GREEN `issue62-viewer-shading-green.log`.
+* GDB traced shutdown GLX failure to CadRenderer destruction after native drawable
+  teardown. Release the scene graph/resources on aboutToQuit while the window is alive.
+* GDB traced GL_INVALID_ENUM to OCCT initialization querying GL_BACK_LEFT while Qt
+  had bound its FBO. Initialize OCCT on framebuffer 0, then wrap/rebind the Qt FBO.
+  Latest `build/issue62-viewer-runtime.log` has exit 0 and no GL errors.
+* Real Linux runtime rendered the demo and the read-only recovered source fixture;
+  `build/issue62-recovered-runtime.log` exits 0 with no GL errors. Screenshots are in
+  `build/m01-release/viewer3d-verified.png` and `viewer3d-recovered.png`.
+
+== Dependency notices and limits
+
+OCCT copyright/LGPL2.1 exception text is supplied by its pinned package at
+`<installed>/x64-linux/share/opencascade/copyright`, with transitive package notices
+in the same share tree. Static local linkage is not a release/distribution policy:
+packaging must preserve applicable source/relinking materials and notices under
+xref:licensing.adoc[]. No project licence decision or public binary release is made here.
+
+Native Wayland/EGL, Android APK/device lifecycle and assembly/picking benchmarks remain
+#19. The prototype is a Linux GLX executable; it does not enable production Деталь mode
+in the normal 2D app. 3D persistence, full feature history/Undo and STEP/STL export
+remain subsequent tracked increments. No new commit, push or PR for M01 yet.
+
+== Final verification (1 November 2026)
+
+* Release: 311/311 CTest, 18.88 s (`build/issue62-release-final.log`).
+* Debug/Werror: 311/311 CTest, 19.13 s (`build/issue62-werror-final.log`).
+* Real desktop GLX smoke: demo and read-only recovered fixture render shaded solids,
+  camera pixels change, height rollback/rebuild and resize/fit pass, clean exit with
+  no GL errors (`issue62-viewer-runtime.log`, `issue62-recovered-runtime.log`).
+* Independent review reproduced arc-endpoint tolerance and raw unsolved-binding
+  boundaries; fixes independently rechecked. Unsolved driving-length RED is in
+  `build/issue62-unsolved-source-red.log`. A 1 mm inconsistent binding now rejects
+  before normalization and retains prior shape/source/height. Free and satisfied
+  underconstrained sketches plus reference dimensions remain supported.
+* Core-only configure succeeds without Qt/OCCT; compile-command inspection confirms
+  no OCCT headers/definitions leak into `sketchcad_core`.
+* Antora and whitespace checks pass. No new commit/push/PR; issue #62 remains open
+  for manual acceptance and follow-up integration. Android #19 is not closed.

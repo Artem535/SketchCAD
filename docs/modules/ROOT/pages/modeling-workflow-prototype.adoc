@@ -1,0 +1,47 @@
+= Prototype: tablet modeling workflow
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/64[#64].
+
+== Purpose
+
+Explore a continuous part workflow before changing the application: choose XY,
+draw a base sketch, finish it, extrude, select the top face, sketch a circle,
+cut through, then edit the original width and rebuild downstream features.
+The user approved an interactive mockup in chat on 1 November 2026.
+
+== Boundaries
+
+This is a disposable single-file HTML interaction prototype, not a CAD engine.
+Geometry is schematic; no production code, storage format or current document
+is changed. All demo state lives in memory. No actual tablet support is claimed.
+
+== Behavior and acceptance
+
+* The part workspace remains stable while sketch and operation editors open.
+* Selecting a plane/face precedes creation of its sketch. Finishing a sketch
+  offers appropriate operations without automatically creating one.
+* Operation parameters affect a preview. Confirm commits one history step;
+  cancel leaves the committed model unchanged. Undo/redo use a shared history.
+* An object list exposes both sketches and their dependent operations.
+* Editing the base width rebuilds the illustrated body and preserves the hole.
+* Invalid numeric parameters keep the editor open and disable confirmation.
+* A guided route and restart allow repeatable manual review; the artifact is
+  visibly labeled as a prototype and explains its interaction limitations.
+
+== Verification
+
+Inspect the complete route, cancellation, invalid input, undo/redo and a narrow
+viewport in a browser. These are prototype interaction checks, not verification
+of the real modeling backend. Implementation follows only after design review.
+
+== Review artifact and observed checks
+
+The standalone artifact is `modeling-prototype/index.html` in the chat's local
+visualizations directory (outside the application source). On 1 November 2026
+the browser walkthrough reached the through-hole state, changed width from
+60 to 80 mm, undid and redid that edit with both dependent operations retained.
+Negative extrusion height disabled confirmation; cancelling that preview and
+starting again allowed a 20 mm extrusion. A screenshot is stored beside the HTML.
+Narrow viewport and real touch input are not verified. Geometry and dependencies
+are illustrative, not OCCT calculations. No application code was changed for
+this prototype. No build, commit or publication of the artifact is claimed.

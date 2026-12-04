@@ -1,0 +1,166 @@
+= M02: Extrusion in the main document workflow
+:toc:
+
+User approved the main-app sequence after manually accepting M01 desktop spike (#62):
+sketch -> Extrude -> height/preview -> explicit confirmation, Undo/Redo and saved operation.
+
+== Behavior and boundaries
+
+* A document contains one source sketch and at most one +Z extrusion operation.
+  Store its finite height in (1e-5, 1e6] mm as model metadata, independent of Qt/OCCT.
+  No multiple-body feature tree, boolean operations or export in this increment.
+* Main UI enables Part mode only in a build with the OCCT backend. Start Extrude
+  from a valid sketch, enter height with a numeric editor and show the actual OCCT
+  candidate. Height changes in preview never mutate Document, history or dirty state.
+  Apply creates/updates one operation and one Undo step. Cancel/Esc restores the
+  previous committed representation; failed input stays editable and cannot commit.
+* Sketch and extrusion changes share Document history, revision/dirty/save state,
+  redo truncation and autosave. Undo removes/restores extrusion; redo rebuilds it.
+  Changing an already committed height is another undoable command. Removing the
+  operation is explicit and undoable; it does not delete the source sketch.
+* Source edits while an extrusion exists are solved and validated against the
+  operation before mutation. Reject edits that would make its body invalid, without
+  changing history, source or the last good body. Explain that removing the operation
+  allows contour restructuring. Free DOFs remain allowed.
+* Persist parameters, not a cached B-rep. Version 3 contains source entities/constraints
+  and a strict extrusion object (kind=extrusion, height in mm; direction fixed +Z).
+  Source-only files keep the existing v1/v2 encoding. Reader accepts v1/v2/v3 and
+  rejects future versions, extra/missing/duplicate fields and invalid operation values.
+* Save/open and recovery preserve the operation. Validate/rebuild before retiring the
+  current recovery checkpoint or replacing the current document. Failures retain the
+  previous document/path/history and restoration candidate. A build lacking modeling
+  rejects a 3D project clearly rather than silently dropping its operation.
+* The main modeling build uses the proven Linux GLX viewer inside the existing QML
+  shell, with existing file dialogs, Save and Undo/Redo controls. Optional backend is
+  loaded only when available; ordinary 2D/software builds stay working.
+* The 3D view draws a ground grid on the sketch XY plane: the sketch's current grid
+  step (2 mm at default zoom, `sketch.grid_step`), an accent line every 5 cells and
+  origin axes, themed for light/dark like the 2D canvas. The grid is a visual
+  reference behind the solid (background mode, small Z offset below the bottom face);
+  3D snapping or point picking is not implemented.
+* Part mode offers standard orientations — Сверху, Спереди, Справа, Изометрия —
+  as one-tap buttons next to the camera controls. A switch resets the camera
+  projection and refits the body; it is camera-only: no document, history, dirty
+  state or operation change, and it works identically during preview and after
+  commit. Unknown orientation names are ignored.
+  Desktop spike acceptance does not establish Android/native Wayland readiness.
+
+== Acceptance
+
+. Preview a 50x20 rectangle at height10, cancel: no revision/dirty/history change.
+. Confirm: one solid volume10000, one Undo step, height edit20 -> volume20000;
+  Undo/Redo restore both operation parameters and body.
+. Save as v3, reopen and recover: identical source/height/body; original v1/v2
+  fixtures still round-trip. Corrupt operation and unsupported-backend open leave
+  current project, path, recovery checkpoint and history unchanged.
+. A source dimension change that keeps a valid profile recomputes the body as part
+  of the same command. Breaking the contour rejects without mutation. Removing the
+  extrusion allows normal sketch editing and can itself be undone.
+. Real desktop main-app run: sketch/part switching, numeric preview, confirm/cancel,
+  save/reopen, camera/fit and window shutdown; core/offscreen checks do not substitute
+  for this OpenGL interaction. No 3D persistence claims before this passes.
+. The ground grid is visible in both themes with the sketch grid step, sits behind
+  the solid without z-fighting on the bottom face, and follows theme switches live.
+  The `--part-smoke` harness checks grid activation on a real GL run; offscreen
+  state tests cannot render it.
+. Standard view switches change the rendered frame on a real GL run (top vs iso
+  pixels differ), refit the body and leave document revision/dirty state untouched
+  (`--part-smoke`).
+
+== Implementation plan
+
+. RED core Document history and project v3 round-trip/malformed-operation tests.
+  Add optional height metadata to Document states and ProjectData; preserve old APIs
+  via defaults. Add a model-validator callback, never an OCCT dependency in core.
+. RED autosave/session tests. Thread metadata through save/open/checkpoint/restore,
+  preflight operation validation before any recovery retirement/adoption.
+. RED PartController preview/commit/cancel and source-edit rollback tests. It owns
+  OCCT cache/candidate, connects to the existing document and uses model validation.
+  Do not create a parallel Undo stack or a separate file session.
+. Adapt the viewer to show an external immutable result in the normal shell. Add
+  a lazily loaded Part pane and numeric preview controls, without importing optional
+  OCCT QML types in builds that do not register them.
+. Full Release/Debug-Werror, file/recovery/backward compatibility and real main-app
+  OpenGL workflow; independent review, Antora, issue evidence and limitations.
+  No commit/push/PR unless explicitly requested.
+
+== Ground grid follow-up (1 November 2026, user feedback)
+
+The user accepted the pane but the 3D view floated in empty space: the sketch
+ground grid was missing. Specified above (Behavior + Acceptance), then:
+
+* RED: `build/issue63-grid-red.log` — `--part-smoke` compile failure,
+  `CadView` had no `grid_drawn`.
+* Implementation: `CadView` gained a validated `gridStep` property (bound to
+  `sketch.grid_step` in PartPane) and a `grid_drawn` state flag; the renderer
+  applies OCCT 8's shader grid `V3d_View::GridDisplay(Aspect_GridParams, gp_Ax3)`
+  on the XY plane in background mode with a -0.01 mm Z offset (no z-fighting
+  with the bottom face), an accent line every 5 cells, origin axes and themed
+  colors; it re-applies on theme and step changes.
+* GREEN: `build/issue63-grid-green.log` — real-GL `--part-smoke` reports
+  `grid true` alongside the existing checks; Release and Debug/Werror pass
+  316/316 (`issue63-release-final.log`, `issue63-werror-final.log`).
+
+== Execution record (1 November 2026)
+
+RED logs (all in `build/`, recorded before the matching implementation):
+
+* `issue63-document-format-red.log` — Document/ProjectData lacked extrusion metadata
+  and `prepare_replacement`/`swap` (compile-time failure of `document_test`).
+* `issue63-session-recovery-red.log` — `part_controller_test` save/reopen and
+  checkpoint/restore returned `nullopt` extrusion height.
+* `issue63-controller-red.log` — `part_controller.h` did not exist (compile-time).
+* `issue63-replacement-red.log` — `prepare_replacement`/`swap` missing.
+* `issue63-qml-red.log` — `part_workflow_qml_test` failed on `mode_part`
+  `isEnabled()` while the Main shell still hard-disabled Part mode.
+
+Implementation:
+
+* Core: `Document` stores an optional validated extrusion height as model metadata,
+  exposes it through undo states and `prepare_replacement`/`swap` for validated
+  transactional replacement; a model-validator callback rejects source edits that
+  would break the committed body without touching history. `ProjectData` carries
+  the height; project format v3 writes/reads a strict `extrusion` object and still
+  accepts v1/v2. Recovery checkpoints and restore thread the operation and preflight
+  it before adopting or retiring anything; a build without modeling rejects 3D
+  projects explicitly (`project_model_invalid`).
+* App: `PartController` (viewer3d) owns the OCCT candidate/committed bodies,
+  preview/confirm/cancel/remove, attaches the view, and reuses the single document
+  history and file session. `Main.qml` enables Part mode only when the `part`
+  context property exists (OCCT build) and the profile is valid, hides 2D chrome in
+  Part mode, and lazily loads `PartPane.qml` so plain 2D builds never parse OCCT
+  QML imports. `app/main.cpp` registers CadView/PartController only when
+  `sketchcad_part` is linked and releases the scene graph before native teardown.
+
+Theme regression found in live use: the pane created its own Theme reading the
+system scheme and raw `theme.x` bindings were cancelled before Main assigned the
+theme, so the light theme showed a dark OCCT canvas with default-colored controls.
+Fixed by passing the shell theme through guarded hub properties and adding a
+`darkTheme` property to CadView that retints the OCCT view background
+(light `#dfe7ee`-equivalent) in the renderer.
+
+Verification:
+
+* Release 316/316 (`build/issue63-release-final.log`) and Debug/Werror 316/316
+  (`build/issue63-werror-final.log`), including `part_workflow_qml_test`,
+  `part_controller_test`, `extrusion_test`, `viewer3d_test` and the full 2D suite.
+* 2D-only configure/build (`build/issue63-2d`, modeling OFF) passes `qml_test` and
+  `qml_smoke`; core-only configure (`build/issue63-core-only`) has no Qt/OCCT in
+  core compile commands.
+* Real Linux/X11 GLX run of the main application: interactive session confirmed by
+  the user on the desktop (sketch, Part switch, numeric preview, confirm, Undo/Redo,
+  camera, clean exit 0). `--part-smoke` harness validates preview/cancel/height/20
+  commit/undo/redo/camera/frames programmatically on a real GL window
+  (`build/issue63-part-smoke.log`, exit 0 path when the output path argument
+  reaches the process intact).
+
+Environment notes and limitations:
+
+* Correction from M03 investigation: the intermittent missing screenshot and heap
+  failure in `--part-smoke` were traced to the harness capturing a locally scoped
+  path by reference in delayed timers. M03 copies it through each timer; the
+  real GL harness then exits 0 with a saved screenshot. The earlier attribution
+  to sandbox argument/file corruption was not substantiated.
+* Android, native Wayland/EGL and tablet input remain #19. No multiple-body tree,
+  boolean operations, export or 3D history beyond one operation.
+* No commit/push/PR for #63 yet; manual acceptance by the user continues.

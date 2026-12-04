@@ -16,6 +16,7 @@
 ** xref:implementation-plan.adoc[Implementation plan]
 ** xref:build.adoc[Build and validation]
 ** xref:handoff.adoc[Project handoff]
+*** xref:handoff-cube.adoc[M05 to rounded cube: detailed handoff]
 ** xref:sketch-model.adoc[Sketch model contract]
 ** xref:document-commands.adoc[Document commands and Undo/Redo]
 ** xref:sketch-viewport.adoc[Sketch viewport and tools]
@@ -34,6 +35,14 @@
 ** xref:sketch-chamfer.adoc[Chamfer tool]
 ** xref:sketch-fillet.adoc[Fillet tool]
 ** xref:sketch-profiles.adoc[Vertex merge and closed profiles]
+** xref:first-extrusion.adoc[First OCCT extrusion and desktop viewer spike]
+** xref:part-workflow.adoc[M02: Extrusion in the main document workflow]
+** xref:part-workspace.adoc[M03: Explicit sketch editing and part workspace]
+** xref:part-rebuild.adoc[M04: Ordered feature chain and through-all cut]
+** xref:part-chain-workflow.adoc[M05: Editable chain and through-cut workflow]
+** xref:part-frames.adoc[M06: Spatial sketch supports and model planes]
+** xref:solid-edge-fillet.adoc[3D edge fillet and edge selection]
+** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 
 * Project files
 ** xref:project-format.adoc[F01: Project format and file commands]

@@ -1,0 +1,78 @@
+= Prototype: plane selection and sketch entry
+
+== Question
+
+Can the tablet workflow make the sketch support and local coordinate system
+obvious before entering the editor? The user approved an interactive mockup,
+not implementation of arbitrary face references, on 1 November 2026.
+
+== Behavior and acceptance
+
+* Two independent demo scenarios: a new part with visible XY/XZ/YZ planes;
+  a sample existing body with selectable top, front and right planar faces.
+* A tap selects and highlights a support, showing its name, origin and local
+  axes in one context panel. Selection alone never creates an operation.
+* Create sketch requires explicit selection and confirmation. The schematic
+  viewport switches to a normal view, shows the support outline as read-only
+  reference, origin and local horizontal/vertical axes. A demo circle/rectangle
+  can be placed using buttons; actual drawing and CAD solving are not simulated.
+* Finish returns to 3D with the sketch retained on its support and appropriate
+  next actions. Cancel discards the current preview and returns without creating
+  a sketch. A user can re-enter a completed sketch, edit and cancel safely.
+* The model tree, current stage and relevant actions remain visible, with large
+  touch targets and a compact layout. Reset and scenario changes are explicit.
+* Clearly label this as a disposable interaction prototype with schematic
+  geometry and camera transitions, no persistence and no real face naming.
+
+== Delivery and verification
+
+Create a standalone `planes.html` beside the earlier workflow HTML; preserve
+the existing artifact. Review initial selection, a non-XY sketch, face selection,
+finish/re-entry/cancel and a narrow viewport in the browser. This is prototype
+interaction evidence only and does not establish application or Android support.
+No production changes, commit/push or PR in this step.
+
+== Revision: application context
+
+Following user feedback, present the same interactions inside a recognizable
+approximation of the current dark SketchCAD workspace: the project and mode
+header, full-size grid and viewport, construction buttons at the upper left,
+view controls at the lower left, and contextual actions at the lower right.
+The sketch stage uses the existing sketch tool rail. Demo scenario and compact
+controls are identified as prototype controls. Selection, explicit entry,
+finish/cancel and re-entry remain functional at a width of 720 pixels. This is
+still a browser mockup and does not claim that face selection exists in the app.
+
+== Revision: familiar CAD workspace
+
+Use the established CAD pattern of a command strip above the graphics area
+and a left manager area containing the construction tree and contextual
+properties. Selecting a plane or face from the tree or viewport highlights the
+same support; explicit sketch entry and Finish/Cancel are retained. Preserve
+SketchCAD's dark theme and tablet-sized controls. Disabled future commands are
+visibly disabled and the demo controls remain identified as such. At 720 pixels
+the manager must leave a usable graphics area and the actions must remain
+reachable.
+
+== Revision: right-side manager
+
+Place the construction tree and contextual properties together at the right
+edge, in response to the user's Blender-inspired layout preference. Keep the
+viewport and view controls to the left, the command ribbon above, and retain
+selection, sketch entry, finish/cancel and compact-width interactions.
+
+== Execution record (2 November 2026)
+
+Standalone `planes.html` completed beside the existing `index.html`; the old
+artifact was preserved. In-app browser interaction verified XZ and YZ selection,
+explicit normal-view entry with the correct local axes, right-face selection,
+finish/re-entry/cancel and restoration of the original circle after cancelling
+a rectangle replacement. Cancelling initial creation leaves zero committed
+sketches. Separate scene handles resolve overlapping-plane selection; handles
+are hidden after finish so they do not cover the sketch.
+
+The width720 composition was inspected with no horizontal document overflow;
+Finish/Cancel and re-entry remained usable. Captures: `planes-preview.png`,
+`planes-edit.png`, `planes-compact.png` beside the HTML. Camera changes are
+schematic view switches; free drawing, boolean modeling and persistence remain
+outside the mockup. Awaiting user feedback before production plane/face UI work.

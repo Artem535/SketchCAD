@@ -1,0 +1,180 @@
+= M06: Spatial sketch supports and model planes
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/70[#70].
+
+== Purpose and boundary
+
+Step 2 of xref:handoff-cube.adoc[the rounded-cube handoff] requires a sketch
+support that is more than the semantic top plane. A circle drawn on the side of
+a cube must produce a hole along that side's normal, and orbiting the camera must
+not change the model. This increment introduces an explicit, Qt/OCCT-free sketch
+frame and uses it for the base planes and for semantic body planes.
+
+In scope: an implicit frame for the existing global XY sketch, model datum planes
+XY/XZ/YZ for a sketch created before any solid exists, and explicit planar
+supports on the current solid (top, bottom, front, back, right, left). Out of
+scope: arbitrary picked OCCT faces (persistent naming), 3D edge selection and
+fillet, bounded cut depth. Those stay in steps 3-4 of the handoff. The user has
+not answered the geometry questions recorded in the handoff; this increment adds
+no user-facing dimension defaults and claims no Android support.
+
+== Behavior
+
+=== Sketch frame
+
+* A sketch has a supporting frame with an `origin` in millimetres and an
+  orthonormal right-handed basis (`u`, `v`, `normal`). Sketch model coordinates
+  stay local 2D XY; the solver never receives world coordinates.
+* `world = origin + u * x + v * y` for every entity point. Extrusion and cutting
+  sweep along `+normal`, so the frame fully determines hole and body direction.
+* Global XY (the implicit frame of the first sketch when no plane was chosen)
+  has origin `(0, 0, 0)`, `u = +X`, `v = +Y`, `normal = +Z`. This is the only
+  frame that is not persisted.
+* The three model datum planes are fixed and do not depend on any body:
+  XY (`u=+X, v=+Y, n=+Z`), XZ (`u=+X, v=+Z, n=-Y`) and YZ
+  (`u=+Y, v=+Z, n=+X`). The default extrusion therefore goes toward `-Y` on XZ
+  and toward `+X` on YZ. Choosing XZ or YZ in the camera is *not* a substitute:
+  the plane is a stored property of the sketch.
+* A body-supported sketch refers to the current solid feature and one of the six
+  semantic planar supports. Origin is the supporting body's bounding-box center
+  projected onto that plane; `u`/`v` follow the axis conventions below, where
+  `cx`, `cy`, `cz` are the bounding-box centers and `xmin`/`xmax`, `ymin`/`ymax`,
+  `zmin`/`zmax` its extents.
+
+[cols="1,2,1,2",options="header"]
+|===
+|Support |Origin |u |v and normal
+|top |(cx, cy, zmax) |+X |v=+Y, n=+Z
+|bottom |(cx, cy, zmin) |+X |v=-Y, n=-Z
+|front |(cx, ymin, cz) |+X |v=+Z, n=-Y
+|back |(cx, ymax, cz) |+X |v=-Z, n=+Y
+|right |(xmax, cy, cz) |+Y |v=+Z, n=+X
+|left |(xmin, cy, cz) |-Y |v=+Z, n=-X
+|===
+
+* Every body basis is right-handed (`u x v = normal`), so the local sketch is
+  never mirrored. Because the origin is the bounding-box center projected on the
+  support, a profile centered on the local origin stays centered when the body is
+  resized. This remains a semantic support: there is no promise that the origin
+  lies on material after an earlier cut.
+
+=== Chain rules
+
+* A sketch placed on a model datum plane is a base sketch only when it is the
+  first feature; after a solid exists it is rejected, because the chain keeps
+  exactly one body.
+* A body-supported sketch must reference the current solid tip, as the previous
+  top-plane rule did. Stale references and unsupported sequences keep their
+  existing classified errors.
+* A body-supported sketch may only appear after a solid exists; a body support
+  on the base sketch is rejected.
+* Every operation still consumes a sketch and the current solid; only their
+  geometry changes. Through cuts keep sweeping across the body plus the existing
+  padding, now measured along the support normal.
+
+=== Persistence
+
+* Format v5 keeps the v4 envelope and replaces the sketch support field with an
+  explicit object: `"support"` is either
+  `{"kind":"plane","plane":"xy"}` (or `xz`, `yz`) or
+  `{"kind":"body","body":"<solid feature id>","face":"top"}` (or `bottom`,
+  `front`, `back`, `right`, `left`).
+* Readers continue to accept v1-v4. A v4 `"support":"0"` converts to the XY
+  plane and any other v4 support converts to the `top` body face, so existing
+  files keep their geometry. New files are written as v5.
+* Unknown kinds/planes/faces, a body support without the matching preceding
+  solid, a datum-plane sketch after a solid and a body support on the base
+  sketch are rejected. `next_feature_id` and the other v4 invariants are
+  unchanged.
+
+=== Application
+
+==== Explicit support controls
+
+The manager identifies this control as the location of a new sketch, rather
+than a property of the selected extrusion. Each named body side displays its
+fixed world-axis direction; a concise hint tells the user to select a side and
+press the left rail action. Explain that sides follow the body's bounds, since
+the current operation does not pick an arbitrary face from the model.
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/72[#72].
+
+* The workspace offers an explicit support selection and a separate Create
+  sketch action. A selection alone does not change document geometry or history.
+  Before a solid, offer XY/XZ/YZ; on a solid, offer its six named semantic
+  bounding-box supports. Existing top-sketch and editing workflows remain.
+* Changing the base support is only allowed for an empty implicit sketch. If it
+  contains entities or constraints, reject the request without changing the
+  sketch, document revision, allocator or undo history. Do not discard drawing.
+* Named body supports are semantic bounding-box planes, not a picked arbitrary
+  solid face. Clearly identify this in the interface. Physical viewport picking
+  and stable references to arbitrary faces remain separate work.
+* Selection and confirmation remain usable in the right manager at 720 x 480.
+  Unsupported operations are rejected without mutating the document.
+
+Implementation plan: (1) Qt controller RED test for preserving a nonempty base;
+(2) Qt workspace RED test for selection without mutation and creation of a
+right-side sketch; (3) implement controller guard and manager controls;
+(4) run focused controller and QML tests, full Release tests, docs and real GL
+smoke. Keep existing uncommitted work and do not infer Android acceptance.
+
+Execution, 6 November 2026: controller and QML tests demonstrated the missing
+guard and selector (RED), and a further QML test caught Qt's default selection.
+Both focused tests pass with an initially unselected support and an explicit
+create action. Release passed 339/339 before the final selection-default fix;
+after the fix the focused controller and QML tests and X11/OpenGL main-app
+smoke passed. The smoke exercises the existing top-cut route, not a live side
+cut. The controller test exercises the right-side through cut and persistence.
+Antora and `git diff --check` passed. Physical Android/touch use was not tested.
+
+Follow-up: the actual X11/OpenGL application `--side-part-smoke` selects the
+right support using the manager, creates and cuts a circular sketch, resizes
+the base, checks volume and Undo/Redo, camera, grid and rendering. It exits 0
+with all checks true. This is scripted desktop interaction, not manual tablet
+acceptance. The Qt workflow test also exercises the side cut; its standalone
+X11 run reported GL drawable errors, so it is not OpenGL rendering evidence.
+
+* The part workspace offers explicit actions for the three model planes before a
+  solid exists, and for the six body planes once it does. The action name carries
+  the chosen support; no action guesses a support from camera orientation.
+* Construction rows show the support label. Selecting a sketch, changing the
+  camera or finishing/cancelling an operation changes neither the geometry nor
+  the orientation of any sketch.
+* Save, open, undo/redo and recovery restore the frame, so a reopened file
+  rebuilds the same hole direction.
+
+== Acceptance criteria
+
+. Core: `SketchFrame` conversion is orthonormal and right-handed and rejects
+  non-finite or degenerate input; global XY and the three datum planes have the
+  documented bases; structural validation rejects every illegal
+  support/position combination.
+. Kernel: a 60x40x16 base with a centered radius-6 circle on `right` yields a
+  hole with volume `(2400 - 36*pi)*16`; `front` and `bottom` behave the same
+  way. A datum-plane XZ base extrudes toward -Y and a YZ base toward +X with the
+  documented volumes.
+. Kernel: resizing the base to 80x40x24 keeps a `right` hole centered - material
+  is present at the old hole center and absent at the new one.
+. Codec: v5 roundtrip for every support kind; v4 fixtures with `"0"` and with a
+  solid ID load with unchanged geometry; malformed or unknown support objects and
+  chains violating the plane/solid ordering are rejected.
+. Application: the controller exposes the explicit plane actions, keeps the
+  preview/confirm/cancel and last-good body rules, and rejects illegal supports
+  without writing history.
+. Full Release and Debug/Werror suites, 2D-only QML checks, Antora and
+  `git diff --check` pass. A real OpenGL smoke run covers the side-hole route.
+
+== Implementation plan
+
+. RED tests for the core frame and support validation, the v5 codec and the
+  kernel side-hole geometry; record the failing logs.
+. Add `include/sketchcad/sketch_frame.h` (Qt/OCCT-free), replace the top-support
+  optional with a support variant and update structural validation.
+. Evaluate frames in `rebuild_part`, sweep cuts along the support normal and keep
+  the exact-curve boolean path.
+. Implement the v5 codec with the v4 conversion; update fixtures and
+  xref:project-format.adoc[].
+. Expose plane actions in `PartController`/`PartPane.qml`, keep history and
+  recovery semantics unchanged, then run the full check set.
+
+== Execution record

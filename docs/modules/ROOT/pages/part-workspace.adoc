@@ -1,0 +1,131 @@
+= M03: Explicit sketch editing and part workspace
+
+== Right-hand construction workspace
+
+Following user review, construction entries should resemble the approved
+prototype: a compact, flat right-hand list with a clear selected row, followed
+by a visually distinct contextual action section. Preserve the existing action
+semantics, touch target sizes, scrolling and 720-pixel layout.
+
+== Part tool rail
+
+The part workspace uses a scrollable left tool rail matching the sketch rail:
+editing the selected sketch, starting extrusion, adding a top or selected
+support sketch, through-cut, solid fillet, changing height and removal are
+actions on that rail. The right manager retains the feature tree and operation
+parameters, including support selection and explicit preview confirm/cancel.
+Actions are visible only in their valid context; scrolling over the rail never
+zooms the 3D view. Actions remain usable at 720 x 480. Existing preview,
+history, editing and 2D-only behavior remain intact.
+The manager constrains labels, inputs and buttons to its visible width; no
+control is clipped horizontally in preview or at compact width.
+
+Execution on 6 November 2026 (#76, #77): the QML test first reproduced the
+height input extending beyond the manager. Tool actions moved to the scrollable
+left rail; the manager retains tree, support and preview parameters. The QML
+workflow checks rail placement, operation flows and preview control boundaries
+at 720 x 480. Release suite passed 342/342; an X11/OpenGL fillet-preview smoke
+passed and its screenshot was inspected. Real Android touch remains untested.
+
+The part workspace groups the construction list and selected-operation
+controls in a scrollable right-hand manager. The 3D viewport and view controls
+remain accessible to its left, including at 720 x 480. Selecting a construction
+changes its contextual actions without modifying the document. Existing
+extrusion, cut, edit, undo/redo, preview and cancellation flows remain intact.
+The manager supports long feature chains without hiding controls. This first
+integration keeps current geometry selection behavior; picking arbitrary faces
+in the 3D viewport is a separate capability. Desktop checks do not establish
+Android or physical-touch support.
+
+Acceptance: Qt UI tests exercise right-side manager geometry at normal and
+compact sizes, access to existing construction and preview actions, and the
+existing editing/history scenario. Run the modeling suite and applicable 2D
+regressions. Preserve the current uncommitted modeling work.
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/71[#71].
+
+Verification on 6 November 2026: the new Qt test first failed because the
+manager was absent; after implementation the workflow test passed at desktop
+and 720-pixel widths. The Release suite passed 339/339 before the final viewport
+anchor adjustment; the focused Qt workflow and the real X11/OpenGL part smoke
+passed again after that adjustment. The actual smoke screenshot confirms the
+body fits in the area left of the manager. Antora and diff checks passed. This
+is desktop evidence; face picking, the mockup's command ribbon and tablet
+device acceptance remain outstanding.
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/65[#65].
+
+== Approved scope
+
+Following review of the interactive workflow prototype (#64), integrate its
+first stage around the existing editor. Keep one source sketch and one optional
+extrusion. Multiple sketches, face references, cuts and a feature graph follow
+in separate increments. Do not imply that the prototype's through hole exists.
+
+== Behavior
+
+* Modeling builds retain the existing sketch editor on startup. A visible
+  Finish sketch action exits editing into the part workspace without creating
+  a preview, mutation, revision or history step. Any unfinished drawing gesture
+  is cancelled using the existing file-operation preparation path.
+* Part navigation opens the workspace even for empty or open contours. It never
+  starts an extrusion. Sketch navigation explicitly returns to editing and
+  cancels any operation preview. Non-modeling builds retain their current UI.
+* The part workspace shows Sketch 1 and, when committed, Extrusion 1. Selecting
+  Sketch 1 exposes Edit sketch and Extrude; selecting Extrusion 1 exposes its
+  height edit and explicit removal. Extrude is enabled only for a valid profile.
+  Before an extrusion exists, retain a read-only view of the source sketch.
+* Starting extrusion explicitly enters preview. Apply/cancel retain M02 history,
+  transactional validation, save/open and recovery semantics. Cancel returns to
+  part overview, while Edit sketch returns to the existing drawing tools.
+* The existing tool rail, dimensions, constraints, snapping, fillet/chamfer,
+  file actions and shared Undo/Redo remain available in their appropriate mode.
+  Hidden sketch chrome and sketch editing keyboard shortcuts cannot mutate the
+  source from the workspace. Undo/Redo during preview cancels the candidate
+  before changing committed history. File replacement returns to sketch editing.
+* Desktop and compact tablet layouts expose workspace navigation and actions.
+  No Android or real touch acceptance is inferred from desktop tests.
+
+== Acceptance and implementation plan
+
+. RED: extend `part_workflow_qml_test` to assert navigation never starts preview,
+  Finish sketch preserves document revision, explicit Extrude starts preview,
+  cancel stays in overview, edit returns to sketch, and Undo/Redo still work.
+  Add empty/open contour and compact layout checks.
+. Update `Main.qml` navigation/shortcuts and expose Finish sketch. Update
+  `PartPane.qml` with a small construction list and explicit context actions,
+  keeping existing camera/theme controls. Do not change core or project format.
+. GREEN: focused QML/controller tests, existing 2D QML tests, full Release suite,
+  Debug/Werror check, docs build and diff check. Run actual main-app OpenGL smoke
+  with updated navigation, then inspect desktop UI. Record evidence in the issue.
+. Independent review of this increment; preserve unrelated local changes.
+  No commit/push/PR without an explicit request.
+
+== Execution record
+
+* RED: `build/issue65-qml-red.log` reproduced automatic preview on Part navigation.
+  `issue65-overview-red.log` reproduced a missing read-only source view.
+  Independent review found that the merge menu/profile badge still opened a
+  source-editing dialog in the workspace (`issue65-review-red.log`) and the
+  inspector overlapped Finish sketch (`issue65-inspector-red.log`).
+* Main navigation now prepares/cancels transient sketch actions without a document
+  mutation. The part workspace lists the source and optional extrusion, exposes
+  explicit operation actions and keeps the source viewport visible but disabled
+  until an extrusion exists. Sketch shortcuts and merge actions are mode-gated.
+  Finish sketch shifts left of the open inspector, including at 720px.
+* The actual GL harness exposed a pre-existing dangling reference: its locally
+  scoped screenshot path was captured by reference through nested timers, causing
+  invalid paths or heap corruption. The path is now copied through each timer.
+  `build/issue65-smoke.py` reproduced exit -6 before the correction and exit 0
+  with a real screenshot afterward (`issue65-part-smoke.log`, `issue65-part.png`).
+* The 2D-only build passes `qml_test` and `qml_smoke` (`issue65-2d.log`).
+  The expanded modeling QML scenario covers overview/cancel/confirmation/history,
+  compact navigation, open contours, source input gating and inspector placement.
+* No core model, solver or project format change belongs to this increment.
+  Source restructuring with a committed extrusion retains the M02 rejection
+  behavior; transactional multi-sketch editing is a later modeling milestone.
+* Final verification: Release 316/316 (`issue65-release-final.log`),
+  Debug/Werror 316/316 (`issue65-werror-final.log`); real main-app GL smoke
+  exit 0 with screenshot (`issue65-part-smoke.log`). Antora and diff checks pass.
+  Independent review rechecked both fixes and found no remaining actionable
+  findings. Desktop evidence does not establish Android/touch acceptance.

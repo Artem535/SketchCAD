@@ -63,7 +63,7 @@ encoding preserves round-trip double precision and rejects NaN/infinity. Records
 }
 ----
 
-All listed root fields are required. `version` is an integer; versions above 2 fail with an explicit unsupported-version error. Readers support v1 and v2.
+All listed root fields are required. `version` is an integer; versions above 4 fail with an explicit unsupported-version error. Readers support v1 through v4.
 Unknown or duplicate keys, duplicate IDs, unknown entity/constraint kinds and trailing non-whitespace data are rejected.
 Schema v1 is strict: extensions require a new version with an explicit conversion, not silent data dropping.
 Schema v2 (U12, issue #59) has the same record shapes, adding only the endpoint-tangency tags described below.
@@ -103,6 +103,69 @@ Validate kind/argument combinations, dimension ranges, point-line distance side,
 placement eligibility against the model contracts. Fix targets, internal tangency and distance sides must
 be restored directly; recomputing them from current coordinates loses the stored intent.
 Reference dimensions retain their flag and annotation data, and do not become solver input after load.
+
+== Modeled formats v3 and v4
+
+V3 (M02, #63) extends the v1/v2 root with one required `extrusion` object:
+`{"kind":"extrusion","height":10}`. Its height is finite in (1e-5, 1e6] mm;
+direction is fixed +Z. The source uses the same entity and constraint payload
+(including v2 bindings). Write v3 only for a single sketch/extrusion without a
+feature chain. The source must form one valid face, including inner holes.
+
+V4 (M05, #67) stores an ordered feature chain instead of root sketch records.
+All root fields below are required; the example illustrates the envelope only
+(a valid chain contains at least its base sketch).
+
+[source,json]
+----
+{
+  "format": "SketchCAD",
+  "version": 4,
+  "units": "mm",
+  "revision": "42",
+  "next_feature_id": "8",
+  "features": []
+}
+----
+
+Each feature has a positive canonical-decimal string `id` and a `kind`:
+
+[cols="1,3",options="header"]
+|===
+|kind |Additional required fields
+|`sketch` |`support` (solid feature ID; `"0"` means global XY), `sketch` (nested v1/v2 project object)
+|`extrusion` |`source` (sketch feature ID), `height` (finite mm)
+|`through_cut` |`source` (sketch feature ID), `body` (current solid feature ID)
+|===
+
+Nested sketches must be v1/v2, have revision `"0"`, use mm and pass the existing
+strict snapshot/constraint checks. V3/v4 nesting is forbidden. Each sketch has
+its own local entity/constraint ID namespace and `next_id`; feature IDs are a
+separate namespace. `next_feature_id` exceeds every stored feature ID; zero means
+exhaustion. Both entity and feature watermarks retain consumed/deleted/undone IDs.
+Active sketch selection and history are not serialized.
+If Undo restores a pre-promotion state after feature IDs were consumed, Save
+encodes an equivalent v4 root sketch/optional extrusion with the retained
+watermark. Saving does not itself add a history step or modify the live model.
+
+The first feature is a global XY sketch. After terminal operation removal, a
+base-only v4 chain retains its feature allocator watermark. Otherwise a single
+base extrusion consumes it;
+subsequent supported sketches refer to the current solid's semantic top plane,
+and a through-cut consumes a supported profile and the current body. References
+are backward and type-checked; cycles, duplicate IDs, missing/stale references,
+branching extrusions and invalid profiles are rejected. Supported local XY is
+centered on the supporting body's bounding-box center at its maximum Z (M04).
+This is not persistent naming of arbitrary OCCT faces.
+
+Unknown/missing/duplicate fields and invalid values fail for every record. The
+64 MiB byte and depth16 bounds apply to the complete JSON tree. The 200,000 record
+bound is aggregate: feature records plus all nested entity/constraint records.
+Structural checks remain Qt/OCCT-free; a modeling build additionally rebuilds and
+validates the full solid chain before installing an opened/restored document.
+A build without the modeling backend rejects v3/v4 rather than dropping features.
+Recovery uses the same codec and preserves the committed chain, ignoring a live
+gesture. Encoding without a chain retains the v1/v2/v3 behavior described above.
 
 == Validation and installation
 
@@ -176,6 +239,31 @@ project content in v1. Test seams, internal function names, error enums and fiel
 are left to implementation. Autosave and Android storage-provider integration remain separate tasks.
 
 == Codec references
+
+== Version 6: all-edge solid fillet
+
+Projects containing an all-edge fillet use version 6. The ordered feature
+`{"id":"…","kind":"fillet_all","body":"…","radius":number}`
+references the immediately preceding solid and uses a finite positive radius
+in millimetres. The selector means all edges at rebuild time, not OCCT edge
+indices. Version 6 retains version 5 sketch supports and the same envelope;
+versions 1–5 remain readable. Files without this feature continue to use their
+existing format version. Earlier applications cannot open version 6.
+
+== Version 7: selected-edge solid fillet
+
+Projects containing a selected-edge fillet use version 7. The ordered feature
+`{"id":"…","kind":"fillet_edges","body":"…","radius":number,"edges":[[6 numbers],…]}`
+references the immediately preceding solid, uses a finite positive radius in
+millimetres and a non-empty list of edge references. Each reference is six
+numbers: the endpoints of an axis-aligned straight edge normalized to the
+body's bounding box and ordered lexicographically, so the reference follows
+proportional resizing. Rebuild rejects missing, ambiguous or duplicate
+references instead of substituting another edge. Version 7 retains version 6
+and the same envelope; versions 1–6 remain readable, and files without this
+feature keep version 5 or 6. Every reference counts toward the record limit;
+each reference value must be a finite number. Earlier applications cannot
+open version 7.
 
 * https://github.com/getml/reflect-cpp[reflect-cpp official repository].
 * https://rfl.getml.com/processors/[Processors: NoExtraFields and missing/optional fields].
