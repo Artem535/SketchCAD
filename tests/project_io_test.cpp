@@ -20,7 +20,7 @@ std::string changed(std::string s, std::string_view a, std::string_view b) {
 TEST(ProjectIo, EmptyAndFutureFixture) {
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decode_project(empty)));
   EXPECT_EQ(std::get<ProjectError>(decode_project(
-                changed(empty, "\"version\":1", "\"version\":8"))),
+                changed(empty, "\"version\":1", "\"version\":9"))),
             ProjectError::kUnsupportedVersion);
 }
 TEST(ProjectIo, RoundTripEveryPersistentField) {
@@ -200,6 +200,53 @@ TEST(ProjectIo, RejectsSelectedEdgeFilletViolations) {
         << value;
 }
 
+TEST(ProjectIo, BoundedCutRoundTripAtVersionEight) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  Sketch top;
+  const auto center = top.create_point({0, 0});
+  ASSERT_TRUE(center);
+  ASSERT_TRUE(top.create_circle(*center, 3));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartSketch{top, SketchSupport::body(2, BodyFace::kTop)}},
+                       {4, PartBoundedCut{3, 2, 1.5}},
+                       {5, PartFilletAllEdges{4, 1}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 6});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":8"), std::string::npos);
+  EXPECT_NE(encoded->find("\"kind\":\"cut_depth\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, RejectsBoundedCutViolations) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  Sketch top;
+  const auto center = top.create_point({0, 0});
+  ASSERT_TRUE(center);
+  ASSERT_TRUE(top.create_circle(*center, 3));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartSketch{top, SketchSupport::body(2, BodyFace::kTop)}},
+                       {4, PartBoundedCut{3, 2, 1.5}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 5});
+  ASSERT_TRUE(encoded);
+  const std::vector<std::string> bad = {
+      changed(*encoded, "\"version\":8", "\"version\":7"),
+      changed(*encoded, "\"depth\":1.5", "\"depth\":0"),
+      changed(*encoded, "\"depth\":1.5", "\"depth\":-1"),
+      changed(*encoded, "\"depth\":1.5", "\"depth\":\"x\""),
+      changed(*encoded, "\"depth\":1.5", "\"depth\":1e999"),
+      changed(*encoded, ",\"depth\":1.5", "")};
+  for (const auto& value : bad)
+    EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(value)))
+        << value;
+}
+
 TEST(ProjectIo, RecordAndByteBoundaries) {
   std::string bytes = empty;
   bytes.insert(bytes.size() - 1,
@@ -265,7 +312,7 @@ TEST(ProjectIo, RejectsSideBeforeNarrowing) {
 }
 TEST(ProjectIo, FutureEnvelopeDoesNotRequireVersionOneFields) {
   const std::string future =
-      R"({"format":"SketchCAD","version":8,"future_field":true})";
+      R"({"format":"SketchCAD","version":9,"future_field":true})";
   const auto decoded = decode_project(future);
   ASSERT_TRUE(std::holds_alternative<ProjectError>(decoded));
   EXPECT_EQ(std::get<ProjectError>(decoded), ProjectError::kUnsupportedVersion);

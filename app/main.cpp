@@ -119,6 +119,69 @@ int main(int argc, char** argv) {
       });
     });
   }
+  // Real-GL harness for a bounded top cut (bounded-cut.adoc): extrudes a box,
+  // draws a top circle, previews depth 2, edits it to depth 4 and commits.
+  // Offscreen controller/QML tests do not replace this renderer run.
+  const int bounded_at = app.arguments().indexOf("--bounded-cut-smoke");
+  if (bounded_at >= 0 && bounded_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[bounded_at + 1];
+    QTimer::singleShot(600, &app, [&, shot] {
+      controller.set_snap_enabled(false);
+      controller.set_tool("rectangle");
+      for (const QPointF p : {controller.screen_of(10, 10),
+                              controller.screen_of(60, 30)}) {
+        controller.press(p.x(), p.y());
+        controller.release(p.x(), p.y());
+      }
+      const bool entered = QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+                           main_window->property("partMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, entered] {
+        const bool base = part.begin_preview() && part.preview_height(16) &&
+                          part.confirm();
+        const double base_volume = part.volume();
+        const bool top = part.add_top_sketch();
+        const QString top_sketch = part.active_sketch();
+        controller.set_tool("circle");
+        for (const QPointF p : {controller.screen_of(0, 0),
+                                controller.screen_of(3, 0)}) {
+          controller.press(p.x(), p.y());
+          controller.release(p.x(), p.y());
+        }
+        const bool entered_again =
+            QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+            main_window->property("partMode").toBool();
+        const bool preview = part.begin_cut_depth(top_sketch, 2) &&
+                             part.can_confirm();
+        const double depth2 = part.volume();
+        const bool edited = part.preview_cut_depth(4) && part.volume() < depth2;
+        QTimer::singleShot(900, &app, [&, shot, entered, base, top,
+                                        entered_again, preview, edited,
+                                        base_volume] {
+          auto* loader = main_window->findChild<QObject*>("partPane");
+          auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                              : nullptr;
+          auto* view = pane ? pane->findChild<CadView*>("cadView") : nullptr;
+          const bool confirmed = part.confirm() && part.volume() < base_volume;
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const bool ok = entered && base && top && entered_again && preview &&
+                          edited && confirmed && saved && frames;
+          std::fprintf(stderr,
+                       "bounded smoke: enter=%d base=%d top=%d enter2=%d "
+                       "preview=%d edit=%d confirm=%d frames=%d saved=%d "
+                       "frame_count=%d error=%s\n",
+                       entered, base, top, entered_again, preview, edited,
+                       confirmed, frames, saved,
+                       view ? view->rendered_frames() : -1,
+                       view ? view->error().toUtf8().constData() : "no view");
+          app.exit(ok ? 0 : 8);
+        });
+      });
+    });
+  }
   // Real-GL harness for the part workflow (part-workflow.adoc): draws a
   // rectangle, previews and commits the extrusion, checks Undo/Redo and the
   // rendered camera, then exits with a status code. Offscreen checks in

@@ -61,6 +61,9 @@ void PartController::refresh() {
   clear_selection_state();
   if (previewing_ && preview_revision_ != document_.revision()) {
     previewing_ = false;
+    preview_cut_ = false;
+    preview_bounded_cut_ = false;
+    preview_fillet_ = false;
     candidate_.reset();
   }
   revision_seen_ = document_.revision();
@@ -96,6 +99,7 @@ bool PartController::begin_fillet(double radius) {
   candidate_definition_ = std::move(part);
   preview_revision_ = document_.revision();
   preview_cut_ = false;
+  preview_bounded_cut_ = false;
   preview_fillet_ = true;
   previewing_ = true;
   return preview_fillet(radius);
@@ -184,6 +188,7 @@ bool PartController::begin_fillet_edges(const QVariantList& edges) {
   candidate_definition_ = std::move(part);
   preview_revision_ = document_.revision();
   preview_cut_ = false;
+  preview_bounded_cut_ = false;
   preview_fillet_ = true;
   previewing_ = true;
   return preview_fillet(1);
@@ -210,6 +215,7 @@ bool PartController::begin_preview() {
   controller_.prepare_file_operation();
   preview_revision_ = document_.revision();
   preview_cut_ = false;
+  preview_bounded_cut_ = false;
   preview_fillet_ = false;
   previewing_ = true;
   input_height_ = document_.extrusion_height().value_or(10);
@@ -261,12 +267,18 @@ bool PartController::can_confirm() const {
 
 bool PartController::confirm() {
   if (!can_confirm()) return false;
+  const std::string label = preview_fillet_ ? "Fillet"
+      : preview_bounded_cut_ ? "Bounded cut"
+      : preview_cut_ ? "Through cut" : "Extrusion";
   const bool ok = candidate_definition_
-      ? document_.set_part(*candidate_definition_, preview_fillet_ ? "Fillet" : preview_cut_ ? "Through cut" : "Extrusion")
+      ? document_.set_part(*candidate_definition_, label)
       : document_.set_extrusion_height(input_height_);
   if (!ok) return false;
   clear_selection_state();
   previewing_ = false;
+  preview_cut_ = false;
+  preview_bounded_cut_ = false;
+  preview_fillet_ = false;
   candidate_.reset();
   candidate_definition_.reset();
   revision_seen_.reset();
@@ -277,6 +289,7 @@ bool PartController::confirm() {
 void PartController::cancel() {
   previewing_ = false;
   preview_cut_ = false;
+  preview_bounded_cut_ = false;
   preview_fillet_ = false;
   candidate_definition_.reset();
   candidate_.reset();
@@ -336,9 +349,13 @@ std::optional<sketchcad::Extrusion> PartController::build(
   auto result = sketchcad::rebuild_part(definition);
   if (auto* built = std::get_if<sketchcad::PartBuild>(&result)) return built->body;
   const auto& error = std::get<sketchcad::PartFailure>(result);
-  error_ = error.extrusion_error ? failure(*error.extrusion_error)
-      : tr("Не удалось перестроить операцию %1. Проверьте профиль и пересечение с телом.")
-            .arg(QString::number(error.feature));
+  if (error.reason == sketchcad::PartError::kInvalidDepth)
+    error_ = tr("Глубина должна быть больше 0 и меньше толщины тела по выбранной опоре.");
+  else if (error.extrusion_error)
+    error_ = failure(*error.extrusion_error);
+  else
+    error_ = tr("Не удалось перестроить операцию %1. Проверьте профиль и пересечение с телом.")
+                 .arg(QString::number(error.feature));
   return std::nullopt;
 }
 
@@ -454,6 +471,43 @@ bool PartController::edit_sketch(const QString& id) {
 }
 
 bool PartController::begin_cut(const QString& id) {
+  return begin_cut_impl(id, std::nullopt);
+}
+
+bool PartController::begin_cut_depth(const QString& id, double depth) {
+  if (!std::isfinite(depth) || depth <= 1e-5 || depth > 1e6) {
+    error_ = tr("Глубина должна быть больше 0,00001 и не больше 1000000 мм.");
+    emit changed();
+    return false;
+  }
+  return begin_cut_impl(id, depth);
+}
+
+bool PartController::preview_cut_depth(double depth) {
+  if (!previewing_ || !preview_cut_ || !preview_bounded_cut_ ||
+      !candidate_definition_ || document_.revision() != preview_revision_ ||
+      document_.gesture_active()) return false;
+  if (!std::isfinite(depth) || depth <= 1e-5 || depth > 1e6) {
+    error_ = tr("Глубина должна быть больше 0,00001 и не больше 1000000 мм.");
+    candidate_.reset();
+    publish();
+    emit changed();
+    return false;
+  }
+  auto& operation = candidate_definition_->features.back().operation;
+  auto* cut = std::get_if<sketchcad::PartBoundedCut>(&operation);
+  if (!cut) return false;
+  cut->depth = depth;
+  input_cut_depth_ = depth;
+  error_.clear();
+  candidate_ = build(*candidate_definition_);
+  publish();
+  emit changed();
+  return candidate_.has_value();
+}
+
+bool PartController::begin_cut_impl(const QString& id,
+                                    std::optional<double> depth) {
   clear_selection_state();
   if (!document_.part_definition()) return false;
   bool valid = false;
@@ -471,11 +525,17 @@ bool PartController::begin_cut(const QString& id) {
   if (!found) return false;
   const auto feature = document_.allocate_feature_id();
   if (!feature) return false;
-  part.features.push_back({*feature, sketchcad::PartThroughCut{source, tip}});
+  if (depth) {
+    part.features.push_back({*feature, sketchcad::PartBoundedCut{source, tip, *depth}});
+    input_cut_depth_ = *depth;
+  } else {
+    part.features.push_back({*feature, sketchcad::PartThroughCut{source, tip}});
+  }
   error_.clear();
   candidate_ = build(part);
   candidate_definition_ = std::move(part);
   preview_cut_ = true;
+  preview_bounded_cut_ = depth.has_value();
   previewing_ = true;
   preview_revision_ = document_.revision();
   publish();
@@ -534,6 +594,8 @@ QVariantList PartController::features() const {
           consumed = consumed || e->sketch == f.id;
         if (const auto* c = std::get_if<sketchcad::PartThroughCut>(&other.operation))
           consumed = consumed || c->sketch == f.id;
+        if (const auto* c = std::get_if<sketchcad::PartBoundedCut>(&other.operation))
+          consumed = consumed || c->sketch == f.id;
       }
     } else if (const auto* e = std::get_if<sketchcad::PartExtrusion>(&f.operation)) {
       kind = "extrusion";
@@ -546,6 +608,9 @@ QVariantList PartController::features() const {
       title = tr("Скругление · R%1 мм · рёбер: %2")
                   .arg(fillet->radius)
                   .arg(fillet->edges.size());
+    } else if (const auto* cut = std::get_if<sketchcad::PartBoundedCut>(&f.operation)) {
+      kind = "cut";
+      title = tr("Вырез %1 · %2 мм").arg(++cut_number).arg(cut->depth);
     } else {
       kind = "cut";
       title = tr("Вырез %1 · насквозь").arg(++cut_number);

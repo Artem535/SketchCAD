@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QtTest>
 #include <cmath>
+#include <limits>
 
 #include <TopExp_Explorer.hxx>
 
@@ -500,6 +501,63 @@ class PartControllerTest : public QObject {
     for (const auto& feature : features)
       if (const auto* s = std::get_if<sketchcad::PartSketch>(&feature.operation))
         if (s->support.is_body()) QCOMPARE(s->support.support, extrusion_id);
+  }
+  void bounded_cut_preview_depth_commit_and_reopen() {
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(16));
+    QVERIFY(part.confirm());
+    const double base = part.volume();
+    QVERIFY(part.add_top_sketch());
+    const auto top = part.active_sketch();
+    sketch.set_tool("circle");
+    for (const QPointF p : {sketch.screen_of(0, 0), sketch.screen_of(3, 0)}) {
+      sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+    }
+    const auto revision = sketch.document().revision();
+    QVERIFY(!part.begin_cut_depth(top, 0));
+    QVERIFY(!part.previewing());
+    QVERIFY(part.begin_cut_depth(top, 2));
+    QVERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("cut_depth"));
+    QCOMPARE(part.cut_depth(), 2.);
+    QVERIFY(part.can_confirm());
+    const double depth2 = part.volume();
+    QVERIFY(depth2 < base - 20);
+    QVERIFY(part.preview_cut_depth(4));
+    QCOMPARE(part.cut_depth(), 4.);
+    QVERIFY(part.volume() < depth2);
+    for (const double depth : {0., -1., std::numeric_limits<double>::quiet_NaN(),
+                               std::numeric_limits<double>::infinity(), 100.}) {
+      QVERIFY(!part.preview_cut_depth(depth));
+      QVERIFY(!part.can_confirm());
+    }
+    QCOMPARE(sketch.document().revision(), revision);
+    part.cancel();
+    QCOMPARE(part.volume(), base);
+    QVERIFY(part.begin_cut_depth(top, 2));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < base);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.volume(), base);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < base);
+    QTemporaryDir dir;
+    const auto url = QUrl::fromLocalFile(dir.filePath("bounded.sketchcad"));
+    session.request_save_as(); session.accept_file(url);
+    QVERIFY(!session.dirty());
+    SketchController reopened;
+    PartController reopened_part(reopened);
+    ProjectSession reopened_session(reopened);
+    reopened_session.request_open(); reopened_session.accept_file(url);
+    QVERIFY(std::abs(reopened_part.volume() - part.volume()) < 1e-4);
+    const auto& features = reopened.document().part_definition()->features;
+    QCOMPARE(std::get<sketchcad::PartBoundedCut>(features.back().operation).depth, 2.);
+    QVERIFY(reopened_part.features().back().toMap()["title"].toString().contains("2"));
   }
 };
 

@@ -29,12 +29,14 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   const auto invalid = ProjectError::kInvalidProject;
   // Version 4 stored a bare string support ("0" is global XY, anything else is
   // the semantic top plane). Version 5 stores an explicit support object.
-  // Version 6 adds the all-edge fillet; version 7 adds selected-edge fillets.
+  // Version 6 adds the all-edge fillet, version 7 selected-edge fillets and
+  // version 8 bounded-depth cuts.
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
-  if (version != 4 && version != 5 && version != 6 && version != 7) return invalid;
+  if (version != 4 && version != 5 && version != 6 && version != 7 &&
+      version != 8) return invalid;
   if (!shape(root, {{"format", T::kString}, {"version", T::kInteger},
                     {"units", T::kString}, {"revision", T::kString},
                     {"next_feature_id", T::kString}, {"features", T::kArray}}) ||
@@ -123,13 +125,22 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!source || !body) return invalid;
       part.features.push_back({*id, PartThroughCut{*source, *body}});
+    } else if (kind == "cut_depth" && version == 8) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"source", T::kString}, {"body", T::kString},
+                     {"depth", T::kNumber}})) return invalid;
+      const auto source = decimal(text(yyjson_obj_get(f, "source")));
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!source || !body) return invalid;
+      part.features.push_back({*id, PartBoundedCut{
+          *source, *body, yyjson_get_num(yyjson_obj_get(f, "depth"))}});
     } else if (kind == "fillet_all" && version >= 6) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"body", T::kString}, {"radius", T::kNumber}})) return invalid;
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!body) return invalid;
       part.features.push_back({*id, PartFilletAllEdges{*body, yyjson_get_num(yyjson_obj_get(f, "radius"))}});
-    } else if (kind == "fillet_edges" && version == 7) {
+    } else if (kind == "fillet_edges" && version >= 7) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"body", T::kString}, {"radius", T::kNumber},
                      {"edges", T::kArray}})) return invalid;
@@ -191,8 +202,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       [](const PartFeature& f) { return std::holds_alternative<PartFilletEdges>(f.operation); });
   const bool has_fillet = std::any_of(project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) { return std::holds_alternative<PartFilletAllEdges>(f.operation); });
+  const bool has_bounded = std::any_of(project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) { return std::holds_alternative<PartBoundedCut>(f.operation); });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_selected ? "7" : has_fillet ? "6" : "5") + ",\"units\":\"mm\",\"revision\":\"" +
+      std::string(has_bounded ? "8" : has_selected ? "7" : has_fillet ? "6" : "5") +
+      ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\",\"features\":[";
   bool first = true;
@@ -248,6 +262,13 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         ++records;
       }
       bytes += "]}";
+    } else if (const auto* cut = std::get_if<PartBoundedCut>(&f.operation)) {
+      char number[64];
+      const auto depth = std::to_chars(number, number + sizeof(number), cut->depth);
+      if (depth.ec != std::errc{}) return std::nullopt;
+      bytes += "cut_depth\",\"source\":\"" + std::to_string(cut->sketch) +
+               "\",\"body\":\"" + std::to_string(cut->body) +
+               "\",\"depth\":" + std::string(number, depth.ptr) + "}";
     } else {
       const auto& c = std::get<PartThroughCut>(f.operation);
       bytes += "through_cut\",\"source\":\"" + std::to_string(c.sketch) +

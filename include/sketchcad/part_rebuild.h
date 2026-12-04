@@ -16,6 +16,7 @@ enum class PartError {
   kInvalidReference,
   kUnsupportedSequence,
   kInvalidSketch,
+  kInvalidDepth,
   kNoBody,
   kKernelFailure,
   kInvalidSolid,

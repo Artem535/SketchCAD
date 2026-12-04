@@ -24,6 +24,7 @@ class PartController : public QObject {
   Q_PROPERTY(QString preview_kind READ preview_kind NOTIFY changed)
   Q_PROPERTY(int selected_edge_count READ selected_edge_count NOTIFY changed)
   Q_PROPERTY(QVariantList selected_edges READ selected_edges NOTIFY changed)
+  Q_PROPERTY(double cut_depth READ cut_depth NOTIFY changed)
  public:
   explicit PartController(SketchController&, QObject* parent = nullptr);
   ~PartController() override;
@@ -35,7 +36,12 @@ class PartController : public QObject {
   QString error() const { return error_; }
   QString active_sketch() const { return QString::number(document_.active_sketch()); }
   QVariantList features() const;
-  QString preview_kind() const { return preview_fillet_ ? "fillet" : preview_cut_ ? "cut" : "extrusion"; }
+  QString preview_kind() const {
+    if (preview_fillet_) return "fillet";
+    if (preview_cut_) return preview_bounded_cut_ ? "cut_depth" : "cut";
+    return "extrusion";
+  }
+  double cut_depth() const { return input_cut_depth_; }
   int selected_edge_count() const { return int(selected_edges_.size()); }
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
@@ -43,6 +49,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_body_sketch(const QString& face);
   Q_INVOKABLE bool edit_sketch(const QString& id);
   Q_INVOKABLE bool begin_cut(const QString& id);
+  Q_INVOKABLE bool begin_cut_depth(const QString& id, double depth);
+  Q_INVOKABLE bool preview_cut_depth(double depth);
   Q_INVOKABLE bool remove_feature(const QString& id);
   Q_INVOKABLE bool begin_preview();
   Q_INVOKABLE bool begin_fillet(double radius);
@@ -64,6 +72,7 @@ class PartController : public QObject {
   bool validate_part(const sketchcad::PartDefinition&);
   std::optional<sketchcad::Extrusion> build(const sketchcad::PartDefinition&);
   sketchcad::PartDefinition definition() const;
+  bool begin_cut_impl(const QString& id, std::optional<double> depth);
   static std::optional<sketchcad::EdgeReference> parse_edge_reference(
       const QVariantList& values);
   void clear_selection_state();
@@ -82,7 +91,9 @@ class PartController : public QObject {
   bool previewing_ = false;
   QString error_;
   bool preview_cut_ = false;
+  bool preview_bounded_cut_ = false;
   bool preview_fillet_ = false;
+  double input_cut_depth_ = 1;
   std::optional<sketchcad::PartDefinition> candidate_definition_;
   std::vector<sketchcad::EdgeReference> selected_edges_;
 };

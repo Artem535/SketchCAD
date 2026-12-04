@@ -268,6 +268,41 @@ class PartWorkflowQmlTest : public QObject {
     }
     click("finishSketch");
     QTRY_VERIFY(item("startCut"));
+    // Bounded-depth cut: preview, edit the depth, check compact layout and
+    // commit; undo it before the existing through-cut path.
+    QTRY_VERIFY(item("startBoundedCut"));
+    const double before_bounded = part.volume();
+    click("startBoundedCut");
+    QVERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("cut_depth"));
+    QTRY_VERIFY(item("cutDepth"));
+    QVERIFY(item("cutDepth")->isVisible());
+    QVERIFY(item("confirmCutDepth")->isVisible());
+    auto* depth = item("cutDepth");
+    depth->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_2);
+    QTRY_COMPARE(part.cut_depth(), 2.0);
+    QVERIFY(part.volume() < before_bounded);
+    auto* depth_manager = item("constructionManager");
+    window->resize(720, 480);
+    QTest::qWait(50);
+    for (const auto* name : {"cutDepth", "confirmCutDepth"}) {
+      auto* control = item(name);
+      QVERIFY(control);
+      const auto right = control->mapToScene(QPointF(control->width(), 0)).x();
+      const auto manager_right =
+          depth_manager->mapToScene(QPointF(depth_manager->width(), 0)).x();
+      QVERIFY2(right <= manager_right, name);
+    }
+    window->resize(1280, 800);
+    QTest::qWait(50);
+    click("confirmCutDepth");
+    QVERIFY(!part.previewing());
+    QVERIFY(part.volume() < before_bounded);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.volume(), before_bounded);
+    QTRY_VERIFY(item("startCut"));
     click("startCut");
     QVERIFY(part.previewing());
     QCOMPARE(part.preview_kind(), QStringLiteral("cut"));

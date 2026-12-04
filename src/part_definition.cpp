@@ -51,11 +51,19 @@ bool valid_part_definition(const PartDefinition& definition) {
         for (const double value : edge)
           if (!std::isfinite(value) || value < 0 || value > 1) return false;
       tip = f.id;
+    } else if (const auto* c = std::get_if<PartBoundedCut>(&f.operation)) {
+      const auto it = sketches.find(c->sketch);
+      if (!tip || c->body != tip || it == sketches.end() ||
+          !it->second->support.is_body() || it->second->support.support != c->body ||
+          !valid_extrusion_height(c->depth) || !profile(it->second->sketch))
+        return false;
+      tip = f.id;
     } else {
-      const auto& c = std::get<PartThroughCut>(f.operation);
-      const auto it = sketches.find(c.sketch);
-      if (!tip || c.body != tip || it == sketches.end() ||
-          !it->second->support.is_body() || it->second->support.support != c.body ||
+      const auto& through = std::get<PartThroughCut>(f.operation);
+      const auto it = sketches.find(through.sketch);
+      if (!tip || through.body != tip || it == sketches.end() ||
+          !it->second->support.is_body() ||
+          it->second->support.support != through.body ||
           !profile(it->second->sketch))
         return false;
       tip = f.id;

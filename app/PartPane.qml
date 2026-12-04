@@ -177,10 +177,21 @@ Rectangle {
                 visible: pane.selectedConstruction === "sketch"
                          && pane.selectedFeature && pane.selectedFeature.supported
                          && !pane.selectedFeature.consumed
-                text: qsTr("Вырезать")
+                text: qsTr("Насквозь")
                 Layout.preferredWidth: 64
                 onClicked: part.begin_cut(pane.selectedId)
             }
+
+                PartToolButton {
+                    objectName: "startBoundedCut"
+                    iconName: "dimension"
+                    visible: pane.selectedConstruction === "sketch"
+                             && pane.selectedFeature && pane.selectedFeature.supported
+                             && !pane.selectedFeature.consumed
+                    text: qsTr("Глубина")
+                    Layout.preferredWidth: 64
+                    onClicked: part.begin_cut_depth(pane.selectedId, 1)
+                }
             PartToolButton {
                 objectName: "removeFeature"
                 iconName: "delete"
@@ -235,7 +246,8 @@ Rectangle {
         Layout.minimumWidth: 0
         spacing: 6
         Label {
-            text: part.previewing ? (part.preview_kind === "cut" ? qsTr("Вырез — предпросмотр")
+            text: part.previewing ? (part.preview_kind === "cut_depth" ? qsTr("Вырез на глубину — предпросмотр")
+                                      : part.preview_kind === "cut" ? qsTr("Вырез — предпросмотр")
                                       : part.preview_kind === "fillet" ? qsTr("Скругление — предпросмотр")
                                       : qsTr("Выдавливание — предпросмотр"))
                                   : qsTr("Построение детали")
@@ -454,6 +466,27 @@ Rectangle {
                 color: pane.mutedC
             }
             Label {
+                visible: part.previewing && part.preview_kind === "cut_depth"
+                text: qsTr("Глубина, мм")
+                color: pane.mutedC
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: cutDepth
+                objectName: "cutDepth"
+                visible: part.previewing && part.preview_kind === "cut_depth"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+                text: "1"
+                onTextEdited: {
+                    const value = Number(text.replace(",", "."))
+                    if (!Number.isNaN(value)) part.preview_cut_depth(value)
+                }
+                onAccepted: confirmCutDepth.clicked()
+            }
+            Label {
                 visible: part.previewing && part.preview_kind === "extrusion"
                 text: qsTr("Высота, мм")
                 color: pane.mutedC
@@ -493,6 +526,16 @@ Rectangle {
                 Button {
                     objectName: "confirmCut"
                     visible: part.previewing && part.preview_kind === "cut"
+                    enabled: part.can_confirm
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Применить")
+                    onClicked: part.confirm()
+                }
+                Button {
+                    id: confirmCutDepth
+                    objectName: "confirmCutDepth"
+                    visible: part.previewing && part.preview_kind === "cut_depth"
                     enabled: part.can_confirm
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -599,6 +642,8 @@ Rectangle {
             // Do not rebind on each keystroke (it would destroy decimal input).
             if (!heightInput.activeFocus || part.previewing !== pane.wasPreviewing)
                 heightInput.text = String(part.height)
+            if (!cutDepth.activeFocus || !part.previewing)
+                cutDepth.text = String(part.cut_depth)
             pane.wasPreviewing = part.previewing
         }
     }

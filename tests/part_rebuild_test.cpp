@@ -406,5 +406,47 @@ TEST(PartRebuild, RejectsBranchedAndUnsupportedSpatialChains) {
   expect_failure(bad, 3, PartError::kInvalidReference);
 }
 
+TEST(PartRebuild, BoundedTopCutRemovesExactVolumeAndTracksResize) {
+  PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 16}},
+                       {3, PartSketch{circle(), SketchSupport::body(2, BodyFace::kTop)}},
+                       {4, PartBoundedCut{3, 2, 2}}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  const double pocket = 36 * std::numbers::pi_v<double> * 2;
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 60 * 40 * 16 - pocket, 1e-4);
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(80, 40);
+  std::get<PartExtrusion>(part.features[1].operation).height = 24;
+  ASSERT_FALSE(model.update(part));
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 80 * 40 * 24 - pocket, 1e-4);
+  const auto* last_good = model.snapshot();
+  auto& cut = std::get<PartBoundedCut>(part.features.back().operation);
+  for (const double depth : {0., -2., std::numeric_limits<double>::quiet_NaN(),
+                             std::numeric_limits<double>::infinity(), 24., 100.}) {
+    cut.depth = depth;
+    const auto failure = model.update(part);
+    ASSERT_TRUE(failure);
+    EXPECT_EQ(failure->reason, PartError::kInvalidDepth);
+    EXPECT_EQ(model.snapshot(), last_good);
+  }
+}
+
+TEST(PartRebuild, BoundedSidePocketUsesInwardSupportNormal) {
+  PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 16}},
+                       {3, PartSketch{circle(), SketchSupport::body(2, BodyFace::kRight)}},
+                       {4, PartBoundedCut{3, 2, 5}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.volume, 60 * 40 * 16 - 36 * std::numbers::pi_v<double> * 5, 1e-4);
+  BRepClass3d_SolidClassifier classifier(body.shape);
+  classifier.Perform(gp_Pnt(57, 20, 8), 1e-7);
+  EXPECT_EQ(classifier.State(), TopAbs_OUT);
+  classifier.Perform(gp_Pnt(54, 20, 8), 1e-7);
+  EXPECT_EQ(classifier.State(), TopAbs_IN);
+}
+
 }  // namespace
 }  // namespace sketchcad

@@ -36,6 +36,18 @@ namespace {
 
 constexpr double kThroughPadding = 1e-4;
 
+TopoDS_Face lower_profile(const Extrusion& unit) {
+  for (TopExp_Explorer it(unit.shape, TopAbs_FACE); it.More(); it.Next()) {
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(it.Current(), box, false, false);
+    double xmin, ymin, zmin, xmax, ymax, zmax;
+    box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    if (std::abs(zmin) <= 1e-7 && std::abs(zmax) <= 1e-7)
+      return TopoDS::Face(it.Current().Oriented(TopAbs_FORWARD));
+  }
+  return {};
+}
+
 std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   if (shape.IsNull() || !BRepCheck_Analyzer(shape).IsValid()) return std::nullopt;
   int solids = 0;
@@ -63,17 +75,7 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
 // Z-aligned body is being cut.
 TopoDS_Shape through_tool(const Extrusion& unit, const SketchFrame& frame,
                           const Extrusion& body) {
-  TopoDS_Face profile;
-  for (TopExp_Explorer it(unit.shape, TopAbs_FACE); it.More(); it.Next()) {
-    Bnd_Box box;
-    BRepBndLib::AddOptimal(it.Current(), box, false, false);
-    double xmin, ymin, zmin, xmax, ymax, zmax;
-    box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
-    if (std::abs(zmin) <= 1e-7 && std::abs(zmax) <= 1e-7) {
-      profile = TopoDS::Face(it.Current().Oriented(TopAbs_FORWARD));
-      break;
-    }
-  }
+  const TopoDS_Face profile = lower_profile(unit);
   if (profile.IsNull()) return {};
   // Extent of the body measured along the cutting direction.
   double low = std::numeric_limits<double>::infinity();
@@ -110,6 +112,29 @@ TopoDS_Shape through_tool(const Extrusion& unit, const SketchFrame& frame,
   placement.SetValues(frame.u[0], frame.v[0], frame.normal[0], lower[0],
                       frame.u[1], frame.v[1], frame.normal[1], lower[1],
                       frame.u[2], frame.v[2], frame.normal[2], lower[2]);
+  BRepBuilderAPI_Transform transform(prism.Shape(), placement, true);
+  if (!transform.IsDone()) return {};
+  return transform.Shape();
+}
+
+TopoDS_Shape bounded_tool(const Extrusion& unit, const SketchFrame& frame,
+                          double depth) {
+  if (!std::isfinite(depth) || depth <= 0) return {};
+  const TopoDS_Face profile = lower_profile(unit);
+  if (profile.IsNull()) return {};
+  const double span = depth + kThroughPadding;
+  BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, span), true);
+  if (!prism.IsDone()) return {};
+  // Start slightly outside the support face and finish exactly at the requested
+  // depth inward. Local +Z maps to -normal, so the tool never grows outward.
+  const WorldPoint start = {
+      frame.origin[0] + frame.normal[0] * kThroughPadding,
+      frame.origin[1] + frame.normal[1] * kThroughPadding,
+      frame.origin[2] + frame.normal[2] * kThroughPadding};
+  gp_Trsf placement;
+  placement.SetValues(frame.u[0], frame.v[0], -frame.normal[0], start[0],
+                      frame.u[1], frame.v[1], -frame.normal[1], start[1],
+                      frame.u[2], frame.v[2], -frame.normal[2], start[2]);
   BRepBuilderAPI_Transform transform(prism.Shape(), placement, true);
   if (!transform.IsDone()) return {};
   return transform.Shape();
@@ -268,19 +293,59 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         result.body = std::move(*candidate);
         result.tip = feature.id;
         solids.insert(feature.id);
-      } else {
-        const auto& cut = std::get<PartThroughCut>(feature.operation);
-        const auto source = sketches.find(cut.sketch);
-        if (source == sketches.end() || !solids.contains(cut.body))
+      } else if (const auto* cut = std::get_if<PartBoundedCut>(&feature.operation)) {
+        const auto source = sketches.find(cut->sketch);
+        if (source == sketches.end() || !solids.contains(cut->body))
           return fail(PartError::kInvalidReference);
-        if (cut.body != result.tip || !source->second->support.is_body() ||
-            source->second->support.support != cut.body)
+        if (cut->body != result.tip || !source->second->support.is_body() ||
+            source->second->support.support != cut->body)
+          return fail(PartError::kUnsupportedSequence);
+        const auto& frame = frames.at(cut->sketch);
+        const auto& bounds = result.body.bounds;
+        const double extent =
+            std::abs(frame.normal[0]) * (bounds[3] - bounds[0]) +
+            std::abs(frame.normal[1]) * (bounds[4] - bounds[1]) +
+            std::abs(frame.normal[2]) * (bounds[5] - bounds[2]);
+        if (!std::isfinite(cut->depth) || cut->depth <= 0 ||
+            !std::isfinite(extent) || cut->depth >= extent - 1e-6)
+          return fail(PartError::kInvalidDepth);
+        const auto unit = extrude(source->second->sketch, 1);
+        if (const auto* error = std::get_if<ExtrusionError>(&unit))
+          return fail(PartError::kInvalidSketch, *error);
+        const auto tool = bounded_tool(std::get<Extrusion>(unit), frame,
+                                       cut->depth);
+        if (tool.IsNull()) return fail(PartError::kKernelFailure);
+        BRepAlgoAPI_Cut operation;
+        operation.SetNonDestructive(true);
+        NCollection_List<TopoDS_Shape> arguments, tools;
+        arguments.Append(result.body.shape);
+        tools.Append(tool);
+        operation.SetArguments(arguments);
+        operation.SetTools(tools);
+        operation.Build();
+        if (!operation.IsDone() || operation.HasErrors())
+          return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate) return fail(PartError::kInvalidSolid);
+        const double threshold = std::max(1e-6, result.body.volume * 1e-10);
+        if (result.body.volume - candidate->volume <= threshold)
+          return fail(PartError::kIneffectiveCut);
+        result.body = std::move(*candidate);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else {
+        const auto& through = std::get<PartThroughCut>(feature.operation);
+        const auto source = sketches.find(through.sketch);
+        if (source == sketches.end() || !solids.contains(through.body))
+          return fail(PartError::kInvalidReference);
+        if (through.body != result.tip || !source->second->support.is_body() ||
+            source->second->support.support != through.body)
           return fail(PartError::kUnsupportedSequence);
         const auto unit = extrude(source->second->sketch, 1);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);
         const auto tool = through_tool(std::get<Extrusion>(unit),
-                                       frames.at(cut.sketch), result.body);
+                                       frames.at(through.sketch), result.body);
         if (tool.IsNull()) return fail(PartError::kKernelFailure);
         BRepAlgoAPI_Cut operation;
         // Boolean preparation must not modify topology of the input body.

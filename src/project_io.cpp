@@ -217,8 +217,8 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     if (!yyjson_is_uint(version)) return invalid;
     const auto format_version = yyjson_get_uint(version);
     // V4 stores the ordered feature chain; V5 adds explicit sketch supports,
-    // V6 the all-edge fillet and V7 selected-edge fillets.
-    if (format_version >= 4 && format_version <= 7)
+    // V6 the all-edge fillet, V7 selected-edge fillets and V8 bounded cuts.
+    if (format_version >= 4 && format_version <= 8)
       return decode_part_project(root);
     if (format_version != 1 && format_version != 2 && format_version != 3)
       return ProjectError::kUnsupportedVersion;

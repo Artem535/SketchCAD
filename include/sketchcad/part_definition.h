@@ -63,6 +63,14 @@ struct PartThroughCut {
   bool operator==(const PartThroughCut&) const = default;
 };
 
+// Cuts a pocket of finite depth from the support plane inward along -normal.
+struct PartBoundedCut {
+  FeatureId sketch;
+  FeatureId body;
+  double depth;
+  bool operator==(const PartBoundedCut&) const = default;
+};;
+
 struct PartFilletAllEdges {
   FeatureId body;
   double radius;
@@ -80,8 +88,8 @@ struct PartFilletEdges {
 
 struct PartFeature {
   FeatureId id;
-  std::variant<PartSketch, PartExtrusion, PartThroughCut, PartFilletAllEdges,
-               PartFilletEdges>
+  std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
+               PartFilletAllEdges, PartFilletEdges>
       operation;
   bool operator==(const PartFeature&) const = default;
 };
