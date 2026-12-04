@@ -20,7 +20,7 @@ std::string changed(std::string s, std::string_view a, std::string_view b) {
 TEST(ProjectIo, EmptyAndFutureFixture) {
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decode_project(empty)));
   EXPECT_EQ(std::get<ProjectError>(decode_project(
-                changed(empty, "\"version\":1", "\"version\":3"))),
+                changed(empty, "\"version\":1", "\"version\":8"))),
             ProjectError::kUnsupportedVersion);
 }
 TEST(ProjectIo, RoundTripEveryPersistentField) {
@@ -137,6 +137,69 @@ TEST(ProjectIo, RejectsMissingNullableAndInvalidGeometry) {
     EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(value)))
         << value;
 }
+TEST(ProjectIo, FilletFeatureRoundTrip) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}, {3, PartFilletAllEdges{2, 2}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, SelectedEdgeFilletRoundTrip) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartFilletEdges{2, 2, {{0, 0, 0, 0, 0, 1}}}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":7"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, MixedFilletsRoundTripAtVersionSeven) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}, {3, PartFilletAllEdges{2, 1}},
+                       {4, PartFilletEdges{3, 2, {{0, 0, 0, 0, 0, 1}}}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 5});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":7"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, RejectsSelectedEdgeFilletViolations) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartFilletEdges{2, 2, {{0, 0, 0, 0, 0, 1}}}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  const std::vector<std::string> bad = {
+      changed(*encoded, "\"version\":7", "\"version\":6"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,1,2]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,\"x\"]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,1e999]]")};
+  for (const auto& value : bad)
+    EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(value)))
+        << value;
+}
+
 TEST(ProjectIo, RecordAndByteBoundaries) {
   std::string bytes = empty;
   bytes.insert(bytes.size() - 1,
@@ -202,7 +265,7 @@ TEST(ProjectIo, RejectsSideBeforeNarrowing) {
 }
 TEST(ProjectIo, FutureEnvelopeDoesNotRequireVersionOneFields) {
   const std::string future =
-      R"({"format":"SketchCAD","version":3,"future_field":true})";
+      R"({"format":"SketchCAD","version":8,"future_field":true})";
   const auto decoded = decode_project(future);
   ASSERT_TRUE(std::holds_alternative<ProjectError>(decoded));
   EXPECT_EQ(std::get<ProjectError>(decoded), ProjectError::kUnsupportedVersion);
@@ -318,4 +381,170 @@ TEST(ProjectIo, VersionOneAndTwoBackwardCompatibility) {
   EXPECT_NE(encoded->find("\"version\":1"), std::string::npos);
   EXPECT_TRUE(std::holds_alternative<ProjectData>(decode_project(
       changed(empty, "\"version\":1", "\"version\":2"))));
+}
+
+TEST(ProjectIo, VersionThreePersistsExtrusionAndRejectsMalformedOperation) {
+  ProjectData project;
+  ASSERT_TRUE(project.sketch.create_rectangle({0, 0}, 50, 20));
+  project.extrusion_height = 10;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":3"), std::string::npos);
+  auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  EXPECT_EQ(std::get<ProjectData>(decoded).extrusion_height, 10);
+  EXPECT_EQ(std::get<ProjectData>(decoded).sketch, project.sketch);
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(
+      changed(*encoded, "\"height\":10", "\"height\":-1"))));
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(
+      changed(*encoded, "\"kind\":\"extrusion\"", "\"kind\":\"unknown\""))));
+  project.extrusion_height.reset();
+  const auto source_only = encode_project(project);
+  ASSERT_TRUE(source_only);
+  EXPECT_EQ(source_only->find("extrusion"), std::string::npos);
+  EXPECT_NE(source_only->find("\"version\":1"), std::string::npos);
+}
+
+TEST(ProjectIo, VersionFourRetainsFeatureChainAndRejectsBrokenLinks) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 60, 40));
+  Sketch hole;
+  const auto center = hole.create_point({0, 0});
+  ASSERT_TRUE(center);
+  ASSERT_TRUE(hole.create_circle(*center, 6));
+  ProjectData project{base, 42, 16};
+  project.part = PartDefinition{{{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+                                {2, PartExtrusion{1, 16}},
+                                {3, PartSketch{hole, SketchSupport::body(2, BodyFace::kTop)}},
+                                {4, PartThroughCut{3, 2}}}};
+  project.next_feature_id = 8;
+  const auto bytes = encode_project(project);
+  ASSERT_TRUE(bytes);
+  EXPECT_NE(bytes->find("\"version\":5"), std::string::npos);
+  const auto decoded = decode_project(*bytes);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& actual = std::get<ProjectData>(decoded);
+  EXPECT_EQ(actual.part, project.part);
+  EXPECT_EQ(actual.next_feature_id, 8u);
+  EXPECT_EQ(actual.extrusion_height, 16);
+  EXPECT_EQ(actual.sketch, base);
+  EXPECT_EQ(actual.revision, 42u);
+  for (const auto& bad : {
+      changed(*bytes, "\"next_feature_id\":\"8\"", "\"next_feature_id\":\"4\""),
+      changed(*bytes, "\"body\":\"2\"", "\"body\":\"99\""),
+      changed(*bytes, "\"face\":\"top\"", "\"face\":\"up\""),
+      changed(*bytes, "\"plane\":\"xy\"", "\"plane\":\"zw\""),
+      changed(*bytes, "\"kind\":\"body\"", "\"kind\":\"surface\""),
+      changed(*bytes, "\"kind\":\"through_cut\"", "\"kind\":\"unknown\"")}) {
+    EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(bad))) << bad;
+  }
+}
+
+TEST(ProjectIo, VersionFiveRoundTripsEverySupportKind) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 60, 40));
+  Sketch circle;
+  const auto center = circle.create_point({0, 0});
+  ASSERT_TRUE(center);
+  ASSERT_TRUE(circle.create_circle(*center, 6));
+
+  const auto plane_case = [&](SketchPlane plane) {
+    ProjectData project{base, 7, 16};
+    project.part = PartDefinition{{
+        {1, PartSketch{base, SketchSupport::plane(plane)}},
+        {2, PartExtrusion{1, 16}}}};
+    project.next_feature_id = 3;
+    const auto bytes = encode_project(project);
+    ASSERT_TRUE(bytes);
+    EXPECT_NE(bytes->find("\"version\":5"), std::string::npos);
+    const auto decoded = decode_project(*bytes);
+    ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+    EXPECT_EQ(std::get<ProjectData>(decoded).part, project.part);
+  };
+  plane_case(SketchPlane::kXy);
+  plane_case(SketchPlane::kXz);
+  plane_case(SketchPlane::kYz);
+
+  for (const BodyFace face : {BodyFace::kTop, BodyFace::kBottom, BodyFace::kFront,
+                              BodyFace::kBack, BodyFace::kRight, BodyFace::kLeft}) {
+    ProjectData project{base, 7, 16};
+    project.part = PartDefinition{{
+        {1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+        {2, PartExtrusion{1, 16}},
+        {3, PartSketch{circle, SketchSupport::body(2, face)}},
+        {4, PartThroughCut{3, 2}}}};
+    project.next_feature_id = 5;
+    const auto bytes = encode_project(project);
+    ASSERT_TRUE(bytes);
+    const auto decoded = decode_project(*bytes);
+    ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+    EXPECT_EQ(std::get<ProjectData>(decoded).part, project.part);
+  }
+}
+
+TEST(ProjectIo, VersionFourFileConvertsToTopSupportAndXyPlane) {
+  // A v4 file as written before M06: support "0" means global XY, other values
+  // mean the semantic top plane. The base profile must form one closed face.
+  auto rectangle = [] {
+    Sketch s;
+    s.create_rectangle({0, 0}, 60, 40);
+    return s;
+  };
+  const auto base_bytes = encode_project({rectangle(), 0});
+  ASSERT_TRUE(base_bytes);
+  auto circle_sketch = [] {
+    Sketch s;
+    const auto center = s.create_point({0, 0});
+    if (center) s.create_circle(*center, 6);
+    return s;
+  };
+  const auto hole_bytes = encode_project({circle_sketch(), 0});
+  ASSERT_TRUE(hole_bytes);
+  const std::string v4 =
+      R"v4({"format":"SketchCAD","version":4,"units":"mm","revision":"9",)v4"
+      R"v4("next_feature_id":"4","features":[)v4"
+      R"v4({"id":"1","kind":"sketch","support":"0","sketch":)v4" + *base_bytes +
+      R"v4(},)v4"
+      R"v4({"id":"2","kind":"extrusion","source":"1","height":16},)v4"
+      R"v4({"id":"3","kind":"sketch","support":"2","sketch":)v4" + *hole_bytes +
+      "}]}";
+  const auto decoded = decode_project(v4);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded)) << "v4 must stay readable";
+  const auto& part = *std::get<ProjectData>(decoded).part;
+  ASSERT_EQ(part.features.size(), 3u);
+  EXPECT_EQ(std::get<PartSketch>(part.features[0].operation).support,
+            SketchSupport::plane(SketchPlane::kXy));
+  EXPECT_EQ(std::get<PartSketch>(part.features[2].operation).support,
+            SketchSupport::body(2, BodyFace::kTop));
+}
+
+TEST(ProjectIo, VersionFiveRejectsIllegalSupportOrdering) {
+  const std::string sketch = R"j({"format":"SketchCAD","version":1,"units":"mm",)"
+      R"j("revision":"0","next_id":"1","entities":[],"constraints":[]})j";
+  const auto encode_chain = [&](std::string first, std::string second) {
+    return std::string(R"j({"format":"SketchCAD","version":5,"units":"mm",)"
+        R"j("revision":"1","next_feature_id":"3","features":[)j") +
+        first + "," + second + "]}";
+  };
+  const auto sketch_feature = [&](std::string support) {
+    return R"j({"id":"1","kind":"sketch","support":)j" + support +
+           R"j(,"sketch":)j" + sketch + "}";
+  };
+  // A datum-plane sketch may not follow a solid.
+  const auto branched = std::string(R"j({"format":"SketchCAD","version":5,"units":"mm",)"
+      R"j("revision":"1","next_feature_id":"3","features":[)j") +
+      sketch_feature(R"j({"kind":"plane","plane":"xy"})j") + "," +
+      R"j({"id":"2","kind":"sketch","support":{"kind":"plane","plane":"xz"},"sketch":)j" +
+      sketch + "}]}";
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(branched)));
+  // A body support on the very first feature has no preceding solid.
+  const auto orphan = encode_chain(
+      sketch_feature(R"j({"kind":"body","body":"1","face":"top"})j"),
+      R"j({"id":"2","kind":"extrusion","source":"1","height":16})j");
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(orphan)));
+  // A support object with an extra field is not accepted silently.
+  const auto extra = encode_chain(
+      sketch_feature(R"j({"kind":"plane","plane":"xy","extra":"1"})j"),
+      R"j({"id":"2","kind":"extrusion","source":"1","height":16})j");
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(extra)));
 }

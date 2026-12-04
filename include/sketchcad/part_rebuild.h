@@ -1,0 +1,64 @@
+#pragma once
+
+#include <array>
+#include <map>
+#include <memory>
+#include <optional>
+#include <variant>
+
+#include "sketchcad/extrusion.h"
+#include "sketchcad/part_definition.h"
+
+namespace sketchcad {
+
+enum class PartError {
+  kInvalidId,
+  kInvalidReference,
+  kUnsupportedSequence,
+  kInvalidSketch,
+  kNoBody,
+  kKernelFailure,
+  kInvalidSolid,
+  kIneffectiveCut,
+};
+
+struct PartFailure {
+  FeatureId feature;
+  PartError reason;
+  std::optional<ExtrusionError> extrusion_error = std::nullopt;
+};
+
+struct PartBuild {
+  Extrusion body;
+  FeatureId tip = 0;
+  std::map<FeatureId, std::array<double, 3>> sketch_origins;
+};
+
+using PartBuildResult = std::variant<PartBuild, PartFailure>;
+PartBuildResult rebuild_part(const PartDefinition& definition);
+
+// Normalized endpoints identify an axis-aligned straight edge relative to its
+// parent solid (EdgeReference in part_definition.h). Resolution must reject
+// absent or ambiguous matches.
+std::optional<EdgeReference> describe_straight_edge(const TopoDS_Shape& body,
+                                                    const TopoDS_Shape& edge);
+std::optional<TopoDS_Shape> resolve_straight_edge(const TopoDS_Shape& body,
+                                                  const EdgeReference& reference);
+
+struct PartSnapshot {
+  PartDefinition definition;
+  PartBuild build;
+};
+
+class PartModel {
+ public:
+  // Build before publication. Any failure preserves the entire last-good state.
+  std::optional<PartFailure> update(const PartDefinition& definition);
+  // Non-owning pointer remains valid until the next successful update.
+  const PartSnapshot* snapshot() const { return snapshot_.get(); }
+
+ private:
+  std::unique_ptr<PartSnapshot> snapshot_;
+};
+
+}  // namespace sketchcad

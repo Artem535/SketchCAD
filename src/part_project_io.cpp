@@ -1,0 +1,263 @@
+#include "part_project_io.h"
+
+#include <cmath>
+#include <cstdlib>
+#include <charconv>
+#include <algorithm>
+#include <memory>
+
+#include "json_strict.h"
+
+namespace sketchcad {
+namespace {
+using namespace json_strict;
+using T = Type;
+std::optional<std::string> dump(yyjson_val* value) {
+  std::unique_ptr<char, decltype(&std::free)> bytes(
+      yyjson_val_write(value, 0, nullptr), std::free);
+  if (!bytes) return std::nullopt;
+  return std::string(bytes.get());
+}
+bool valid_watermark(const PartDefinition& part, FeatureId next) {
+  for (const auto& f : part.features)
+    if (next && f.id >= next) return false;
+  return true;
+}
+}  // namespace
+
+ProjectDecodeResult decode_part_project(yyjson_val* root) {
+  const auto invalid = ProjectError::kInvalidProject;
+  // Version 4 stored a bare string support ("0" is global XY, anything else is
+  // the semantic top plane). Version 5 stores an explicit support object.
+  // Version 6 adds the all-edge fillet; version 7 adds selected-edge fillets.
+  const long long version =
+      yyjson_is_uint(yyjson_obj_get(root, "version"))
+          ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
+          : -1;
+  if (version != 4 && version != 5 && version != 6 && version != 7) return invalid;
+  if (!shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                    {"units", T::kString}, {"revision", T::kString},
+                    {"next_feature_id", T::kString}, {"features", T::kArray}}) ||
+      text(yyjson_obj_get(root, "units")) != "mm") return invalid;
+  const auto revision = decimal(text(yyjson_obj_get(root, "revision")));
+  const auto next = decimal(text(yyjson_obj_get(root, "next_feature_id")));
+  if (!revision || *revision == UINT64_MAX || !next) return invalid;
+  const auto support = [&](yyjson_val* feature) -> std::optional<SketchSupport> {
+    auto* value = yyjson_obj_get(feature, "support");
+    if (version == 4) {
+      if (!yyjson_is_str(value)) return std::nullopt;
+      const auto id = decimal(text(value));
+      if (!id) return std::nullopt;
+      return *id ? SketchSupport::body(*id, BodyFace::kTop)
+                 : SketchSupport::plane(SketchPlane::kXy);
+    }
+    if (!yyjson_is_obj(value)) return std::nullopt;
+    const auto kind = text(yyjson_obj_get(value, "kind"));
+    if (kind == "plane") {
+      if (!shape(value, {{"kind", T::kString}, {"plane", T::kString}}))
+        return std::nullopt;
+      const auto plane = text(yyjson_obj_get(value, "plane"));
+      if (plane == "xy") return SketchSupport::plane(SketchPlane::kXy);
+      if (plane == "xz") return SketchSupport::plane(SketchPlane::kXz);
+      if (plane == "yz") return SketchSupport::plane(SketchPlane::kYz);
+      return std::nullopt;
+    }
+    if (kind == "body") {
+      if (!shape(value, {{"kind", T::kString}, {"body", T::kString},
+                         {"face", T::kString}})) return std::nullopt;
+      const auto body = decimal(text(yyjson_obj_get(value, "body")));
+      if (!body || !*body) return std::nullopt;
+      const auto face = text(yyjson_obj_get(value, "face"));
+      const std::pair<std::string_view, BodyFace> faces[] = {
+          {"top", BodyFace::kTop},       {"bottom", BodyFace::kBottom},
+          {"front", BodyFace::kFront},   {"back", BodyFace::kBack},
+          {"right", BodyFace::kRight},   {"left", BodyFace::kLeft}};
+      for (const auto& entry : faces)
+        if (face == entry.first) return SketchSupport::body(*body, entry.second);
+      return std::nullopt;
+    }
+    return std::nullopt;
+  };
+  auto* features = yyjson_obj_get(root, "features");
+  std::size_t records = yyjson_arr_size(features);
+  if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
+  PartDefinition part;
+  std::size_t i, count;
+  yyjson_val* f;
+  yyjson_arr_foreach(features, i, count, f) {
+    const auto id = decimal(text(yyjson_obj_get(f, "id")));
+    if (!id || !*id) return invalid;
+    const auto kind = text(yyjson_obj_get(f, "kind"));
+    if (kind == "sketch") {
+      auto* support_value = yyjson_obj_get(f, "support");
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"support", yyjson_is_obj(support_value) ? T::kObject
+                                                              : T::kString},
+                     {"sketch", T::kObject}})) return invalid;
+      const auto resolved = support(f);
+      if (!resolved) return invalid;
+      auto* nested = yyjson_obj_get(f, "sketch");
+      auto* nested_version = yyjson_obj_get(nested, "version");
+      if (!yyjson_is_uint(nested_version) || yyjson_get_uint(nested_version) < 1 ||
+          yyjson_get_uint(nested_version) > 2) return invalid;
+      records += yyjson_arr_size(yyjson_obj_get(nested, "entities")) +
+                 yyjson_arr_size(yyjson_obj_get(nested, "constraints"));
+      if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
+      const auto bytes = dump(nested);
+      if (!bytes) return invalid;
+      auto decoded = decode_project(*bytes);
+      const auto* sketch = std::get_if<ProjectData>(&decoded);
+      if (!sketch || sketch->revision != 0) return invalid;
+      part.features.push_back({*id, PartSketch{sketch->sketch, *resolved}});
+    } else if (kind == "extrusion") {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"source", T::kString}, {"height", T::kNumber}})) return invalid;
+      const auto source = decimal(text(yyjson_obj_get(f, "source")));
+      if (!source) return invalid;
+      part.features.push_back({*id, PartExtrusion{
+          *source, yyjson_get_num(yyjson_obj_get(f, "height"))}});
+    } else if (kind == "through_cut") {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"source", T::kString}, {"body", T::kString}})) return invalid;
+      const auto source = decimal(text(yyjson_obj_get(f, "source")));
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!source || !body) return invalid;
+      part.features.push_back({*id, PartThroughCut{*source, *body}});
+    } else if (kind == "fillet_all" && version >= 6) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"radius", T::kNumber}})) return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      part.features.push_back({*id, PartFilletAllEdges{*body, yyjson_get_num(yyjson_obj_get(f, "radius"))}});
+    } else if (kind == "fillet_edges" && version == 7) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"radius", T::kNumber},
+                     {"edges", T::kArray}})) return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      PartFilletEdges fillet{*body, yyjson_get_num(yyjson_obj_get(f, "radius")), {}};
+      std::size_t i, count;
+      yyjson_val* edge;
+      yyjson_arr_foreach(yyjson_obj_get(f, "edges"), i, count, edge) {
+        if (!yyjson_is_arr(edge) || yyjson_arr_size(edge) != 6) return invalid;
+        EdgeReference reference;
+        std::size_t j, values;
+        yyjson_val* value;
+        yyjson_arr_foreach(edge, j, values, value) {
+          if (!yyjson_is_num(value)) return invalid;
+          reference[j] = yyjson_get_num(value);
+          if (!std::isfinite(reference[j])) return invalid;
+        }
+        fillet.edges.push_back(reference);
+      }
+      records += fillet.edges.size();
+      if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
+      part.features.push_back({*id, std::move(fillet)});
+    } else return invalid;
+  }
+  if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
+  const Sketch base = std::get<PartSketch>(part.features.front().operation).sketch;
+  const auto height = part_height(part);
+  return ProjectData{base, *revision, height, std::move(part), *next};
+}
+
+std::optional<std::string> encode_part_project(const ProjectData& project) {
+  if (!project.part || project.revision == UINT64_MAX ||
+      !valid_part_definition(*project.part) ||
+      !valid_watermark(*project.part, project.next_feature_id)) return std::nullopt;
+  const auto support_text = [](const SketchSupport& support) -> std::string {
+    if (support.is_body()) {
+      const std::pair<BodyFace, std::string_view> faces[] = {
+          {BodyFace::kTop, "top"},     {BodyFace::kBottom, "bottom"},
+          {BodyFace::kFront, "front"}, {BodyFace::kBack, "back"},
+          {BodyFace::kRight, "right"}, {BodyFace::kLeft, "left"}};
+      for (const auto& entry : faces)
+        if (entry.first == support.face)
+          return "{\"kind\":\"body\",\"body\":\"" + std::to_string(support.support) +
+                 "\",\"face\":\"" + std::string(entry.second) + "\"}";
+      return {};
+    }
+    const std::pair<SketchPlane, std::string_view> planes[] = {
+        {SketchPlane::kXy, "xy"},
+        {SketchPlane::kXz, "xz"},
+        {SketchPlane::kYz, "yz"}};
+    for (const auto& entry : planes)
+      if (entry.first == support.datum)
+        return "{\"kind\":\"plane\",\"plane\":\"" + std::string(entry.second) + "\"}";
+    return {};
+  };
+  std::size_t records = project.part->features.size();
+  const bool has_selected = std::any_of(project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) { return std::holds_alternative<PartFilletEdges>(f.operation); });
+  const bool has_fillet = std::any_of(project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) { return std::holds_alternative<PartFilletAllEdges>(f.operation); });
+  std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
+      std::string(has_selected ? "7" : has_fillet ? "6" : "5") + ",\"units\":\"mm\",\"revision\":\"" +
+      std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
+      std::to_string(project.next_feature_id) + "\",\"features\":[";
+  bool first = true;
+  for (const auto& f : project.part->features) {
+    if (!first) bytes += ',';
+    first = false;
+    bytes += "{\"id\":\"" + std::to_string(f.id) + "\",\"kind\":\"";
+    if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
+      records += s->sketch.entities().size() + s->sketch.constraints().size();
+      const auto nested = encode_project({s->sketch, 0});
+      const auto support = support_text(s->support);
+      if (!nested || support.empty()) return std::nullopt;
+      bytes += "sketch\",\"support\":" + support + ",\"sketch\":" + *nested + "}";
+    } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
+      // Use the existing finite-number encoder, rather than locale-dependent IO.
+      const auto nested = encode_project({
+          std::get<PartSketch>(project.part->features.front().operation).sketch,
+          0, e->height});
+      if (!nested) return std::nullopt;
+      std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> doc(
+          yyjson_read(nested->data(), nested->size(), 0), yyjson_doc_free);
+      const auto height = dump(yyjson_obj_get(
+          yyjson_obj_get(yyjson_doc_get_root(doc.get()), "extrusion"), "height"));
+      if (!height) return std::nullopt;
+      bytes += "extrusion\",\"source\":\"" + std::to_string(e->sketch) +
+               "\",\"height\":" + *height + "}";
+    } else if (const auto* fillet = std::get_if<PartFilletAllEdges>(&f.operation)) {
+      char number[64];
+      const auto result = std::to_chars(number, number + sizeof(number), fillet->radius);
+      if (result.ec != std::errc{}) return std::nullopt;
+      bytes += "fillet_all\",\"body\":\"" + std::to_string(fillet->body) +
+               "\",\"radius\":" + std::string(number, result.ptr) + "}";
+    } else if (const auto* fillet = std::get_if<PartFilletEdges>(&f.operation)) {
+      char number[64];
+      const auto radius = std::to_chars(number, number + sizeof(number), fillet->radius);
+      if (radius.ec != std::errc{}) return std::nullopt;
+      bytes += "fillet_edges\",\"body\":\"" + std::to_string(fillet->body) +
+               "\",\"radius\":" + std::string(number, radius.ptr) + ",\"edges\":[";
+      bool first_edge = true;
+      for (const auto& reference : fillet->edges) {
+        if (!first_edge) bytes += ',';
+        first_edge = false;
+        bytes += '[';
+        bool first_value = true;
+        for (const double value : reference) {
+          if (!first_value) bytes += ',';
+          first_value = false;
+          const auto cell = std::to_chars(number, number + sizeof(number), value);
+          if (cell.ec != std::errc{}) return std::nullopt;
+          bytes += std::string(number, cell.ptr);
+        }
+        bytes += ']';
+        ++records;
+      }
+      bytes += "]}";
+    } else {
+      const auto& c = std::get<PartThroughCut>(f.operation);
+      bytes += "through_cut\",\"source\":\"" + std::to_string(c.sketch) +
+               "\",\"body\":\"" + std::to_string(c.body) + "\"}";
+    }
+    if (records > kProjectMaxRecords || bytes.size() > kProjectMaxBytes)
+      return std::nullopt;
+  }
+  bytes += "]}";
+  if (bytes.size() > kProjectMaxBytes) return std::nullopt;
+  return bytes;
+}
+}  // namespace sketchcad

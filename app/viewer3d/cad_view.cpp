@@ -1,0 +1,183 @@
+#include "cad_view.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QOpenGLFramebufferObject>
+#include <QPointer>
+
+#include <cmath>
+
+#include "sketchcad/project_io.h"
+#include "sketchcad/sketch_edit.h"
+
+namespace {
+QString describe(sketchcad::ExtrusionError error) {
+  using E = sketchcad::ExtrusionError;
+  switch (error) {
+    case E::kInvalidHeight: return QObject::tr("Высота должна быть больше 0,00001 и не больше 1000000 мм.");
+    case E::kUnsatisfiedConstraints: return QObject::tr("Геометрия эскиза не соответствует заданным размерам или связям. Исправьте эскиз перед выдавливанием.");
+    case E::kInvalidProfile: return QObject::tr("Нужен один замкнутый контур без пересечений.");
+    case E::kMultipleProfiles: return QObject::tr("Пока поддерживается один внешний контур с отверстиями.");
+    case E::kKernelFailure: return QObject::tr("OCCT не смог построить тело.");
+    case E::kInvalidSolid: return QObject::tr("Полученное тело не прошло проверку геометрии.");
+  }
+  return {};
+}
+}  // namespace
+
+CadView::CadView(QQuickItem* parent) : QQuickFramebufferObject(parent) {
+  setMirrorVertically(true);
+  sketchcad::Sketch demo;
+  const auto rectangle = demo.create_rectangle({0, 0}, 50, 20);
+  if (rectangle) sketchcad::fillet(demo, rectangle->points[0], 3);
+  const auto center = demo.create_point({25, 10});
+  if (center) demo.create_circle(*center, 4);
+  const auto failure = part_.update(demo, 10);
+  if (failure) error_ = describe(*failure);
+  source_title_ = tr("Пример: пластина с отверстием");
+}
+
+bool CadView::extrude_height(double height) {
+  if (!part_.source()) return false;
+  if (const auto failure = part_.update(*part_.source(), height)) {
+    error_ = describe(*failure);
+    emit changed();
+    return false;
+  }
+  error_.clear();
+  ++revision_;
+  update();
+  emit changed();
+  return true;
+}
+
+bool CadView::load_sketch(const QUrl& url) {
+  QFile file(url.toLocalFile());
+  if (!url.isLocalFile() || !file.open(QIODevice::ReadOnly) ||
+      file.size() > qint64(sketchcad::kProjectMaxBytes)) {
+    error_ = tr("Не удалось прочитать локальный файл эскиза.");
+    emit changed();
+    return false;
+  }
+  const QByteArray bytes = file.read(sketchcad::kProjectMaxBytes + 1);
+  const auto decoded = sketchcad::decode_project(
+      std::string_view(bytes.constData(), bytes.size()));
+  const auto* project = std::get_if<sketchcad::ProjectData>(&decoded);
+  if (!project) {
+    error_ = tr("Файл эскиза повреждён или имеет неподдерживаемую версию.");
+    emit changed();
+    return false;
+  }
+  if (const auto failure = part_.update(project->sketch, height_mm())) {
+    error_ = describe(*failure);
+    emit changed();
+    return false;
+  }
+  source_title_ = QFileInfo(url.toLocalFile()).fileName();
+  error_.clear();
+  ++revision_;
+  fit_all();
+  emit changed();
+  return true;
+}
+
+void CadView::set_dark_theme(bool dark) {
+  if (dark_ == dark) return;
+  dark_ = dark;
+  background_dirty_ = true;
+  update();
+  emit changed();
+}
+
+void CadView::set_grid_step(double step) {
+  // Finite parameter validation; the grid is a reference, not a snap input.
+  if (!std::isfinite(step) || step <= 0 || step > 1e5 ||
+      step == grid_step_) return;
+  grid_step_ = step;
+  grid_dirty_ = true;
+  update();
+  emit changed();
+}
+
+bool CadView::set_standard_view(const QString& name) {
+  CommandKind kind;
+  if (name == QStringLiteral("top")) kind = CommandKind::kViewTop;
+  else if (name == QStringLiteral("front")) kind = CommandKind::kViewFront;
+  else if (name == QStringLiteral("right")) kind = CommandKind::kViewRight;
+  else if (name == QStringLiteral("iso")) kind = CommandKind::kViewIso;
+  else return false;
+  command(kind);
+  return true;
+}
+
+void CadView::command(CommandKind kind, double x, double y) {
+  if (!std::isfinite(x) || !std::isfinite(y)) return;
+  commands_.push_back({kind, x, y});
+  update();
+}
+void CadView::fit_all() { command(CommandKind::kFit); }
+void CadView::start_orbit(double x, double y) { command(CommandKind::kStartOrbit, x, y); }
+void CadView::orbit(double x, double y) { command(CommandKind::kOrbit, x, y); }
+void CadView::pan(double dx, double dy) { command(CommandKind::kPan, dx, dy); }
+void CadView::zoom(double factor) {
+  if (factor > 0 && factor >= .1 && factor <= 10) command(CommandKind::kZoom, factor);
+}
+
+bool CadView::pick_edge(double x, double y) {
+  if (!std::isfinite(x) || !std::isfinite(y)) return false;
+  command(CommandKind::kPick, x, y);
+  return true;
+}
+
+bool CadView::pick_edge_at_reference(const QVariantList& reference) {
+  if (reference.size() != 6) return false;
+  sketchcad::EdgeReference values;
+  for (int i = 0; i < 6; ++i) {
+    bool ok = false;
+    values[i] = reference[i].toDouble(&ok);
+    if (!ok || !std::isfinite(values[i])) return false;
+  }
+  commands_.push_back({CommandKind::kPickReference, 0, 0, values});
+  update();
+  return true;
+}
+
+void CadView::set_selected_edges(
+    const std::vector<sketchcad::EdgeReference>& edges) {
+  if (selected_edges_ == edges) return;
+  selected_edges_ = edges;
+  ++selection_revision_;
+  update();
+}
+
+void CadView::report_edge_pick(bool detected,
+                               std::optional<sketchcad::EdgeReference> reference) {
+  if (!detected) {
+    emit edge_pick_missed();
+    return;
+  }
+  if (!reference) {
+    emit edge_pick_unsupported();
+    return;
+  }
+  const auto& edge = *reference;
+  emit edge_picked(QVariantList{edge[0], edge[1], edge[2],
+                                edge[3], edge[4], edge[5]});
+}
+
+void CadView::report_render(const QString& error) {
+  if (render_error_ != error) {
+    render_error_ = error;
+    emit changed();
+  }
+  if (error.isEmpty()) {
+    ++rendered_frames_;
+    emit frame_rendered();
+  }
+}
+
+void CadView::show_shape(const TopoDS_Shape& shape) {
+  external_shape_ = shape;
+  ++revision_;
+  update();
+}

@@ -9,6 +9,29 @@ ApplicationWindow {
     readonly property bool compactHeader: width < 1150
     readonly property bool cornerTool: sketch.tool === "chamfer" || sketch.tool === "fillet"
     readonly property string cornerStep: sketch.tool === "fillet" ? sketch.fillet_step : sketch.chamfer_step
+    // Part mode exists only in builds with the OCCT backend: the `part` context
+    // property is set there and only there (part-workflow.adoc).
+    readonly property bool partAvailable: typeof part !== "undefined"
+    property bool partMode: false
+
+    function enterPartMode() {
+        if (!window.partAvailable) return
+        editor.close()
+        sketch.prepare_file_operation()
+        window.partMode = true
+    }
+    function leavePartMode() {
+        if (window.partMode && partAvailable && part.previewing) part.cancel()
+        window.partMode = false
+    }
+    function undoDocument() {
+        if (partAvailable && part.previewing) part.cancel()
+        sketch.undo()
+    }
+    function redoDocument() {
+        if (partAvailable && part.previewing) part.cancel()
+        sketch.redo()
+    }
 
     visible: true
     width: 1280
@@ -106,7 +129,7 @@ ApplicationWindow {
             projectSaveDialog.open()
         }
         function onClose_ready() { window.closeAuthorized = true; window.close() }
-        function onDocument_replaced() { editor.close() }
+        function onDocument_replaced() { editor.close(); window.leavePartMode() }
         function onChanged() {
             if (!project.busy) {
                 window.syncingFileDialogs = true
@@ -118,6 +141,7 @@ ApplicationWindow {
         function onError(key) {
             const messages = {
                 project_unreadable: qsTr("Не удалось прочитать файл. Проверьте путь и доступ к нему."),
+                project_model_invalid: qsTr("Не удалось перестроить модель или моделирующий модуль недоступен. Текущий проект сохранён."),
                 project_invalid: qsTr("Файл повреждён или не является корректным проектом SketchCAD."),
                 project_version: qsTr("Проект создан в неподдерживаемой версии формата. Откройте его в более новой версии SketchCAD."),
                 project_too_large: qsTr("Проект превышает допустимый размер или количество объектов."),
@@ -335,9 +359,10 @@ ApplicationWindow {
     component ModeButton: AbstractButton {
         id: modeButton
         property string caption
-        // Disabled buttons get no hover, so the hint uses a HoverHandler.
+        // Disabled buttons get no hover, so the hint uses a HoverHandler;
+        // enabled buttons hover on their own.
         HoverHandler { id: modeHover }
-        ToolTip.visible: modeHover.hovered && !enabled
+        ToolTip.visible: (modeHover.hovered && !enabled) || (enabled && hovered)
         ToolTip.delay: 600
         ToolTip.text: help.hint("modes")
         implicitHeight: 42
@@ -416,8 +441,21 @@ ApplicationWindow {
                     id: modes
                     anchors.centerIn: parent
                     spacing: 2
-                    ModeButton { objectName: "mode_sketch"; text: qsTr("Эскиз"); checked: true }
-                    ModeButton { objectName: "mode_part"; text: qsTr("Деталь"); caption: "1.0"; enabled: false }
+                    ModeButton {
+                        objectName: "mode_sketch"; text: qsTr("Эскиз")
+                        checked: !window.partMode
+                        onClicked: window.leavePartMode()
+                    }
+                    ModeButton {
+                        objectName: "mode_part"; text: qsTr("Деталь")
+                        caption: window.partAvailable ? "" : "1.0"
+                        enabled: window.partAvailable
+                        checked: window.partMode
+                        onClicked: window.enterPartMode()
+                        ToolTip.text: window.partAvailable
+                            ? qsTr("Обзор детали и построений")
+                            : help.hint("modes")
+                    }
                     ModeButton { objectName: "mode_assembly"; text: qsTr("Сборка"); caption: "1.0"; enabled: false }
                     ModeButton { objectName: "mode_drawing"; text: qsTr("Чертёж"); caption: "1.0"; enabled: false }
                 }
@@ -434,7 +472,7 @@ ApplicationWindow {
                 implicitHeight: 40
                 leftPadding: 10
                 rightPadding: 14
-                onClicked: sketch.open_endpoint_count > 0 ? editor.openMergeTolerance()
+                onClicked: !window.partMode && sketch.open_endpoint_count > 0 ? editor.openMergeTolerance()
                                                           : helpPopup.show("profiles")
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
@@ -522,7 +560,7 @@ ApplicationWindow {
                 objectName: "undoButton"
                 iconName: "undo"
                 enabled: sketch.can_undo
-                onClicked: sketch.undo()
+                onClicked: window.undoDocument()
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Отменить")
@@ -531,7 +569,7 @@ ApplicationWindow {
                 objectName: "redoButton"
                 iconName: "redo"
                 enabled: sketch.can_redo
-                onClicked: sketch.redo()
+                onClicked: window.redoDocument()
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Повторить")
@@ -550,6 +588,11 @@ ApplicationWindow {
                         radius: 12
                         color: theme.surface
                         border.color: theme.line
+                    }
+                    MenuItem {
+                        visible: window.partAvailable
+                        text: window.partMode ? qsTr("Редактировать эскиз") : qsTr("Обзор детали")
+                        onTriggered: window.partMode ? window.leavePartMode() : window.enterPartMode()
                     }
                     MenuItem {
                         objectName: "fileNew"
@@ -585,7 +628,7 @@ ApplicationWindow {
                     MenuItem {
                         objectName: "mergeVerticesAction"
                         text: qsTr("Объединить вершины…")
-                        enabled: !project.busy
+                        enabled: !window.partMode && !project.busy
                         onTriggered: editor.openMergeTolerance()
                     }
                     MenuSeparator {}
@@ -628,15 +671,42 @@ ApplicationWindow {
     SketchViewport {
         id: viewport
         anchors.fill: parent
+        visible: !window.partMode || (window.partAvailable && !part.has_extrusion && !part.previewing)
+        enabled: !window.partMode
         controller: sketch
         theme: theme
         onDimensionClicked: (id) => editor.edit(id)
         onPreviewDimensionClicked: if (sketch.input_field !== "") editor.input(sketch.input_field)
     }
 
+    // Part mode swaps the sketch canvas for the OCCT body (part-workflow.adoc).
+    // Loaded only in OCCT builds; the pane registers itself with `part`.
+    Loader {
+        id: partPane
+        objectName: "partPane"
+        anchors.fill: parent
+        active: window.partMode && window.partAvailable
+        source: "PartPane.qml"
+        // One theme for the whole shell; the pane must not pick the system
+        // scheme on its own (it diverged from the user's in-app choice).
+        onLoaded: item.theme = theme
+    }
+
+    Button {
+        objectName: "finishSketch"
+        visible: window.partAvailable && !window.partMode
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 12
+        anchors.rightMargin: inspector.open ? inspector.width + 24 : 12
+        text: window.partAvailable && part.active_sketch !== "1"
+                  ? qsTr("Завершить эскиз на плоскости") : qsTr("Завершить эскиз")
+        onClicked: window.enterPartMode()
+    }
+
     Label {
         objectName: sketch.tool === "fillet" ? "filletPrompt" : "chamferPrompt"
-        visible: window.cornerTool
+        visible: !window.partMode && window.cornerTool
         anchors.left: parent.left
         anchors.leftMargin: 96
         anchors.top: parent.top
@@ -657,7 +727,7 @@ ApplicationWindow {
 
     Button {
         objectName: sketch.tool === "fillet" ? "filletRadius" : "chamferDistance"
-        visible: window.cornerStep === "distance" || window.cornerStep === "radius"
+        visible: !window.partMode && (window.cornerStep === "distance" || window.cornerStep === "radius")
         anchors.left: parent.left
         anchors.leftMargin: 96
         anchors.top: parent.top
@@ -690,6 +760,7 @@ ApplicationWindow {
     Rectangle {
         id: rail
         objectName: "toolRail"
+        visible: !window.partMode
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -840,7 +911,7 @@ ApplicationWindow {
         anchors.leftMargin: 12
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
-        visible: !contextBar.visible || contextBar.x > x + width + 8
+        visible: !window.partMode && (!contextBar.visible || contextBar.x > x + width + 8)
         width: statusLabel.implicitWidth + 24
         height: 28
         radius: 14
@@ -857,6 +928,7 @@ ApplicationWindow {
 
     Inspector {
         id: inspector
+        visible: !window.partMode
         controller: sketch
         theme: theme
         help: help
@@ -882,7 +954,7 @@ ApplicationWindow {
         // Centred in the free space between the rail and the zoom control.
         readonly property real freeLeft: rail.x + rail.width + 12
         readonly property real freeRight: zoomControl.x - 12
-        visible: sketch.has_selection || sketch.in_progress
+        visible: !window.partMode && (sketch.has_selection || sketch.in_progress)
         x: Math.max(freeLeft, (freeLeft + freeRight - width) / 2)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
@@ -954,6 +1026,7 @@ ApplicationWindow {
     Rectangle {
         id: zoomControl
         objectName: "zoomControl"
+        visible: !window.partMode
         x: parent.width - width - 16 - (inspector.open ? inspector.width + 8 : 0)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
@@ -1036,22 +1109,28 @@ ApplicationWindow {
         model: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ","]
         delegate: Shortcut {
             required property string modelData
-            enabled: sketch.input_field !== "" && !editor.opened && !helpPopup.opened
+            enabled: !window.partMode && sketch.input_field !== "" && !editor.opened && !helpPopup.opened
             sequence: modelData
             onActivated: editor.input(sketch.input_field, modelData === "," ? "." : modelData)
         }
     }
 
-    Shortcut { sequences: [StandardKey.Undo]; onActivated: sketch.undo() }
-    Shortcut { sequences: [StandardKey.Redo]; onActivated: sketch.redo() }
+    Shortcut { sequences: [StandardKey.Undo]; onActivated: window.undoDocument() }
+    Shortcut { sequences: [StandardKey.Redo]; onActivated: window.redoDocument() }
+    // Esc in part mode cancels the preview and returns to the sketch.
+    Shortcut {
+        enabled: window.partMode
+        sequences: ["Escape"]
+        onActivated: if (part.previewing) part.cancel()
+    }
     // Disabled while the dimension editor owns the keyboard.
     Shortcut {
-        enabled: !editor.opened && !helpPopup.opened
+        enabled: !editor.opened && !helpPopup.opened && !window.partMode
         sequences: ["Escape"]
         onActivated: sketch.cancel() || sketch.clear_selection()
     }
     Shortcut {
-        enabled: !editor.opened
+        enabled: !window.partMode && !editor.opened
         sequences: [StandardKey.Delete, "Backspace"]
         onActivated: {
             if (inspector.open && sketch.selected_constraint !== 0)
@@ -1061,7 +1140,7 @@ ApplicationWindow {
         }
     }
     Shortcut {
-        enabled: !editor.opened
+        enabled: !window.partMode && !editor.opened
         sequences: ["Return", "Enter"]
         onActivated: sketch.finish()
     }

@@ -1,0 +1,332 @@
+#include "cad_view.h"
+
+#include <QOpenGLContext>
+#include <QCoreApplication>
+#include <QOpenGLFramebufferObject>
+#include <QOpenGLFunctions>
+#include <QPointer>
+#include <QQuickOpenGLUtils>
+#include <QQuickWindow>
+
+#include <AIS_InteractiveContext.hxx>
+#include <AIS_SelectionScheme.hxx>
+#include <AIS_Shape.hxx>
+#include <NCollection_Vec2.hxx>
+#include <Aspect_DisplayConnection.hxx>
+#include <Aspect_GridParams.hxx>
+#include <Aspect_NeutralWindow.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRep_Tool.hxx>
+#include <Graphic3d_CView.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Pnt.hxx>
+#include <OpenGl_Caps.hxx>
+#include <OpenGl_Context.hxx>
+#include <OpenGl_FrameBuffer.hxx>
+#include <OpenGl_GraphicDriver.hxx>
+#include <Prs3d_Drawer.hxx>
+#include <Standard_Failure.hxx>
+#include <TopAbs.hxx>
+#include <TopExp.hxx>
+#include <TopoDS.hxx>
+#include <V3d_View.hxx>
+#include <V3d_Viewer.hxx>
+
+#include "sketchcad/part_rebuild.h"
+
+#include <cmath>
+#include <utility>
+
+// The isolated Linux spike uses the already-current GLX context owned by Qt.
+// Avoid Xlib macros in Qt/OCCT headers; these functions are linked from libGL.
+extern "C" void* glXGetCurrentContext();
+extern "C" void* glXGetCurrentDisplay();
+extern "C" unsigned long glXGetCurrentDrawable();
+
+class CadRenderer final : public QQuickFramebufferObject::Renderer {
+ public:
+  ~CadRenderer() override {
+    if (!view_.IsNull()) view_->View()->SetFBO({});
+    if (!driver_.IsNull()) {
+      const auto& gl = driver_->GetSharedContext();
+      if (!gl.IsNull()) {
+        gl->SetDefaultFrameBuffer({});
+        if (!framebuffer_.IsNull()) framebuffer_->Release(gl.get());
+      }
+    }
+    if (!view_.IsNull()) view_->Remove();
+  }
+
+  QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override {
+    QOpenGLFramebufferObjectFormat format;
+    format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+    return new QOpenGLFramebufferObject(size, format);  // Owned by Qt.
+  }
+
+  void synchronize(QQuickFramebufferObject* item) override {
+    auto* cad = static_cast<CadView*>(item);
+    owner_ = cad;
+    dpr_ = cad->window() ? cad->window()->effectiveDevicePixelRatio() : 1;
+    native_window_ = cad->window() ? cad->window()->winId() : 0;
+    if (revision_ != cad->revision_) {
+      revision_ = cad->revision_;
+      if (cad->external_shape_) shape_ = *cad->external_shape_;
+      else if (cad->part_.result()) shape_ = cad->part_.result()->shape;
+      shape_changed_ = true;
+    }
+    if (cad->background_dirty_) {
+      cad->background_dirty_ = false;
+      dark_background_ = cad->dark_;
+      background_dirty_ = true;
+    }
+    if (grid_step_ != cad->grid_step_) {
+      grid_step_ = cad->grid_step_;
+      grid_dirty_ = true;
+    }
+    if (selection_revision_ != cad->selection_revision_) {
+      selection_revision_ = cad->selection_revision_;
+      selection_ = cad->selected_edges_;
+      selection_dirty_ = true;
+    }
+    commands_ = std::move(cad->commands_);
+    cad->commands_.clear();
+  }
+
+  void render() override {
+    QString error;
+    try {
+      if (view_.IsNull()) {
+        // OCCT initialization queries the native window's back buffer, not
+        // Qt's currently bound FBO (GL_BACK_LEFT is invalid for that FBO).
+        QOpenGLContext::currentContext()->functions()->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        initialize();
+      }
+      const auto size = framebufferObject()->size();
+      const bool resized = window_->SetSize(size.width(), size.height());
+      if (resized) view_->MustBeResized();
+      auto* qt_gl = QOpenGLContext::currentContext()->functions();
+      qt_gl->glBindFramebuffer(GL_FRAMEBUFFER, framebufferObject()->handle());
+      const auto& gl = driver_->GetSharedContext();
+      gl->FetchState();
+      if (framebuffer_.IsNull()) framebuffer_ = new OpenGl_FrameBuffer();
+      if (!framebuffer_->InitWrapper(gl))
+        throw Standard_Failure("Cannot wrap Qt framebuffer");
+      gl->SetDefaultFrameBuffer(framebuffer_);
+      view_->View()->SetFBO(framebuffer_);
+      if (background_dirty_) {
+        background_dirty_ = false;
+        view_->SetBackgroundColor(dark_background_
+                                      ? Quantity_Color(.055, .075, .10, Quantity_TOC_RGB)
+                                      : Quantity_Color(.875, .906, .933, Quantity_TOC_RGB));
+      }
+      if (grid_dirty_) {
+        grid_dirty_ = false;
+        apply_grid();
+        if (owner_) owner_->grid_drawn_ = true;
+      }
+      if (shape_changed_) {
+        context_->RemoveAll(false);
+        overlays_.clear();
+        object_.Nullify();
+        if (!shape_.IsNull()) {
+          BRepMesh_IncrementalMesh mesh(shape_, .01, false, .3, false);
+          if (!mesh.IsDone()) throw Standard_Failure("Cannot mesh OCCT solid");
+          object_ = new AIS_Shape(shape_);
+          object_->SetColor(Quantity_Color(.36, .65, .92, Quantity_TOC_RGB));
+          object_->Attributes()->SetFaceBoundaryDraw(true);
+          object_->Attributes()->SetAutoTriangulation(false);
+          context_->Display(object_, AIS_Shaded, 0, false);
+          // Only edges are pickable in the part viewport; faces stay visible
+          // but do not take the tap.
+          context_->Deactivate(object_, 0);
+          context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
+          view_->FitAll(.1, false);
+          view_->ZFitAll();
+        }
+        selection_dirty_ = true;
+        shape_changed_ = false;
+      }
+      if (selection_dirty_) {
+        selection_dirty_ = false;
+        apply_selection();
+      }
+      if (resized && !shape_.IsNull()) {
+        view_->FitAll(.1, false);
+        view_->ZFitAll();
+      }
+      for (const auto& cmd : commands_) {
+        using K = CadView::CommandKind;
+        switch (cmd.kind) {
+          case K::kFit: view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kStartOrbit: view_->StartRotation(std::lround(cmd.x * dpr_), std::lround(cmd.y * dpr_)); break;
+          case K::kOrbit: view_->Rotation(std::lround(cmd.x * dpr_), std::lround(cmd.y * dpr_)); break;
+          case K::kPan: view_->Pan(std::lround(cmd.x * dpr_), -std::lround(cmd.y * dpr_)); break;
+          case K::kZoom: view_->SetZoom(cmd.x); break;
+          // Standard orientations (part-workflow.adoc): reset the projection,
+          // then refit so the body stays fully framed.
+          case K::kViewTop: view_->SetProj(V3d_Zpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewFront: view_->SetProj(V3d_Yneg); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewRight: view_->SetProj(V3d_Xpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewIso: view_->SetProj(V3d_XposYnegZpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kPick:
+            pick_at(std::lround(cmd.x * dpr_), std::lround(cmd.y * dpr_));
+            break;
+          case K::kPickReference: {
+            const auto edge = sketchcad::resolve_straight_edge(shape_, cmd.reference);
+            if (!edge) {
+              pick_detected_ = false;
+              pick_reference_.reset();
+              pick_ready_ = true;
+              break;
+            }
+            TopoDS_Vertex first, last;
+            TopExp::Vertices(TopoDS::Edge(*edge), first, last);
+            const gp_Pnt a = BRep_Tool::Pnt(first), b = BRep_Tool::Pnt(last);
+            int x = 0, y = 0;
+            view_->Convert((a.X() + b.X()) / 2, (a.Y() + b.Y()) / 2,
+                           (a.Z() + b.Z()) / 2, x, y);
+            pick_at(x, y);
+            break;
+          }
+        }
+      }
+      commands_.clear();
+      view_->Redraw();
+    } catch (const Standard_Failure& failure) {
+      error = QString::fromUtf8(failure.what());
+    }
+    QQuickOpenGLUtils::resetOpenGLState();
+    const auto owner = owner_;
+    if (QCoreApplication::instance()) {
+      QMetaObject::invokeMethod(QCoreApplication::instance(), [owner, error] {
+        if (owner) owner->report_render(error);
+      }, Qt::QueuedConnection);
+      if (pick_ready_) {
+        pick_ready_ = false;
+        const bool detected = pick_detected_;
+        const auto reference = pick_reference_;
+        QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                  [owner, detected, reference] {
+                                    if (owner)
+                                      owner->report_edge_pick(detected, reference);
+                                  },
+                                  Qt::QueuedConnection);
+      }
+    }
+  }
+
+ private:
+  // Edge picking uses the OCCT selector, so occlusion and pixel tolerance come
+  // from the same view that draws the body. Detected sub-shapes are converted
+  // to the durable normalized references used by fillet_edges.
+  void pick_at(int x, int y) {
+    pick_detected_ = false;
+    pick_reference_.reset();
+    if (shape_.IsNull()) {
+      pick_ready_ = true;
+      return;
+    }
+    // Select() runs the same OCCT selector used for interactive picking and
+    // returns the located sub-shape. The selection is cleared immediately: the
+    // durable selection lives in PartController, not in the OCCT context.
+    context_->SelectPoint(NCollection_Vec2<int>(x, y), view_,
+                          AIS_SelectionScheme_Replace);
+    context_->InitSelected();
+    if (context_->HasSelectedShape()) {
+      pick_detected_ = true;
+      const TopoDS_Shape detected = context_->SelectedShape();
+      if (detected.ShapeType() == TopAbs_EDGE)
+        pick_reference_ = sketchcad::describe_straight_edge(shape_, detected);
+    }
+    context_->ClearSelected(false);
+    pick_ready_ = true;
+  }
+
+  void apply_selection() {
+    for (const auto& overlay : overlays_) context_->Remove(overlay, false);
+    overlays_.clear();
+    if (shape_.IsNull()) return;
+    for (const auto& reference : selection_) {
+      const auto edge = sketchcad::resolve_straight_edge(shape_, reference);
+      if (!edge) continue;
+      Handle(AIS_Shape) overlay = new AIS_Shape(*edge);
+      overlay->SetColor(Quantity_Color(1.0, .55, .15, Quantity_TOC_RGB));
+      overlay->SetDisplayMode(AIS_WireFrame);
+      overlay->SetWidth(3);
+      context_->Display(overlay, AIS_WireFrame, -1, false);
+      overlays_.push_back(overlay);
+    }
+  }
+
+  // Ground grid on the sketch XY plane (part-workflow.adoc): the sketch grid
+  // step in mm, an accent line every 5 cells, origin axes, themed colors.
+  // Background mode keeps it behind the solid; a small negative Z offset
+  // avoids z-fighting with the body's bottom face.
+  void apply_grid() {
+    Aspect_GridParams params;
+    params.SetScale(1.0 / grid_step_);
+    params.SetAccentScaleX(1.0 / (5.0 * grid_step_));
+    params.SetAccentScaleY(1.0 / (5.0 * grid_step_));
+    params.SetColor(dark_background_
+                        ? Quantity_Color(.137, .184, .227, Quantity_TOC_RGB)
+                        : Quantity_Color(.788, .831, .871, Quantity_TOC_RGB));
+    params.SetAccentColor(dark_background_
+                              ? Quantity_Color(.20, .27, .34, Quantity_TOC_RGB)
+                              : Quantity_Color(.62, .70, .77, Quantity_TOC_RGB));
+    params.SetIsBackground(true);
+    params.SetZOffset(-.01);
+    view_->GridDisplay(params, gp_Ax3());
+  }
+
+  void initialize() {
+    if (!glXGetCurrentContext() || !glXGetCurrentDisplay())
+      throw Standard_Failure("This desktop spike requires Qt xcb/GLX (QT_QPA_PLATFORM=xcb)");
+    Handle(Aspect_DisplayConnection) display = new Aspect_DisplayConnection(
+        static_cast<Aspect_XDisplay*>(glXGetCurrentDisplay()));
+    driver_ = new OpenGl_GraphicDriver(display, false);
+    driver_->ChangeOptions().buffersNoSwap = true;
+    driver_->ChangeOptions().useSystemBuffer = false;
+    Handle(V3d_Viewer) viewer = new V3d_Viewer(driver_);
+    viewer->SetDefaultLights();
+    viewer->SetLightOn();
+    context_ = new AIS_InteractiveContext(viewer);
+    view_ = viewer->CreateView();
+    view_->SetImmediateUpdate(false);
+    window_ = new Aspect_NeutralWindow();
+    window_->SetNativeHandle(native_window_);
+    window_->SetSize(framebufferObject()->width(), framebufferObject()->height());
+    window_->SetVirtual(true);
+    view_->SetWindow(window_, glXGetCurrentContext());
+    view_->SetBackgroundColor(Quantity_Color(.055, .075, .10, Quantity_TOC_RGB));
+    view_->SetProj(V3d_XposYnegZpos);
+  }
+
+  QPointer<CadView> owner_;
+  Handle(OpenGl_GraphicDriver) driver_;
+  Handle(AIS_InteractiveContext) context_;
+  Handle(V3d_View) view_;
+  Handle(Aspect_NeutralWindow) window_;
+  Handle(OpenGl_FrameBuffer) framebuffer_;
+  Handle(AIS_Shape) object_;
+  std::vector<Handle(AIS_Shape)> overlays_;
+  TopoDS_Shape shape_;
+  std::vector<CadView::Command> commands_;
+  double dpr_ = 1;
+  int revision_ = -1;
+  bool shape_changed_ = false;
+  bool background_dirty_ = false;
+  bool dark_background_ = true;
+  double grid_step_ = 2;
+  bool grid_dirty_ = true;
+  WId native_window_ = 0;
+  std::vector<sketchcad::EdgeReference> selection_;
+  int selection_revision_ = -1;
+  bool selection_dirty_ = false;
+  bool pick_ready_ = false;
+  bool pick_detected_ = false;
+  std::optional<sketchcad::EdgeReference> pick_reference_;
+};
+
+QQuickFramebufferObject::Renderer* CadView::createRenderer() const {
+  return new CadRenderer();  // Owned by Qt on the render thread.
+}

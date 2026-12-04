@@ -5,12 +5,16 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <rfl.hpp>
 #include <rfl/json.hpp>
 
 #include "json_strict.h"
+#include "part_project_io.h"
+#include "sketchcad/part_feature.h"
+#include "sketchcad/sketch_profile.h"
 #include "sketchcad/solver.h"
 
 namespace sketchcad {
@@ -102,6 +106,22 @@ struct WireProject {
   std::string next_id;
   std::vector<WireEntity> entities;
   std::vector<WireConstraint> constraints;
+};
+// V3 adds one required extrusion object to the v1/v2 root. Its nested sketch
+// payload keeps the same entity/constraint records (including v2 bindings).
+struct WireExtrusion {
+  std::string kind;
+  double height;
+};
+struct WireProjectV3 {
+  std::string format;
+  unsigned version;
+  std::string units;
+  std::string revision;
+  std::string next_id;
+  std::vector<WireEntity> entities;
+  std::vector<WireConstraint> constraints;
+  WireExtrusion extrusion;
 };
 constexpr std::array<std::pair<ConstraintKind, std::string_view>, 15> kKinds = {
     {
@@ -196,16 +216,25 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     auto* version = yyjson_obj_get(root, "version");
     if (!yyjson_is_uint(version)) return invalid;
     const auto format_version = yyjson_get_uint(version);
-    if (format_version != 1 && format_version != 2)
+    // V4 stores the ordered feature chain; V5 adds explicit sketch supports,
+    // V6 the all-edge fillet and V7 selected-edge fillets.
+    if (format_version >= 4 && format_version <= 7)
+      return decode_part_project(root);
+    if (format_version != 1 && format_version != 2 && format_version != 3)
       return ProjectError::kUnsupportedVersion;
-    if (!shape(root, {{"format", T::kString},
-                      {"version", T::kInteger},
-                      {"units", T::kString},
-                      {"revision", T::kString},
-                      {"next_id", T::kString},
-                      {"entities", T::kArray},
-                      {"constraints", T::kArray}}))
-      return invalid;
+    const bool root_shape = format_version == 3
+        ? shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                       {"units", T::kString}, {"revision", T::kString},
+                       {"next_id", T::kString}, {"entities", T::kArray},
+                       {"constraints", T::kArray}, {"extrusion", T::kObject}})
+        : shape(root, {{"format", T::kString},
+                       {"version", T::kInteger},
+                       {"units", T::kString},
+                       {"revision", T::kString},
+                       {"next_id", T::kString},
+                       {"entities", T::kArray},
+                       {"constraints", T::kArray}});
+    if (!root_shape) return invalid;
     if (text(yyjson_obj_get(root, "units")) != "mm") return invalid;
     auto* entities = yyjson_obj_get(root, "entities");
     auto* constraints = yyjson_obj_get(root, "constraints");
@@ -220,10 +249,27 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     yyjson_arr_foreach(constraints, i, count, value) {
       if (!constraint_shape(value)) return invalid;
     }
-    auto parsed = rfl::json::read<WireProject, rfl::NoExtraFields>(
-        rfl::json::InputVarType(root));
-    if (!parsed) return invalid;
-    const auto& wire = parsed.value();
+    WireProject wire;
+    std::optional<double> extrusion_height;
+    if (format_version == 3) {
+      if (!shape(yyjson_obj_get(root, "extrusion"),
+                 {{"kind", T::kString}, {"height", T::kNumber}})) return invalid;
+      auto parsed = rfl::json::read<WireProjectV3, rfl::NoExtraFields>(
+          rfl::json::InputVarType(root));
+      if (!parsed) return invalid;
+      auto v3 = std::move(parsed.value());
+      if (v3.extrusion.kind != "extrusion" ||
+          !valid_extrusion_height(v3.extrusion.height)) return invalid;
+      extrusion_height = v3.extrusion.height;
+      wire = {std::move(v3.format), v3.version, std::move(v3.units),
+              std::move(v3.revision), std::move(v3.next_id),
+              std::move(v3.entities), std::move(v3.constraints)};
+    } else {
+      auto parsed = rfl::json::read<WireProject, rfl::NoExtraFields>(
+          rfl::json::InputVarType(root));
+      if (!parsed) return invalid;
+      wire = std::move(parsed.value());
+    }
     const auto revision = decimal(wire.revision), next = decimal(wire.next_id);
     if (!revision || *revision == UINT64_MAX || !next) return invalid;
     SketchSnapshot snapshot;
@@ -276,7 +322,12 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     if (!sketch || !valid_bound_arc_endpoints(*sketch) ||
         check_constraints(*sketch).status != SolveStatus::kSolved)
       return invalid;
-    return ProjectData{std::move(*sketch), *revision};
+    if (extrusion_height) {
+      const auto profiles = analyze_profiles(*sketch);
+      if (!profiles.ready_for_extrude() || profiles.faces.size() != 1)
+        return invalid;
+    }
+    return ProjectData{std::move(*sketch), *revision, extrusion_height};
   } catch (const std::exception&) {
     return invalid;
   }
@@ -284,6 +335,24 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
 
 std::optional<std::string> encode_project(const ProjectData& project) {
   try {
+    if (project.part) return encode_part_project(project);
+    // Undo can restore a pre-promotion sketch while retaining consumed feature
+    // IDs. Persist that watermark without changing the in-memory history.
+    if (project.next_feature_id != 3) {
+      ProjectData promoted = project;
+      promoted.part = PartDefinition{{
+          {1, PartSketch{project.sketch, SketchSupport::plane(SketchPlane::kXy)}}}};
+      if (project.extrusion_height)
+        promoted.part->features.push_back(
+            {2, PartExtrusion{1, *project.extrusion_height}});
+      return encode_part_project(promoted);
+    }
+    if (project.extrusion_height) {
+      const auto profiles = analyze_profiles(project.sketch);
+      if (!valid_extrusion_height(*project.extrusion_height) ||
+          !profiles.ready_for_extrude() || profiles.faces.size() != 1)
+        return std::nullopt;
+    }
     const auto snapshot = project.sketch.snapshot();
     if (snapshot.entities.size() + snapshot.constraints.size() >
             kProjectMaxRecords ||
@@ -298,7 +367,7 @@ std::optional<std::string> encode_project(const ProjectData& project) {
                  c.kind == ConstraintKind::kTangentEnd;
         });
     WireProject wire{"SketchCAD",
-                     has_bindings ? 2u : 1u,
+                     project.extrusion_height ? 3u : (has_bindings ? 2u : 1u),
                      "mm",
                      std::to_string(project.revision),
                      std::to_string(snapshot.next_id),
@@ -344,6 +413,29 @@ std::optional<std::string> encode_project(const ProjectData& project) {
       wire.constraints.push_back(v);
     }
     auto bytes = rfl::json::write<rfl::NoOptionals>(wire);
+    if (project.extrusion_height) {
+      // V3 adds one required extrusion object to the same root.
+      std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> parsed_doc(
+          yyjson_read(bytes.data(), bytes.size(), 0), yyjson_doc_free);
+      if (!parsed_doc) return std::nullopt;
+      std::unique_ptr<yyjson_mut_doc, decltype(&yyjson_mut_doc_free)> doc(
+          yyjson_mut_doc_new(nullptr), yyjson_mut_doc_free);
+      if (!doc) return std::nullopt;
+      auto* root = yyjson_val_mut_copy(doc.get(), yyjson_doc_get_root(parsed_doc.get()));
+      if (!root || !yyjson_mut_is_obj(root)) return std::nullopt;
+      yyjson_mut_doc_set_root(doc.get(), root);
+      auto* extrusion = yyjson_mut_obj(doc.get());
+      if (!extrusion) return std::nullopt;
+      yyjson_mut_obj_add_str(doc.get(), extrusion, "kind", "extrusion");
+      yyjson_mut_obj_add_real(doc.get(), extrusion, "height",
+                              *project.extrusion_height);
+      if (!yyjson_mut_obj_add_val(doc.get(), root, "extrusion", extrusion))
+        return std::nullopt;
+      std::unique_ptr<char, decltype(&std::free)> out(
+          yyjson_mut_write(doc.get(), YYJSON_WRITE_NOFLAG, nullptr), std::free);
+      if (!out) return std::nullopt;
+      bytes = out.get();
+    }
     if (bytes.size() > kProjectMaxBytes) return std::nullopt;
     return bytes;
   } catch (const std::exception&) {

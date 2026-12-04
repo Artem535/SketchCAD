@@ -4,10 +4,21 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
+#include <cstdio>
+#include <numbers>
 
 #include "project_session.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
+#ifdef SKETCHCAD_WITH_MODELING
+#include <QDebug>
+#include <QImageWriter>
+#include <QImage>
+#include <QPointer>
+#include "cad_view.h"
+#include "part_controller.h"
+#include <QQmlEngine>
+#endif
 int main(int argc, char** argv) {
   QGuiApplication app(argc, argv);
   // Before any standard path lookup: names the recovery directory.
@@ -25,12 +36,229 @@ int main(int argc, char** argv) {
              qPrintable(store->root()));
   RecoveryCoordinator recovery(controller, project, std::move(store));
   project.set_recovery(&recovery);
+#ifdef SKETCHCAD_WITH_MODELING
+  // Part mode: registered before the engine so Main.qml sees the `part`
+  // context property; the pane itself is loaded lazily from PartPane.qml.
+  qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+  PartController part(controller);
+#endif
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("sketch", &controller);
   engine.rootContext()->setContextProperty("project", &project);
   engine.rootContext()->setContextProperty("recovery", &recovery);
+#ifdef SKETCHCAD_WITH_MODELING
+  engine.rootContext()->setContextProperty("part", &part);
+#endif
   engine.load(QUrl("qrc:/Main.qml"));
   if (engine.rootObjects().isEmpty()) return 1;
+#ifdef SKETCHCAD_WITH_MODELING
+  auto* main_window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+  QObject::connect(&app, &QCoreApplication::aboutToQuit, main_window, [main_window] {
+    // Release the OCCT renderer while the native drawable still exists.
+    main_window->setPersistentSceneGraph(false);
+    main_window->setPersistentGraphics(false);
+    main_window->hide();
+    main_window->releaseResources();
+  });
+  // Real-GL harness for selected-edge picking (solid-edge-fillet.adoc): the
+  // scripted tap lands on the projected midpoint of the front-right vertical
+  // edge of the 50x20x20 box, so projection, OCCT picking, selection, preview
+  // and commit all run against the real renderer. Offscreen tests do not
+  // replace this run.
+  const int edge_smoke_at = app.arguments().indexOf("--edge-fillet-smoke");
+  if (edge_smoke_at >= 0 && edge_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[edge_smoke_at + 1];
+    QTimer::singleShot(600, &app, [&, shot] {
+      controller.set_snap_enabled(false);
+      controller.set_tool("rectangle");
+      for (const QPointF p : {controller.screen_of(10, 10),
+                              controller.screen_of(60, 30)}) {
+        controller.press(p.x(), p.y());
+        controller.release(p.x(), p.y());
+      }
+      const bool entered = QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+                           main_window->property("partMode").toBool();
+      const bool previewed = part.begin_preview() && part.preview_height(20);
+      const bool committed = part.confirm() && part.has_extrusion();
+      const double base = part.volume();
+      QTimer::singleShot(900, &app, [&, shot, entered, previewed, committed, base] {
+        auto* loader = main_window->findChild<QObject*>("partPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item")) : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("cadView") : nullptr;
+        // Front-right vertical edge of the extruded box, normalized to bounds.
+        const QVariantList edge{1., 0., 0., 1., 0., 1.};
+        const bool queued = view && view->pick_edge_at_reference(edge);
+        QTimer::singleShot(900, &app, [&, shot, entered, previewed, committed,
+                                       base, view, queued] {
+          const bool selected = queued && part.selected_edge_count() == 1;
+          const bool preview = selected && part.begin_selected_fillet() &&
+                               part.can_confirm() && part.volume() < base;
+          const bool confirmed = preview && part.confirm() &&
+                                 part.selected_edge_count() == 0 &&
+                                 part.volume() < base;
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const bool ok = entered && previewed && committed && selected &&
+                          preview && confirmed && saved && frames;
+          std::fprintf(stderr,
+                       "edge smoke: enter=%d preview=%d commit=%d selected=%d "
+                       "fillet=%d confirm=%d frames=%d saved=%d\n",
+                       entered, previewed, committed, selected, preview,
+                       confirmed, frames, saved);
+          qInfo().noquote() << "edge smoke: enter" << entered << "previewed"
+                            << previewed << "committed" << committed
+                            << "selected" << selected << "preview" << preview
+                            << "confirmed" << confirmed << "volume" << part.volume()
+                            << "base" << base << "error"
+                            << (view ? view->error() : QStringLiteral("no view"));
+          app.exit(ok ? 0 : 7);
+        });
+      });
+    });
+  }
+  // Real-GL harness for the part workflow (part-workflow.adoc): draws a
+  // rectangle, previews and commits the extrusion, checks Undo/Redo and the
+  // rendered camera, then exits with a status code. Offscreen checks in
+  // part_workflow_qml_test do not replace this run.
+  const bool side_smoke = app.arguments().contains("--side-part-smoke");
+  const bool fillet_smoke = app.arguments().contains("--fillet-part-smoke");
+  const int part_smoke = app.arguments().indexOf(side_smoke ? "--side-part-smoke" : fillet_smoke ? "--fillet-part-smoke" : "--part-smoke");
+  if (part_smoke >= 0 && part_smoke + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[part_smoke + 1];
+    QTimer::singleShot(600, &app, [&, shot] {
+      controller.set_snap_enabled(false);
+      controller.set_tool("rectangle");
+      for (const QPointF p : {controller.screen_of(10, 10),
+                              controller.screen_of(60, 30)}) {
+        controller.press(p.x(), p.y());
+        controller.release(p.x(), p.y());
+      }
+      const auto revision = controller.document().revision();
+      const bool workspace = QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+                             main_window->property("partMode").toBool() &&
+                             !part.previewing() &&
+                             controller.document().revision() == revision;
+      const bool begin1 = part.begin_preview();
+      const bool vol10 = qAbs(part.volume() - 10000.) < 1e-4;
+      part.cancel();
+      const bool cancel_clean = !part.previewing() && !part.has_extrusion() &&
+                                controller.document().revision() == revision;
+      const bool begin2 = part.begin_preview();
+      const bool height20 = part.preview_height(20);
+      const bool vol20 = qAbs(part.volume() - 20000.) < 1e-4;
+      const bool preview = workspace && begin1 && vol10;
+      const bool previewing = begin2 && height20 && vol20;
+      if (!preview || !cancel_clean || !previewing)
+        qInfo().noquote() << "part smoke step1: begin1" << begin1 << "vol10"
+                          << vol10 << "cancel_clean" << cancel_clean << "begin2"
+                          << begin2 << "height20" << height20 << "vol20"
+                          << vol20 << "error" << part.error();
+      main_window->setProperty("partMode", true);
+      QTimer::singleShot(1800, &app, [&, shot, preview, cancel_clean, previewing] {
+        const bool base_committed = part.confirm() && part.has_extrusion() &&
+                                    qAbs(part.volume() - 20000.) < 1e-4;
+        bool top_added = false;
+        if (side_smoke) {
+          auto* selector = main_window->findChild<QObject*>("supportSelection");
+          auto* create = main_window->findChild<QObject*>("createSupportSketch");
+          top_added = selector && create && selector->setProperty("currentIndex", 4) &&
+                      QMetaObject::invokeMethod(create, "clicked") &&
+                      !main_window->property("partMode").toBool();
+        } else {
+          top_added = part.add_top_sketch();
+        }
+        const auto top_sketch = part.active_sketch();
+        controller.set_tool("circle");
+        for (const QPointF p : {controller.screen_of(0, 0), controller.screen_of(3, 0)}) {
+          controller.press(p.x(), p.y()); controller.release(p.x(), p.y());
+        }
+        if (side_smoke) QMetaObject::invokeMethod(main_window, "enterPartMode");
+        const bool cut = part.begin_cut(top_sketch) && part.confirm();
+        const bool base_selected = part.edit_sketch("1");
+        bool resized = false;
+        for (const auto& [id, dimension] : controller.document().sketch().constraints()) {
+          if ((dimension.kind == sketchcad::ConstraintKind::kDistance ||
+               dimension.kind == sketchcad::ConstraintKind::kLength) &&
+              qAbs(dimension.value - 50.) < 1e-5) {
+            resized = controller.set_dimension(id, 70);
+            break;
+          }
+        }
+        const bool committed = base_committed && top_added && cut && base_selected && resized &&
+            qAbs(part.volume() - (side_smoke ? 28000 - 9 * std::numbers::pi * 70
+                                           : (1400 - 9 * std::numbers::pi) * 20)) < 1e-4;
+        // Entering sketch mode destroys the lazy part pane and its CadView.
+        auto* loader = main_window->findChild<QObject*>("partPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item")) : nullptr;
+        QPointer<CadView> view = pane ? pane->findChild<CadView*>("cadView") : nullptr;
+        const auto before_camera = main_window->grabWindow();
+        if (view) {
+          view->start_orbit(500, 350);
+          view->orbit(570, 390);
+          view->pan(20, 10);
+          view->zoom(1.2);
+        }
+        QTimer::singleShot(600, &app,
+                           [&, shot, preview, cancel_clean, previewing, committed,
+                            before_camera, view]() mutable {
+          if (!view) view = main_window->findChild<CadView*>("cadView");
+          const bool camera_changed = main_window->grabWindow() != before_camera;
+          const bool undo = controller.undo() && part.has_extrusion() &&
+              qAbs(part.volume() - (side_smoke ? 20000 - 9 * std::numbers::pi * 50
+                                              : (1000 - 9 * std::numbers::pi) * 20)) < 1e-4;
+          const bool redo = controller.redo() && part.has_extrusion() &&
+              qAbs(part.volume() - (side_smoke ? 28000 - 9 * std::numbers::pi * 70
+                                              : (1400 - 9 * std::numbers::pi) * 20)) < 1e-4;
+          if (view) view->set_standard_view("top");
+          QTimer::singleShot(
+              600, &app,
+              [&, shot, preview, cancel_clean, previewing, committed, camera_changed,
+               undo, redo, view] {
+            const auto top_frame = main_window->grabWindow();
+            if (view) view->set_standard_view("iso");
+            QTimer::singleShot(
+                600, &app,
+                [&, shot, preview, cancel_clean, previewing, committed, camera_changed,
+                 undo, redo, view, top_frame] {
+              const bool views_changed =
+                  view && main_window->grabWindow() != top_frame;
+              if (view) view->fit_all();
+              const bool fillet_preview = !fillet_smoke || (part.begin_fillet(1) && part.can_confirm());
+              QTimer::singleShot(
+                  600, &app,
+                  [&, shot, preview, cancel_clean, previewing, committed, camera_changed,
+                   undo, redo, view, views_changed, fillet_preview] {
+                const bool frames = view && view->rendered_frames() >= 2 &&
+                                    view->error().isEmpty();
+                const auto final_frame = main_window->grabWindow();
+                QImageWriter probe(shot, "png");
+                const bool saved =
+                    !final_frame.isNull() && probe.write(final_frame);
+                const bool grid = view && view->grid_drawn();
+                const bool ok = preview && cancel_clean && previewing && committed &&
+                                camera_changed && undo && redo && frames && grid &&
+                                views_changed && saved && fillet_preview;
+                std::fprintf(stderr, "%s smoke: preview=%d cancel=%d height=%d commit=%d camera=%d undo=%d redo=%d frames=%d grid=%d views=%d saved=%d\n", side_smoke ? "side" : "part", preview, cancel_clean, previewing, committed, camera_changed, undo, redo, frames, grid, views_changed, saved);
+                qInfo().noquote()
+                    << "part smoke: preview" << preview << "cancel" << cancel_clean
+                    << "height20" << previewing << "commit" << committed
+                    << "camera" << camera_changed << "undo" << undo << "redo"
+                    << redo << "frames"
+                    << (view ? view->rendered_frames() : -1) << "grid" << grid
+                    << "views" << views_changed << "saved" << saved << "error"
+                    << (view ? view->error() : QStringLiteral("no view"));
+                app.exit(ok ? 0 : 6);
+              });
+            });
+          });
+        });
+      });
+    });
+  }
+#endif
   if (app.arguments().contains("--smoke"))
     QTimer::singleShot(500, &app, [&] {
       controller.set_snap_enabled(false);

@@ -156,11 +156,16 @@ void ProjectSession::accept_file(const QUrl& selected) {
     fail(project_file::Error::kInvalidProject);
     return;
   }
-  if (!retire_for_replacement()) return;
-  if (!document_.replace(std::move(data.sketch), data.revision)) {
-    fail(project_file::Error::kInvalidProject);
+  auto candidate = document_.prepare_replacement(
+      std::move(data.sketch), data.revision, true, data.extrusion_height,
+      std::move(data.part), data.next_feature_id);
+  if (!candidate) {
+    fail((data.part || data.extrusion_height) ? QStringLiteral("project_model_invalid")
+                               : QStringLiteral("project_invalid"));
     return;
   }
+  if (!retire_for_replacement()) return;
+  document_.swap(*candidate);
   file_url_ = selected;
   recovered_ = false;
   recovered_from_ = QUrl{};
@@ -170,7 +175,8 @@ void ProjectSession::accept_file(const QUrl& selected) {
 }
 void ProjectSession::save(const QUrl& destination) {
   const auto error = project_file::write(
-      destination, {document_.sketch(), document_.revision()});
+      destination, {document_.base_sketch(), document_.revision(), document_.extrusion_height(),
+                    document_.part_definition(), document_.next_feature_id()});
   if (error) {
     fail(*error);
     return;
@@ -208,15 +214,25 @@ void ProjectSession::restore() {
     return;
   }
   auto data = std::get<sketchcad::RecoveryData>(std::move(claimed));
-  if (data.project.revision == UINT64_MAX || !recovery_->adopt_claim()) {
+  auto candidate = document_.prepare_replacement(
+      std::move(data.project.sketch), data.project.revision, false,
+      data.project.extrusion_height, std::move(data.project.part),
+      data.project.next_feature_id);
+  if (!candidate) {
+    recovery_->drop_claim();
+    fail((data.project.part || data.project.extrusion_height) ? QStringLiteral("project_model_invalid")
+                                      : QStringLiteral("recovery_restore_failed"));
+    recovery_->refresh();
+    return;
+  }
+  if (!recovery_->adopt_claim()) {
     recovery_->drop_claim();
     fail(QStringLiteral("recovery_restore_failed"));
     recovery_->refresh();
     return;
   }
-  // Cannot fail: gestures were cancelled and the revision checked above.
-  document_.replace(std::move(data.project.sketch), data.project.revision,
-                    false);
+  // The model and history are prepared before claim adoption; swap cannot fail.
+  document_.swap(*candidate);
   file_url_ = QUrl{};
   recovered_ = true;
   recovered_from_ = QUrl(QString::fromStdString(data.meta.original_url));

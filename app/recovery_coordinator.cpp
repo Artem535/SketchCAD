@@ -121,7 +121,9 @@ void RecoveryCoordinator::poll() {
   QElapsedTimer elapsed;
   elapsed.start();
   const auto failure = store_->write(
-      {document.committed(), document.revision()}, project_.recovery_source());
+      {document.committed(), document.revision(), document.extrusion_height(),
+       document.committed_part(), document.next_feature_id()},
+      project_.recovery_source());
   qCDebug(lc_recovery) << "checkpoint" << (failure ? "failed" : "written")
                        << "in" << elapsed.elapsed() << "ms";
   if (failure) {

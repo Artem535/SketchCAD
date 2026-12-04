@@ -55,6 +55,9 @@ QString line_to(ScreenPoint p) {
 }  // namespace
 
 SketchController::SketchController(QObject* parent) : QObject(parent) {
+  // A 2D-only build must never silently discard an imported 3D operation.
+  document_.set_model_validator([](const Sketch&, auto height) { return !height; });
+  document_.set_part_validator([](const auto&) { return false; });
   // Every command is solved; the status explains a rejected one.
   document_.set_commit_step([this](Sketch& sketch) {
     last_status_ = sketchcad::solve(sketch).status;
@@ -1195,6 +1198,7 @@ void SketchController::prepare_file_operation() {
   profile_analysed_ = false;
   refresh_scene();
   emit changed();
+  emit file_operation_prepared();
 }
 void SketchController::reset_after_open() {
   prepare_file_operation();

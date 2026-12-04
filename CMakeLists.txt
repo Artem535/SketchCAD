@@ -4,7 +4,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Ceres CONFIG REQUIRED)
 find_package(reflectcpp CONFIG REQUIRED)
-add_library(sketchcad_core src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/document.cpp src/sketch.cpp
+add_library(sketchcad_core src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/document.cpp src/sketch.cpp
+            src/sketch_frame.cpp
             src/sketch_tool.cpp src/sketch_tool_chamfer.cpp src/sketch_view.cpp src/constraint_solver.cpp
             src/constraint_diagnostics.cpp src/drag.cpp
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
@@ -21,7 +22,7 @@ add_executable(document_test tests/document_test.cpp)
 target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
-  constraint_diagnostics_test
+  constraint_diagnostics_test sketch_frame_test
   constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
@@ -31,12 +32,22 @@ endforeach()
 target_compile_definitions(project_io_test PRIVATE PROJECT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 target_compile_definitions(recovery_io_test PRIVATE RECOVERY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 
+option(SKETCHCAD_BUILD_MODELING "Build experimental OCCT modeling" OFF)
 option(SKETCHCAD_BUILD_APP "Build Qt Quick app" ON)
+option(SKETCHCAD_BUILD_3D_SPIKE "Build experimental Linux GLX viewer" OFF)
+if(SKETCHCAD_BUILD_3D_SPIKE AND NOT SKETCHCAD_BUILD_MODELING)
+ message(FATAL_ERROR "SKETCHCAD_BUILD_3D_SPIKE requires SKETCHCAD_BUILD_MODELING")
+endif()
+if(SKETCHCAD_BUILD_MODELING)
+ add_subdirectory(src/modeling)
+endif()
+
 if(SKETCHCAD_BUILD_APP)
  find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 QuickTest Test)
  set(CMAKE_AUTOMOC ON)
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
-  app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml)
+   app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
+   app/PartPane.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
   app/sketch_controller.h)
@@ -68,12 +79,28 @@ if(SKETCHCAD_BUILD_APP)
  target_link_libraries(sketchcad PRIVATE sketchcad_controller Qt6::Quick
   Qt6::QuickControls2)
  qt_add_resources(sketchcad "qml" PREFIX "/" BASE app
-  FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+   FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+ # Part mode: the OCCT pane loads only when the optional backend is linked in;
+ # plain 2D builds keep the same Main.qml without the `part` context property.
+ if(TARGET sketchcad_part)
+  target_link_libraries(sketchcad PRIVATE sketchcad_part)
+  target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_MODELING)
+ endif()
  add_executable(qml_test tests/qml_test.cpp)
  target_link_libraries(qml_test PRIVATE sketchcad_controller Qt6::Quick
   Qt6::QuickControls2 Qt6::QuickTest Qt6::Test)
  qt_add_resources(qml_test "test_qml" PREFIX "/" BASE app
   FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+ if(TARGET sketchcad_part)
+  add_executable(part_workflow_qml_test tests/part_workflow_qml_test.cpp)
+  target_link_libraries(part_workflow_qml_test PRIVATE sketchcad_part
+    Qt6::QuickControls2 Qt6::Test)
+  qt_add_resources(part_workflow_qml_test "part_test_qml" PREFIX "/" BASE app
+    FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+  add_test(NAME part_workflow_qml_test COMMAND part_workflow_qml_test)
+  set_tests_properties(part_workflow_qml_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+ endif()
  add_test(NAME qml_test COMMAND qml_test)
  set_tests_properties(qml_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
  add_test(NAME qml_smoke COMMAND sketchcad --smoke --recovery-root ${CMAKE_CURRENT_BINARY_DIR}/smoke-recovery)

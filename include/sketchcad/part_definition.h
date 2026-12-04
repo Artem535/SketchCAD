@@ -1,0 +1,100 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "sketchcad/sketch.h"
+#include "sketchcad/sketch_frame.h"
+
+namespace sketchcad {
+
+using FeatureId = std::uint64_t;
+
+// Normalized endpoints of an axis-aligned straight edge relative to its parent
+// solid; see part_rebuild.h for description and resolution.
+using EdgeReference = std::array<double, 6>;
+
+// Where a sketch lives. A plane support keeps the sketch independent of the
+// body; a body support follows the semantic plane of the current solid.
+struct SketchSupport {
+  enum class Kind { kPlane, kBody };
+  Kind kind = Kind::kPlane;
+  SketchPlane datum = SketchPlane::kXy;
+  FeatureId support = 0;
+  BodyFace face = BodyFace::kTop;
+
+  static SketchSupport plane(SketchPlane plane) {
+    SketchSupport support_value;
+    support_value.kind = Kind::kPlane;
+    support_value.datum = plane;
+    return support_value;
+  }
+  static SketchSupport body(FeatureId body_id, BodyFace body_face) {
+    SketchSupport support_value;
+    support_value.kind = Kind::kBody;
+    support_value.support = body_id;
+    support_value.face = body_face;
+    return support_value;
+  }
+  bool is_plane() const { return kind == Kind::kPlane; }
+  bool is_body() const { return kind == Kind::kBody; }
+  bool operator==(const SketchSupport&) const = default;
+};
+
+// Local XY coordinates placed by the sketch support frame.
+struct PartSketch {
+  Sketch sketch;
+  SketchSupport support = SketchSupport::plane(SketchPlane::kXy);
+  bool operator==(const PartSketch&) const = default;
+};
+
+struct PartExtrusion {
+  FeatureId sketch;
+  double height;
+  bool operator==(const PartExtrusion&) const = default;
+};
+
+struct PartThroughCut {
+  FeatureId sketch;
+  FeatureId body;
+  bool operator==(const PartThroughCut&) const = default;
+};
+
+struct PartFilletAllEdges {
+  FeatureId body;
+  double radius;
+  bool operator==(const PartFilletAllEdges&) const = default;
+};
+
+// Fillets exactly the referenced edges; references must resolve on the input
+// body of this feature, so resizing the part keeps filleting the same corners.
+struct PartFilletEdges {
+  FeatureId body;
+  double radius;
+  std::vector<EdgeReference> edges;
+  bool operator==(const PartFilletEdges&) const = default;
+};
+
+struct PartFeature {
+  FeatureId id;
+  std::variant<PartSketch, PartExtrusion, PartThroughCut, PartFilletAllEdges,
+               PartFilletEdges>
+      operation;
+  bool operator==(const PartFeature&) const = default;
+};
+
+// Value definition only: no kernel objects, UI state or independent history.
+// Caller owns ID allocation and must retain IDs across parameter edits.
+struct PartDefinition {
+  std::vector<PartFeature> features;
+  bool operator==(const PartDefinition&) const = default;
+};
+
+// Structural checks only; the optional kernel validates exact solids.
+bool valid_part_definition(const PartDefinition& definition);
+std::optional<double> part_height(const PartDefinition& definition);
+
+}  // namespace sketchcad

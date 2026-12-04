@@ -10,5 +10,11 @@
     "eigen3",
     "gtest",
     {"name": "reflectcpp", "default-features": false}
-  ]
+  ],
+  "features": {
+    "modeling": {
+      "description": "Experimental OCCT extrusion and viewer adapter",
+      "dependencies": ["opencascade"]
+    }
+  }
 }

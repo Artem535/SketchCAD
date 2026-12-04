@@ -1,0 +1,322 @@
+#include "sketchcad/part_rebuild.h"
+
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRep_Tool.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepGProp.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
+#include <NCollection_List.hxx>
+#include <Standard_Failure.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopExp.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <set>
+#include <utility>
+
+#include "sketchcad/solver.h"
+
+namespace sketchcad {
+namespace {
+
+constexpr double kThroughPadding = 1e-4;
+
+std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
+  if (shape.IsNull() || !BRepCheck_Analyzer(shape).IsValid()) return std::nullopt;
+  int solids = 0;
+  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) ++solids;
+  if (solids != 1) return std::nullopt;
+  Extrusion result;
+  result.shape = shape;
+  GProp_GProps properties;
+  BRepGProp::VolumeProperties(shape, properties);
+  result.volume = properties.Mass();
+  if (!std::isfinite(result.volume) || result.volume <= 0) return std::nullopt;
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape, box, false, false);
+  if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+  box.Get(result.bounds[0], result.bounds[1], result.bounds[2],
+          result.bounds[3], result.bounds[4], result.bounds[5]);
+  for (double value : result.bounds)
+    if (!std::isfinite(value)) return std::nullopt;
+  return result;
+}
+
+// Reuse the exact validated profile builder through a unit prism, then sweep
+// its lower face along the support normal. This keeps the through-tool padding
+// independent of the public extrusion height limit and does not assume that a
+// Z-aligned body is being cut.
+TopoDS_Shape through_tool(const Extrusion& unit, const SketchFrame& frame,
+                          const Extrusion& body) {
+  TopoDS_Face profile;
+  for (TopExp_Explorer it(unit.shape, TopAbs_FACE); it.More(); it.Next()) {
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(it.Current(), box, false, false);
+    double xmin, ymin, zmin, xmax, ymax, zmax;
+    box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    if (std::abs(zmin) <= 1e-7 && std::abs(zmax) <= 1e-7) {
+      profile = TopoDS::Face(it.Current().Oriented(TopAbs_FORWARD));
+      break;
+    }
+  }
+  if (profile.IsNull()) return {};
+  // Extent of the body measured along the cutting direction.
+  double low = std::numeric_limits<double>::infinity();
+  double high = -std::numeric_limits<double>::infinity();
+  const std::array<std::array<double, 3>, 8> corners = {{
+      {body.bounds[0], body.bounds[1], body.bounds[2]},
+      {body.bounds[3], body.bounds[1], body.bounds[2]},
+      {body.bounds[0], body.bounds[4], body.bounds[2]},
+      {body.bounds[3], body.bounds[4], body.bounds[2]},
+      {body.bounds[0], body.bounds[1], body.bounds[5]},
+      {body.bounds[3], body.bounds[1], body.bounds[5]},
+      {body.bounds[0], body.bounds[4], body.bounds[5]},
+      {body.bounds[3], body.bounds[4], body.bounds[5]},
+  }};
+  for (const auto& corner : corners) {
+    const double along = frame.normal[0] * (corner[0] - frame.origin[0]) +
+                         frame.normal[1] * (corner[1] - frame.origin[1]) +
+                         frame.normal[2] * (corner[2] - frame.origin[2]);
+    low = std::min(low, along);
+    high = std::max(high, along);
+  }
+  const double span = high - low + 2 * kThroughPadding;
+  if (!std::isfinite(span) || span <= 0) return {};
+  // The profile lies in local XY; sweep along its own +Z. The placement below
+  // maps local X->u, local Y->v and local Z->normal exactly once.
+  BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, span), true);
+  if (!prism.IsDone()) return {};
+  const double start = low - kThroughPadding;
+  const WorldPoint lower = {
+      frame.origin[0] + frame.normal[0] * start,
+      frame.origin[1] + frame.normal[1] * start,
+      frame.origin[2] + frame.normal[2] * start};
+  gp_Trsf placement;
+  placement.SetValues(frame.u[0], frame.v[0], frame.normal[0], lower[0],
+                      frame.u[1], frame.v[1], frame.normal[1], lower[1],
+                      frame.u[2], frame.v[2], frame.normal[2], lower[2]);
+  BRepBuilderAPI_Transform transform(prism.Shape(), placement, true);
+  if (!transform.IsDone()) return {};
+  return transform.Shape();
+}
+
+}  // namespace
+
+std::optional<EdgeReference> describe_straight_edge(const TopoDS_Shape& body, const TopoDS_Shape& edge) {
+  try {
+    if (body.IsNull() || edge.IsNull() || edge.ShapeType() != TopAbs_EDGE) return std::nullopt;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> members;
+    TopExp::MapShapes(body, TopAbs_EDGE, members);
+    if (!members.Contains(edge)) return std::nullopt;
+    const auto e = TopoDS::Edge(edge);
+    if (BRepAdaptor_Curve(e).GetType() != GeomAbs_Line) return std::nullopt;
+    TopoDS_Vertex first, last;
+    TopExp::Vertices(e, first, last);
+    if (first.IsNull() || last.IsNull() || first.IsSame(last)) return std::nullopt;
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(body, box, false, false);
+    if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+    double lo[3], hi[3];
+    box.Get(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
+    const gp_Pnt p = BRep_Tool::Pnt(first), q = BRep_Tool::Pnt(last);
+    const double a[3] = {p.X(), p.Y(), p.Z()}, b[3] = {q.X(), q.Y(), q.Z()};
+    std::array<double, 3> u, v;
+    int varying = 0;
+    for (int i = 0; i < 3; ++i) {
+      const double span = hi[i] - lo[i];
+      if (!std::isfinite(span) || span <= 1e-9) return std::nullopt;
+      u[i] = (a[i] - lo[i]) / span;
+      v[i] = (b[i] - lo[i]) / span;
+      if (std::abs(u[i] - v[i]) > 1e-7) ++varying;
+    }
+    if (varying != 1) return std::nullopt;
+    if (v < u) std::swap(u, v);
+    return EdgeReference{u[0], u[1], u[2], v[0], v[1], v[2]};
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+std::optional<TopoDS_Shape> resolve_straight_edge(const TopoDS_Shape& body, const EdgeReference& reference) {
+  if (body.IsNull()) return std::nullopt;
+  for (const auto value : reference) if (!std::isfinite(value)) return std::nullopt;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(body, TopAbs_EDGE, edges);
+  std::optional<TopoDS_Shape> match;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const auto candidate = describe_straight_edge(body, edges(i));
+    if (!candidate) continue;
+    bool same = true;
+    for (std::size_t j = 0; j < reference.size(); ++j)
+      same = same && std::abs((*candidate)[j] - reference[j]) < 1e-7;
+    if (same) {
+      if (match) return std::nullopt;
+      match = edges(i);
+    }
+  }
+  return match;
+}
+
+PartBuildResult rebuild_part(const PartDefinition& definition) {
+  std::set<FeatureId> ids;
+  for (const auto& feature : definition.features) {
+    if (feature.id == 0 || !ids.insert(feature.id).second)
+      return PartFailure{feature.id, PartError::kInvalidId};
+  }
+  std::map<FeatureId, const PartSketch*> sketches;
+  std::set<FeatureId> solids;
+  PartBuild result;
+  std::map<FeatureId, SketchFrame> frames;
+  for (const auto& feature : definition.features) {
+    const auto fail = [&](PartError reason,
+                          std::optional<ExtrusionError> detail = std::nullopt) {
+      return PartFailure{feature.id, reason, detail};
+    };
+    try {
+      if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
+        std::optional<SketchFrame> frame;
+        if (sketch->support.is_body()) {
+          if (!solids.contains(sketch->support.support))
+            return fail(PartError::kInvalidReference);
+          if (sketch->support.support != result.tip)
+            return fail(PartError::kUnsupportedSequence);
+          frame = body_frame(result.body.bounds, sketch->support.face);
+          if (!frame) return fail(PartError::kKernelFailure);
+        } else {
+          // A datum-plane sketch cannot branch an existing single-body chain.
+          if (result.tip != 0) return fail(PartError::kUnsupportedSequence);
+          frame = plane_frame(sketch->support.datum);
+          if (!frame) return fail(PartError::kUnsupportedSequence);
+        }
+        if (check_constraints(sketch->sketch).status != SolveStatus::kSolved)
+          return fail(PartError::kInvalidSketch,
+                      ExtrusionError::kUnsatisfiedConstraints);
+        sketches.emplace(feature.id, sketch);
+        frames.emplace(feature.id, *frame);
+        result.sketch_origins.emplace(feature.id, frame->origin);
+      } else if (const auto* extrusion =
+                     std::get_if<PartExtrusion>(&feature.operation)) {
+        const auto source = sketches.find(extrusion->sketch);
+        if (source == sketches.end()) return fail(PartError::kInvalidReference);
+        if (result.tip != 0 || source->second->support.is_body())
+          return fail(PartError::kUnsupportedSequence);
+        auto candidate = extrude(source->second->sketch, extrusion->height);
+        if (const auto* error = std::get_if<ExtrusionError>(&candidate))
+          return fail(PartError::kInvalidSketch, *error);
+        auto placed = place_extrusion(std::get<Extrusion>(std::move(candidate)),
+                                      frames.at(extrusion->sketch));
+        if (const auto* error = std::get_if<ExtrusionError>(&placed))
+          return fail(PartError::kKernelFailure, *error);
+        result.body = std::get<Extrusion>(std::move(placed));
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* fillet = std::get_if<PartFilletAllEdges>(&feature.operation)) {
+        if (!solids.contains(fillet->body)) return fail(PartError::kInvalidReference);
+        if (fillet->body != result.tip) return fail(PartError::kUnsupportedSequence);
+        if (!std::isfinite(fillet->radius) || fillet->radius <= 0)
+          return fail(PartError::kKernelFailure);
+        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+        TopExp::MapShapes(result.body.shape, TopAbs_EDGE, edges);
+        if (edges.IsEmpty()) return fail(PartError::kKernelFailure);
+        BRepFilletAPI_MakeFillet operation(result.body.shape);
+        for (int i = 1; i <= edges.Extent(); ++i)
+          operation.Add(fillet->radius, TopoDS::Edge(edges(i)));
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* fillet = std::get_if<PartFilletEdges>(&feature.operation)) {
+        if (!solids.contains(fillet->body)) return fail(PartError::kInvalidReference);
+        if (fillet->body != result.tip) return fail(PartError::kUnsupportedSequence);
+        if (!std::isfinite(fillet->radius) || fillet->radius <= 0)
+          return fail(PartError::kKernelFailure);
+        // Duplicate references would fillet one edge twice, and a reference
+        // that is missing or ambiguous must fail instead of picking another
+        // edge silently.
+        std::set<EdgeReference> unique;
+        BRepFilletAPI_MakeFillet operation(result.body.shape);
+        for (const auto& reference : fillet->edges) {
+          if (!unique.insert(reference).second)
+            return fail(PartError::kInvalidReference);
+          const auto edge = resolve_straight_edge(result.body.shape, reference);
+          if (!edge) return fail(PartError::kInvalidReference);
+          operation.Add(fillet->radius, TopoDS::Edge(*edge));
+        }
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else {
+        const auto& cut = std::get<PartThroughCut>(feature.operation);
+        const auto source = sketches.find(cut.sketch);
+        if (source == sketches.end() || !solids.contains(cut.body))
+          return fail(PartError::kInvalidReference);
+        if (cut.body != result.tip || !source->second->support.is_body() ||
+            source->second->support.support != cut.body)
+          return fail(PartError::kUnsupportedSequence);
+        const auto unit = extrude(source->second->sketch, 1);
+        if (const auto* error = std::get_if<ExtrusionError>(&unit))
+          return fail(PartError::kInvalidSketch, *error);
+        const auto tool = through_tool(std::get<Extrusion>(unit),
+                                       frames.at(cut.sketch), result.body);
+        if (tool.IsNull()) return fail(PartError::kKernelFailure);
+        BRepAlgoAPI_Cut operation;
+        // Boolean preparation must not modify topology of the input body.
+        operation.SetNonDestructive(true);
+        NCollection_List<TopoDS_Shape> arguments, tools;
+        arguments.Append(result.body.shape);
+        tools.Append(tool);
+        operation.SetArguments(arguments);
+        operation.SetTools(tools);
+        operation.Build();
+        if (!operation.IsDone() || operation.HasErrors())
+          return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate) return fail(PartError::kInvalidSolid);
+        const double threshold = std::max(1e-6, result.body.volume * 1e-10);
+        if (result.body.volume - candidate->volume <= threshold)
+          return fail(PartError::kIneffectiveCut);
+        result.body = std::move(*candidate);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      }
+    } catch (const Standard_Failure&) {
+      return fail(PartError::kKernelFailure);
+    }
+  }
+  if (result.tip == 0) return PartFailure{0, PartError::kNoBody};
+  return result;
+}
+
+std::optional<PartFailure> PartModel::update(const PartDefinition& definition) {
+  auto result = rebuild_part(definition);
+  if (const auto* error = std::get_if<PartFailure>(&result)) return *error;
+  auto candidate = std::make_unique<PartSnapshot>(
+      PartSnapshot{definition, std::get<PartBuild>(std::move(result))});
+  snapshot_.swap(candidate);
+  return std::nullopt;
+}
+
+}  // namespace sketchcad

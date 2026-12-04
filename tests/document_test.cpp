@@ -348,3 +348,147 @@ TEST(Document, ReplaceUnsavedIsDirtyAtRevisionZero) {
   EXPECT_FALSE(d.dirty());
   EXPECT_EQ(d.revision(), 7u);
 }
+
+TEST(Document, ExtrusionSharesHistoryDirtyStateAndRejectsInvalidEdits) {
+  Document d;
+  ASSERT_TRUE(d.execute("Plate", [](Sketch& s) {
+    return s.create_rectangle({0, 0}, 50, 20).has_value();
+  }));
+  ASSERT_TRUE(d.mark_saved());
+  d.set_model_validator([](const Sketch& s, std::optional<double> height) {
+    return !height || s.entities().size() == 8;
+  });
+  EXPECT_FALSE(d.extrusion_height());
+  ASSERT_TRUE(d.set_extrusion_height(10));
+  EXPECT_EQ(d.extrusion_height(), 10);
+  EXPECT_TRUE(d.dirty());
+  ASSERT_TRUE(d.undo());
+  EXPECT_FALSE(d.extrusion_height());
+  EXPECT_FALSE(d.dirty());
+  ASSERT_TRUE(d.redo());
+  EXPECT_EQ(d.extrusion_height(), 10);
+  const auto revision = d.revision();
+  EXPECT_FALSE(d.execute("Break", [](Sketch& s) {
+    return s.create_point({100, 100}).has_value();
+  }));
+  EXPECT_EQ(d.revision(), revision);
+  EXPECT_EQ(d.sketch().entities().size(), 8u);
+  EXPECT_FALSE(d.set_extrusion_height(-1));
+  EXPECT_EQ(d.extrusion_height(), 10);
+  ASSERT_TRUE(d.set_extrusion_height(std::nullopt));
+  ASSERT_TRUE(d.undo());
+  EXPECT_EQ(d.extrusion_height(), 10);
+  ASSERT_TRUE(d.replace({}, 0));
+  EXPECT_FALSE(d.extrusion_height());
+}
+
+TEST(Document, PreparedReplacementDoesNotTouchHistoryOrAllocatorUntilSwap) {
+  Document old;
+  for (int i = 0; i < 20; ++i) ASSERT_TRUE(add_point(old, {double(i), 0}));
+  const auto revision = old.revision();
+  Sketch incoming;
+  ASSERT_TRUE(incoming.create_rectangle({0, 0}, 50, 20));
+  auto candidate = old.prepare_replacement(incoming, 42, true, 10);
+  ASSERT_TRUE(candidate);
+  EXPECT_EQ(old.revision(), revision);
+  EXPECT_TRUE(old.can_undo());
+  old.swap(*candidate);
+  EXPECT_EQ(old.sketch(), incoming);
+  EXPECT_EQ(old.extrusion_height(), 10);
+  EXPECT_EQ(old.revision(), 42u);
+  EXPECT_FALSE(old.can_undo());
+  EXPECT_FALSE(old.dirty());
+}
+
+TEST(Document, ChainSelectionSharesHistoryAndKeepsLocalIds) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 60, 40));
+  PartDefinition chain{{{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+                         {2, PartExtrusion{1, 16}},
+                         {3, PartSketch{Sketch{}, SketchSupport::body(2, BodyFace::kTop)}}}};
+  Document d;
+  ASSERT_TRUE(d.set_part(chain, "Add top sketch"));
+  ASSERT_TRUE(d.mark_saved());
+  const auto revision = d.revision();
+  ASSERT_TRUE(d.select_sketch(3));
+  EXPECT_FALSE(d.dirty());
+  EXPECT_EQ(d.revision(), revision);
+  EXPECT_TRUE(d.sketch().entities().empty());
+  ASSERT_TRUE(d.execute("Circle", [](Sketch& s) {
+    const auto p = s.create_point({0, 0});
+    return p && s.create_circle(*p, 6);
+  }));
+  EXPECT_EQ(d.sketch().snapshot().next_id, 3u);
+  ASSERT_TRUE(d.select_sketch(1));
+  EXPECT_EQ(d.sketch(), base);
+  ASSERT_TRUE(d.undo());
+  EXPECT_FALSE(d.dirty());
+  ASSERT_TRUE(d.select_sketch(3));
+  EXPECT_TRUE(d.sketch().entities().empty());
+  EXPECT_EQ(d.sketch().snapshot().next_id, 3u);
+  ASSERT_TRUE(d.redo());
+  EXPECT_EQ(d.active_sketch(), 3u);
+  EXPECT_EQ(d.sketch().entities().size(), 2u);
+  const auto feature = d.allocate_feature_id();
+  ASSERT_TRUE(feature);
+  ASSERT_TRUE(d.undo());
+  EXPECT_GT(*d.allocate_feature_id(), *feature);
+  d.set_part_validator([](const PartDefinition&) { return false; });
+  const auto before = d.part_definition();
+  EXPECT_FALSE(d.execute("Rejected", [](Sketch& s) {
+    return s.create_point({5, 5}).has_value();
+  }));
+  EXPECT_EQ(d.part_definition(), before);
+}
+
+TEST(Document, RestoringDifferentSketchIdsDoesNotMixWatermarks) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 60, 40));
+  Sketch old;
+  for (int i = 0; i < 30; ++i) ASSERT_TRUE(old.create_point({double(i), 0}));
+  PartDefinition chain{{{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+                         {2, PartExtrusion{1, 16}},
+                         {3, PartSketch{old, SketchSupport::body(2, BodyFace::kTop)}}}};
+  Document d;
+  ASSERT_TRUE(d.set_part(chain, "Old sketch"));
+  chain.features.pop_back();
+  chain.features.push_back({5, PartSketch{Sketch{}, SketchSupport::body(2, BodyFace::kTop)}});
+  ASSERT_TRUE(d.set_part(chain, "New sketch"));
+  ASSERT_TRUE(d.undo());
+  ASSERT_TRUE(d.redo());
+  ASSERT_TRUE(d.select_sketch(5));
+  EXPECT_EQ(d.sketch().snapshot().next_id, 1u);
+}
+
+TEST(Document, UnchangedSecondaryGesturePreservesRevisionDirtyAndRedo) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 60, 40));
+  Document d;
+  ASSERT_TRUE(d.set_part({{{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+                           {2, PartExtrusion{1, 16}},
+                           {3, PartSketch{Sketch{}, SketchSupport::body(2, BodyFace::kTop)}}}}, "Chain"));
+  ASSERT_TRUE(d.select_sketch(3));
+  ASSERT_TRUE(add_point(d, {0, 0}));
+  ASSERT_TRUE(d.undo());
+  ASSERT_TRUE(d.mark_saved());
+  const auto revision = d.revision();
+  ASSERT_TRUE(d.begin_gesture("No change"));
+  ASSERT_TRUE(d.end_gesture());
+  EXPECT_EQ(d.revision(), revision);
+  EXPECT_FALSE(d.dirty());
+  EXPECT_TRUE(d.can_redo());
+}
+
+TEST(Document, RemovingExtrusionRetainsChainAllocatorForPersistence) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 60, 40));
+  Document d;
+  ASSERT_TRUE(d.set_part({{{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+                           {2, PartExtrusion{1, 16}}}}, "Chain"));
+  ASSERT_TRUE(d.allocate_feature_id());
+  const auto watermark = d.next_feature_id();
+  ASSERT_TRUE(d.set_extrusion_height(std::nullopt));
+  EXPECT_TRUE(d.part_definition());
+  EXPECT_EQ(d.next_feature_id(), watermark);
+  EXPECT_FALSE(d.extrusion_height());
+}

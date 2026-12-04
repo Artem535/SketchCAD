@@ -1,0 +1,51 @@
+set(SKETCHCAD_OCCT_COMPONENTS FoundationClasses ModelingData ModelingAlgorithms)
+ if(SKETCHCAD_BUILD_3D_SPIKE)
+  list(APPEND SKETCHCAD_OCCT_COMPONENTS Visualization)
+ endif()
+ find_package(OpenCASCADE 8.0.0 EXACT REQUIRED COMPONENTS ${SKETCHCAD_OCCT_COMPONENTS})
+ add_library(sketchcad_modeling extrusion.cpp part_rebuild.cpp)
+ target_include_directories(sketchcad_modeling PUBLIC ${PROJECT_SOURCE_DIR}/include)
+ target_include_directories(sketchcad_modeling SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
+ target_link_libraries(sketchcad_modeling PUBLIC sketchcad_core TKernel TKMath TKG2d TKG3d
+   TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool TKFillet)
+ add_executable(extrusion_test ${PROJECT_SOURCE_DIR}/tests/extrusion_test.cpp)
+ target_link_libraries(extrusion_test PRIVATE sketchcad_modeling GTest::gtest_main)
+ gtest_discover_tests(extrusion_test)
+ add_executable(part_rebuild_test ${PROJECT_SOURCE_DIR}/tests/part_rebuild_test.cpp)
+ target_link_libraries(part_rebuild_test PRIVATE sketchcad_modeling GTest::gtest_main)
+ gtest_discover_tests(part_rebuild_test)
+if(SKETCHCAD_BUILD_3D_SPIKE)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "The experimental viewer currently requires Linux/X11 GLX")
+ endif()
+ find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 OpenGL Test)
+ find_package(OpenGL REQUIRED)
+ set(CMAKE_AUTOMOC ON)
+ add_library(sketchcad_viewer3d ${PROJECT_SOURCE_DIR}/app/viewer3d/cad_view.cpp
+   ${PROJECT_SOURCE_DIR}/app/viewer3d/cad_renderer.cpp ${PROJECT_SOURCE_DIR}/app/viewer3d/cad_view.h)
+ target_include_directories(sketchcad_viewer3d PUBLIC ${PROJECT_SOURCE_DIR}/app/viewer3d)
+ target_link_libraries(sketchcad_viewer3d PUBLIC sketchcad_modeling Qt6::Quick
+   Qt6::OpenGL TKService TKV3d TKOpenGl TKMesh OpenGL::GL)
+ # Keep bundled static fontconfig/freetype symbols private: system Qt must use
+ # its own dynamic font stack, not interpose functions from OCCT dependencies.
+ target_link_options(sketchcad_viewer3d INTERFACE "LINKER:--exclude-libs,ALL")
+ qt_add_executable(sketchcad_3d ${PROJECT_SOURCE_DIR}/app/viewer3d/main.cpp)
+ target_link_libraries(sketchcad_3d PRIVATE sketchcad_viewer3d Qt6::QuickControls2)
+ qt_add_resources(sketchcad_3d "viewer3d" PREFIX "/viewer3d" BASE ${PROJECT_SOURCE_DIR}/app/viewer3d
+   FILES ${PROJECT_SOURCE_DIR}/app/viewer3d/Viewer.qml)
+ add_executable(viewer3d_test ${PROJECT_SOURCE_DIR}/tests/viewer3d_test.cpp)
+ target_link_libraries(viewer3d_test PRIVATE sketchcad_viewer3d Qt6::Test)
+ add_test(NAME viewer3d_test COMMAND viewer3d_test)
+ set_tests_properties(viewer3d_test PROPERTIES ENVIRONMENT
+   "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+ if(SKETCHCAD_BUILD_APP)
+  add_library(sketchcad_part ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.cpp
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.h)
+  target_link_libraries(sketchcad_part PUBLIC sketchcad_viewer3d sketchcad_controller)
+  add_executable(part_controller_test ${PROJECT_SOURCE_DIR}/tests/part_controller_test.cpp)
+  target_link_libraries(part_controller_test PRIVATE sketchcad_part Qt6::Test)
+  add_test(NAME part_controller_test COMMAND part_controller_test)
+  set_tests_properties(part_controller_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+ endif()
+endif()

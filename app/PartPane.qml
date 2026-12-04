@@ -1,0 +1,609 @@
+import QtQuick
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import QtQuick.Window
+import SketchCAD.Spike 1.0
+
+// Part mode: the real OCCT body with a numeric height preview (part-workflow.adoc).
+// Main.qml loads this pane only when the `part` controller and the SketchCAD.Spike
+// module are registered, so plain 2D builds never parse this file.
+Rectangle {
+    id: pane
+    property string selectedId: part.active_sketch
+    readonly property var selectedFeature: {
+        const rows = part.features
+        for (let i = 0; i < rows.length; ++i)
+            if (rows[i].id === selectedId) return rows[i]
+        return rows.length ? rows[0] : null
+    }
+    readonly property string selectedConstruction: selectedFeature ? selectedFeature.kind : "sketch"
+    property bool wasPreviewing: false
+    property string edgeHint: ""
+    property var theme: null
+    Timer {
+        id: edgeHintTimer
+        interval: 2600
+        onTriggered: pane.edgeHint = ""
+    }
+    // Guards: the pane is created before Main.qml assigns `theme` in onLoaded,
+    // so raw `theme.x` bindings would throw once and be cancelled.
+    readonly property bool dark: theme ? theme.dark : false
+    readonly property color inkC: theme ? theme.ink : "#1c2b3a"
+    readonly property color mutedC: theme ? theme.muted : "#5d7083"
+    readonly property color surfaceC: theme ? theme.surface : "#ffffff"
+    readonly property color lineC: theme ? theme.line : "#d6dfe8"
+    readonly property color errC: theme ? theme.err : "#b3261e"
+    anchors.fill: parent
+    color: !part.has_extrusion && !part.previewing ? "transparent"
+                                                  : dark ? "#0e131a" : "#dfe7ee"
+    Material.theme: dark ? Material.Dark : Material.Light
+
+    CadView {
+        id: cad
+        objectName: "cadView"
+        anchors { left: partToolRail.right; top: parent.top; bottom: parent.bottom; right: constructionManager.left }
+        visible: part.has_extrusion || part.previewing
+        darkTheme: pane.dark
+        // Same reference grid as the sketch canvas (2 mm at default zoom).
+        gridStep: sketch.grid_step
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+            property point previous
+            property bool dragged: false
+            onPressed: (mouse) => {
+                previous = Qt.point(mouse.x, mouse.y)
+                dragged = false
+                cad.start_orbit(mouse.x, mouse.y)
+            }
+            onPositionChanged: (mouse) => {
+                if (pressedButtons & Qt.LeftButton) {
+                    // A short tap picks an edge; moving beyond the threshold is
+                    // camera orbit, so a stray finger slide never changes the
+                    // parametric selection.
+                    if (Math.abs(mouse.x - previous.x) + Math.abs(mouse.y - previous.y) > 4)
+                        dragged = true
+                    cad.orbit(mouse.x, mouse.y)
+                } else if (pressedButtons) {
+                    cad.pan(mouse.x - previous.x, mouse.y - previous.y)
+                }
+                previous = Qt.point(mouse.x, mouse.y)
+            }
+            onReleased: (mouse) => {
+                if (!dragged && mouse.button === Qt.LeftButton && !part.previewing)
+                    cad.pick_edge(mouse.x, mouse.y)
+            }
+            onWheel: (wheel) => {
+                cad.zoom(Math.max(.1, Math.min(10, Math.pow(1.0015, wheel.angleDelta.y))))
+                wheel.accepted = true
+            }
+        }
+    }
+
+    component PartToolButton: ToolButton {
+        id: tool
+        property string iconName
+        Layout.preferredWidth: 64
+        Layout.preferredHeight: 56
+        Layout.alignment: Qt.AlignHCenter
+        display: AbstractButton.TextUnderIcon
+        icon.source: "qrc:/icons/" + iconName + ".svg"
+        icon.width: 26
+        icon.height: 26
+        icon.color: pane.mutedC
+        font.pixelSize: 11
+        padding: 2
+        enabled: !part.previewing
+        background: Rectangle {
+            radius: 16
+            color: tool.down ? (pane.dark ? "#244d70" : "#dcecff") : "transparent"
+        }
+    }
+    Rectangle {
+        id: partToolRail
+        objectName: "partToolRail"
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
+        width: 72
+        radius: 20
+        color: pane.surfaceC
+        border.color: pane.dark ? "transparent" : pane.lineC
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.NoButton
+            onWheel: (wheel) => wheel.accepted = true
+        }
+        Flickable {
+            id: partToolFlick
+            objectName: "partToolFlick"
+            anchors { fill: parent; margins: 4 }
+            contentHeight: partToolColumn.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollIndicator.vertical: ScrollIndicator { active: partToolFlick.contentHeight > partToolFlick.height }
+            ColumnLayout {
+                id: partToolColumn
+                width: partToolFlick.width
+                spacing: 2
+            PartToolButton {
+                objectName: "backToSketch"
+                iconName: "select"
+                text: qsTr("Эскиз")
+                Layout.preferredWidth: 64
+                onClicked: {
+                    if (part.edit_sketch(pane.selectedConstruction === "sketch" ? pane.selectedId : part.active_sketch))
+                        pane.exitToSketch(true)
+                }
+            }
+            PartToolButton {
+                objectName: "startExtrusion"
+                iconName: "extend"
+                visible: !part.has_extrusion
+                enabled: !part.previewing && sketch.profile_ready
+                text: qsTr("Выдавить")
+                Layout.preferredWidth: 64
+                onClicked: part.begin_preview()
+            }
+            PartToolButton {
+                objectName: "beginFillet"
+                iconName: "fillet"
+                visible: part.has_extrusion
+                Layout.preferredWidth: 64
+                text: qsTr("Все рёбра")
+                onClicked: { filletRadius.text = "1"; part.begin_fillet(1) }
+            }
+            PartToolButton {
+                objectName: "addTopSketch"
+                iconName: "rectangle"
+                visible: part.has_extrusion
+                text: qsTr("Эск. верх")
+                Layout.preferredWidth: 64
+                onClicked: if (part.add_top_sketch()) pane.exitToSketch(false)
+            }
+            PartToolButton {
+                objectName: "createSupportSketch"
+                iconName: "check"
+                enabled: !part.previewing && supportSelection.currentIndex >= 0
+                text: qsTr("На опоре")
+                Layout.preferredWidth: 64
+                onClicked: {
+                    const value = supportSelection.model[supportSelection.currentIndex].value
+                    if (part.has_extrusion ? part.add_body_sketch(value) : part.add_base_sketch(value))
+                        pane.exitToSketch(false)
+                }
+            }
+            PartToolButton {
+                objectName: "startCut"
+                iconName: "trim"
+                visible: pane.selectedConstruction === "sketch"
+                         && pane.selectedFeature && pane.selectedFeature.supported
+                         && !pane.selectedFeature.consumed
+                text: qsTr("Вырезать")
+                Layout.preferredWidth: 64
+                onClicked: part.begin_cut(pane.selectedId)
+            }
+            PartToolButton {
+                objectName: "removeFeature"
+                iconName: "delete"
+                visible: part.features.length > 2
+                         && pane.selectedId === part.features[part.features.length - 1].id
+                text: qsTr("Удалить")
+                Layout.preferredWidth: 64
+                onClicked: part.remove_feature(pane.selectedId)
+            }
+            PartToolButton {
+                    id: changeHeight
+                    objectName: "changeHeight"
+                iconName: "dimension"
+                    visible: part.has_extrusion && pane.selectedConstruction === "extrusion"
+                    Layout.preferredWidth: 64
+                    Layout.minimumWidth: 0
+                    text: qsTr("Высота")
+                    onClicked: part.begin_preview()
+                }
+            PartToolButton {
+                    objectName: "removeExtrusion"
+                iconName: "delete"
+                    visible: part.has_extrusion && pane.selectedConstruction === "extrusion"
+                    Layout.preferredWidth: 64
+                    Layout.minimumWidth: 0
+                    text: qsTr("Удалить")
+                    onClicked: part.remove()
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: constructionManager
+        objectName: "constructionManager"
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 8 }
+        width: 270
+        radius: 12
+        color: pane.surfaceC
+        border.color: pane.lineC
+        ScrollView {
+            anchors.fill: parent
+            anchors.margins: 12
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ColumnLayout {
+                width: constructionManager.width - 24
+                spacing: 12
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        spacing: 6
+        Label {
+            text: part.previewing ? (part.preview_kind === "cut" ? qsTr("Вырез — предпросмотр")
+                                      : part.preview_kind === "fillet" ? qsTr("Скругление — предпросмотр")
+                                      : qsTr("Выдавливание — предпросмотр"))
+                                  : qsTr("Построение детали")
+            color: pane.inkC
+            font.pixelSize: 18
+            font.weight: Font.Medium
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            text: part.has_extrusion || part.volume > 0
+                      ? qsTr("Высота: %1 мм · Объём: %2 мм³")
+                            .arg(Number(part.height.toFixed(3))).arg(Number(part.volume.toFixed(3)))
+                      : qsTr("Один эскиз · плоскость XY")
+            color: pane.mutedC
+            font.pixelSize: 13
+        }
+        Label {
+            objectName: "modelError"
+            visible: part.error.length > 0
+            text: part.error
+            color: pane.errC
+            wrapMode: Text.WordWrap
+            Layout.maximumWidth: 420
+        }
+        Label {
+            objectName: "edgeSelectedHint"
+            visible: !part.previewing && part.has_extrusion && part.selected_edge_count === 0
+            text: qsTr("Коснитесь ребра в окне, чтобы выбрать его. Перетаскивание вращает камеру.")
+            color: pane.mutedC
+            font.pixelSize: 12
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            objectName: "selectedEdgeCount"
+            visible: part.selected_edge_count > 0
+            text: qsTr("Выбрано рёбер: %1").arg(part.selected_edge_count)
+            color: pane.inkC
+            font.pixelSize: 14
+            font.weight: Font.Medium
+            Layout.fillWidth: true
+        }
+        Button {
+            objectName: "filletSelected"
+            visible: !part.previewing && part.selected_edge_count > 0
+            text: qsTr("Скруглить выбранные")
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            onClicked: part.begin_selected_fillet()
+        }
+        Button {
+            objectName: "clearEdgeSelection"
+            visible: !part.previewing && part.selected_edge_count > 0
+            text: qsTr("Снять выделение")
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            onClicked: part.clear_edges()
+        }
+        Label {
+            objectName: "edgeHint"
+            visible: pane.edgeHint.length > 0
+            text: pane.edgeHint
+            color: pane.errC
+            font.pixelSize: 12
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+        }
+        Repeater {
+            model: part.features
+            delegate: Button {
+                required property var modelData
+                readonly property bool constructionSelected: pane.selectedId === modelData.id
+                objectName: modelData.kind === "sketch"
+                    ? (modelData.id === "1" ? "constructionSketch" : "constructionSketch_" + modelData.id)
+                    : modelData.kind === "extrusion" ? "constructionExtrusion" : "constructionCut_" + modelData.id
+                text: modelData.title
+                Layout.fillWidth: true
+                implicitHeight: 44
+                leftPadding: 12
+                contentItem: Label {
+                    text: "▱  " + parent.text
+                    color: pane.inkC
+                    elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    radius: 6
+                    color: parent.constructionSelected ? (pane.dark ? "#244d70" : "#dcecff")
+                          : parent.down ? (pane.dark ? "#293b49" : "#e7eef5") : "transparent"
+                }
+                enabled: !part.previewing
+                onClicked: pane.selectedId = modelData.id
+            }
+        }
+    }
+
+        Rectangle {
+            objectName: "constructionActions"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            implicitHeight: partControls.implicitHeight + 24
+            radius: 8
+            color: pane.dark ? "#1e2d38" : "#f3f7fa"
+            border.color: pane.lineC
+        ColumnLayout {
+            id: partControls
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+            spacing: 10
+            Label {
+                visible: !part.previewing
+                text: pane.selectedFeature ? qsTr("Выбрано: %1").arg(pane.selectedFeature.title) : qsTr("Построение")
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pane.inkC
+                font.pixelSize: 18
+            }
+
+
+            Label {
+                visible: !part.previewing && !part.has_extrusion
+                text: sketch.profile_ready ? qsTr("Замкнутый контур готов к выдавливанию.")
+                                          : qsTr("Для выдавливания нужен замкнутый контур без пересечений.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+
+            Label {
+                visible: part.previewing && part.preview_kind === "fillet"
+                text: qsTr("Радиус скругления, мм")
+                color: pane.mutedC
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: filletRadius
+                objectName: "filletRadius"
+                visible: part.previewing && part.preview_kind === "fillet"
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+                onTextEdited: {
+                    const value = Number(text.replace(",", "."))
+                    part.preview_fillet(value)
+                }
+            }
+            Button {
+                objectName: "confirmFillet"
+                visible: part.previewing && part.preview_kind === "fillet"
+                enabled: part.can_confirm
+                text: qsTr("Применить")
+                Layout.fillWidth: true
+                onClicked: part.confirm()
+            }
+
+            Label {
+                visible: !part.previewing
+                text: qsTr("Где создать новый эскиз?")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            ComboBox {
+                id: supportSelection
+                objectName: "supportSelection"
+                visible: !part.previewing
+                Layout.fillWidth: true
+                textRole: "label"
+                model: part.has_extrusion ? [
+                    { label: qsTr("Сверху (+Z)"), value: "top" },
+                    { label: qsTr("Снизу (−Z)"), value: "bottom" },
+                    { label: qsTr("Спереди (−Y)"), value: "front" },
+                    { label: qsTr("Сзади (+Y)"), value: "back" },
+                    { label: qsTr("Справа (+X)"), value: "right" },
+                    { label: qsTr("Слева (−X)"), value: "left" }
+                ] : [
+                    { label: "XY", value: "xy" },
+                    { label: "XZ", value: "xz" },
+                    { label: "YZ", value: "yz" }
+                ]
+                currentIndex: -1
+                displayText: currentIndex < 0 ? (part.has_extrusion ? qsTr("Выберите сторону") : qsTr("Выберите плоскость")) : currentText
+                onModelChanged: currentIndex = -1
+                Component.onCompleted: currentIndex = -1
+            }
+            Label {
+                objectName: "supportHint"
+                visible: !part.previewing
+                text: supportSelection.currentIndex < 0
+                    ? qsTr("Выберите место для эскиза, затем нажмите «На опоре» на панели слева.")
+                    : qsTr("Нажмите «На опоре» на панели слева, чтобы начать эскиз.")
+                color: pane.mutedC
+                font.pixelSize: 12
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                visible: !part.previewing && part.has_extrusion
+                text: qsTr("Стороны заданы по осям модели. Плоскость проходит по крайней точке детали, даже если там нет грани.")
+                color: pane.mutedC
+                font.pixelSize: 12
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.WordWrap
+            }
+
+
+
+            Label {
+                visible: part.previewing && part.preview_kind === "cut"
+                text: qsTr("Глубина: через всё тело")
+                color: pane.mutedC
+            }
+            Label {
+                visible: part.previewing && part.preview_kind === "extrusion"
+                text: qsTr("Высота, мм")
+                color: pane.mutedC
+                font.pixelSize: 12
+            }
+            ColumnLayout {
+                spacing: 8
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                TextField {
+                    id: heightInput
+                    objectName: "heightInput"
+                    visible: part.previewing && part.preview_kind === "extrusion"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: "10"
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                    color: pane.inkC
+                    onTextEdited: {
+                        const value = Number(text.replace(",", "."))
+                        if (!Number.isNaN(value)) part.preview_height(value)
+                    }
+                    onAccepted: part.previewing && part.can_confirm ? confirmExtrusion.clicked()
+                                                                    : changeHeight.clicked()
+                }
+                Button {
+                    id: confirmExtrusion
+                    objectName: "confirmExtrusion"
+                    visible: part.previewing && part.preview_kind === "extrusion"
+                    enabled: part.can_confirm
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Выдавить")
+                    onClicked: part.confirm()
+                }
+                Button {
+                    objectName: "confirmCut"
+                    visible: part.previewing && part.preview_kind === "cut"
+                    enabled: part.can_confirm
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Применить")
+                    onClicked: part.confirm()
+                }
+
+                Button {
+                    objectName: "cancelExtrusion"
+                    visible: part.previewing
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Отмена")
+                    onClicked: part.cancel()
+                }
+
+            }
+        }
+        }
+            }
+        }
+    }
+
+    RowLayout {
+        anchors { left: partToolRail.right; bottom: parent.bottom; margins: 16 }
+        spacing: 8
+        // Standard orientations (part-workflow.adoc): camera-only, refit body.
+        RowLayout {
+            visible: pane.width >= 1000
+            spacing: 0
+            Repeater {
+                model: [
+                    { name: "top", label: qsTr("Сверху") },
+                    { name: "front", label: qsTr("Спереди") },
+                    { name: "right", label: qsTr("Справа") },
+                    { name: "iso", label: qsTr("Изометрия") }
+                ]
+                delegate: AbstractButton {
+                    required property var modelData
+                    objectName: "view_" + modelData.name
+                    text: modelData.label
+                    implicitHeight: 40
+                    leftPadding: 12
+                    rightPadding: 12
+                    onClicked: cad.set_standard_view(modelData.name)
+                    contentItem: Label {
+                        text: parent.text
+                        color: pane.dark ? "#cfe3f7" : "#1d3b5a"
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: parent.pressed ? (pane.dark ? "#26323d" : "#e1e8ef")
+                                              : (pane.dark ? "#1c262f" : "#f4f6f9")
+                        border.color: pane.lineC
+                    }
+                }
+            }
+        }
+        Button {
+            objectName: "fitAll"
+            text: qsTr("Вписать")
+            onClicked: cad.fit_all()
+        }
+    }
+
+    Label {
+        visible: pane.width >= 1100
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 18 }
+        text: part.has_extrusion
+              ? qsTr("Короткое касание ребра — выбрать · Перетаскивание — вращение · Колесо — масштаб")
+              : qsTr("Левая кнопка — вращение · Правая / средняя — сдвиг · Колесо — масштаб")
+        color: pane.mutedC
+        font.pixelSize: 12
+    }
+
+    function exitToSketch(cancelPreview) {
+        if (cancelPreview && part.previewing) part.cancel()
+        Window.window.leavePartMode()
+    }
+    Connections {
+        target: cad
+        function onEdge_picked(reference) {
+            if (part.previewing || reference.length !== 6) return
+            part.toggle_edge(reference)
+        }
+        function onEdge_pick_unsupported() {
+            pane.edgeHint = qsTr("Это ребро пока не поддерживается: нужны прямые рёбра вдоль осей.")
+            edgeHintTimer.restart()
+        }
+        function onEdge_pick_missed() {
+            pane.edgeHint = ""
+        }
+    }
+    Connections {
+        target: part
+        function onChanged() {
+            const rows = part.features
+            let found = false
+            for (let i = 0; i < rows.length; ++i) found = found || rows[i].id === pane.selectedId
+            if (!found) pane.selectedId = part.active_sketch
+            // Do not rebind on each keystroke (it would destroy decimal input).
+            if (!heightInput.activeFocus || part.previewing !== pane.wasPreviewing)
+                heightInput.text = String(part.height)
+            pane.wasPreviewing = part.previewing
+        }
+    }
+    Component.onCompleted: {
+        part.attach_view(cad)
+        heightInput.text = String(part.height)
+    }
+}

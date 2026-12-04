@@ -1,0 +1,56 @@
+#include "cad_view.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <cmath>
+
+#include "sketchcad/project_io.h"
+
+class Viewer3dTest : public QObject {
+  Q_OBJECT
+ private slots:
+  void failed_height_retains_model() {
+    CadView view;
+    QVERIFY(view.volume() > 0);
+    const double volume = view.volume();
+    QVERIFY(!view.extrude_height(-1));
+    QCOMPARE(view.height_mm(), 10.);
+    QCOMPARE(view.volume(), volume);
+    QVERIFY(!view.error().isEmpty());
+    QVERIFY(view.extrude_height(20));
+    QCOMPARE(view.height_mm(), 20.);
+    QVERIFY(std::abs(view.volume() - 2 * volume) < 1e-4);
+    QVERIFY(view.error().isEmpty());
+  }
+
+  void file_failure_preserves_source_and_success_loads_profile() {
+    CadView view;
+    const auto original = view.source_title();
+    const auto volume = view.volume();
+    QVERIFY(!view.load_sketch(QUrl("https://example.invalid/model.sketchcad")));
+    QCOMPARE(view.source_title(), original);
+    QCOMPARE(view.volume(), volume);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath("plate.sketchcad");
+    sketchcad::ProjectData data;
+    QVERIFY(data.sketch.create_rectangle({0, 0}, 50, 20));
+    const auto encoded = sketchcad::encode_project(data);
+    QVERIFY(encoded);
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(encoded->data(), encoded->size()), qint64(encoded->size()));
+    file.close();
+    QVERIFY(view.load_sketch(QUrl::fromLocalFile(path)));
+    QCOMPARE(view.source_title(), QString("plate.sketchcad"));
+    QVERIFY(std::abs(view.volume() - 10000) < 1e-4);
+    QVERIFY(!view.load_sketch(QUrl::fromLocalFile(dir.filePath("missing"))));
+    QCOMPARE(view.source_title(), QString("plate.sketchcad"));
+    QVERIFY(std::abs(view.volume() - 10000) < 1e-4);
+  }
+};
+
+QTEST_MAIN(Viewer3dTest)
+#include "viewer3d_test.moc"

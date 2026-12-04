@@ -1,0 +1,320 @@
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <TopExp_Explorer.hxx>
+
+#include <optional>
+
+#include "cad_view.h"
+#include "part_controller.h"
+#include "project_session.h"
+#include "recovery_coordinator.h"
+#include "sketch_controller.h"
+
+class PartWorkflowQmlTest : public QObject {
+  Q_OBJECT
+ private slots:
+  void main_shell_preview_cancel_confirm_and_history() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    // Empty documents can be viewed without starting an operation (#65).
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QVERIFY(window->property("partMode").toBool());
+    QVERIFY(!part.previewing());
+    QVERIFY(QMetaObject::invokeMethod(window, "leavePartMode"));
+    sketch.set_snap_enabled(false);
+    sketch.set_tool("rectangle");
+    for (const auto p : {sketch.screen_of(10, 10), sketch.screen_of(60, 30)}) {
+      sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+    }
+    auto item = [&](const char* name) {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      // Repeater delegates belong to the visual tree, not necessarily the
+      // window's QObject ownership tree.
+      std::function<QQuickItem*(QQuickItem*)> find = [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      if (auto* flick = item("partToolFlick")) {
+        bool in_rail = false;
+        for (auto* p = target->parentItem(); p; p = p->parentItem())
+          if (p == flick) in_rail = true;
+        if (in_rail) {
+          const auto in_flick = target->mapToItem(flick, QPointF(0, 0));
+          double offset = flick->property("contentY").toDouble();
+          if (in_flick.y() < 0) offset += in_flick.y();
+          else if (in_flick.y() + target->height() > flick->height())
+            offset += in_flick.y() + target->height() - flick->height();
+          flick->setProperty("contentY", offset);
+          QTest::qWait(30);
+        }
+      }
+      const auto point = target->mapToScene(QPointF(target->width()/2, target->height()/2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(30);
+    };
+    auto* mode = item("mode_part");
+    QVERIFY(mode);
+    QVERIFY(mode->isEnabled());
+    const auto revision = sketch.document().revision();
+    click("mode_part");
+    QVERIFY(!part.previewing());
+    QCOMPARE(sketch.document().revision(), revision);
+    QTRY_VERIFY(item("constructionManager"));
+    auto* manager = item("constructionManager");
+    auto* construction = item("constructionSketch");
+    QVERIFY(construction);
+    QVERIFY(item("constructionActions"));
+    QVERIFY(construction->property("constructionSelected").toBool());
+    QVERIFY(manager->isVisible());
+    QVERIFY(manager->mapToScene(QPointF(0, 0)).x() > window->width() / 2);
+    QVERIFY(manager->contains(manager->mapFromScene(
+        construction->mapToScene(QPointF(construction->width()/2, construction->height()/2)))));
+    auto* canvas = item("sketchCanvas");
+    QVERIFY(canvas);
+    QVERIFY(canvas->isVisible());
+    QVERIFY(!canvas->isEnabled());
+    auto* merge_action = window->findChild<QObject*>("mergeVerticesAction");
+    QVERIFY(merge_action);
+    QVERIFY(!merge_action->property("enabled").toBool());
+    QTest::keyClick(window, Qt::Key_Delete);
+    QCOMPARE(sketch.document().revision(), revision);
+    QTRY_VERIFY(item("startExtrusion"));
+    click("startExtrusion");
+    QTRY_VERIFY(part.previewing());
+    window->resize(720, 480);
+    QTest::qWait(50);
+    for (const auto* name : {"heightInput", "confirmExtrusion", "cancelExtrusion"}) {
+      auto* control = item(name);
+      QVERIFY(control);
+      const auto right = control->mapToScene(QPointF(control->width(), 0)).x();
+      const auto manager_right = manager->mapToScene(QPointF(manager->width(), 0)).x();
+      QVERIFY2(right <= manager_right, name);
+    }
+    window->resize(1280, 800);
+    QTest::qWait(50);
+    QTRY_VERIFY(item("cancelExtrusion"));
+    click("cancelExtrusion");
+    QTRY_VERIFY(!part.previewing());
+    auto* tool_rail = item("partToolRail");
+    QVERIFY(tool_rail);
+    QVERIFY(tool_rail->mapToScene(QPointF(0, 0)).x() < window->width() / 2);
+    auto* extrude_tool = item("startExtrusion");
+    QVERIFY(tool_rail->contains(tool_rail->mapFromScene(
+        extrude_tool->mapToScene(QPointF(extrude_tool->width()/2, extrude_tool->height()/2)))));
+    QVERIFY(!part.has_extrusion());
+    QVERIFY(window->property("partMode").toBool());
+    QCOMPARE(sketch.document().revision(), revision);
+    click("backToSketch");
+    QTRY_VERIFY(!window->property("partMode").toBool());
+    click("finishSketch");
+    QVERIFY(window->property("partMode").toBool());
+    QVERIFY(!part.previewing());
+    QCOMPARE(sketch.document().revision(), revision);
+    click("startExtrusion");
+    QTRY_VERIFY(part.previewing());
+    click("confirmExtrusion");
+    QTRY_VERIFY(part.has_extrusion());
+    QVERIFY(!part.previewing());
+    // Selected-edge workflow: the pick itself needs the GL renderer, so this
+    // offscreen test drives the same controller state that a tap produces.
+    const auto revision_after_base = sketch.document().revision();
+    const sketchcad::PartDefinition base_definition{
+        {{1, sketchcad::PartSketch{sketch.document().sketch(),
+                                   sketchcad::SketchSupport::plane(
+                                       sketchcad::SketchPlane::kXy)}},
+         {2, sketchcad::PartExtrusion{1, *sketch.document().extrusion_height()}}}};
+    const auto base_build = sketchcad::rebuild_part(base_definition);
+    QVERIFY(std::holds_alternative<sketchcad::PartBuild>(base_build));
+    const auto& base_shape = std::get<sketchcad::PartBuild>(base_build).body.shape;
+    std::optional<sketchcad::EdgeReference> vertical_edge;
+    for (TopExp_Explorer it(base_shape, TopAbs_EDGE); it.More() && !vertical_edge; it.Next())
+      if (auto described = sketchcad::describe_straight_edge(base_shape, it.Current());
+          described && (*described)[2] == 0 && (*described)[5] == 1)
+        vertical_edge = described;
+    QVERIFY(vertical_edge);
+    const QVariantList edge_reference{(*vertical_edge)[0], (*vertical_edge)[1],
+                                      (*vertical_edge)[2], (*vertical_edge)[3],
+                                      (*vertical_edge)[4], (*vertical_edge)[5]};
+    QTRY_VERIFY(item("selectedEdgeCount"));
+    QVERIFY(!item("selectedEdgeCount")->isVisible());
+    QVERIFY(part.toggle_edge(edge_reference));
+    QTRY_VERIFY(item("selectedEdgeCount")->isVisible());
+    QVERIFY(item("selectedEdgeCount")->isVisible());
+    QVERIFY(item("selectedEdgeCount")->property("text").toString().contains("1"));
+    QCOMPARE(sketch.document().revision(), revision_after_base);
+    QTRY_VERIFY(item("filletSelected"));
+    QVERIFY(item("filletSelected")->isVisible());
+    QVERIFY(item("clearEdgeSelection")->isVisible());
+    click("clearEdgeSelection");
+    QVERIFY(!part.selected_edge_count());
+    QVERIFY(!item("selectedEdgeCount")->isVisible());
+    QVERIFY(part.toggle_edge(edge_reference));
+    QTRY_VERIFY(item("filletSelected")->isVisible());
+    QTest::qWait(30);
+    click("filletSelected");
+    QTRY_VERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("fillet"));
+    click("cancelExtrusion");
+    QVERIFY(!part.previewing());
+    QCOMPARE(part.selected_edge_count(), 1);
+    QCOMPARE(sketch.document().revision(), revision_after_base);
+    QTRY_VERIFY(item("filletSelected")->isVisible());
+    QTest::qWait(30);
+    click("filletSelected");
+    QTRY_VERIFY(part.can_confirm());
+    click("confirmFillet");
+    QVERIFY(!part.previewing());
+    QCOMPARE(part.selected_edge_count(), 0);
+    QVERIFY(sketch.document().revision() != revision_after_base);
+    QVERIFY(sketch.undo());
+    QVERIFY(part.has_extrusion());
+    QCOMPARE(part.selected_edge_count(), 0);
+    QTRY_VERIFY(item("beginFillet"));
+    click("beginFillet");
+    QVERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("fillet"));
+    QVERIFY(item("filletRadius"));
+    click("cancelExtrusion");
+    QVERIFY(!part.previewing());
+    click("beginFillet");
+    QVERIFY(part.can_confirm());
+    click("confirmFillet");
+    QVERIFY(!part.previewing());
+    QVERIFY(sketch.undo()); // remove fillet; retain base extrusion
+    QVERIFY(part.has_extrusion());
+    QVERIFY(sketch.undo());
+    QVERIFY(!part.has_extrusion());
+    QVERIFY(sketch.redo());
+    QVERIFY(part.has_extrusion());
+    QTRY_VERIFY(item("constructionExtrusion"));
+    click("constructionExtrusion");
+    click("changeHeight");
+    QVERIFY(part.previewing());
+    QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+    QTRY_VERIFY(!part.previewing());
+    QVERIFY(!part.has_extrusion());
+    QVERIFY(sketch.redo());
+    QVERIFY(part.has_extrusion());
+    QTRY_VERIFY(item("supportSelection"));
+    auto* support = item("supportSelection");
+    const auto before_select = sketch.document().revision();
+    QCOMPARE(support->property("currentIndex").toInt(), -1);
+    QVERIFY(!item("createSupportSketch")->isEnabled());
+    QVERIFY(support->setProperty("currentIndex", 4)); // right body support
+    QCOMPARE(sketch.document().revision(), before_select);
+    QVERIFY(support->property("currentText").toString().contains("+X"));
+    auto* support_hint = item("supportHint");
+    QVERIFY(support_hint);
+    QVERIFY(support_hint->property("text").toString().contains(QString::fromUtf8("На опоре")));
+    click("createSupportSketch");
+    QTRY_VERIFY(!window->property("partMode").toBool());
+    const auto right_sketch = part.active_sketch();
+    QVERIFY(right_sketch != QStringLiteral("1"));
+    QCOMPARE(std::get<sketchcad::PartSketch>(
+                 sketch.document().part_definition()->features.back().operation).support.face,
+             sketchcad::BodyFace::kRight);
+    const double before_side_cut = part.volume();
+    sketch.set_tool("circle");
+    for (const auto p : {sketch.screen_of(0, 0), sketch.screen_of(3, 0)}) {
+      sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+    }
+    click("finishSketch");
+    QTRY_VERIFY(item("startCut"));
+    click("startCut");
+    QVERIFY(part.previewing());
+    click("confirmCut");
+    QVERIFY(part.volume() < before_side_cut);
+    const auto side_cut = QString::number(sketch.document().part_definition()->features.back().id);
+    QVERIFY(part.remove_feature(side_cut));
+    QVERIFY(part.remove_feature(right_sketch));
+    QTRY_VERIFY(item("addTopSketch"));
+    click("addTopSketch");
+    QTRY_VERIFY(!window->property("partMode").toBool());
+    const auto top_sketch = part.active_sketch();
+    QVERIFY(top_sketch != QStringLiteral("1"));
+    sketch.set_tool("circle");
+    for (const auto p : {sketch.screen_of(0, 0), sketch.screen_of(3, 0)}) {
+      sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+    }
+    click("finishSketch");
+    QTRY_VERIFY(item("startCut"));
+    click("startCut");
+    QVERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("cut"));
+    click("cancelExtrusion");
+    QVERIFY(!part.previewing());
+    click("startCut");
+    click("confirmCut");
+    QVERIFY(part.volume() < 10000);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - 10000) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < 10000);
+    const auto cut = QString::number(sketch.document().part_definition()->features.back().id);
+    QVERIFY(part.remove_feature(cut));
+    QVERIFY(part.remove_feature(top_sketch));
+    click("backToSketch");
+    QTRY_VERIFY(!window->property("partMode").toBool());
+    // Finish and return stay accessible at the supported compact size.
+    window->resize(720, 600);
+    QTest::qWait(50);
+    QVERIFY(item("finishSketch")->isVisible());
+    item("inspector")->setProperty("open", true);
+    QTest::qWait(300);
+    QVERIFY(item("finishSketch")->x() + item("finishSketch")->width() <=
+            item("inspector")->x());
+    click("finishSketch");
+    QVERIFY(window->property("partMode").toBool());
+    QVERIFY(item("backToSketch")->isVisible());
+    manager = item("constructionManager");
+    QVERIFY(manager);
+    QVERIFY(manager->mapToScene(QPointF(0, 0)).x() > window->width() / 2);
+    auto* back = item("backToSketch");
+    const auto back_center = back->mapToScene(QPointF(back->width()/2, back->height()/2));
+    QVERIFY(back_center.x() < window->width() && back_center.y() < window->height());
+    click("backToSketch");
+    // An open contour can be inspected, but cannot start extrusion.
+    QVERIFY(part.remove());
+    sketch.set_tool("line");
+    for (const auto p : {sketch.screen_of(80, 80), sketch.screen_of(90, 90)}) {
+      sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+    }
+    click("finishSketch");
+    QVERIFY(window->property("partMode").toBool());
+    QTRY_VERIFY(item("startExtrusion"));
+    QVERIFY(!item("startExtrusion")->isEnabled());
+    QVERIFY(!part.previewing());
+  }
+};
+QTEST_MAIN(PartWorkflowQmlTest)
+#include "part_workflow_qml_test.moc"

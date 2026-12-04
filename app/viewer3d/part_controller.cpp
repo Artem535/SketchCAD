@@ -1,0 +1,558 @@
+#include "part_controller.h"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+#include "cad_view.h"
+#include "sketch_controller.h"
+
+namespace {
+QString failure(sketchcad::ExtrusionError error) {
+  using E = sketchcad::ExtrusionError;
+  switch (error) {
+    case E::kInvalidHeight: return QObject::tr("Высота должна быть больше 0,00001 и не больше 1000000 мм.");
+    case E::kUnsatisfiedConstraints: return QObject::tr("Размеры или связи эскиза не выполнены.");
+    case E::kInvalidProfile: return QObject::tr("Нужен замкнутый контур без пересечений.");
+    case E::kMultipleProfiles: return QObject::tr("Пока поддерживается один внешний контур с отверстиями.");
+    case E::kKernelFailure: return QObject::tr("Не удалось построить тело OCCT.");
+    case E::kInvalidSolid: return QObject::tr("Тело не прошло проверку геометрии.");
+  }
+  return {};
+}
+}
+
+PartController::PartController(SketchController& controller, QObject* parent)
+    : QObject(parent), controller_(controller), document_(controller.document_) {
+  document_.set_model_validator([this](const auto& source, auto height) {
+    return validate(source, height);
+  });
+  document_.set_part_validator([this](const auto& part) { return validate_part(part); });
+  connect(&controller_, &SketchController::changed, this, &PartController::refresh);
+  connect(&controller_, &SketchController::file_operation_prepared,
+          this, &PartController::reset);
+  refresh();
+}
+
+PartController::~PartController() {
+  document_.set_model_validator([](const auto&, auto height) { return !height; });
+  document_.set_part_validator([](const auto&) { return false; });
+}
+
+bool PartController::validate(const sketchcad::Sketch& source,
+                              std::optional<double> height) {
+  if (!height) return true;
+  const auto result = sketchcad::extrude(source, *height);
+  if (const auto* error = std::get_if<sketchcad::ExtrusionError>(&result)) {
+    error_ = failure(*error) + tr(" Для перестройки контура можно удалить выдавливание.");
+    emit changed();
+    return false;
+  }
+  if (!previewing_) error_.clear();
+  return true;
+}
+
+void PartController::refresh() {
+  if (document_.gesture_active()) return;
+  if (revision_seen_ == document_.revision()) return;
+  // Edge references belong to the body that existed when they were picked.
+  // Any document revision may have replaced it, so the selection cannot be
+  // carried across changes (Undo/Redo, removal, open, another operation).
+  clear_selection_state();
+  if (previewing_ && preview_revision_ != document_.revision()) {
+    previewing_ = false;
+    candidate_.reset();
+  }
+  revision_seen_ = document_.revision();
+  committed_.reset();
+  error_.clear();
+  if (const auto height = document_.extrusion_height()) {
+    input_height_ = *height;
+    if (document_.part_definition()) {
+      committed_ = build(*document_.part_definition());
+      publish();
+      emit changed();
+      return;
+    }
+    auto result = sketchcad::extrude(document_.sketch(), *height);
+    if (auto* solid = std::get_if<sketchcad::Extrusion>(&result)) committed_ = std::move(*solid);
+    else error_ = failure(std::get<sketchcad::ExtrusionError>(result));
+  }
+  publish();
+  emit changed();
+}
+
+bool PartController::begin_fillet(double radius) {
+  if (!has_extrusion()) return false;
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  for (const auto& feature : part.features)
+    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation)) tip = feature.id;
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back({*id, sketchcad::PartFilletAllEdges{tip, radius}});
+  candidate_definition_ = std::move(part);
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_fillet_ = true;
+  previewing_ = true;
+  return preview_fillet(radius);
+}
+
+std::optional<sketchcad::EdgeReference> PartController::parse_edge_reference(
+    const QVariantList& values) {
+  if (values.size() != 6) return std::nullopt;
+  sketchcad::EdgeReference reference;
+  for (int i = 0; i < 6; ++i) {
+    bool ok = false;
+    reference[i] = values[i].toDouble(&ok);
+    if (!ok || !std::isfinite(reference[i])) return std::nullopt;
+  }
+  return reference;
+}
+
+QVariantList PartController::selected_edges() const {
+  QVariantList rows;
+  for (const auto& edge : selected_edges_)
+    rows.push_back(QVariantList{edge[0], edge[1], edge[2], edge[3], edge[4], edge[5]});
+  return rows;
+}
+
+bool PartController::toggle_edge(const QVariantList& reference) {
+  const auto parsed = parse_edge_reference(reference);
+  if (!parsed) return false;
+  const auto found = std::find(selected_edges_.begin(), selected_edges_.end(), *parsed);
+  if (found == selected_edges_.end()) selected_edges_.push_back(*parsed);
+  else selected_edges_.erase(found);
+  error_.clear();
+  publish_selection();
+  emit changed();
+  return true;
+}
+
+void PartController::clear_edges() {
+  if (selected_edges_.empty()) return;
+  selected_edges_.clear();
+  error_.clear();
+  publish_selection();
+  emit changed();
+}
+
+void PartController::clear_selection_state() {
+  selected_edges_.clear();
+}
+
+bool PartController::begin_selected_fillet() {
+  if (selected_edges_.empty()) {
+    error_ = tr("Сначала выберите хотя бы одно ребро в окне детали.");
+    emit changed();
+    return false;
+  }
+  // prepare_file_operation() resets part preview state, and reset() clears the
+  // selection because it also serves Open. Keep the picked references so the
+  // selected-edge preview survives that preparation and cancel can retry.
+  const auto references = selected_edges_;
+  const bool started = begin_fillet_edges(selected_edges());
+  if (previewing_) {
+    selected_edges_ = references;
+    publish_selection();
+    emit changed();
+  }
+  return started;
+}
+
+bool PartController::begin_fillet_edges(const QVariantList& edges) {
+  if (!has_extrusion() || edges.isEmpty()) return false;
+  // Malformed input is rejected before any state changes; well-formed
+  // references that fail to rebuild leave an editable preview, as begin_fillet.
+  std::vector<sketchcad::EdgeReference> references;
+  for (const auto& item : edges) {
+    const auto reference = parse_edge_reference(item.toList());
+    if (!reference) return false;
+    references.push_back(*reference);
+  }
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  for (const auto& feature : part.features)
+    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation)) tip = feature.id;
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back({*id, sketchcad::PartFilletEdges{tip, 1, std::move(references)}});
+  candidate_definition_ = std::move(part);
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_fillet_ = true;
+  previewing_ = true;
+  return preview_fillet(1);
+}
+
+bool PartController::preview_fillet(double radius) {
+  if (!previewing_ || !preview_fillet_ || !candidate_definition_ ||
+      document_.revision() != preview_revision_ || document_.gesture_active()) return false;
+  auto& operation = candidate_definition_->features.back().operation;
+  if (auto* all = std::get_if<sketchcad::PartFilletAllEdges>(&operation))
+    all->radius = radius;
+  else if (auto* selected = std::get_if<sketchcad::PartFilletEdges>(&operation))
+    selected->radius = radius;
+  else return false;
+  error_.clear();
+  candidate_ = build(*candidate_definition_);
+  publish();
+  emit changed();
+  return candidate_.has_value();
+}
+
+bool PartController::begin_preview() {
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_fillet_ = false;
+  previewing_ = true;
+  input_height_ = document_.extrusion_height().value_or(10);
+  if (!preview_height(input_height_)) {
+    previewing_ = false;
+    publish();
+    emit changed();
+    return false;
+  }
+  return true;
+}
+
+bool PartController::preview_height(double height) {
+  if (!previewing_ || document_.revision() != preview_revision_ ||
+      document_.gesture_active()) return false;
+  if (preview_cut_ || preview_fillet_) return false;
+  input_height_ = height;
+  if (document_.part_definition()) {
+    if (!candidate_definition_) candidate_definition_ = *document_.part_definition();
+    if (!sketchcad::part_height(*candidate_definition_)) {
+      const auto id = document_.allocate_feature_id();
+      if (!id) return false;
+      candidate_definition_->features.push_back({*id, sketchcad::PartExtrusion{
+          candidate_definition_->features.front().id, height}});
+    }
+    for (auto& feature : candidate_definition_->features)
+      if (auto* e = std::get_if<sketchcad::PartExtrusion>(&feature.operation))
+        e->height = height;
+    error_.clear();
+    candidate_ = build(*candidate_definition_);
+    publish();
+    emit changed();
+    return candidate_.has_value();
+  }
+  auto result = sketchcad::extrude(document_.sketch(), height);
+  candidate_.reset();
+  error_.clear();
+  if (auto* solid = std::get_if<sketchcad::Extrusion>(&result)) candidate_ = std::move(*solid);
+  else error_ = failure(std::get<sketchcad::ExtrusionError>(result));
+  publish();
+  emit changed();
+  return candidate_.has_value();
+}
+
+bool PartController::can_confirm() const {
+  return previewing_ && candidate_ && !document_.gesture_active() &&
+         preview_revision_ == document_.revision();
+}
+
+bool PartController::confirm() {
+  if (!can_confirm()) return false;
+  const bool ok = candidate_definition_
+      ? document_.set_part(*candidate_definition_, preview_fillet_ ? "Fillet" : preview_cut_ ? "Through cut" : "Extrusion")
+      : document_.set_extrusion_height(input_height_);
+  if (!ok) return false;
+  clear_selection_state();
+  previewing_ = false;
+  candidate_.reset();
+  candidate_definition_.reset();
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+void PartController::cancel() {
+  previewing_ = false;
+  preview_cut_ = false;
+  preview_fillet_ = false;
+  candidate_definition_.reset();
+  candidate_.reset();
+  error_.clear();
+  input_height_ = document_.extrusion_height().value_or(10);
+  publish();
+  emit changed();
+}
+
+bool PartController::remove() {
+  clear_selection_state();
+  if (!document_.set_extrusion_height(std::nullopt)) {
+    error_ = tr("Сначала удалите зависимые построения с конца списка.");
+    emit changed();
+    return false;
+  }
+  cancel();
+  notify_document();
+  return true;
+}
+
+void PartController::reset() {
+  clear_selection_state();
+  cancel();
+  revision_seen_.reset();
+  refresh();
+}
+
+void PartController::notify_document() {
+  controller_.refresh_scene();
+  emit controller_.changed();
+}
+
+double PartController::volume() const {
+  const auto& body = previewing_ ? candidate_ : committed_;
+  return body ? body->volume : 0;
+}
+
+void PartController::attach_view(QObject* view) {
+  view_ = qobject_cast<CadView*>(view);
+  publish();
+}
+
+void PartController::publish() {
+  if (!view_) return;
+  publish_selection();
+  const auto& body = previewing_ && candidate_ ? candidate_ : committed_;
+  view_->show_shape(body ? body->shape : TopoDS_Shape{});
+}
+
+void PartController::publish_selection() {
+  if (view_) view_->set_selected_edges(selected_edges_);
+}
+
+std::optional<sketchcad::Extrusion> PartController::build(
+    const sketchcad::PartDefinition& definition) {
+  auto result = sketchcad::rebuild_part(definition);
+  if (auto* built = std::get_if<sketchcad::PartBuild>(&result)) return built->body;
+  const auto& error = std::get<sketchcad::PartFailure>(result);
+  error_ = error.extrusion_error ? failure(*error.extrusion_error)
+      : tr("Не удалось перестроить операцию %1. Проверьте профиль и пересечение с телом.")
+            .arg(QString::number(error.feature));
+  return std::nullopt;
+}
+
+bool PartController::validate_part(const sketchcad::PartDefinition& definition) {
+  if (!sketchcad::part_height(definition)) return definition.features.size() == 1;
+  const bool ok = build(definition).has_value();
+  if (!ok) emit changed();
+  return ok;
+}
+
+sketchcad::PartDefinition PartController::definition() const {
+  if (document_.part_definition()) return *document_.part_definition();
+  return {{{1, sketchcad::PartSketch{document_.base_sketch(),
+                                     sketchcad::SketchSupport::plane(
+                                         sketchcad::SketchPlane::kXy)}},
+           {2, sketchcad::PartExtrusion{1, document_.extrusion_height().value_or(10)}}}};
+}
+
+bool PartController::add_top_sketch() {
+  return add_body_sketch(QStringLiteral("top"));
+}
+
+bool PartController::add_base_sketch(const QString& plane) {
+  clear_selection_state();
+  if (has_extrusion() || document_.part_definition()) {
+    error_ = QStringLiteral("profile_unsupported_support");
+    emit changed();
+    return false;
+  }
+  std::optional<sketchcad::SketchPlane> selected;
+  if (plane == QStringLiteral("xy")) selected = sketchcad::SketchPlane::kXy;
+  if (plane == QStringLiteral("xz")) selected = sketchcad::SketchPlane::kXz;
+  if (plane == QStringLiteral("yz")) selected = sketchcad::SketchPlane::kYz;
+  if (!selected) {
+    error_ = QStringLiteral("profile_unsupported_support");
+    emit changed();
+    return false;
+  }
+  if (*selected == sketchcad::SketchPlane::kXy) {
+    // The implicit first sketch already is the global XY sketch.
+    if (document_.extrusion_height()) return false;
+    error_.clear();
+    controller_.fit();
+    emit changed();
+    return true;
+  }
+  if (!document_.sketch().entities().empty() || !document_.sketch().constraints().empty()) {
+    error_ = tr("Сначала очистите эскиз: смена плоскости недоступна для существующей геометрии.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  auto part = definition();
+  const auto base = part.features.front().id;
+  // Replace the implicit base sketch with an explicit datum-plane sketch; the
+  // base feature keeps its ID so dependent references stay stable.
+  part.features.front().operation =
+      sketchcad::PartSketch{sketchcad::Sketch{}, sketchcad::SketchSupport::plane(*selected)};
+  if (part.features.size() > 1) part.features.pop_back();
+  error_.clear();
+  if (!document_.set_part(std::move(part), "Sketch on model plane")) return false;
+  if (!document_.select_sketch(base)) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  return true;
+}
+
+bool PartController::add_body_sketch(const QString& face) {
+  clear_selection_state();
+  if (!has_extrusion()) return false;
+  std::optional<sketchcad::BodyFace> selected;
+  if (face == QStringLiteral("top")) selected = sketchcad::BodyFace::kTop;
+  if (face == QStringLiteral("bottom")) selected = sketchcad::BodyFace::kBottom;
+  if (face == QStringLiteral("front")) selected = sketchcad::BodyFace::kFront;
+  if (face == QStringLiteral("back")) selected = sketchcad::BodyFace::kBack;
+  if (face == QStringLiteral("right")) selected = sketchcad::BodyFace::kRight;
+  if (face == QStringLiteral("left")) selected = sketchcad::BodyFace::kLeft;
+  if (!selected) {
+    error_ = QStringLiteral("profile_unsupported_support");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  for (const auto& feature : part.features)
+    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation)) tip = feature.id;
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back({*id, sketchcad::PartSketch{
+      sketchcad::Sketch{}, sketchcad::SketchSupport::body(tip, *selected)}});
+  error_.clear();
+  if (!document_.set_part(std::move(part), "Sketch on body plane")) return false;
+  if (!document_.select_sketch(*id)) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  return true;
+}
+
+bool PartController::edit_sketch(const QString& id) {
+  clear_selection_state();
+  bool valid = false;
+  const auto number = id.toULongLong(&valid);
+  if (!valid) return false;
+  controller_.prepare_file_operation();
+  if (!document_.select_sketch(number)) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  return true;
+}
+
+bool PartController::begin_cut(const QString& id) {
+  clear_selection_state();
+  if (!document_.part_definition()) return false;
+  bool valid = false;
+  const auto source = id.toULongLong(&valid);
+  if (!valid) return false;
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  bool found = false;
+  for (const auto& feature : part.features) {
+    if (const auto* sketch = std::get_if<sketchcad::PartSketch>(&feature.operation)) {
+      if (feature.id == source && sketch->support.is_body()) found = true;
+    } else tip = feature.id;
+  }
+  if (!found) return false;
+  const auto feature = document_.allocate_feature_id();
+  if (!feature) return false;
+  part.features.push_back({*feature, sketchcad::PartThroughCut{source, tip}});
+  error_.clear();
+  candidate_ = build(part);
+  candidate_definition_ = std::move(part);
+  preview_cut_ = true;
+  previewing_ = true;
+  preview_revision_ = document_.revision();
+  publish();
+  emit changed();
+  return candidate_.has_value();
+}
+
+bool PartController::remove_feature(const QString& id) {
+  clear_selection_state();
+  if (!document_.part_definition()) return false;
+  auto part = definition();
+  if (QString::number(part.features.back().id) != id || part.features.size() <= 2)
+    return false;
+  controller_.prepare_file_operation();
+  part.features.pop_back();
+  if (!document_.set_part(std::move(part), "Remove terminal feature")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+QVariantList PartController::features() const {
+  QVariantList rows;
+  if (!has_extrusion() && !document_.part_definition()) {
+    rows.push_back(QVariantMap{{"id", "1"}, {"kind", "sketch"},
+                              {"title", tr("Эскиз 1 · XY")}, {"supported", false},
+                              {"consumed", false}});
+    return rows;
+  }
+  const auto part = definition();
+  int sketch_number = 0, cut_number = 0;
+  for (const auto& f : part.features) {
+    QString kind, title;
+    bool supported = false, consumed = false;
+    if (const auto* s = std::get_if<sketchcad::PartSketch>(&f.operation)) {
+      kind = "sketch";
+      supported = s->support.is_body();
+      QString plane_label = QStringLiteral("XY");
+      if (s->support.is_plane()) {
+        if (s->support.datum == sketchcad::SketchPlane::kXz) plane_label = QStringLiteral("XZ");
+        if (s->support.datum == sketchcad::SketchPlane::kYz) plane_label = QStringLiteral("YZ");
+      } else {
+        switch (s->support.face) {
+          case sketchcad::BodyFace::kTop: plane_label = tr("верхняя грань"); break;
+          case sketchcad::BodyFace::kBottom: plane_label = tr("нижняя грань"); break;
+          case sketchcad::BodyFace::kFront: plane_label = tr("передняя грань"); break;
+          case sketchcad::BodyFace::kBack: plane_label = tr("задняя грань"); break;
+          case sketchcad::BodyFace::kRight: plane_label = tr("правая грань"); break;
+          case sketchcad::BodyFace::kLeft: plane_label = tr("левая грань"); break;
+          default: plane_label = tr("неизвестная грань"); break;
+        }
+      }
+      title = tr("Эскиз %1 · %2").arg(++sketch_number).arg(plane_label);
+      for (const auto& other : part.features) {
+        if (const auto* e = std::get_if<sketchcad::PartExtrusion>(&other.operation))
+          consumed = consumed || e->sketch == f.id;
+        if (const auto* c = std::get_if<sketchcad::PartThroughCut>(&other.operation))
+          consumed = consumed || c->sketch == f.id;
+      }
+    } else if (const auto* e = std::get_if<sketchcad::PartExtrusion>(&f.operation)) {
+      kind = "extrusion";
+      title = tr("Выдавливание · %1 мм").arg(e->height);
+    } else if (const auto* fillet = std::get_if<sketchcad::PartFilletAllEdges>(&f.operation)) {
+      kind = "fillet";
+      title = tr("Скругление · R%1 мм").arg(fillet->radius);
+    } else if (const auto* fillet = std::get_if<sketchcad::PartFilletEdges>(&f.operation)) {
+      kind = "fillet";
+      title = tr("Скругление · R%1 мм · рёбер: %2")
+                  .arg(fillet->radius)
+                  .arg(fillet->edges.size());
+    } else {
+      kind = "cut";
+      title = tr("Вырез %1 · насквозь").arg(++cut_number);
+    }
+    rows.push_back(QVariantMap{{"id", QString::number(f.id)}, {"kind", kind},
+                              {"title", title}, {"supported", supported},
+                              {"consumed", consumed}});
+  }
+  return rows;
+}

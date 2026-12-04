@@ -1,0 +1,507 @@
+#include "part_controller.h"
+
+#include <QTemporaryDir>
+#include <QFile>
+#include <QDir>
+#include <QtTest>
+#include <cmath>
+
+#include <TopExp_Explorer.hxx>
+
+#include "project_file.h"
+#include "project_session.h"
+#include "recovery_coordinator.h"
+#include "sketch_controller.h"
+
+namespace {
+void rectangle(SketchController& controller) {
+  controller.set_snap_enabled(false);
+  controller.set_tool("rectangle");
+  for (const QPointF p : {controller.screen_of(10, 10), controller.screen_of(60, 30)}) {
+    controller.press(p.x(), p.y());
+    controller.release(p.x(), p.y());
+  }
+}
+}
+
+class PartControllerTest : public QObject {
+  Q_OBJECT
+ private slots:
+  void undo_promotion_save_reopen_retains_feature_watermark() {
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview()); QVERIFY(part.confirm());
+    QVERIFY(part.add_top_sketch());
+    const auto consumed = part.active_sketch().toULongLong();
+    QVERIFY(sketch.undo());
+    QVERIFY(!sketch.document().part_definition());
+    QTemporaryDir dir;
+    const auto url = QUrl::fromLocalFile(dir.filePath("undone.sketchcad"));
+    session.request_save_as(); session.accept_file(url);
+    QVERIFY(!session.dirty());
+    SketchController reopened;
+    PartController reopened_part(reopened);
+    ProjectSession reopened_session(reopened);
+    reopened_session.request_open(); reopened_session.accept_file(url);
+    QVERIFY(reopened_part.add_top_sketch());
+    QVERIFY(reopened_part.active_sketch().toULongLong() > consumed);
+  }
+  void chain_cut_history_save_and_reopen() {
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    QVERIFY(part.add_top_sketch());
+    const auto top = part.active_sketch();
+    QVERIFY(top != QStringLiteral("1"));
+    sketch.set_tool("circle");
+    for (const QPointF p : {sketch.screen_of(0, 0), sketch.screen_of(3, 0)}) {
+      sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+    }
+    const auto revision = sketch.document().revision();
+    QVERIFY(part.begin_cut(top));
+    QVERIFY(part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision);
+    part.cancel();
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.begin_cut(top));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - (1000 - 9 * std::acos(-1.)) * 10) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - 10000) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.edit_sketch("1"));
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(20));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - (1000 - 9 * std::acos(-1.)) * 20) < 1e-4);
+    QTemporaryDir dir;
+    const auto url = QUrl::fromLocalFile(dir.filePath("chain.sketchcad"));
+    session.request_save_as(); session.accept_file(url);
+    QVERIFY(!session.dirty());
+    const auto decoded = project_file::read(url);
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    QVERIFY(std::get<sketchcad::ProjectData>(decoded).part);
+    SketchController other;
+    PartController other_part(other);
+    ProjectSession other_session(other);
+    other_session.request_open(); other_session.accept_file(url);
+    QVERIFY(!other_session.dirty());
+    QVERIFY(other.document().part_definition());
+    QVERIFY(std::abs(other_part.volume() - part.volume()) < 1e-4);
+    QVERIFY(other_part.edit_sketch(top));
+    QCOMPARE(other.document().sketch().entities().size(), std::size_t(2));
+    // A structurally valid, nonintersecting cutter must fail kernel preflight
+    // without replacing an already open project or its history/path.
+    auto bad = std::get<sketchcad::ProjectData>(decoded);
+    auto& profile = std::get<sketchcad::PartSketch>(bad.part->features[2].operation).sketch;
+    sketchcad::Sketch outside;
+    const auto p = outside.create_point({1000, 1000});
+    QVERIFY(p);
+    QVERIFY(outside.create_circle(*p, 3));
+    profile = outside;
+    const auto bad_url = QUrl::fromLocalFile(dir.filePath("bad-chain.sketchcad"));
+    QVERIFY(!project_file::write(bad_url, bad));
+    const auto before_revision = other.document().revision();
+    const auto before_chain = other.document().part_definition();
+    QSignalSpy errors(&other_session, &ProjectSession::error);
+    other_session.request_open(); other_session.accept_file(bad_url);
+    QCOMPARE(errors.size(), 1);
+    QCOMPARE(other_session.file_url(), url);
+    QCOMPARE(other.document().revision(), before_revision);
+    QCOMPARE(other.document().part_definition(), before_chain);
+    SketchController unsupported;
+    ProjectSession unsupported_session(unsupported);
+    QSignalSpy unsupported_errors(&unsupported_session, &ProjectSession::error);
+    unsupported_session.request_open(); unsupported_session.accept_file(url);
+    QCOMPARE(unsupported_errors.size(), 1);
+    QVERIFY(!unsupported.document().part_definition());
+    const auto cut_id = QString::number(other.document().part_definition()->features.back().id);
+    QVERIFY(other_part.remove_feature(cut_id));
+    QVERIFY(other_part.remove_feature(top));
+    const auto watermark = other.document().next_feature_id();
+    QVERIFY(other_part.remove());
+    QVERIFY(other.document().part_definition());
+    QVERIFY(other_part.begin_preview());
+    QVERIFY(other_part.confirm());
+    QVERIFY(other.document().part_definition()->features.back().id >= watermark);
+  }
+  void preview_confirmation_history_and_rollback() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    const auto revision = sketch.document().revision();
+    const auto source = sketch.document().sketch();
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(20));
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!sketch.document().extrusion_height());
+    part.cancel();
+    QCOMPARE(sketch.document().sketch(), source);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(10));
+    QVERIFY(part.confirm());
+    QVERIFY(part.has_extrusion());
+    QVERIFY(std::abs(part.volume() - 10000) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(!part.has_extrusion());
+    QVERIFY(sketch.redo());
+    QVERIFY(part.has_extrusion());
+    QVERIFY(part.begin_preview());
+    QVERIFY(!part.preview_height(-1));
+    QVERIFY(!part.can_confirm());
+    QVERIFY(!part.confirm());
+    part.cancel();
+    QCOMPARE(sketch.document().extrusion_height(), std::optional(10.));
+    QVERIFY(std::abs(part.volume() - 10000) < 1e-4);
+    auto& document = const_cast<sketchcad::Document&>(sketch.document());
+    const auto saved_revision = document.revision();
+    QVERIFY(!document.execute("Break contour", [](sketchcad::Sketch& s) {
+      for (const auto& [id, entity] : s.entities())
+        if (std::holds_alternative<sketchcad::SketchLine>(entity)) return s.erase(id);
+      return false;
+    }));
+    QCOMPARE(document.revision(), saved_revision);
+    QCOMPARE(document.sketch(), source);
+    QVERIFY(part.remove());
+    QVERIFY(!part.has_extrusion());
+    QVERIFY(sketch.undo());
+    QVERIFY(part.has_extrusion());
+  }
+
+  void save_reopen_and_unsupported_backend_preserve_operation() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto url = QUrl::fromLocalFile(dir.filePath("part.sketchcad"));
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    session.request_save_as();
+    session.accept_file(url);
+    QVERIFY(!session.dirty());
+    auto data = project_file::read(url);
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(data));
+    QCOMPARE(std::get<sketchcad::ProjectData>(data).extrusion_height, std::optional(10.));
+
+    SketchController second;
+    PartController second_part(second);
+    ProjectSession second_session(second);
+    second_session.request_open();
+    second_session.accept_file(url);
+    QVERIFY(second_part.has_extrusion());
+    QVERIFY(std::abs(second_part.volume() - 10000) < 1e-4);
+    QVERIFY(!second_session.dirty());
+
+    SketchController unsupported;
+    ProjectSession unsupported_session(unsupported);
+    QSignalSpy errors(&unsupported_session, &ProjectSession::error);
+    unsupported_session.request_open();
+    unsupported_session.accept_file(url);
+    QCOMPARE(errors.size(), 1);
+    QVERIFY(unsupported_session.file_url().isEmpty());
+    QVERIFY(unsupported.document().sketch().entities().empty());
+  }
+
+  void checkpoint_and_restore_preserve_extrusion_and_failed_claim() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString session_id;
+    {
+      SketchController sketch;
+      PartController part(sketch);
+      ProjectSession session(sketch);
+      auto store = std::make_unique<recovery::Store>(dir.path());
+      QVERIFY(store->start());
+      session_id = store->session_id();
+      std::int64_t now = 0;
+      RecoveryCoordinator recovery(sketch, session, std::move(store),
+                                    {{[&] { return now; }}, false});
+      session.set_recovery(&recovery);
+      rectangle(sketch);
+      QVERIFY(part.begin_preview());
+      QVERIFY(part.confirm());
+      QVERIFY(part.add_top_sketch());
+      const auto top = part.active_sketch();
+      sketch.set_tool("circle");
+      for (const auto p : {sketch.screen_of(0, 0), sketch.screen_of(3, 0)}) {
+        sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+      }
+      QVERIFY(part.begin_cut(top));
+      QVERIFY(part.confirm());
+      now = 6000;
+      recovery.poll();
+      QFile file(QDir(dir.path()).filePath(session_id + ".sketchcad-recovery"));
+      QVERIFY(file.open(QIODevice::ReadOnly));
+      const auto bytes = file.readAll();
+      const auto decoded = sketchcad::decode_recovery(
+          std::string_view(bytes.constData(), bytes.size()));
+      QVERIFY(std::holds_alternative<sketchcad::RecoveryData>(decoded));
+      QCOMPARE(std::get<sketchcad::RecoveryData>(decoded).project.extrusion_height,
+               std::optional(10.));
+      QVERIFY(std::get<sketchcad::RecoveryData>(decoded).project.part);
+    }
+    {
+      SketchController unsupported;
+      ProjectSession session(unsupported);
+      auto store = std::make_unique<recovery::Store>(dir.path());
+      QVERIFY(store->start());
+      RecoveryCoordinator recovery(unsupported, session, std::move(store));
+      session.set_recovery(&recovery);
+      QSignalSpy errors(&session, &ProjectSession::error);
+      session.request_restore(session_id);
+      QCOMPARE(errors.size(), 1);
+      QVERIFY(QFile::exists(QDir(dir.path()).filePath(session_id + ".sketchcad-recovery")));
+    }
+    SketchController restored;
+    PartController restored_part(restored);
+    ProjectSession session(restored);
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(restored, session, std::move(store));
+    session.set_recovery(&recovery);
+    session.request_restore(session_id);
+    QVERIFY(restored_part.has_extrusion());
+    QVERIFY(std::abs(restored_part.volume() - (1000 - 9 * std::acos(-1.)) * 10) < 1e-4);
+    QVERIFY(restored.document().part_definition());
+    QVERIFY(session.dirty());
+  }
+  void all_edges_fillet_preview_commit_undo_and_redo() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const double original = part.volume();
+    const auto revision = sketch.document().revision();
+    QVERIFY(part.begin_fillet(2));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.volume() < original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!part.preview_fillet(1000));
+    QVERIFY(!part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.preview_fillet(2));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < original);
+  }
+  void selected_edges_fillet_preview_commit_undo_and_redo() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const double original = part.volume();
+    // The first extrusion keeps the implicit definition in the controller;
+    // rebuild the same value to describe a real edge of the committed body.
+    const sketchcad::PartDefinition current{
+        {{1, sketchcad::PartSketch{sketch.document().sketch(),
+                                   sketchcad::SketchSupport::plane(
+                                       sketchcad::SketchPlane::kXy)}},
+         {2, sketchcad::PartExtrusion{1, *sketch.document().extrusion_height()}}}};
+    const auto built = sketchcad::rebuild_part(current);
+    QVERIFY(std::holds_alternative<sketchcad::PartBuild>(built));
+    const auto& shape = std::get<sketchcad::PartBuild>(built).body.shape;
+    std::optional<sketchcad::EdgeReference> vertical;
+    for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More() && !vertical; it.Next())
+      if (auto described = sketchcad::describe_straight_edge(shape, it.Current());
+          described && (*described)[2] == 0 && (*described)[5] == 1)
+        vertical = described;
+    QVERIFY(vertical);
+    const QVariantList reference{(*vertical)[0], (*vertical)[1], (*vertical)[2],
+                                 (*vertical)[3], (*vertical)[4], (*vertical)[5]};
+    const auto revision = sketch.document().revision();
+    QVERIFY(!part.begin_fillet_edges(QVariantList{}));
+    QVERIFY(!part.previewing());
+    QVERIFY(!part.begin_fillet_edges(QVariantList{QVariantList{0, 0, 0, 0, 0}}));
+    QVERIFY(!part.previewing());
+    QVERIFY(!part.begin_fillet_edges(
+        QVariantList{QVariantList{0, 0, 0, 0, 0, QStringLiteral("x")}}));
+    QVERIFY(!part.previewing());
+    // A well-formed but unresolvable reference enters preview like begin_fillet.
+    QVERIFY(!part.begin_fillet_edges(QVariantList{QVariantList{0.5, 0, 0, 0.5, 0, 1}}));
+    QVERIFY(part.previewing());
+    QVERIFY(!part.can_confirm());
+    part.cancel();
+    QCOMPARE(part.volume(), original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.begin_fillet_edges(QVariantList{reference}));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.volume() < original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!part.preview_fillet(1000));
+    QVERIFY(!part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.preview_fillet(1));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < original);
+  }
+  void edge_selection_is_transient_and_toggleable() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const auto revision = sketch.document().revision();
+    const sketchcad::PartDefinition current{
+        {{1, sketchcad::PartSketch{sketch.document().sketch(),
+                                   sketchcad::SketchSupport::plane(
+                                       sketchcad::SketchPlane::kXy)}},
+         {2, sketchcad::PartExtrusion{1, *sketch.document().extrusion_height()}}}};
+    const auto built = sketchcad::rebuild_part(current);
+    QVERIFY(std::holds_alternative<sketchcad::PartBuild>(built));
+    const auto& shape = std::get<sketchcad::PartBuild>(built).body.shape;
+    std::vector<sketchcad::EdgeReference> references;
+    for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next())
+      if (auto described = sketchcad::describe_straight_edge(shape, it.Current()))
+        references.push_back(*described);
+    QVERIFY(references.size() >= 2);
+    const auto& first = references.front();
+    const auto& second = references.back();
+    const QVariantList first_ref{first[0], first[1], first[2], first[3], first[4], first[5]};
+    const QVariantList second_ref{second[0], second[1], second[2], second[3], second[4], second[5]};
+
+    QVERIFY(!part.toggle_edge(QVariantList{}));
+    QVERIFY(!part.toggle_edge(QVariantList{QVariantList{0, 0, 0}}));
+    QVERIFY(!part.toggle_edge(
+        QVariantList{QVariantList{0, 0, 0, 0, 0, QStringLiteral("x")}}));
+    QCOMPARE(part.selected_edge_count(), 0);
+    QVERIFY(part.toggle_edge(first_ref));
+    QVERIFY(part.toggle_edge(second_ref));
+    QCOMPARE(part.selected_edge_count(), 2);
+    QCOMPARE(part.selected_edges().size(), 2);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!part.previewing());
+    QVERIFY(part.toggle_edge(first_ref));
+    QCOMPARE(part.selected_edge_count(), 1);
+    QCOMPARE(part.selected_edges().front().toList(), second_ref);
+
+    part.clear_edges();
+    QCOMPARE(part.selected_edge_count(), 0);
+    QVERIFY(!part.begin_selected_fillet());
+    QVERIFY(!part.previewing());
+    QVERIFY(!part.error().isEmpty());
+    QCOMPARE(sketch.document().revision(), revision);
+
+    QVERIFY(part.toggle_edge(first_ref));
+    const double original = part.volume();
+    QVERIFY(part.begin_selected_fillet());
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.volume() < original);
+    QCOMPARE(part.selected_edge_count(), 1);
+    part.cancel();
+    QVERIFY(!part.previewing());
+    QCOMPARE(part.selected_edge_count(), 1);
+    QCOMPARE(sketch.document().revision(), revision);
+
+    QVERIFY(part.begin_selected_fillet());
+    QVERIFY(part.confirm());
+    QCOMPARE(part.selected_edge_count(), 0);
+    QVERIFY(sketch.document().revision() != revision);
+    QVERIFY(sketch.undo());
+    QVERIFY(part.has_extrusion());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QCOMPARE(part.selected_edge_count(), 0);
+    QVERIFY(part.toggle_edge(first_ref));
+    QCOMPARE(part.selected_edge_count(), 1);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.selected_edge_count(), 0);
+  }
+  void base_plane_change_preserves_existing_geometry() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    const auto revision = sketch.document().revision();
+    const auto before = sketch.document().sketch().entities().size();
+    QVERIFY(before > 0);
+    QVERIFY(!part.add_base_sketch(QStringLiteral("xz")));
+    QCOMPARE(sketch.document().revision(), revision);
+    QCOMPARE(sketch.document().sketch().entities().size(), before);
+    QVERIFY(!sketch.document().part_definition());
+  }
+  void explicit_plane_actions_choose_the_sketch_frame() {
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    // Base planes are explicit: XZ extrudes toward -Y instead of +Z.
+    QVERIFY(part.add_base_sketch(QStringLiteral("xz")));
+    // The base feature keeps a stable ID, so assert the stored support instead.
+    QVERIFY(sketch.document().part_definition());
+    QCOMPARE(std::get<sketchcad::PartSketch>(
+                 sketch.document().part_definition()->features.front().operation)
+                 .support,
+             sketchcad::SketchSupport::plane(sketchcad::SketchPlane::kXz));
+    QCOMPARE(part.active_sketch(),
+             QString::number(sketch.document().part_definition()->features.front().id));
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const double base_volume = part.volume();
+    QVERIFY(base_volume > 0);
+    // A body plane on the existing solid keeps the same volume, a different axis.
+    QVERIFY(part.add_body_sketch(QStringLiteral("right")));
+    const auto side = part.active_sketch();
+    const auto revision = sketch.document().revision();
+    sketch.set_tool("circle");
+    for (const QPointF p : {sketch.screen_of(0, 0), sketch.screen_of(3, 0)}) {
+      sketch.press(p.x(), p.y()); sketch.release(p.x(), p.y());
+    }
+    QVERIFY(part.begin_cut(side));
+    QVERIFY(part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision + 1);
+    QVERIFY(part.confirm());
+    // The side hole removes a radius-3 cylinder along the right-face normal.
+    const double removed = base_volume - part.volume();
+    // A radius-3 cylinder bored along the right-face normal through the body.
+    QVERIFY(removed > 0);
+    QVERIFY(std::abs(removed - 9 * std::acos(-1.) * 50) < 1e-2);
+    // Illegal combinations are rejected without touching history.
+    const auto after_cut = sketch.document().revision();
+    QVERIFY(!part.add_base_sketch(QStringLiteral("yz")));
+    QVERIFY(!part.add_body_sketch(QStringLiteral("diagonal")));
+    QCOMPARE(sketch.document().revision(), after_cut);
+    QCOMPARE(part.error(), QStringLiteral("profile_unsupported_support"));
+    // Frames survive save/open.
+    QTemporaryDir dir;
+    const auto url = QUrl::fromLocalFile(dir.filePath("frames.sketchcad"));
+    session.request_save_as(); session.accept_file(url);
+    QVERIFY(!session.dirty());
+    SketchController reopened;
+    PartController reopened_part(reopened);
+    ProjectSession reopened_session(reopened);
+    reopened_session.request_open(); reopened_session.accept_file(url);
+    QVERIFY(std::abs(reopened_part.volume() - part.volume()) < 1e-4);
+    const auto& features = reopened.document().part_definition()->features;
+    QCOMPARE(std::get<sketchcad::PartSketch>(features.front().operation).support,
+             sketchcad::SketchSupport::plane(sketchcad::SketchPlane::kXz));
+    // Find the body-supported sketch and check its frame survived the roundtrip.
+    bool found_right = false;
+    for (const auto& feature : features)
+      if (const auto* s = std::get_if<sketchcad::PartSketch>(&feature.operation))
+        if (s->support.is_body() && s->support.face == sketchcad::BodyFace::kRight)
+          found_right = true;
+    QVERIFY(found_right);
+    QVERIFY(std::holds_alternative<sketchcad::PartExtrusion>(features[1].operation));
+    const auto extrusion_id = features[1].id;
+    for (const auto& feature : features)
+      if (const auto* s = std::get_if<sketchcad::PartSketch>(&feature.operation))
+        if (s->support.is_body()) QCOMPARE(s->support.support, extrusion_id);
+  }
+};
+
+QTEST_MAIN(PartControllerTest)
+#include "part_controller_test.moc"

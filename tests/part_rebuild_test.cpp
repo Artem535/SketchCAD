@@ -1,0 +1,410 @@
+#include "sketchcad/part_rebuild.h"
+
+#include <gtest/gtest.h>
+
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRep_Builder.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS_Compound.hxx>
+#include <gp_Pnt.hxx>
+
+#include <cmath>
+#include <limits>
+#include <numbers>
+
+namespace sketchcad {
+namespace {
+
+Sketch rectangle(double width = 60, double height = 40,
+                 Position origin = {0, 0}) {
+  Sketch result;
+  EXPECT_TRUE(result.create_rectangle(origin, width, height));
+  return result;
+}
+
+Sketch circle(Position center = {0, 0}, double radius = 6) {
+  Sketch result;
+  const auto point = result.create_point(center);
+  EXPECT_TRUE(point);
+  if (point) {
+    EXPECT_TRUE(result.create_circle(*point, radius));
+  }
+  return result;
+}
+
+PartDefinition drilled_part() {
+  return {{{1, PartSketch{rectangle(), SketchSupport::plane(SketchPlane::kXy)}},
+           {2, PartExtrusion{1, 16}},
+           {3, PartSketch{circle(), SketchSupport::body(2, BodyFace::kTop)}},
+           {4, PartThroughCut{3, 2}}}};
+}
+
+TEST(PartRebuild, AllEdgesFilletRebuildsAndRejectsInvalidRadius) {
+  PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}, {3, PartFilletAllEdges{2, 2}}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  const double volume = model.snapshot()->build.body.volume;
+  EXPECT_LT(volume, 8000);
+  EXPECT_GT(volume, 7000);
+  const auto* previous = model.snapshot();
+  std::get<PartFilletAllEdges>(part.features.back().operation).radius = 100;
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), previous);
+  std::get<PartFilletAllEdges>(part.features.back().operation).radius = 0;
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), previous);
+}
+
+TEST(PartRebuild, StraightEdgeReferenceFollowsBoxResize) {
+  PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}}};
+  const auto first = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(first));
+  const auto& shape = std::get<PartBuild>(first).body.shape;
+  TopExp_Explorer edges(shape, TopAbs_EDGE);
+  ASSERT_TRUE(edges.More());
+  const auto reference = describe_straight_edge(shape, edges.Current());
+  ASSERT_TRUE(reference);
+  ASSERT_TRUE(resolve_straight_edge(shape, *reference));
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(35, 20);
+  const auto resized = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(resized));
+  EXPECT_TRUE(resolve_straight_edge(std::get<PartBuild>(resized).body.shape, *reference));
+  auto invalid = *reference;
+  invalid[0] = .123456;
+  EXPECT_FALSE(resolve_straight_edge(shape, invalid));
+  BRepBuilderAPI_Copy copy(edges.Current());
+  ASSERT_TRUE(copy.IsDone());
+  BRep_Builder builder;
+  TopoDS_Compound ambiguous;
+  builder.MakeCompound(ambiguous);
+  builder.Add(ambiguous, shape);
+  builder.Add(ambiguous, copy.Shape());
+  EXPECT_FALSE(resolve_straight_edge(ambiguous, *reference));
+}
+
+// The vertical edge at the normalized (0, 0) corner keeps its reference when
+// the base rectangle is resized, because its endpoints stay at the low bounds.
+std::optional<EdgeReference> low_corner_vertical(const TopoDS_Shape& body) {
+  for (TopExp_Explorer it(body, TopAbs_EDGE); it.More(); it.Next())
+    if (const auto described = describe_straight_edge(body, it.Current());
+        described && (*described)[0] == 0 && (*described)[1] == 0 &&
+        (*described)[2] == 0 && (*described)[5] == 1)
+      return described;
+  return std::nullopt;
+}
+
+TEST(PartRebuild, SelectedEdgeFilletTracksResizeAndRejectsBadReferences) {
+  PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 16}}}};
+  PartModel base;
+  ASSERT_FALSE(base.update(part));
+  const auto corner = low_corner_vertical(base.snapshot()->build.body.shape);
+  ASSERT_TRUE(corner);
+  const double cut = 16 * 9 * (1 - std::numbers::pi_v<double> / 4);
+  part.features.push_back({3, PartFilletEdges{2, 3, {*corner}}});
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 60 * 40 * 16 - cut, 1e-4);
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(80, 40);
+  ASSERT_FALSE(model.update(part));
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 80 * 40 * 16 - cut, 1e-4);
+  const auto* last_good = model.snapshot();
+  auto missing = *corner;
+  missing[0] = .5;
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(60, 40);
+  auto& edges = std::get<PartFilletEdges>(part.features.back().operation).edges;
+  edges = {missing};
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), last_good);
+  edges = {*corner, *corner};
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), last_good);
+  auto& fillet = std::get<PartFilletEdges>(part.features.back().operation);
+  for (const double radius : {0., -2., std::numeric_limits<double>::quiet_NaN()}) {
+    fillet.radius = radius;
+    EXPECT_TRUE(model.update(part));
+    EXPECT_EQ(model.snapshot(), last_good);
+  }
+  const PartDefinition unfiltered{
+      {{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 16}}, {3, PartFilletEdges{2, 3, {}}}}};
+  EXPECT_FALSE(valid_part_definition(unfiltered));
+}
+
+TEST(PartRebuild, SelectedAndAllEdgeFilletsCompose) {
+  PartDefinition base{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 16}}}};
+  const auto first = rebuild_part(base);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(first));
+  const auto corner = low_corner_vertical(std::get<PartBuild>(first).body.shape);
+  ASSERT_TRUE(corner);
+  base.features.push_back({3, PartFilletEdges{2, 3, {*corner}}});
+  base.features.push_back({4, PartFilletAllEdges{3, 1}});
+  const auto chained = rebuild_part(base);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(chained));
+  const double single = 60 * 40 * 16 - 16 * 9 * (1 - std::numbers::pi_v<double> / 4);
+  EXPECT_LT(std::get<PartBuild>(chained).body.volume, single);
+}
+
+TEST(PartRebuild, ExactHoleAndSemanticSupportOrigin) {
+  const auto definition = drilled_part();
+  const auto original = definition;
+  const auto result = rebuild_part(definition);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& built = std::get<PartBuild>(result);
+  EXPECT_EQ(built.tip, 4);
+  EXPECT_NEAR(built.body.volume, (2400 - 36 * std::numbers::pi) * 16, 1e-4);
+  EXPECT_EQ(built.sketch_origins.at(1), (std::array<double, 3>{0, 0, 0}));
+  EXPECT_EQ(built.sketch_origins.at(3), (std::array<double, 3>{30, 20, 16}));
+  EXPECT_EQ(definition, original);
+}
+
+TEST(PartRebuild, RebuildsDescendantsAfterWidthAndHeightChange) {
+  PartModel model;
+  auto definition = drilled_part();
+  ASSERT_FALSE(model.update(definition));
+  std::get<PartSketch>(definition.features[0].operation).sketch = rectangle(80);
+  std::get<PartExtrusion>(definition.features[1].operation).height = 24;
+  ASSERT_FALSE(model.update(definition));
+  const auto* snapshot = model.snapshot();
+  ASSERT_NE(snapshot, nullptr);
+  EXPECT_EQ(snapshot->definition, definition);
+  EXPECT_EQ(snapshot->build.tip, 4);
+  EXPECT_NEAR(snapshot->build.body.volume,
+              (3200 - 36 * std::numbers::pi) * 24, 1e-4);
+  EXPECT_EQ(snapshot->build.sketch_origins.at(3),
+            (std::array<double, 3>{40, 20, 24}));
+  EXPECT_NEAR(snapshot->build.body.bounds[3], 80, 1e-6);
+  EXPECT_NEAR(snapshot->build.body.bounds[5], 24, 1e-6);
+  BRepClass3d_SolidClassifier at_hole(snapshot->build.body.shape,
+                                     gp_Pnt(40, 20, 12), 1e-7);
+  BRepClass3d_SolidClassifier at_old_center(snapshot->build.body.shape,
+                                           gp_Pnt(30, 20, 12), 1e-7);
+  EXPECT_EQ(at_hole.State(), TopAbs_OUT);
+  EXPECT_EQ(at_old_center.State(), TopAbs_IN);
+}
+
+TEST(PartRebuild, ThroughPaddingAlsoWorksAtMaximumExtrusionHeight) {
+  auto definition = drilled_part();
+  std::get<PartExtrusion>(definition.features[1].operation).height = 1e6;
+  const auto result = rebuild_part(definition);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume,
+              (2400 - 36 * std::numbers::pi) * 1e6, 1);
+}
+
+TEST(PartRebuild, IntersectingEdgeProfileMakesExactNotch) {
+  auto definition = drilled_part();
+  std::get<PartSketch>(definition.features[2].operation).sketch = circle({30, 0});
+  const auto result = rebuild_part(definition);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume,
+              (2400 - 18 * std::numbers::pi) * 16, 1e-4);
+}
+
+TEST(PartRebuild, SequentialCutsAndUnusedSketchKeepOneBody) {
+  auto definition = drilled_part();
+  definition.features.push_back({5, PartSketch{circle({15, 0}, 3), SketchSupport::body(4, BodyFace::kTop)}});
+  definition.features.push_back({6, PartThroughCut{5, 4}});
+  // Draft contours need not be closed until an operation consumes them.
+  definition.features.push_back({7, PartSketch{Sketch{}, SketchSupport::body(6, BodyFace::kTop)}});
+  const auto result = rebuild_part(definition);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  EXPECT_EQ(std::get<PartBuild>(result).tip, 6);
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume,
+              (2400 - 45 * std::numbers::pi) * 16, 1e-4);
+}
+
+TEST(PartRebuild, RejectsInvalidIdsAndReferencesTransactionally) {
+  const auto good = drilled_part();
+  PartModel model;
+  ASSERT_FALSE(model.update(good));
+  const auto* original = model.snapshot();
+  const auto expect_failure = [&](const PartDefinition& bad, FeatureId id,
+                                  PartError reason) {
+    const auto error = model.update(bad);
+    ASSERT_TRUE(error);
+    EXPECT_EQ(error->feature, id);
+    EXPECT_EQ(error->reason, reason);
+    EXPECT_EQ(model.snapshot(), original);
+    EXPECT_EQ(model.snapshot()->definition, good);
+  };
+  auto bad = good;
+  bad.features[3].id = 0;
+  expect_failure(bad, 0, PartError::kInvalidId);
+  bad = good;
+  bad.features[3].id = 2;
+  expect_failure(bad, 2, PartError::kInvalidId);
+  bad = good;
+  std::get<PartExtrusion>(bad.features[1].operation).sketch = 3;
+  expect_failure(bad, 2, PartError::kInvalidReference);
+  bad = good;
+  std::get<PartThroughCut>(bad.features[3].operation).sketch = 2;
+  expect_failure(bad, 4, PartError::kInvalidReference);
+  bad = good;
+  std::get<PartSketch>(bad.features[2].operation).support =
+      SketchSupport::body(1, BodyFace::kTop);
+  expect_failure(bad, 3, PartError::kInvalidReference);
+  bad = good;
+  bad.features.push_back({5, PartExtrusion{1, 10}});
+  expect_failure(bad, 5, PartError::kUnsupportedSequence);
+  bad = good;
+  bad.features.push_back({5, PartSketch{circle({15, 0}),
+                                        SketchSupport::body(2, BodyFace::kTop)}});
+  expect_failure(bad, 5, PartError::kUnsupportedSequence);
+  bad = good;
+  std::get<PartSketch>(bad.features[2].operation).support =
+      SketchSupport::plane(SketchPlane::kXy);
+  // The sketch with the illegal support is the reported culprit.
+  expect_failure(bad, 3, PartError::kUnsupportedSequence);
+}
+
+TEST(PartRebuild, RejectsInvalidGeometryWithoutChangingLastGoodShape) {
+  PartModel model;
+  const auto good = drilled_part();
+  ASSERT_FALSE(model.update(good));
+  const auto* original = model.snapshot();
+  const auto expect_failure = [&](Sketch sketch, PartError reason) {
+    auto bad = good;
+    std::get<PartSketch>(bad.features[2].operation).sketch = std::move(sketch);
+    const auto error = model.update(bad);
+    ASSERT_TRUE(error);
+    EXPECT_EQ(error->feature, 4);
+    EXPECT_EQ(error->reason, reason);
+    EXPECT_EQ(model.snapshot(), original);
+    EXPECT_EQ(model.snapshot()->definition, good);
+  };
+  expect_failure(Sketch{}, PartError::kInvalidSketch);
+  expect_failure(circle({100, 0}), PartError::kIneffectiveCut);
+  expect_failure(circle({36, 0}), PartError::kIneffectiveCut);
+  expect_failure(rectangle(2, 42, {-1, -21}), PartError::kInvalidSolid);
+  expect_failure(rectangle(80, 60, {-40, -30}), PartError::kInvalidSolid);
+  auto bad = good;
+  std::get<PartExtrusion>(bad.features[1].operation).height =
+      std::numeric_limits<double>::quiet_NaN();
+  const auto error = model.update(bad);
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->feature, 2);
+  EXPECT_EQ(error->extrusion_error, ExtrusionError::kInvalidHeight);
+  EXPECT_EQ(model.snapshot(), original);
+}
+
+TEST(PartRebuild, ReportsNoBodyAndMissingSupportWithoutPublishing) {
+  PartModel model;
+  EXPECT_EQ(model.snapshot(), nullptr);
+  auto error = model.update({});
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->reason, PartError::kNoBody);
+  error = model.update({{{1, PartSketch{rectangle(), SketchSupport::plane(SketchPlane::kXy)}}}});
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->reason, PartError::kNoBody);
+  error = model.update({{{1, PartSketch{circle(), SketchSupport::body(2, BodyFace::kTop)}}}});
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->reason, PartError::kInvalidReference);
+  EXPECT_EQ(model.snapshot(), nullptr);
+}
+TEST(PartRebuild, SideSupportsCutAlongTheirOwnNormal) {
+  const auto base = [](SketchPlane plane) {
+    return PartDefinition{{{1, PartSketch{rectangle(), SketchSupport::plane(plane)}},
+                           {2, PartExtrusion{1, 16}}}};
+  };
+  // XZ extrudes toward -Y and YZ toward +X, both from the global origin.
+  const auto xz = rebuild_part(base(SketchPlane::kXz));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(xz));
+  EXPECT_NEAR(std::get<PartBuild>(xz).body.volume, 60 * 40 * 16, 1e-6);
+  EXPECT_NEAR(std::get<PartBuild>(xz).body.bounds[1], -16, 1e-9);
+  EXPECT_NEAR(std::get<PartBuild>(xz).body.bounds[4], 0, 1e-9);
+  const auto yz = rebuild_part(base(SketchPlane::kYz));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(yz));
+  EXPECT_NEAR(std::get<PartBuild>(yz).body.bounds[0], 0, 1e-9);
+  EXPECT_NEAR(std::get<PartBuild>(yz).body.bounds[3], 16, 1e-9);
+
+  PartDefinition part = {{{1, PartSketch{rectangle(), SketchSupport::plane(SketchPlane::kXy)}},
+                          {2, PartExtrusion{1, 16}}}};
+
+  // The hole removes a 12 mm cylinder across the body along its own normal:
+  // 60 mm for right/front-depth is the X span, 40 mm the Y span, 16 mm the Z.
+  const struct {
+    BodyFace face;
+    double depth;
+  } faces[] = {{BodyFace::kRight, 60}, {BodyFace::kFront, 40},
+               {BodyFace::kBottom, 16}};
+  for (const auto& entry : faces) {
+    auto candidate = part;
+    candidate.features.push_back(
+        {3, PartSketch{circle(), SketchSupport::body(2, entry.face)}});
+    candidate.features.push_back({4, PartThroughCut{3, 2}});
+    const auto result = rebuild_part(candidate);
+    ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+        << "face " << int(entry.face);
+    EXPECT_NEAR(std::get<PartBuild>(result).body.volume,
+                60 * 40 * 16 - 36 * std::numbers::pi * entry.depth, 1e-4);
+  }
+}
+
+TEST(PartRebuild, SideHoleFollowsBodyResize) {
+  PartDefinition definition{{
+      {1, PartSketch{rectangle(), SketchSupport::plane(SketchPlane::kXy)}},
+      {2, PartExtrusion{1, 16}},
+      {3, PartSketch{circle(), SketchSupport::body(2, BodyFace::kRight)}},
+      {4, PartThroughCut{3, 2}}}};
+  const auto original = rebuild_part(definition);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(original));
+  EXPECT_NEAR(std::get<PartBuild>(original).body.volume,
+              60 * 40 * 16 - 36 * std::numbers::pi * 60, 1e-4);
+  // The right-face hole runs along X at the (y, z) bounding-box center.
+  BRepClass3d_SolidClassifier before(std::get<PartBuild>(original).body.shape,
+                                     gp_Pnt(30, 20, 8), 1e-7);
+  EXPECT_EQ(before.State(), TopAbs_OUT);
+
+  std::get<PartSketch>(definition.features[0].operation).sketch = rectangle(80);
+  std::get<PartExtrusion>(definition.features[1].operation).height = 24;
+  const auto resized = rebuild_part(definition);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(resized));
+  EXPECT_NEAR(std::get<PartBuild>(resized).body.volume,
+              80 * 40 * 24 - 36 * std::numbers::pi * 80, 1e-4);
+  // Still centered on the resized bounding box: (y, z) moved 20->20 and 8->12.
+  BRepClass3d_SolidClassifier after(std::get<PartBuild>(resized).body.shape,
+                                    gp_Pnt(40, 20, 12), 1e-7);
+  EXPECT_EQ(after.State(), TopAbs_OUT);
+  // The old hole centre is on the boundary; probe a point safely inside.
+  BRepClass3d_SolidClassifier solid_probe(
+      std::get<PartBuild>(resized).body.shape, gp_Pnt(40, 20, 2), 1e-7);
+  EXPECT_EQ(solid_probe.State(), TopAbs_IN);
+}
+
+TEST(PartRebuild, RejectsBranchedAndUnsupportedSpatialChains) {
+  PartModel model;
+  const auto good = drilled_part();
+  ASSERT_FALSE(model.update(good));
+  const auto expect_failure = [&](const PartDefinition& bad, FeatureId id,
+                                  PartError reason) {
+    const auto error = model.update(bad);
+    ASSERT_TRUE(error);
+    EXPECT_EQ(error->feature, id);
+    EXPECT_EQ(error->reason, reason);
+    EXPECT_EQ(model.snapshot()->definition, good);
+  };
+  // A datum-plane sketch cannot extend an existing body.
+  auto bad = good;
+  bad.features.push_back(
+      {5, PartSketch{Sketch{}, SketchSupport::plane(SketchPlane::kXz)}});
+  expect_failure(bad, 5, PartError::kUnsupportedSequence);
+  // The base sketch is global XY, never a body support.
+  bad = good;
+  std::get<PartSketch>(bad.features[0].operation).support = SketchSupport::body(1, BodyFace::kTop);
+  expect_failure(bad, 1, PartError::kInvalidReference);
+  // A stale solid reference.
+  bad = good;
+  std::get<PartSketch>(bad.features[2].operation).support =
+      SketchSupport::body(1, BodyFace::kTop);
+  expect_failure(bad, 3, PartError::kInvalidReference);
+}
+
+}  // namespace
+}  // namespace sketchcad

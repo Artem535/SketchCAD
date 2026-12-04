@@ -1,0 +1,93 @@
+#pragma once
+
+#include <QPointF>
+#include <QQuickFramebufferObject>
+#include <QUrl>
+#include <QVariantList>
+
+#include <optional>
+#include <vector>
+
+#include "sketchcad/extrusion.h"
+#include "sketchcad/part_definition.h"
+
+class CadRenderer;
+
+class CadView : public QQuickFramebufferObject {
+  Q_OBJECT
+  Q_PROPERTY(double heightMm READ height_mm NOTIFY changed)
+  Q_PROPERTY(double volume READ volume NOTIFY changed)
+  Q_PROPERTY(QString sourceTitle READ source_title NOTIFY changed)
+  Q_PROPERTY(QString error READ error NOTIFY changed)
+  Q_PROPERTY(int renderedFrames READ rendered_frames NOTIFY frame_rendered)
+  Q_PROPERTY(bool darkTheme READ dark_theme WRITE set_dark_theme NOTIFY changed)
+  Q_PROPERTY(double gridStep READ grid_step WRITE set_grid_step NOTIFY changed)
+ public:
+  explicit CadView(QQuickItem* parent = nullptr);
+  Renderer* createRenderer() const override;
+  double height_mm() const { return part_.height(); }
+  double volume() const { return part_.result() ? part_.result()->volume : 0; }
+  QString source_title() const { return source_title_; }
+  QString error() const { return error_.isEmpty() ? render_error_ : error_; }
+  int rendered_frames() const { return rendered_frames_; }
+  bool dark_theme() const { return dark_; }
+  void set_dark_theme(bool dark);
+  double grid_step() const { return grid_step_; }
+  void set_grid_step(double step);
+  // Set by the renderer once the ground grid has been applied to the view.
+  bool grid_drawn() const { return grid_drawn_; }
+  Q_INVOKABLE bool extrude_height(double height);
+  // Camera-only standard orientation: top/front/right/iso. Returns false for
+  // unknown names; never touches the document or the operation.
+  Q_INVOKABLE bool set_standard_view(const QString& name);
+  Q_INVOKABLE bool load_sketch(const QUrl& url);
+  Q_INVOKABLE void fit_all();
+  Q_INVOKABLE void start_orbit(double x, double y);
+  Q_INVOKABLE void orbit(double x, double y);
+  Q_INVOKABLE void pan(double dx, double dy);
+  Q_INVOKABLE void zoom(double factor);
+  // Tap at a logical-pixel point; the render thread resolves the nearest
+  // visible straight axis-aligned edge and reports it through edge_picked.
+  Q_INVOKABLE bool pick_edge(double x, double y);
+  // Scripted harness: tap at the projected midpoint of a known edge. The
+  // resulting point goes through the same pick path as a real tap.
+  Q_INVOKABLE bool pick_edge_at_reference(const QVariantList& reference);
+  void show_shape(const TopoDS_Shape& shape);
+  void set_selected_edges(const std::vector<sketchcad::EdgeReference>& edges);
+  void report_edge_pick(bool detected,
+                        std::optional<sketchcad::EdgeReference> reference);
+ signals:
+  void changed();
+  void frame_rendered();
+  void edge_picked(QVariantList reference);
+  void edge_pick_unsupported();
+  void edge_pick_missed();
+ private:
+  friend class CadRenderer;
+  enum class CommandKind { kFit, kStartOrbit, kOrbit, kPan, kZoom,
+                           kViewTop, kViewFront, kViewRight, kViewIso,
+                           kPick, kPickReference };
+  struct Command {
+    CommandKind kind;
+    double x = 0;
+    double y = 0;
+    sketchcad::EdgeReference reference{};
+  };
+  void command(CommandKind kind, double x = 0, double y = 0);
+  void report_render(const QString& error);
+  sketchcad::ExtrudedPart part_;
+  std::vector<Command> commands_;
+  QString source_title_;
+  QString error_;
+  QString render_error_;
+  int revision_ = 0;
+  int rendered_frames_ = 0;
+  bool dark_ = true;
+  bool background_dirty_ = true;
+  double grid_step_ = 2;
+  bool grid_dirty_ = true;
+  bool grid_drawn_ = false;
+  std::optional<TopoDS_Shape> external_shape_;
+  std::vector<sketchcad::EdgeReference> selected_edges_;
+  int selection_revision_ = 0;
+};

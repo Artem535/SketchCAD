@@ -1,0 +1,88 @@
+#pragma once
+
+#include <QObject>
+#include <QPointer>
+#include <QVariantList>
+
+#include "sketchcad/document.h"
+#include "sketchcad/extrusion.h"
+#include "sketchcad/part_rebuild.h"
+
+class SketchController;
+class CadView;
+
+class PartController : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(bool has_extrusion READ has_extrusion NOTIFY changed)
+  Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
+  Q_PROPERTY(bool can_confirm READ can_confirm NOTIFY changed)
+  Q_PROPERTY(double height READ height NOTIFY changed)
+  Q_PROPERTY(double volume READ volume NOTIFY changed)
+  Q_PROPERTY(QString error READ error NOTIFY changed)
+  Q_PROPERTY(QString active_sketch READ active_sketch NOTIFY changed)
+  Q_PROPERTY(QVariantList features READ features NOTIFY changed)
+  Q_PROPERTY(QString preview_kind READ preview_kind NOTIFY changed)
+  Q_PROPERTY(int selected_edge_count READ selected_edge_count NOTIFY changed)
+  Q_PROPERTY(QVariantList selected_edges READ selected_edges NOTIFY changed)
+ public:
+  explicit PartController(SketchController&, QObject* parent = nullptr);
+  ~PartController() override;
+  bool has_extrusion() const { return document_.extrusion_height().has_value(); }
+  bool previewing() const { return previewing_; }
+  bool can_confirm() const;
+  double height() const { return input_height_; }
+  double volume() const;
+  QString error() const { return error_; }
+  QString active_sketch() const { return QString::number(document_.active_sketch()); }
+  QVariantList features() const;
+  QString preview_kind() const { return preview_fillet_ ? "fillet" : preview_cut_ ? "cut" : "extrusion"; }
+  int selected_edge_count() const { return int(selected_edges_.size()); }
+  QVariantList selected_edges() const;
+  Q_INVOKABLE bool add_top_sketch();
+  Q_INVOKABLE bool add_base_sketch(const QString& plane);
+  Q_INVOKABLE bool add_body_sketch(const QString& face);
+  Q_INVOKABLE bool edit_sketch(const QString& id);
+  Q_INVOKABLE bool begin_cut(const QString& id);
+  Q_INVOKABLE bool remove_feature(const QString& id);
+  Q_INVOKABLE bool begin_preview();
+  Q_INVOKABLE bool begin_fillet(double radius);
+  Q_INVOKABLE bool begin_fillet_edges(const QVariantList& edges);
+  Q_INVOKABLE bool toggle_edge(const QVariantList& reference);
+  Q_INVOKABLE void clear_edges();
+  Q_INVOKABLE bool begin_selected_fillet();
+  Q_INVOKABLE bool preview_fillet(double radius);
+  Q_INVOKABLE bool preview_height(double height);
+  Q_INVOKABLE bool confirm();
+  Q_INVOKABLE void cancel();
+  Q_INVOKABLE bool remove();
+  Q_INVOKABLE void attach_view(QObject* view);
+  void reset();
+ signals:
+  void changed();
+ private:
+  bool validate(const sketchcad::Sketch&, std::optional<double>);
+  bool validate_part(const sketchcad::PartDefinition&);
+  std::optional<sketchcad::Extrusion> build(const sketchcad::PartDefinition&);
+  sketchcad::PartDefinition definition() const;
+  static std::optional<sketchcad::EdgeReference> parse_edge_reference(
+      const QVariantList& values);
+  void clear_selection_state();
+  void refresh();
+  void publish();
+  void publish_selection();
+  void notify_document();
+  SketchController& controller_;
+  sketchcad::Document& document_;
+  QPointer<CadView> view_;
+  std::optional<sketchcad::Extrusion> committed_;
+  std::optional<sketchcad::Extrusion> candidate_;
+  std::optional<std::uint64_t> revision_seen_;
+  std::uint64_t preview_revision_ = 0;
+  double input_height_ = 10;
+  bool previewing_ = false;
+  QString error_;
+  bool preview_cut_ = false;
+  bool preview_fillet_ = false;
+  std::optional<sketchcad::PartDefinition> candidate_definition_;
+  std::vector<sketchcad::EdgeReference> selected_edges_;
+};

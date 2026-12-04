@@ -16,6 +16,7 @@
 // Geometry is published as SVG path strings in viewport pixels, one per
 // rendering layer (ADR-0002).
 class SketchController : public QObject {
+  friend class PartController;
   Q_OBJECT
   Q_PROPERTY(QString tool READ tool WRITE set_tool NOTIFY changed)
   Q_PROPERTY(QString geometry_path READ geometry_path NOTIFY changed)
@@ -220,13 +221,14 @@ class SketchController : public QObject {
   Q_INVOKABLE void highlight_dependent();
   Q_INVOKABLE QPointF screen_of(double x_mm, double y_mm) const;
   Q_INVOKABLE QPointF world_of(double x, double y) const;
+  Q_INVOKABLE void prepare_file_operation();
 
  signals:
   void changed();
+  void file_operation_prepared();
 
  private:
   friend class ProjectSession;
-  void prepare_file_operation();
   void reset_after_open();
   sketchcad::Position world(double x, double y) const;
   void sync_tolerances();
