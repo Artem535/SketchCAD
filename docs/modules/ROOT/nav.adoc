@@ -3,6 +3,7 @@
 ** xref:scope-0.1.adoc[Scope 0.1]
 ** xref:scope-1.0.adoc[Scope 1.0]
 ** xref:roadmap.adoc[Roadmap]
+** xref:ai-layer-plan.adoc[AI layer plan (post-1.0)]
 ** xref:decision-log.adoc[Decision Log]
 ** xref:backlog-0.1.adoc[Backlog 0.1]
 ** xref:licensing.adoc[Licensing package]
@@ -42,6 +43,7 @@
 ** xref:part-chain-workflow.adoc[M05: Editable chain and through-cut workflow]
 ** xref:part-frames.adoc[M06: Spatial sketch supports and model planes]
 ** xref:solid-edge-fillet.adoc[3D edge fillet and edge selection]
+** xref:bounded-cut.adoc[Bounded-depth cut and top engraving]
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 
 * Project files

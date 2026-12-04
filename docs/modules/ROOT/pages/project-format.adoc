@@ -63,7 +63,7 @@ encoding preserves round-trip double precision and rejects NaN/infinity. Records
 }
 ----
 
-All listed root fields are required. `version` is an integer; versions above 4 fail with an explicit unsupported-version error. Readers support v1 through v4.
+All listed root fields are required. `version` is an integer; versions above 8 fail with an explicit unsupported-version error. Readers support v1 through v8.
 Unknown or duplicate keys, duplicate IDs, unknown entity/constraint kinds and trailing non-whitespace data are rejected.
 Schema v1 is strict: extensions require a new version with an explicit conversion, not silent data dropping.
 Schema v2 (U12, issue #59) has the same record shapes, adding only the endpoint-tangency tags described below.
@@ -136,6 +136,7 @@ Each feature has a positive canonical-decimal string `id` and a `kind`:
 |`sketch` |`support` (solid feature ID; `"0"` means global XY), `sketch` (nested v1/v2 project object)
 |`extrusion` |`source` (sketch feature ID), `height` (finite mm)
 |`through_cut` |`source` (sketch feature ID), `body` (current solid feature ID)
+|`cut_depth` |`source` (sketch feature ID), `body` (current solid feature ID), `depth` (finite mm; v8 only)
 |===
 
 Nested sketches must be v1/v2, have revision `"0"`, use mm and pass the existing
@@ -151,8 +152,9 @@ watermark. Saving does not itself add a history step or modify the live model.
 The first feature is a global XY sketch. After terminal operation removal, a
 base-only v4 chain retains its feature allocator watermark. Otherwise a single
 base extrusion consumes it;
-subsequent supported sketches refer to the current solid's semantic top plane,
-and a through-cut consumes a supported profile and the current body. References
+subsequent supported sketches refer to the current solid's semantic body plane
+(top, bottom, front, back, right or left), and a cut consumes a supported
+profile and the current body. References
 are backward and type-checked; cycles, duplicate IDs, missing/stale references,
 branching extrusions and invalid profiles are rejected. Supported local XY is
 centered on the supporting body's bounding-box center at its maximum Z (M04).
@@ -264,6 +266,21 @@ and the same envelope; versions 1–6 remain readable, and files without this
 feature keep version 5 or 6. Every reference counts toward the record limit;
 each reference value must be a finite number. Earlier applications cannot
 open version 7.
+
+== Version 8: bounded-depth cut
+
+Projects containing a bounded cut use version 8. The ordered feature
+`{"id":"…","kind":"cut_depth","source":"…","body":"…","depth":number}`
+consumes a sketch on a semantic body plane and the current solid. The tool
+starts at the support plane and sweeps inward along the support's `−normal`;
+the external normal is never used as the cutting direction. Depth is a finite
+number in (1e-5, 1e6] mm and must be strictly less than the body extent along
+that inward direction. Rebuild rejects invalid depth, non-intersecting,
+splitting, full-removal and volume-neutral results; through cuts remain the
+separate `through_cut` kind. Version 8 retains version 7 and the same envelope;
+versions 1–7 remain readable, and `cut_depth` in an earlier version is rejected.
+Files without this operation keep version 5, 6 or 7. Earlier applications
+cannot open version 8.
 
 * https://github.com/getml/reflect-cpp[reflect-cpp official repository].
 * https://rfl.getml.com/processors/[Processors: NoExtraFields and missing/optional fields].
