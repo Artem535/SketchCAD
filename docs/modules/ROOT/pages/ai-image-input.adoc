@@ -13,7 +13,10 @@ tool calls. Изображение — вход для модели, а не и�
 == Поведение
 
 * В AI-панели есть «Изображение»: выбор PNG/JPEG/WebP/BMP, имя файла,
-  «Убрать».
+  превью и «Убрать».
+* Изображение можно вставить из буфера кнопкой «Вставить» или `Ctrl+V` в поле
+  цели. Если в буфере текст, `Ctrl+V` вставляет текст как обычно; если
+  изображение — создаётся временный PNG и прикрепляется.
 * Один файл на запрос; размер ограничен (8 MiB), неподдерживаемый формат и
   ошибка чтения показываются в панели.
 * Файл кодируется в `data:image/...;base64,...` и передаётся в
@@ -44,7 +47,9 @@ tool calls. Изображение — вход для модели, а не и�
 . Fake transport видит текстовый content part и image_url с data URL; ключ не в body.
 . Запрос без изображения остаётся строковым content.
 . Неподдерживаемый формат/слишком большой/нечитаемый файл дают ошибку без запроса.
-. QML: кнопка выбора, имя файла, очистка, run передаёт путь; панель парсится в 2D.
+. QML: кнопки выбора/вставки, имя файла, превью, очистка, run передаёт путь;
+   `Ctrl+V` при изображении прикрепляет его, при тексте не перехватывает вставку.
+   Панель парсится в 2D.
 . Release/Debug-Werror, 2D core/QML, Antora и diff checks.
 . Реальный image smoke с DeepSeek API и `cube-reference.png` строит модель;
    отсутствие размеров на изображении остаётся ограничением, не ошибкой.
@@ -54,7 +59,8 @@ tool calls. Изображение — вход для модели, а не и�
 Execution, 5 December 2026. GREEN: OpenAI-compatible provider 8/8 includes a
 text-only request plus an image request with `image_url` and a data URL, with the
 key absent from the body. AiController 5/5 includes an invalid image path failing
-before any network call. QML panel exposes the image picker/clear controls.
+before any network call. QML panel exposes image picker/paste/clear controls and
+an image preview.
 Full Release 381/381 (`build/issue86-release-final.log`), Debug/Werror 381/381
 (`build/issue86-werror-final.log`), 2D provider+AI+ModelBuilder+QML 27/27
 (`build/issue86-2d-final.log`), Antora (`build/issue86-docs.log`) and
@@ -67,5 +73,7 @@ hole and a three-cut top ">|" sign: 20 mm cube, R2 all-edge fillet, Ø6 side
 hole, 1 mm engraving, volume 7199.209 mm3, one valid solid, 0 errors
 (`build/issue86-real-image.log`, 40-step limit). A first run chose a 40 mm cube
 and a different sign decomposition; dimensions from an image are not unique, so
-the user must review the preview. Manual file-dialog acceptance and Android
-remain pending; no GUI window was launched after the owner request.
+the user must review the preview. Clipboard paste writes a private temporary PNG
+(0600, unique name) and is wired to both the button and `Ctrl+V`; real clipboard
+acceptance and Android remain pending; no GUI window was launched after the
+owner request.
