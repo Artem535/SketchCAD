@@ -1,7 +1,9 @@
 #include "ai_key.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 
 namespace {
 
@@ -32,6 +34,13 @@ QString load_ai_key(const QString& explicit_file) {
       first_environment({"AI_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY"});
   if (!environment.isEmpty()) return environment;
   const auto environment_file = qEnvironmentVariable("AI_KEY_FILE").trimmed();
+  QString directory = QCoreApplication::applicationDirPath();
+  for (int level = 0; level < 5; ++level) {
+    if (directory.isEmpty()) break;
+    const auto key = read_key_file(directory + "/.deepseek_key.dt");
+    if (!key.isEmpty()) return key;
+    directory = QFileInfo(directory).dir().absolutePath();
+  }
   for (const auto& path :
        {explicit_file, environment_file,
         QDir::currentPath() + "/.deepseek_key.dt",
