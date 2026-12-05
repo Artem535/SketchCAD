@@ -53,6 +53,9 @@ void AiWorker::run(const QString& goal, quint64 generation) {
   const auto on_step = [this, generation](const sketchcad::AgentStep& step) {
     QString line = QString::number(step.step) + QStringLiteral(". ") +
                    QString::fromStdString(step.tool);
+    QString arguments = QString::fromStdString(step.arguments);
+    if (arguments.size() > 140) arguments = arguments.left(137) + QStringLiteral("...");
+    if (!arguments.isEmpty()) line += QStringLiteral(" ") + arguments;
     if (step.ok) {
       line += QStringLiteral("  ✓");
       if (!step.name.empty())
