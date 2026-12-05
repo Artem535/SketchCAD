@@ -63,28 +63,28 @@ SketchSupportRef SketchSupportRef::body_face(std::string body_name,
 
 std::string_view model_tool_name(ModelToolKind kind) {
   switch (kind) {
-    case ModelToolKind::kCreateSketch: return "sketch.create";
-    case ModelToolKind::kAddRectangle: return "sketch.rectangle";
-    case ModelToolKind::kAddCircle: return "sketch.circle";
-    case ModelToolKind::kExtrude: return "feature.extrude";
-    case ModelToolKind::kCutThrough: return "feature.cut_through";
-    case ModelToolKind::kCutDepth: return "feature.cut_depth";
-    case ModelToolKind::kFilletAll: return "feature.fillet_all";
-    case ModelToolKind::kFilletEdges: return "feature.fillet_edges";
+    case ModelToolKind::kCreateSketch: return "sketch_create";
+    case ModelToolKind::kAddRectangle: return "sketch_rectangle";
+    case ModelToolKind::kAddCircle: return "sketch_circle";
+    case ModelToolKind::kExtrude: return "feature_extrude";
+    case ModelToolKind::kCutThrough: return "feature_cut_through";
+    case ModelToolKind::kCutDepth: return "feature_cut_depth";
+    case ModelToolKind::kFilletAll: return "feature_fillet_all";
+    case ModelToolKind::kFilletEdges: return "feature_fillet_edges";
   }
   return {};
 }
 
 std::vector<ToolSchema> model_tool_schema() {
   return {
-      {"sketch.create", {"name", "support"}},
-      {"sketch.rectangle", {"sketch", "x", "y", "width", "height"}},
-      {"sketch.circle", {"sketch", "x", "y", "radius"}},
-      {"feature.extrude", {"sketch", "height"}},
-      {"feature.cut_through", {"sketch"}},
-      {"feature.cut_depth", {"sketch", "depth"}},
-      {"feature.fillet_all", {"radius"}},
-      {"feature.fillet_edges", {"radius", "edges"}},
+      {"sketch_create", {"name", "support"}},
+      {"sketch_rectangle", {"sketch", "x", "y", "width", "height"}},
+      {"sketch_circle", {"sketch", "x", "y", "radius"}},
+      {"feature_extrude", {"sketch", "height"}},
+      {"feature_cut_through", {"sketch"}},
+      {"feature_cut_depth", {"sketch", "depth"}},
+      {"feature_fillet_all", {"radius"}},
+      {"feature_fillet_edges", {"radius", "edges"}},
   };
 }
 
@@ -147,9 +147,19 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (value.support.kind == SketchSupportRef::Kind::kPlane) {
             support = SketchSupport::plane(value.support.datum);
           } else {
+            if (!tip_) return fail("no body for a body-supported sketch");
             const auto body = names_.find(value.support.body);
             if (body == names_.end()) return fail("unknown body support");
-            support = SketchSupport::body(body->second, value.support.face);
+            bool is_solid = false;
+            for (const auto& feature : part_.features)
+              is_solid = is_solid || (feature.id == body->second &&
+                                      !std::holds_alternative<PartSketch>(
+                                          feature.operation));
+            if (!is_solid)
+              return fail("body support name refers to a sketch");
+            // Single-body chain: a named ancestor solid is the same support as
+            // the current tip; the face is semantic on the current body.
+            support = SketchSupport::body(tip_, value.support.face);
           }
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");

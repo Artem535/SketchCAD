@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Ceres CONFIG REQUIRED)
 find_package(reflectcpp CONFIG REQUIRED)
-add_library(sketchcad_core src/ai_provider.cpp src/model_builder.cpp src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/document.cpp src/sketch.cpp
+add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model_builder.cpp src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/document.cpp src/sketch.cpp
             src/sketch_frame.cpp
             src/sketch_tool.cpp src/sketch_tool_chamfer.cpp src/sketch_view.cpp src/constraint_solver.cpp
             src/constraint_diagnostics.cpp src/drag.cpp
@@ -21,7 +21,7 @@ gtest_discover_tests(sketch_test)
 add_executable(document_test tests/document_test.cpp)
 target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
-foreach(name ai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
+foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
   constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test)
   add_executable(${name} tests/${name}.cpp)
@@ -43,7 +43,7 @@ if(SKETCHCAD_BUILD_MODELING)
 endif()
 
 if(SKETCHCAD_BUILD_APP)
- find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 QuickTest Test)
+ find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 QuickTest Test Network)
  set(CMAKE_AUTOMOC ON)
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
@@ -85,6 +85,14 @@ if(SKETCHCAD_BUILD_APP)
  if(TARGET sketchcad_part)
   target_link_libraries(sketchcad PRIVATE sketchcad_part)
   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_MODELING)
+ endif()
+ add_library(sketchcad_ai_http app/ai/qt_http_transport.cpp app/ai/qt_http_transport.h)
+ target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
+ add_executable(ai_smoke app/ai/main.cpp)
+ target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)
+ if(TARGET sketchcad_modeling)
+  target_link_libraries(ai_smoke PRIVATE sketchcad_modeling)
+  target_compile_definitions(ai_smoke PRIVATE SKETCHCAD_AI_MODELING)
  endif()
  add_executable(qml_test tests/qml_test.cpp)
  target_link_libraries(qml_test PRIVATE sketchcad_controller Qt6::Quick

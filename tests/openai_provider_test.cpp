@@ -1,0 +1,145 @@
+#include "sketchcad/openai_provider.h"
+
+#include <gtest/gtest.h>
+
+#include <map>
+#include <string>
+
+namespace sketchcad {
+namespace {
+
+class FakeTransport final : public HttpTransport {
+ public:
+  HttpResponse post(const std::string& request_url,
+                    const std::map<std::string, std::string>& request_headers,
+                    const std::string& request_body) override {
+    ++calls;
+    url = request_url;
+    headers = request_headers;
+    body = request_body;
+    return response;
+  }
+
+  HttpResponse response;
+  int calls = 0;
+  std::string url;
+  std::map<std::string, std::string> headers;
+  std::string body;
+};
+
+ProviderRequest request() {
+  return {"Build a plate with one hole", R"({"features":[]})",
+          R"({"tools":[]})", {"previous error"}};
+}
+
+std::string tool_call_response() {
+  return R"({"choices":[{"message":{"content":"planning","tool_calls":[)"
+         R"({"id":"1","type":"function","function":{"name":"sketch_create","arguments":"{\"name\":\"S1\",\"plane\":\"xy\"}"}},)"
+         R"({"id":"2","type":"function","function":{"name":"sketch_rectangle","arguments":"{\"sketch\":\"S1\",\"x\":0,\"y\":0,\"width\":60,\"height\":40}"}})"
+         R"(]},"finish_reason":"tool_calls"}]})";
+}
+
+std::string stop_response() {
+  return R"({"choices":[{"message":{"content":"model complete"},"finish_reason":"stop"}]})";
+}
+
+TEST(OpenAiCompatibleProvider, BuildsRequestAndParsesMultipleToolCalls) {
+  FakeTransport transport;
+  transport.response = {200, tool_call_response(), {}};
+  OpenAiCompatibleConfig config{"sk-test-secret", "deepseek-chat",
+                        "https://api.deepseek.com"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_FALSE(response.done);
+  EXPECT_EQ(response.text, "planning");
+  ASSERT_EQ(response.calls.size(), 2u);
+  EXPECT_EQ(response.calls[0].name, "sketch_create");
+  EXPECT_EQ(response.calls[1].name, "sketch_rectangle");
+  EXPECT_NE(response.calls[1].arguments_json.find("\"width\":60"),
+            std::string::npos);
+
+  EXPECT_EQ(transport.url, "https://api.deepseek.com/chat/completions");
+  EXPECT_EQ(transport.headers.at("Authorization"), "Bearer sk-test-secret");
+  EXPECT_NE(transport.body.find("\"model\":\"deepseek-chat\""),
+            std::string::npos);
+  EXPECT_NE(transport.body.find("Build a plate with one hole"),
+            std::string::npos);
+  EXPECT_NE(transport.body.find("previous error"), std::string::npos);
+  EXPECT_NE(transport.body.find("\"tools\""), std::string::npos);
+  EXPECT_NE(transport.body.find("\"parameters\""), std::string::npos);
+  EXPECT_EQ(transport.body.find("sk-test-secret"), std::string::npos);
+}
+
+TEST(OpenAiCompatibleProvider, UsesConfiguredBaseUrlAndModel) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"key", "gpt-4o-mini",
+                                "https://gateway.example/v1"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_EQ(transport.url,
+            "https://gateway.example/v1/chat/completions");
+  EXPECT_NE(transport.body.find("\"model\":\"gpt-4o-mini\""),
+            std::string::npos);
+}
+
+TEST(OpenAiCompatibleProvider, StopWithoutCallsCompletes) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_TRUE(response.done);
+  EXPECT_TRUE(response.calls.empty());
+  EXPECT_EQ(response.text, "model complete");
+}
+
+TEST(OpenAiCompatibleProvider, ApiErrorDoesNotLeakKey) {
+  FakeTransport transport;
+  transport.response = {
+      401, R"({"error":{"message":"Authentication Fails"}})", {}};
+  OpenAiCompatibleConfig config{"sk-secret-key", "deepseek-chat",
+                        "https://api.deepseek.com"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  EXPECT_FALSE(response.error.empty());
+  EXPECT_NE(response.error.find("401"), std::string::npos);
+  EXPECT_NE(response.error.find("Authentication"), std::string::npos);
+  EXPECT_EQ(response.error.find("sk-secret-key"), std::string::npos);
+}
+
+TEST(OpenAiCompatibleProvider, RejectsMalformedAndEmptyResponses) {
+  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com"};
+  for (const auto& body : {std::string("{"), std::string(R"({"choices":[]})"),
+                           std::string(R"({"error":{"message":"bad"}})")}) {
+    FakeTransport transport;
+    transport.response = {200, body, {}};
+    OpenAiCompatibleProvider provider(config, transport);
+    const auto response = provider.complete(request());
+    EXPECT_FALSE(response.error.empty()) << body;
+  }
+}
+
+TEST(OpenAiCompatibleProvider, MissingKeyDoesNotCallTransport) {
+  FakeTransport transport;
+  OpenAiCompatibleConfig config{"", "deepseek-chat", "https://api.deepseek.com"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  EXPECT_FALSE(response.error.empty());
+  EXPECT_EQ(transport.calls, 0);
+}
+
+TEST(OpenAiCompatibleProvider, TransportErrorPropagates) {
+  FakeTransport transport;
+  transport.response = {0, {}, "network unavailable"};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  EXPECT_EQ(response.error, "network unavailable");
+}
+
+}  // namespace
+}  // namespace sketchcad

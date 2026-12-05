@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "sketchcad/model_builder.h"
@@ -10,21 +11,44 @@
 namespace sketchcad {
 
 struct ProviderToolCall {
+  ProviderToolCall(std::string call_name, std::string arguments,
+                   std::string call_id = {})
+      : name(std::move(call_name)),
+        arguments_json(std::move(arguments)),
+        id(std::move(call_id)) {}
   std::string name;
   std::string arguments_json;
+  std::string id;
+};
+
+struct ProviderMessage {
+  std::string role;
+  std::string content;
+  std::vector<ProviderToolCall> tool_calls;
+  std::string tool_call_id;
 };
 
 struct ProviderRequest {
+  ProviderRequest(std::string request_goal, std::string observation,
+                  std::string schema, std::vector<std::string> request_feedback,
+                  std::vector<ProviderMessage> request_history = {})
+      : goal(std::move(request_goal)),
+        observation_json(std::move(observation)),
+        tool_schema_json(std::move(schema)),
+        feedback(std::move(request_feedback)),
+        history(std::move(request_history)) {}
   std::string goal;
   std::string observation_json;
   std::string tool_schema_json;
   std::vector<std::string> feedback;
+  std::vector<ProviderMessage> history;
 };
 
 struct ProviderResponse {
   std::string text;
   std::vector<ProviderToolCall> calls;
   bool done = false;
+  std::string error;
 };
 
 // Provider boundary: no document access, no network in the mock, no commits.
@@ -42,6 +66,11 @@ struct ToolParseResult {
 
 ToolParseResult parse_tool_call(std::string_view name,
                                 std::string_view arguments_json);
+struct ToolDefinition {
+  std::string name;
+  std::string parameters_json;
+};
+std::vector<ToolDefinition> tool_definitions();
 std::string tool_schema_json();
 std::string observation_json(const ModelObservation& observation);
 

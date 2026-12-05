@@ -2,7 +2,9 @@
 
 #include <rfl/json.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -20,16 +22,15 @@ bool valid_length(double value) {
 // Wire structs are the structured-output contract. reflect-cpp generates the
 // JSON schema and parses tool arguments; the domain ModelTool is built only
 // after the wire value passed type/range checks.
-struct SupportArgs {
-  rfl::Field<"kind", std::string> kind;
-  rfl::Field<"plane", std::optional<std::string>> plane;
-  rfl::Field<"body", std::optional<std::string>> body;
-  rfl::Field<"face", std::optional<std::string>> face;
+struct PlaneSketchArgs {
+  rfl::Field<"name", std::string> name;
+  rfl::Field<"plane", std::string> plane;
 };
 
-struct CreateSketchArgs {
+struct BodySketchArgs {
   rfl::Field<"name", std::string> name;
-  rfl::Field<"support", SupportArgs> support;
+  rfl::Field<"body", std::string> body;
+  rfl::Field<"face", std::string> face;
 };
 
 struct RectangleArgs {
@@ -110,6 +111,13 @@ struct WireObservation {
   std::optional<WireGeometry> geometry;
 };
 
+struct ToolResultWire {
+  bool ok;
+  std::optional<uint64_t> feature;
+  std::string name;
+  std::string error;
+};
+
 ToolParseResult fail(std::string message) {
   return {false, std::move(message), std::nullopt};
 }
@@ -129,37 +137,35 @@ std::optional<T> read_args(std::string_view json, std::string& error) {
   return std::move(*parsed);
 }
 
-std::optional<SketchSupportRef> parse_support(const SupportArgs& support,
-                                              std::string& error) {
-  const auto kind = support.kind.get();
-  if (kind == "plane") {
-    if (!support.plane.get()) {
-      error = "plane support requires a plane";
-      return std::nullopt;
-    }
-    const auto& plane = *support.plane.get();
-    if (plane == "xy") return SketchSupportRef::plane(SketchPlane::kXy);
-    if (plane == "xz") return SketchSupportRef::plane(SketchPlane::kXz);
-    if (plane == "yz") return SketchSupportRef::plane(SketchPlane::kYz);
-    error = "unknown plane";
-    return std::nullopt;
-  }
-  if (kind == "body") {
-    if (!support.body.get() || !support.face.get()) {
-      error = "body support requires body and face";
-      return std::nullopt;
-    }
-    const std::pair<std::string_view, BodyFace> faces[] = {
-        {"top", BodyFace::kTop},       {"bottom", BodyFace::kBottom},
-        {"front", BodyFace::kFront},   {"back", BodyFace::kBack},
-        {"right", BodyFace::kRight},   {"left", BodyFace::kLeft}};
-    for (const auto& entry : faces)
-      if (*support.face.get() == entry.first)
-        return SketchSupportRef::body_face(*support.body.get(), entry.second);
-    error = "unknown body face";
-    return std::nullopt;
-  }
-  error = "unknown support kind";
+std::string lower(std::string value) {
+  std::transform(value.begin(), value.end(), value.begin(),
+                 [](unsigned char c) { return char(std::tolower(c)); });
+  return value;
+}
+
+std::string normalize_plane(std::string value) {
+  value = lower(std::move(value));
+  if (value.size() > 6 && value.substr(value.size() - 6) == "_plane")
+    value.resize(value.size() - 6);
+  return value;
+}
+
+std::optional<SketchPlane> parse_plane(std::string value) {
+  value = normalize_plane(std::move(value));
+  if (value == "xy") return SketchPlane::kXy;
+  if (value == "xz") return SketchPlane::kXz;
+  if (value == "yz") return SketchPlane::kYz;
+  return std::nullopt;
+}
+
+std::optional<BodyFace> parse_face(std::string value) {
+  value = lower(std::move(value));
+  const std::pair<std::string_view, BodyFace> faces[] = {
+      {"top", BodyFace::kTop},       {"bottom", BodyFace::kBottom},
+      {"front", BodyFace::kFront},   {"back", BodyFace::kBack},
+      {"right", BodyFace::kRight},   {"left", BodyFace::kLeft}};
+  for (const auto& entry : faces)
+    if (value == entry.first) return entry.second;
   return std::nullopt;
 }
 
@@ -194,14 +200,23 @@ WireObservation to_wire(const ModelObservation& observation) {
 ToolParseResult parse_tool_call(std::string_view name,
                                 std::string_view arguments_json) {
   std::string error;
-  if (name == "sketch.create") {
-    const auto args = read_args<CreateSketchArgs>(arguments_json, error);
+  if (name == "sketch_create") {
+    const auto args = read_args<PlaneSketchArgs>(arguments_json, error);
     if (!args) return fail(error);
-    const auto support = parse_support(args->support.get(), error);
-    if (!support) return fail(error);
-    return success(CreateSketchTool{args->name.get(), *support});
+    const auto plane = parse_plane(args->plane.get());
+    if (!plane) return fail("unknown plane: " + args->plane.get());
+    return success(
+        CreateSketchTool{args->name.get(), SketchSupportRef::plane(*plane)});
   }
-  if (name == "sketch.rectangle") {
+  if (name == "sketch_create_on_body") {
+    const auto args = read_args<BodySketchArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const auto face = parse_face(args->face.get());
+    if (!face) return fail("unknown body face: " + args->face.get());
+    return success(CreateSketchTool{
+        args->name.get(), SketchSupportRef::body_face(args->body.get(), *face)});
+  }
+  if (name == "sketch_rectangle") {
     const auto args = read_args<RectangleArgs>(arguments_json, error);
     if (!args) return fail(error);
     if (!valid_length(args->width.get()) || !valid_length(args->height.get()))
@@ -210,7 +225,7 @@ ToolParseResult parse_tool_call(std::string_view name,
                                     args->y.get(), args->width.get(),
                                     args->height.get()});
   }
-  if (name == "sketch.circle") {
+  if (name == "sketch_circle") {
     const auto args = read_args<CircleArgs>(arguments_json, error);
     if (!args) return fail(error);
     if (!valid_length(args->radius.get()))
@@ -218,7 +233,7 @@ ToolParseResult parse_tool_call(std::string_view name,
     return success(AddCircleTool{args->sketch.get(), args->x.get(),
                                  args->y.get(), args->radius.get()});
   }
-  if (name == "feature.extrude") {
+  if (name == "feature_extrude") {
     const auto args = read_args<ExtrudeArgs>(arguments_json, error);
     if (!args) return fail(error);
     if (!valid_length(args->height.get()))
@@ -226,13 +241,13 @@ ToolParseResult parse_tool_call(std::string_view name,
     return success(ExtrudeTool{args->sketch.get(), args->name.get().value_or(""),
                                args->height.get()});
   }
-  if (name == "feature.cut_through") {
+  if (name == "feature_cut_through") {
     const auto args = read_args<CutThroughArgs>(arguments_json, error);
     if (!args) return fail(error);
     return success(
         CutThroughTool{args->sketch.get(), args->name.get().value_or("")});
   }
-  if (name == "feature.cut_depth") {
+  if (name == "feature_cut_depth") {
     const auto args = read_args<CutDepthArgs>(arguments_json, error);
     if (!args) return fail(error);
     if (!valid_length(args->depth.get()))
@@ -240,7 +255,7 @@ ToolParseResult parse_tool_call(std::string_view name,
     return success(CutDepthTool{args->sketch.get(), args->name.get().value_or(""),
                                 args->depth.get()});
   }
-  if (name == "feature.fillet_all") {
+  if (name == "feature_fillet_all") {
     const auto args = read_args<FilletAllArgs>(arguments_json, error);
     if (!args) return fail(error);
     if (!valid_length(args->radius.get()))
@@ -248,7 +263,7 @@ ToolParseResult parse_tool_call(std::string_view name,
     return success(
         FilletAllTool{args->name.get().value_or(""), args->radius.get()});
   }
-  if (name == "feature.fillet_edges") {
+  if (name == "feature_fillet_edges") {
     const auto args = read_args<FilletEdgesArgs>(arguments_json, error);
     if (!args) return fail(error);
     if (!valid_length(args->radius.get()))
@@ -264,25 +279,28 @@ ToolParseResult parse_tool_call(std::string_view name,
   return fail("unknown tool: " + std::string(name));
 }
 
+std::vector<ToolDefinition> tool_definitions() {
+  return {
+      {"sketch_create", rfl::json::to_schema<PlaneSketchArgs>()},
+      {"sketch_create_on_body", rfl::json::to_schema<BodySketchArgs>()},
+      {"sketch_rectangle", rfl::json::to_schema<RectangleArgs>()},
+      {"sketch_circle", rfl::json::to_schema<CircleArgs>()},
+      {"feature_extrude", rfl::json::to_schema<ExtrudeArgs>()},
+      {"feature_cut_through", rfl::json::to_schema<CutThroughArgs>()},
+      {"feature_cut_depth", rfl::json::to_schema<CutDepthArgs>()},
+      {"feature_fillet_all", rfl::json::to_schema<FilletAllArgs>()},
+      {"feature_fillet_edges", rfl::json::to_schema<FilletEdgesArgs>()},
+  };
+}
+
 std::string tool_schema_json() {
-  const auto entry = [](std::string_view name, std::string schema) {
-    return "{\"name\":\"" + std::string(name) + "\",\"parameters\":" +
-           std::move(schema) + "}";
-  };
-  const std::array<std::string, 8> entries = {
-      entry("sketch.create", rfl::json::to_schema<CreateSketchArgs>()),
-      entry("sketch.rectangle", rfl::json::to_schema<RectangleArgs>()),
-      entry("sketch.circle", rfl::json::to_schema<CircleArgs>()),
-      entry("feature.extrude", rfl::json::to_schema<ExtrudeArgs>()),
-      entry("feature.cut_through", rfl::json::to_schema<CutThroughArgs>()),
-      entry("feature.cut_depth", rfl::json::to_schema<CutDepthArgs>()),
-      entry("feature.fillet_all", rfl::json::to_schema<FilletAllArgs>()),
-      entry("feature.fillet_edges", rfl::json::to_schema<FilletEdgesArgs>()),
-  };
   std::string result = "{\"tools\":[";
-  for (std::size_t i = 0; i < entries.size(); ++i) {
-    if (i) result += ',';
-    result += entries[i];
+  bool first = true;
+  for (const auto& definition : tool_definitions()) {
+    if (!first) result += ',';
+    first = false;
+    result += "{\"name\":\"" + definition.name +
+              "\",\"parameters\":" + definition.parameters_json + "}";
   }
   result += "]}";
   return result;
@@ -298,27 +316,59 @@ AiModelAgent::AiModelAgent(AiProvider& provider, ModelSession& session)
 AgentResult AiModelAgent::run(std::string goal, int max_steps) {
   AgentResult result;
   std::vector<std::string> feedback;
+  std::vector<ProviderMessage> history;
   for (int step = 0; step < max_steps; ++step) {
     ProviderRequest request{goal, observation_json(session_.observe()),
-                            tool_schema_json(), feedback};
+                            tool_schema_json(), feedback, history};
     auto response = provider_.complete(request);
     ++result.steps;
     result.text = response.text;
     result.done = response.done;
+    if (!response.error.empty()) {
+      result.errors.push_back(response.error);
+      break;
+    }
+    for (std::size_t i = 0; i < response.calls.size(); ++i)
+      if (response.calls[i].id.empty())
+        response.calls[i].id =
+            "call_" + std::to_string(step) + "_" + std::to_string(i);
+    ProviderMessage assistant{"assistant", response.text, response.calls, {}};
+    history.push_back(std::move(assistant));
+
     bool failed = false;
-    for (const auto& call : response.calls) {
+    for (std::size_t i = 0; i < response.calls.size(); ++i) {
+      const auto& call = response.calls[i];
+      ToolResultWire tool_result{false, std::nullopt, call.name, {}};
       const auto parsed = parse_tool_call(call.name, call.arguments_json);
       if (!parsed.ok) {
+        tool_result.error = parsed.error;
         result.errors.push_back(parsed.error);
         feedback.push_back(parsed.error);
         failed = true;
-        break;
+      } else {
+        const auto applied = session_.apply(*parsed.tool);
+        if (!applied.ok) {
+          tool_result.error = applied.error;
+          result.errors.push_back(applied.error);
+          feedback.push_back(applied.error);
+          failed = true;
+        } else {
+          tool_result.ok = true;
+          tool_result.feature = applied.feature;
+          tool_result.name = applied.name;
+        }
       }
-      const auto applied = session_.apply(*parsed.tool);
-      if (!applied.ok) {
-        result.errors.push_back(applied.error);
-        feedback.push_back(applied.error);
-        failed = true;
+      history.push_back(
+          {"tool", rfl::json::write(tool_result), {}, call.id});
+      if (failed) {
+        for (std::size_t j = i + 1; j < response.calls.size(); ++j) {
+          const auto& skipped = response.calls[j];
+          const ToolResultWire not_run{
+              false, std::nullopt, skipped.name,
+              "not executed after previous failure"};
+          history.push_back(
+              {"tool", rfl::json::write(not_run), {}, skipped.id});
+        }
         break;
       }
     }

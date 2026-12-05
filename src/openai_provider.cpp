@@ -1,0 +1,246 @@
+#include "sketchcad/openai_provider.h"
+
+#include <rfl/json.hpp>
+
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace sketchcad {
+namespace {
+
+struct ChatFunctionCall {
+  rfl::Field<"name", std::string> name;
+  rfl::Field<"arguments", std::string> arguments;
+};
+
+struct ChatToolCallWire {
+  rfl::Field<"id", std::string> id;
+  rfl::Field<"type", std::string> type;
+  rfl::Field<"function", ChatFunctionCall> function;
+};
+
+struct ChatMessageWire {
+  rfl::Field<"role", std::string> role;
+  rfl::Field<"content", std::optional<std::string>> content;
+  rfl::Field<"tool_calls", std::optional<std::vector<ChatToolCallWire>>> tool_calls;
+  rfl::Field<"tool_call_id", std::optional<std::string>> tool_call_id;
+};
+
+struct FunctionDefinition {
+  rfl::Field<"name", std::string> name;
+  rfl::Field<"description", std::string> description;
+  rfl::Field<"parameters", rfl::Generic> parameters;
+};
+
+struct ToolDefinitionWire {
+  rfl::Field<"type", std::string> type;
+  rfl::Field<"function", FunctionDefinition> function;
+};
+
+struct ChatRequestWire {
+  rfl::Field<"model", std::string> model;
+  rfl::Field<"messages", std::vector<ChatMessageWire>> messages;
+  rfl::Field<"tools", std::vector<ToolDefinitionWire>> tools;
+  rfl::Field<"tool_choice", std::string> tool_choice;
+  rfl::Field<"temperature", double> temperature;
+  rfl::Field<"stream", bool> stream;
+};
+
+struct ApiFunctionCall {
+  rfl::Field<"name", std::string> name;
+  rfl::Field<"arguments", std::string> arguments;
+};
+
+struct ApiToolCall {
+  rfl::Field<"id", std::optional<std::string>> id;
+  rfl::Field<"type", std::optional<std::string>> type;
+  rfl::Field<"function", ApiFunctionCall> function;
+};
+
+struct ApiMessage {
+  rfl::Field<"content", std::optional<std::string>> content;
+  rfl::Field<"tool_calls", std::optional<std::vector<ApiToolCall>>> tool_calls;
+};
+
+struct ApiChoice {
+  rfl::Field<"message", ApiMessage> message;
+  rfl::Field<"finish_reason", std::optional<std::string>> finish_reason;
+};
+
+struct ApiErrorBody {
+  rfl::Field<"message", std::optional<std::string>> message;
+};
+
+struct ApiResponse {
+  rfl::Field<"choices", std::optional<std::vector<ApiChoice>>> choices;
+  rfl::Field<"error", std::optional<ApiErrorBody>> error;
+};
+
+std::string endpoint(std::string base) {
+  while (!base.empty() && base.back() == '/') base.pop_back();
+  return base + "/chat/completions";
+}
+
+std::string system_prompt() {
+  return "You are SketchCAD's model builder. Build the complete parametric 3D "
+         "model by calling the provided tools. All lengths are millimetres.\n"
+         "Workflow rules:\n"
+         "1. Create exactly one base sketch with sketch_create on plane XY.\n"
+         "2. Add the outer profile to it (rectangle or circle).\n"
+         "3. Extrude that base sketch; the tool result returns a body name.\n"
+         "4. For every hole or pocket, call sketch_create_on_body with a new "
+         "unique name, the body name from the extrusion/cut and a face (top, "
+         "bottom, front, back, right or left); add the profile, then cut "
+         "through or to depth.\n"
+         "5. Fillet only after a body exists. For a rounded cube, apply "
+         "fillet_all immediately after the base extrusion, before holes or "
+         "pockets.\n"
+         "Complete each sketch -> profile -> cut sequence before starting the "
+         "next sketch. Never create a second body sketch before the previous "
+         "cut succeeded.\n"
+         "All sketch coordinates are local to the sketch frame. Center a W x H "
+         "base rectangle on XY at (-W/2, -H/2). For a centered hole or pocket "
+         "on a body face use x=0, y=0; the body-face origin is the face "
+         "center, not the world origin.\n"
+         "Never repeat a successful tool call. Use the symbolic names returned "
+         "by tool results; never invent numeric feature IDs. Read tool results "
+         "and feedback, and correct failed steps. When the model is complete "
+         "and valid, reply with a short summary and no tool calls.";
+}
+
+std::string observation_content(const ProviderRequest& request) {
+  std::string content = "Current observation:\n" + request.observation_json +
+                        "\n\nFeedback:\n";
+  if (request.feedback.empty()) {
+    content += "none";
+  } else {
+    for (const auto& item : request.feedback) content += "- " + item + "\n";
+  }
+  return content;
+}
+
+std::vector<ChatMessageWire> chat_messages(const ProviderRequest& request) {
+  std::vector<ChatMessageWire> messages;
+  messages.push_back(
+      {"system", std::optional<std::string>(system_prompt()), std::nullopt,
+       std::nullopt});
+  messages.push_back(
+      {"user", std::optional<std::string>("Goal:\n" + request.goal),
+       std::nullopt, std::nullopt});
+  for (const auto& message : request.history) {
+    if (message.role == "assistant") {
+      std::vector<ChatToolCallWire> calls;
+      for (const auto& call : message.tool_calls)
+        calls.push_back({call.id, "function",
+                         ChatFunctionCall{call.name, call.arguments_json}});
+      const std::optional<std::string> content =
+          message.content.empty()
+              ? std::nullopt
+              : std::optional<std::string>(message.content);
+      messages.push_back({"assistant", content,
+                          calls.empty()
+                              ? std::nullopt
+                              : std::optional<std::vector<ChatToolCallWire>>(
+                                    std::move(calls)),
+                          std::nullopt});
+    } else if (message.role == "tool") {
+      messages.push_back({"tool", std::optional<std::string>(message.content),
+                          std::nullopt, message.tool_call_id});
+    }
+  }
+  messages.push_back({"user",
+                      std::optional<std::string>(observation_content(request)),
+                      std::nullopt, std::nullopt});
+  return messages;
+}
+
+std::string api_error(const std::string& body, int status) {
+  const auto parsed = rfl::json::read<ApiResponse>(body);
+  if (parsed && parsed->error.get() && parsed->error.get()->message.get())
+    return "AI API error (" + std::to_string(status) + "): " +
+           *parsed->error.get()->message.get();
+  return "AI API HTTP " + std::to_string(status);
+}
+
+}  // namespace
+
+OpenAiCompatibleProvider::OpenAiCompatibleProvider(OpenAiCompatibleConfig config,
+                                   HttpTransport& transport)
+    : config_(std::move(config)), transport_(transport) {}
+
+ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& request) {
+  ProviderResponse result;
+  if (config_.api_key.empty()) {
+    result.error = "AI_API_KEY is not configured";
+    return result;
+  }
+  if (config_.model.empty() || config_.base_url.empty()) {
+    result.error = "AI_MODEL and AI_BASE_URL must be configured";
+    return result;
+  }
+
+  std::vector<ToolDefinitionWire> tools;
+  for (const auto& definition : tool_definitions()) {
+    const auto parameters =
+        rfl::json::read<rfl::Generic>(definition.parameters_json);
+    if (!parameters) {
+      result.error = "invalid tool schema for " + definition.name + ": " +
+                     parameters.error().what();
+      return result;
+    }
+    FunctionDefinition function{definition.name, "", *parameters};
+    tools.push_back(
+        ToolDefinitionWire{"function", std::move(function)});
+  }
+
+  const ChatRequestWire body{config_.model, chat_messages(request),
+                             std::move(tools), "auto", 0.0, false};
+  const auto encoded = rfl::json::write(body);
+
+  const HttpResponse response = transport_.post(
+      endpoint(config_.base_url),
+      {{"Authorization", "Bearer " + config_.api_key},
+       {"Content-Type", "application/json"},
+       {"Accept", "application/json"}},
+      encoded);
+  if (!response.error.empty()) {
+    result.error = response.error;
+    return result;
+  }
+  if (response.status < 200 || response.status >= 300) {
+    result.error = api_error(response.body, response.status);
+    return result;
+  }
+
+  const auto parsed = rfl::json::read<ApiResponse>(response.body);
+  if (!parsed) {
+    result.error = "invalid AI response: " + parsed.error().what();
+    return result;
+  }
+  if (parsed->error.get() && parsed->error.get()->message.get()) {
+    result.error = "AI API error: " + *parsed->error.get()->message.get();
+    return result;
+  }
+  if (!parsed->choices.get() || parsed->choices.get()->empty()) {
+    result.error = "AI response has no choices";
+    return result;
+  }
+  const auto& choice = parsed->choices.get()->front();
+  const auto& message = choice.message.get();
+  if (message.content.get()) result.text = *message.content.get();
+  if (message.tool_calls.get()) {
+    for (const auto& call : *message.tool_calls.get()) {
+      const auto& function = call.function.get();
+      result.calls.push_back(
+          {function.name.get(), function.arguments.get(),
+           call.id.get().value_or("")});
+    }
+  }
+  result.done = choice.finish_reason.get() &&
+                *choice.finish_reason.get() == "stop" && result.calls.empty();
+  return result;
+}
+
+}  // namespace sketchcad

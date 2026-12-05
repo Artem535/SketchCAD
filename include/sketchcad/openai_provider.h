@@ -1,0 +1,43 @@
+#pragma once
+
+#include <map>
+#include <string>
+
+#include "sketchcad/ai_provider.h"
+
+namespace sketchcad {
+
+struct HttpResponse {
+  int status = 0;
+  std::string body;
+  std::string error;
+};
+
+// Narrow transport boundary so the provider stays Qt-free and testable with a
+// fake. The real Qt transport adds the timeout and network stack.
+class HttpTransport {
+ public:
+  virtual ~HttpTransport() = default;
+  virtual HttpResponse post(
+      const std::string& url,
+      const std::map<std::string, std::string>& headers,
+      const std::string& body) = 0;
+};
+
+struct OpenAiCompatibleConfig {
+  std::string api_key;
+  std::string model;
+  std::string base_url;
+};
+
+class OpenAiCompatibleProvider final : public AiProvider {
+ public:
+  OpenAiCompatibleProvider(OpenAiCompatibleConfig config, HttpTransport& transport);
+  ProviderResponse complete(const ProviderRequest& request) override;
+
+ private:
+  OpenAiCompatibleConfig config_;
+  HttpTransport& transport_;
+};
+
+}  // namespace sketchcad

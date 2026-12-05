@@ -122,20 +122,19 @@ TEST(ModelBuilderGeometry, MockAgentBuildsRoundedCubeForAcceptance) {
   response.done = true;
   response.text = "cube complete";
   response.calls = {
-      {"sketch.create",
-       R"({"name":"S1","support":{"kind":"plane","plane":"xy"}})"},
-      {"sketch.rectangle",
+      {"sketch_create", R"({"name":"S1","plane":"xy"})"},
+      {"sketch_rectangle",
        R"({"sketch":"S1","x":0,"y":0,"width":30,"height":30})"},
-      {"feature.extrude", R"({"sketch":"S1","height":30,"name":"B1"})"},
-      {"feature.fillet_all", R"({"radius":3,"name":"F1"})"},
-      {"sketch.create",
-       R"({"name":"S2","support":{"kind":"body","body":"F1","face":"right"}})"},
-      {"sketch.circle", R"({"sketch":"S2","x":0,"y":0,"radius":6})"},
-      {"feature.cut_through", R"({"sketch":"S2","name":"C1"})"},
-      {"sketch.create",
-       R"({"name":"S3","support":{"kind":"body","body":"C1","face":"top"}})"},
-      {"sketch.circle", R"({"sketch":"S3","x":0,"y":0,"radius":4})"},
-      {"feature.cut_depth", R"({"sketch":"S3","depth":1,"name":"C2"})"},
+      {"feature_extrude", R"({"sketch":"S1","height":30,"name":"B1"})"},
+      {"feature_fillet_all", R"({"radius":3,"name":"F1"})"},
+      {"sketch_create_on_body",
+       R"({"name":"S2","body":"F1","face":"right"})"},
+      {"sketch_circle", R"({"sketch":"S2","x":0,"y":0,"radius":6})"},
+      {"feature_cut_through", R"({"sketch":"S2","name":"C1"})"},
+      {"sketch_create_on_body",
+       R"({"name":"S3","body":"C1","face":"top"})"},
+      {"sketch_circle", R"({"sketch":"S3","x":0,"y":0,"radius":4})"},
+      {"feature_cut_depth", R"({"sketch":"S3","depth":1,"name":"C2"})"},
   };
   ScriptedProvider provider(std::move(response));
   ModelSession session;

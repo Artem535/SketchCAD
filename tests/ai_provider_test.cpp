@@ -32,15 +32,14 @@ ProviderResponse plate_response() {
   response.done = true;
   response.text = "plate complete";
   response.calls = {
-      {"sketch.create",
-       R"({"name":"S1","support":{"kind":"plane","plane":"xy"}})"},
-      {"sketch.rectangle",
+      {"sketch_create", R"({"name":"S1","plane":"xy"})"},
+      {"sketch_rectangle",
        R"({"sketch":"S1","x":0,"y":0,"width":60,"height":40})"},
-      {"feature.extrude", R"({"sketch":"S1","height":16,"name":"B1"})"},
-      {"sketch.create",
-       R"({"name":"S2","support":{"kind":"body","body":"B1","face":"top"}})"},
-      {"sketch.circle", R"({"sketch":"S2","x":0,"y":0,"radius":6})"},
-      {"feature.cut_through", R"({"sketch":"S2","name":"C1"})"},
+      {"feature_extrude", R"({"sketch":"S1","height":16,"name":"B1"})"},
+      {"sketch_create_on_body",
+       R"({"name":"S2","body":"B1","face":"top"})"},
+      {"sketch_circle", R"({"sketch":"S2","x":0,"y":0,"radius":6})"},
+      {"feature_cut_through", R"({"sketch":"S2","name":"C1"})"},
   };
   return response;
 }
@@ -49,20 +48,19 @@ ProviderResponse cube_response() {
   ProviderResponse response = plate_response();
   response.text = "cube complete";
   response.calls = {
-      {"sketch.create",
-       R"({"name":"S1","support":{"kind":"plane","plane":"xy"}})"},
-      {"sketch.rectangle",
+      {"sketch_create", R"({"name":"S1","plane":"xy"})"},
+      {"sketch_rectangle",
        R"({"sketch":"S1","x":0,"y":0,"width":30,"height":30})"},
-      {"feature.extrude", R"({"sketch":"S1","height":30,"name":"B1"})"},
-      {"feature.fillet_all", R"({"radius":3,"name":"F1"})"},
-      {"sketch.create",
-       R"({"name":"S2","support":{"kind":"body","body":"F1","face":"right"}})"},
-      {"sketch.circle", R"({"sketch":"S2","x":0,"y":0,"radius":6})"},
-      {"feature.cut_through", R"({"sketch":"S2","name":"C1"})"},
-      {"sketch.create",
-       R"({"name":"S3","support":{"kind":"body","body":"C1","face":"top"}})"},
-      {"sketch.circle", R"({"sketch":"S3","x":0,"y":0,"radius":4})"},
-      {"feature.cut_depth", R"({"sketch":"S3","depth":1,"name":"C2"})"},
+      {"feature_extrude", R"({"sketch":"S1","height":30,"name":"B1"})"},
+      {"feature_fillet_all", R"({"radius":3,"name":"F1"})"},
+      {"sketch_create_on_body",
+       R"({"name":"S2","body":"F1","face":"right"})"},
+      {"sketch_circle", R"({"sketch":"S2","x":0,"y":0,"radius":6})"},
+      {"feature_cut_through", R"({"sketch":"S2","name":"C1"})"},
+      {"sketch_create_on_body",
+       R"({"name":"S3","body":"C1","face":"top"})"},
+      {"sketch_circle", R"({"sketch":"S3","x":0,"y":0,"radius":4})"},
+      {"feature_cut_depth", R"({"sketch":"S3","depth":1,"name":"C2"})"},
   };
   return response;
 }
@@ -81,18 +79,18 @@ ModelSession base_with_top_sketch() {
 
 TEST(AiProvider, SchemaJsonContainsAllTools) {
   const auto schema = tool_schema_json();
-  for (const auto* name : {"sketch.create", "sketch.rectangle", "sketch.circle",
-                           "feature.extrude", "feature.cut_through",
-                           "feature.cut_depth", "feature.fillet_all",
-                           "feature.fillet_edges"})
+  for (const auto* name : {"sketch_create", "sketch_create_on_body",
+                           "sketch_rectangle", "sketch_circle",
+                           "feature_extrude", "feature_cut_through",
+                           "feature_cut_depth", "feature_fillet_all",
+                           "feature_fillet_edges"})
     EXPECT_NE(schema.find(name), std::string::npos) << name;
   EXPECT_NE(schema.find("\"required\""), std::string::npos);
 }
 
 TEST(AiProvider, ParsesEveryToolCall) {
   auto plane = parse_tool_call(
-      "sketch.create",
-      R"({"name":"S1","support":{"kind":"plane","plane":"xy"}})");
+      "sketch_create", R"({"name":"S1","plane":"xy"})");
   ASSERT_TRUE(plane.ok) << plane.error;
   const auto* sketch = std::get_if<CreateSketchTool>(&*plane.tool);
   ASSERT_TRUE(sketch);
@@ -101,8 +99,8 @@ TEST(AiProvider, ParsesEveryToolCall) {
   EXPECT_EQ(sketch->support.datum, SketchPlane::kXy);
 
   auto body = parse_tool_call(
-      "sketch.create",
-      R"({"name":"S2","support":{"kind":"body","body":"B1","face":"right"}})");
+      "sketch_create_on_body",
+      R"({"name":"S2","body":"B1","face":"right"})");
   ASSERT_TRUE(body.ok) << body.error;
   const auto* body_sketch = std::get_if<CreateSketchTool>(&*body.tool);
   ASSERT_TRUE(body_sketch);
@@ -111,7 +109,7 @@ TEST(AiProvider, ParsesEveryToolCall) {
   EXPECT_EQ(body_sketch->support.face, BodyFace::kRight);
 
   auto rectangle = parse_tool_call(
-      "sketch.rectangle",
+      "sketch_rectangle",
       R"({"sketch":"S1","x":1,"y":2,"width":3,"height":4})");
   ASSERT_TRUE(rectangle.ok) << rectangle.error;
   const auto* rect = std::get_if<AddRectangleTool>(&*rectangle.tool);
@@ -120,42 +118,42 @@ TEST(AiProvider, ParsesEveryToolCall) {
   EXPECT_DOUBLE_EQ(rect->width, 3);
 
   auto circle = parse_tool_call(
-      "sketch.circle", R"({"sketch":"S1","x":1,"y":2,"radius":3})");
+      "sketch_circle", R"({"sketch":"S1","x":1,"y":2,"radius":3})");
   ASSERT_TRUE(circle.ok) << circle.error;
   EXPECT_TRUE(std::holds_alternative<AddCircleTool>(*circle.tool));
 
   auto extrude = parse_tool_call(
-      "feature.extrude", R"({"sketch":"S1","height":10,"name":"B1"})");
+      "feature_extrude", R"({"sketch":"S1","height":10,"name":"B1"})");
   ASSERT_TRUE(extrude.ok) << extrude.error;
   const auto* extrusion = std::get_if<ExtrudeTool>(&*extrude.tool);
   ASSERT_TRUE(extrusion);
   EXPECT_EQ(extrusion->name, "B1");
   EXPECT_DOUBLE_EQ(extrusion->height, 10);
 
-  auto anonymous = parse_tool_call("feature.extrude",
+  auto anonymous = parse_tool_call("feature_extrude",
                                    R"({"sketch":"S1","height":10})");
   ASSERT_TRUE(anonymous.ok) << anonymous.error;
   EXPECT_TRUE(std::get<ExtrudeTool>(*anonymous.tool).name.empty());
 
-  auto through = parse_tool_call("feature.cut_through",
+  auto through = parse_tool_call("feature_cut_through",
                                  R"({"sketch":"S2","name":"C1"})");
   ASSERT_TRUE(through.ok) << through.error;
   EXPECT_TRUE(std::holds_alternative<CutThroughTool>(*through.tool));
 
   auto depth = parse_tool_call(
-      "feature.cut_depth", R"({"sketch":"S2","depth":2,"name":"C2"})");
+      "feature_cut_depth", R"({"sketch":"S2","depth":2,"name":"C2"})");
   ASSERT_TRUE(depth.ok) << depth.error;
   const auto* bounded = std::get_if<CutDepthTool>(&*depth.tool);
   ASSERT_TRUE(bounded);
   EXPECT_DOUBLE_EQ(bounded->depth, 2);
 
   auto fillet_all =
-      parse_tool_call("feature.fillet_all", R"({"radius":2,"name":"F1"})");
+      parse_tool_call("feature_fillet_all", R"({"radius":2,"name":"F1"})");
   ASSERT_TRUE(fillet_all.ok) << fillet_all.error;
   EXPECT_TRUE(std::holds_alternative<FilletAllTool>(*fillet_all.tool));
 
   auto fillet_edges = parse_tool_call(
-      "feature.fillet_edges",
+      "feature_fillet_edges",
       R"({"radius":2,"name":"F2","edges":[[0,0,0,0,0,1]]})");
   ASSERT_TRUE(fillet_edges.ok) << fillet_edges.error;
   const auto* selected = std::get_if<FilletEdgesTool>(&*fillet_edges.tool);
@@ -167,14 +165,14 @@ TEST(AiProvider, ParsesEveryToolCall) {
 TEST(AiProvider, RejectsMalformedCalls) {
   for (const auto& [name, json] : std::vector<std::pair<std::string, std::string>>{
            {"unknown", R"({})"},
-           {"feature.extrude", R"({)"},
-           {"feature.extrude", R"({"height":10})"},
-           {"feature.extrude", R"({"sketch":"S1","height":"10"})"},
-           {"sketch.rectangle",
+           {"feature_extrude", R"({)"},
+           {"feature_extrude", R"({"height":10})"},
+           {"feature_extrude", R"({"sketch":"S1","height":"10"})"},
+           {"sketch_rectangle",
             R"({"sketch":"S1","x":0,"y":0,"width":-1,"height":4})"},
-           {"feature.fillet_edges",
+           {"feature_fillet_edges",
             R"({"radius":2,"edges":[[0,0,0,0,0]]})"},
-           {"feature.extrude",
+           {"feature_extrude",
             R"({"sketch":"S1","height":10,"unexpected":1})"}}) {
     const auto parsed = parse_tool_call(name, json);
     EXPECT_FALSE(parsed.ok) << name << " " << json;
@@ -211,7 +209,7 @@ TEST(AiProvider, AgentBuildsPlateFromOneMockResponse) {
   ASSERT_EQ(provider.requests.size(), 1u);
   EXPECT_EQ(provider.requests.front().goal,
             "plate 60x40x16 with a top hole");
-  EXPECT_NE(provider.requests.front().tool_schema_json.find("feature.cut_depth"),
+  EXPECT_NE(provider.requests.front().tool_schema_json.find("feature_cut_depth"),
             std::string::npos);
   EXPECT_NE(provider.requests.front().observation_json.find("features"),
             std::string::npos);
@@ -233,11 +231,11 @@ TEST(AiProvider, AgentBuildsCubeFromOneMockResponse) {
 
 TEST(AiProvider, AgentFeedsBackAnInvalidStepAndRetries) {
   ProviderResponse bad;
-  bad.calls = {{"feature.cut_depth", R"({"sketch":"S2","depth":0})"}};
+  bad.calls = {{"feature_cut_depth", R"({"sketch":"S2","depth":0})"}};
   ProviderResponse good;
   good.done = true;
   good.text = "repaired";
-  good.calls = {{"feature.cut_depth",
+  good.calls = {{"feature_cut_depth",
                  R"({"sketch":"S2","depth":2,"name":"C1"})"}};
   ScriptedProvider provider({bad, good});
   ModelSession session = base_with_top_sketch();
@@ -256,7 +254,7 @@ TEST(AiProvider, AgentFeedsBackAnInvalidStepAndRetries) {
 
 TEST(AiProvider, AgentStopsAtStepLimit) {
   ProviderResponse bad;
-  bad.calls = {{"feature.cut_depth", R"({"sketch":"S2","depth":0})"}};
+  bad.calls = {{"feature_cut_depth", R"({"sketch":"S2","depth":0})"}};
   ScriptedProvider provider({bad, bad, bad});
   ModelSession session = base_with_top_sketch();
   AiModelAgent agent(provider, session);

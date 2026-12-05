@@ -45,15 +45,15 @@ TEST(ModelBuilder, SchemaCoversCurrentOperations) {
   const auto schema = model_tool_schema();
   std::set<std::string> names;
   for (const auto& tool : schema) names.insert(tool.name);
-  for (const auto* name : {"sketch.create", "sketch.rectangle", "sketch.circle",
-                           "feature.extrude", "feature.cut_through",
-                           "feature.cut_depth", "feature.fillet_all",
-                           "feature.fillet_edges"})
+  for (const auto* name : {"sketch_create", "sketch_rectangle", "sketch_circle",
+                           "feature_extrude", "feature_cut_through",
+                           "feature_cut_depth", "feature_fillet_all",
+                           "feature_fillet_edges"})
     EXPECT_TRUE(names.count(name)) << name;
   for (const auto& tool : schema) EXPECT_FALSE(tool.required_arguments.empty())
       << tool.name;
   const auto cut = std::find_if(schema.begin(), schema.end(), [](const auto& tool) {
-    return tool.name == "feature.cut_depth";
+    return tool.name == "feature_cut_depth";
   });
   ASSERT_NE(cut, schema.end());
   EXPECT_NE(std::find(cut->required_arguments.begin(),
