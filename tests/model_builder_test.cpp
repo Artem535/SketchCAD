@@ -46,6 +46,7 @@ TEST(ModelBuilder, SchemaCoversCurrentOperations) {
   std::set<std::string> names;
   for (const auto& tool : schema) names.insert(tool.name);
   for (const auto* name : {"sketch_create", "sketch_rectangle", "sketch_circle",
+                           "sketch_line", "sketch_polyline", "sketch_arc",
                            "feature_extrude", "feature_cut_through",
                            "feature_cut_depth", "feature_fillet_all",
                            "feature_fillet_edges"})
@@ -62,6 +63,32 @@ TEST(ModelBuilder, SchemaCoversCurrentOperations) {
   EXPECT_NE(std::find(cut->required_arguments.begin(),
                       cut->required_arguments.end(), "depth"),
             cut->required_arguments.end());
+}
+
+TEST(ModelBuilder, LinePolylineAndArcToolsExtendASketch) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddLineTool{"S1", 0, 0, 10, 0}).ok);
+  ASSERT_TRUE(session.apply(AddArcTool{"S1", 0, 0, 5, 0, 90}).ok);
+  ASSERT_TRUE(session.apply(
+      AddPolylineTool{"S1", {{0, 0}, {10, 0}, {10, 10}}, true}).ok);
+
+  const auto& feature = session.definition().features.front();
+  const auto& sketch = std::get<PartSketch>(feature.operation).sketch;
+  int points = 0;
+  int lines = 0;
+  int arcs = 0;
+  for (const auto& [id, entity] : sketch.entities()) {
+    (void)id;
+    if (std::holds_alternative<SketchPoint>(entity)) ++points;
+    if (std::holds_alternative<SketchLine>(entity)) ++lines;
+    if (std::holds_alternative<SketchArc>(entity)) ++arcs;
+  }
+  EXPECT_EQ(points, 6);
+  EXPECT_EQ(lines, 4);
+  EXPECT_EQ(arcs, 1);
+  EXPECT_EQ(session.definition().features.size(), 1);
 }
 
 TEST(ModelBuilder, ScriptedPlateBuildsAndObservesTree) {
@@ -163,6 +190,12 @@ TEST(ModelBuilder, InvalidToolsRestoreTheSession) {
       "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
   EXPECT_FALSE(session.apply(AddRectangleTool{"S1", 0, 0, -1, 10}).ok);
   EXPECT_FALSE(session.apply(AddCircleTool{"missing", 0, 0, 1}).ok);
+  EXPECT_FALSE(session.apply(AddLineTool{"S1", 0, 0, 0, 0}).ok);
+  EXPECT_FALSE(session.apply(AddLineTool{"missing", 0, 0, 1, 1}).ok);
+  EXPECT_FALSE(session.apply(AddArcTool{"S1", 0, 0, 0, 0, 90}).ok);
+  EXPECT_FALSE(session.apply(AddArcTool{"S1", 0, 0, 5, 0, 0}).ok);
+  EXPECT_FALSE(session.apply(AddPolylineTool{"S1", {{0, 0}, {1, 1}}, true}).ok);
+  EXPECT_FALSE(session.apply(AddPolylineTool{"missing", {{0, 0}, {1, 1}}}).ok);
   EXPECT_FALSE(session.apply(ExtrudeTool{"S1", "B1", 0}).ok);
   EXPECT_FALSE(session.apply(CutThroughTool{"S1", "C1"}).ok);
   EXPECT_FALSE(session.apply(CreateSketchTool{

@@ -141,6 +141,44 @@ TEST(ModelBuilderGeometry, RoundedCubeWithSideHoleBuildsOneBody) {
   EXPECT_FALSE(document.part_definition());
 }
 
+TEST(ModelBuilderGeometry, PlateWithPolylineChevronCutBuildsOneBody) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 60, 40}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 16}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S2", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(
+      AddPolylineTool{"S2",
+                      {{-10, -10}, {5, 0}, {-10, 10}, {-5, 10}, {10, 0}, {-5, -10}},
+                      true})
+                  .ok);
+  ASSERT_TRUE(session.apply(CutDepthTool{"S2", "C1", 2}).ok);
+
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
+  const auto& body = std::get<PartBuild>(built).body;
+  EXPECT_NEAR(body.volume, 60.0 * 40.0 * 16.0 - 100.0 * 2.0, 1.0);
+  EXPECT_NEAR(body.bounds[0], 0, 1e-6);
+  EXPECT_NEAR(body.bounds[1], 0, 1e-6);
+  EXPECT_NEAR(body.bounds[2], 0, 1e-6);
+  EXPECT_NEAR(body.bounds[3], 60, 1e-6);
+  EXPECT_NEAR(body.bounds[4], 40, 1e-6);
+  EXPECT_NEAR(body.bounds[5], 16, 1e-6);
+
+  const auto observation = session.observe(geometry_of(std::get<PartBuild>(built)));
+  AcceptanceCriteria criteria;
+  criteria.bounds = std::array<double, 6>{0, 0, 0, 60, 40, 16};
+  criteria.volume = 60.0 * 40.0 * 16.0 - 100.0 * 2.0;
+  criteria.solids = 1;
+  criteria.feature_counts = {{"sketch", 2}, {"extrusion", 1}, {"cut_depth", 1}};
+  const auto acceptance = evaluate_acceptance(observation, criteria);
+  EXPECT_TRUE(acceptance.ok) << (acceptance.failures.empty()
+                                     ? std::string{}
+                                     : acceptance.failures.front());
+}
+
 TEST(ModelBuilderGeometry, MockAgentBuildsRoundedCubeForAcceptance) {
   ProviderResponse response;
   response.done = true;

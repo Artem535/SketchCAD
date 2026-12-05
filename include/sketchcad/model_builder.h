@@ -43,6 +43,26 @@ struct AddCircleTool {
   double y = 0;
   double radius = 0;
 };
+struct AddLineTool {
+  std::string sketch;
+  double x1 = 0;
+  double y1 = 0;
+  double x2 = 0;
+  double y2 = 0;
+};
+struct AddPolylineTool {
+  std::string sketch;
+  std::vector<std::array<double, 2>> points;
+  bool closed = false;
+};
+struct AddArcTool {
+  std::string sketch;
+  double x = 0;
+  double y = 0;
+  double radius = 0;
+  double start_degrees = 0;
+  double sweep_degrees = 0;
+};
 struct ExtrudeTool {
   std::string sketch;
   std::string name;
@@ -68,6 +88,7 @@ struct FilletEdgesTool {
 };
 
 using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool,
+                               AddLineTool, AddPolylineTool, AddArcTool,
                                ExtrudeTool, CutThroughTool, CutDepthTool,
                                FilletAllTool, FilletEdgesTool>;
 
@@ -75,6 +96,9 @@ enum class ModelToolKind {
   kCreateSketch,
   kAddRectangle,
   kAddCircle,
+  kAddLine,
+  kAddPolyline,
+  kAddArc,
   kExtrude,
   kCutThrough,
   kCutDepth,

@@ -1,7 +1,10 @@
 #include "sketchcad/model_builder.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <numbers>
+#include <span>
 #include <limits>
 #include <type_traits>
 #include <utility>
@@ -66,6 +69,9 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kCreateSketch: return "sketch_create";
     case ModelToolKind::kAddRectangle: return "sketch_rectangle";
     case ModelToolKind::kAddCircle: return "sketch_circle";
+    case ModelToolKind::kAddLine: return "sketch_line";
+    case ModelToolKind::kAddPolyline: return "sketch_polyline";
+    case ModelToolKind::kAddArc: return "sketch_arc";
     case ModelToolKind::kExtrude: return "feature_extrude";
     case ModelToolKind::kCutThrough: return "feature_cut_through";
     case ModelToolKind::kCutDepth: return "feature_cut_depth";
@@ -80,6 +86,10 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_create", {"name", "support"}},
       {"sketch_rectangle", {"sketch", "x", "y", "width", "height"}},
       {"sketch_circle", {"sketch", "x", "y", "radius"}},
+      {"sketch_line", {"sketch", "x1", "y1", "x2", "y2"}},
+      {"sketch_polyline", {"sketch", "points", "closed"}},
+      {"sketch_arc",
+       {"sketch", "x", "y", "radius", "start_degrees", "sweep_degrees"}},
       {"feature_extrude", {"sketch", "height"}},
       {"feature_cut_through", {"sketch"}},
       {"feature_cut_depth", {"sketch", "depth"}},
@@ -192,6 +202,61 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           const auto center = updated.create_point({value.x, value.y});
           if (!center || !updated.create_circle(*center, value.radius))
             return fail("cannot create circle");
+          sketch->sketch = std::move(updated);
+          if (!valid_part_definition(part_)) return fail("invalid profile");
+          return finish(names_.at(value.sketch), value.sketch);
+        } else if constexpr (std::is_same_v<T, AddLineTool>) {
+          if (!valid_coordinate(value.x1) || !valid_coordinate(value.y1) ||
+              !valid_coordinate(value.x2) || !valid_coordinate(value.y2))
+            return fail("invalid line coordinates");
+          if (std::abs(value.x1 - value.x2) < 1e-9 &&
+              std::abs(value.y1 - value.y2) < 1e-9)
+            return fail("line endpoints must differ");
+          auto* sketch = sketch_named(value.sketch);
+          if (!sketch) return fail("unknown sketch");
+          Sketch updated = sketch->sketch;
+          const auto first = updated.create_point({value.x1, value.y1});
+          const auto second = updated.create_point({value.x2, value.y2});
+          if (!first || !second || !updated.create_line(*first, *second))
+            return fail("cannot create line");
+          sketch->sketch = std::move(updated);
+          if (!valid_part_definition(part_)) return fail("invalid profile");
+          return finish(names_.at(value.sketch), value.sketch);
+        } else if constexpr (std::is_same_v<T, AddPolylineTool>) {
+          if (value.points.size() < (value.closed ? 3u : 2u))
+            return fail("polyline needs at least two points (three if closed)");
+          std::vector<Position> points;
+          points.reserve(value.points.size());
+          for (const auto& point : value.points) {
+            if (!valid_coordinate(point[0]) || !valid_coordinate(point[1]))
+              return fail("invalid polyline point");
+            points.push_back({point[0], point[1]});
+          }
+          auto* sketch = sketch_named(value.sketch);
+          if (!sketch) return fail("unknown sketch");
+          Sketch updated = sketch->sketch;
+          if (!updated.create_polyline(points, value.closed))
+            return fail("cannot create polyline");
+          sketch->sketch = std::move(updated);
+          if (!valid_part_definition(part_)) return fail("invalid profile");
+          return finish(names_.at(value.sketch), value.sketch);
+        } else if constexpr (std::is_same_v<T, AddArcTool>) {
+          if (!valid_coordinate(value.x) || !valid_coordinate(value.y) ||
+              !valid_length(value.radius) ||
+              !std::isfinite(value.start_degrees) ||
+              !std::isfinite(value.sweep_degrees) ||
+              value.sweep_degrees == 0)
+            return fail("invalid arc parameters");
+          auto* sketch = sketch_named(value.sketch);
+          if (!sketch) return fail("unknown sketch");
+          Sketch updated = sketch->sketch;
+          const auto center = updated.create_point({value.x, value.y});
+          constexpr double kDegrees = std::numbers::pi_v<double> / 180.0;
+          if (!center ||
+              !updated.create_arc(*center, value.radius,
+                                  value.start_degrees * kDegrees,
+                                  value.sweep_degrees * kDegrees))
+            return fail("cannot create arc");
           sketch->sketch = std::move(updated);
           if (!valid_part_definition(part_)) return fail("invalid profile");
           return finish(names_.at(value.sketch), value.sketch);

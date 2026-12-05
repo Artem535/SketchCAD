@@ -81,6 +81,7 @@ TEST(AiProvider, SchemaJsonContainsAllTools) {
   const auto schema = tool_schema_json();
   for (const auto* name : {"sketch_create", "sketch_create_on_body",
                            "sketch_rectangle", "sketch_circle",
+                           "sketch_line", "sketch_polyline", "sketch_arc",
                            "feature_extrude", "feature_cut_through",
                            "feature_cut_depth", "feature_fillet_all",
                            "feature_fillet_edges"})
@@ -121,6 +122,39 @@ TEST(AiProvider, ParsesEveryToolCall) {
       "sketch_circle", R"({"sketch":"S1","x":1,"y":2,"radius":3})");
   ASSERT_TRUE(circle.ok) << circle.error;
   EXPECT_TRUE(std::holds_alternative<AddCircleTool>(*circle.tool));
+
+  auto line = parse_tool_call(
+      "sketch_line",
+      R"({"sketch":"S1","x1":0,"y1":0,"x2":10,"y2":5})");
+  ASSERT_TRUE(line.ok) << line.error;
+  const auto* segment = std::get_if<AddLineTool>(&*line.tool);
+  ASSERT_TRUE(segment);
+  EXPECT_DOUBLE_EQ(segment->x2, 10);
+  EXPECT_DOUBLE_EQ(segment->y2, 5);
+
+  auto polyline = parse_tool_call(
+      "sketch_polyline",
+      R"({"sketch":"S1","points":[[0,0],[10,0],[5,5]],"closed":true})");
+  ASSERT_TRUE(polyline.ok) << polyline.error;
+  const auto* poly = std::get_if<AddPolylineTool>(&*polyline.tool);
+  ASSERT_TRUE(poly);
+  EXPECT_TRUE(poly->closed);
+  ASSERT_EQ(poly->points.size(), 3u);
+  EXPECT_DOUBLE_EQ(poly->points[2][1], 5);
+
+  auto open_polyline = parse_tool_call(
+      "sketch_polyline", R"({"sketch":"S1","points":[[0,0],[10,0]]})");
+  ASSERT_TRUE(open_polyline.ok) << open_polyline.error;
+  EXPECT_FALSE(std::get<AddPolylineTool>(*open_polyline.tool).closed);
+
+  auto arc = parse_tool_call(
+      "sketch_arc",
+      R"({"sketch":"S1","x":0,"y":0,"radius":5,"start_degrees":0,"sweep_degrees":90})");
+  ASSERT_TRUE(arc.ok) << arc.error;
+  const auto* curved = std::get_if<AddArcTool>(&*arc.tool);
+  ASSERT_TRUE(curved);
+  EXPECT_DOUBLE_EQ(curved->radius, 5);
+  EXPECT_DOUBLE_EQ(curved->sweep_degrees, 90);
 
   auto extrude = parse_tool_call(
       "feature_extrude", R"({"sketch":"S1","height":10,"name":"B1"})");
@@ -170,6 +204,17 @@ TEST(AiProvider, RejectsMalformedCalls) {
            {"feature_extrude", R"({"sketch":"S1","height":"10"})"},
            {"sketch_rectangle",
             R"({"sketch":"S1","x":0,"y":0,"width":-1,"height":4})"},
+           {"sketch_line", R"({"sketch":"S1","x1":1,"y1":1,"x2":1,"y2":1})"},
+           {"sketch_line", R"({"sketch":"S1","x1":0,"y1":0,"x2":10})"},
+           {"sketch_polyline", R"({"sketch":"S1","points":[[0,0]],"closed":false})"},
+           {"sketch_polyline",
+            R"({"sketch":"S1","points":[[0,0],[1,1]],"closed":true})"},
+           {"sketch_polyline",
+            R"({"sketch":"S1","points":[[0,0],[1,"1"]],"closed":false})"},
+           {"sketch_arc",
+            R"({"sketch":"S1","x":0,"y":0,"radius":5,"start_degrees":0,"sweep_degrees":0})"},
+           {"sketch_arc",
+            R"({"sketch":"S1","x":0,"y":0,"radius":-5,"start_degrees":0,"sweep_degrees":90})"},
            {"feature_fillet_edges",
             R"({"radius":2,"edges":[[0,0,0,0,0]]})"},
            {"feature_extrude",

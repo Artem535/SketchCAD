@@ -19,6 +19,10 @@ bool valid_length(double value) {
   return std::isfinite(value) && value > 1e-5 && value <= 1e6;
 }
 
+bool valid_coordinate(double value) {
+  return std::isfinite(value) && std::abs(value) <= 1e6;
+}
+
 // Wire structs are the structured-output contract. reflect-cpp generates the
 // JSON schema and parses tool arguments; the domain ModelTool is built only
 // after the wire value passed type/range checks.
@@ -46,6 +50,31 @@ struct CircleArgs {
   rfl::Field<"x", double> x;
   rfl::Field<"y", double> y;
   rfl::Field<"radius", double> radius;
+};
+
+struct LineArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"x1", double> x1;
+  rfl::Field<"y1", double> y1;
+  rfl::Field<"x2", double> x2;
+  rfl::Field<"y2", double> y2;
+};
+
+using Point2 = std::array<double, 2>;
+
+struct PolylineArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"points", std::vector<Point2>> points;
+  rfl::Field<"closed", std::optional<bool>> closed;
+};
+
+struct ArcArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"x", double> x;
+  rfl::Field<"y", double> y;
+  rfl::Field<"radius", double> radius;
+  rfl::Field<"start_degrees", double> start_degrees;
+  rfl::Field<"sweep_degrees", double> sweep_degrees;
 };
 
 struct ExtrudeArgs {
@@ -233,6 +262,43 @@ ToolParseResult parse_tool_call(std::string_view name,
     return success(AddCircleTool{args->sketch.get(), args->x.get(),
                                  args->y.get(), args->radius.get()});
   }
+  if (name == "sketch_line") {
+    const auto args = read_args<LineArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (!valid_coordinate(args->x1.get()) || !valid_coordinate(args->y1.get()) ||
+        !valid_coordinate(args->x2.get()) || !valid_coordinate(args->y2.get()))
+      return fail("line coordinates must be finite");
+    if (std::abs(args->x1.get() - args->x2.get()) < 1e-9 &&
+        std::abs(args->y1.get() - args->y2.get()) < 1e-9)
+      return fail("line endpoints must differ");
+    return success(AddLineTool{args->sketch.get(), args->x1.get(),
+                               args->y1.get(), args->x2.get(),
+                               args->y2.get()});
+  }
+  if (name == "sketch_polyline") {
+    const auto args = read_args<PolylineArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const bool closed = args->closed.get().value_or(false);
+    if (args->points.get().size() < (closed ? 3u : 2u))
+      return fail("polyline needs at least two points (three if closed)");
+    for (const auto& point : args->points.get())
+      if (!valid_coordinate(point[0]) || !valid_coordinate(point[1]))
+        return fail("polyline points must be finite");
+    return success(AddPolylineTool{args->sketch.get(), args->points.get(), closed});
+  }
+  if (name == "sketch_arc") {
+    const auto args = read_args<ArcArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (!valid_coordinate(args->x.get()) || !valid_coordinate(args->y.get()) ||
+        !valid_length(args->radius.get()) ||
+        !std::isfinite(args->start_degrees.get()) ||
+        !std::isfinite(args->sweep_degrees.get()) ||
+        std::abs(args->sweep_degrees.get()) < 1e-9)
+      return fail("arc needs a positive radius and a non-zero sweep");
+    return success(AddArcTool{args->sketch.get(), args->x.get(), args->y.get(),
+                              args->radius.get(), args->start_degrees.get(),
+                              args->sweep_degrees.get()});
+  }
   if (name == "feature_extrude") {
     const auto args = read_args<ExtrudeArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -285,6 +351,9 @@ std::vector<ToolDefinition> tool_definitions() {
       {"sketch_create_on_body", rfl::json::to_schema<BodySketchArgs>()},
       {"sketch_rectangle", rfl::json::to_schema<RectangleArgs>()},
       {"sketch_circle", rfl::json::to_schema<CircleArgs>()},
+      {"sketch_line", rfl::json::to_schema<LineArgs>()},
+      {"sketch_polyline", rfl::json::to_schema<PolylineArgs>()},
+      {"sketch_arc", rfl::json::to_schema<ArcArgs>()},
       {"feature_extrude", rfl::json::to_schema<ExtrudeArgs>()},
       {"feature_cut_through", rfl::json::to_schema<CutThroughArgs>()},
       {"feature_cut_depth", rfl::json::to_schema<CutDepthArgs>()},
