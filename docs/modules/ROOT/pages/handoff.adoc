@@ -47,17 +47,18 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
 * Вложение изображения в AI-запрос: file dialog, data URL в OpenAI-compatible
   content parts, лимит 8 MiB, превью и вставка из буфера (`Ctrl+V`/«Вставить»)
   (#86). DeepSeek API принял `cube-reference.png` и построил куб с боковым
-  отверстием и знаком.
+  отверстием и знаком `>|`.
 * Инструменты эскиза для знаков (#87): `sketch_line`, `sketch_polyline`
   (замкнутая — минимум три точки) и `sketch_arc` в домене, JSON Schema и
   парсере. Геометрический тест строит пластину 60×40×16 с шевроном площадью
-  100 мм² и вырезом 2 мм: одно тело, 38200 мм³.
+  100 мм² и вырезом 2 мм: одно тело, 38200 мм³. Реальный image smoke собрал
+  `>|` двумя замкнутыми полилиниями: 40 мм куб, R4, Ø14, вырезы 1 мм,
+  56210.797 мм³, 14 шагов, 0 ошибок (`build/issue87-real-image.log`).
 
-Последняя проверка 5 декабря: Release 381/381
-(`build/issue86-release-final.log`), Debug/Werror 381/381
-(`build/issue86-werror-final.log`), 2D provider+AI+ModelBuilder+QML 27/27
-(`build/issue86-2d-final.log`), Antora (`build/issue86-docs.log`) и
-`git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
+Последняя проверка 5 декабря: Release 383/383
+(`build/issue87-release.log`), Debug/Werror 383/383
+(`build/issue87-werror.log`), 2D 348/348 (`build/issue87-2d-full.log`),
+Antora (`build/issue87-docs.log`) и `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
 (`build/issue74b-edge-smoke.png`). Новый `--cube-smoke` собрал в реальном
