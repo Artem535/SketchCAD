@@ -106,7 +106,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
     emit progress(generation, line);
   };
   sketchcad::AiModelAgent agent(provider, session, check_geometry, on_step);
-  const auto outcome = agent.run(goal.toStdString(), 20, std::move(images));
+  const auto outcome = agent.run(goal.toStdString(), 40, std::move(images));
   result.ok = outcome.ok;
   result.done = outcome.done;
   result.text = QString::fromStdString(outcome.text);

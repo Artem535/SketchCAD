@@ -1,11 +1,14 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QStringList>
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <utility>
+#include <vector>
 #include <utility>
 
 #include "qt_http_transport.h"
@@ -106,6 +109,28 @@ int main(int argc, char** argv) {
       {argument("--model"), qEnvironmentVariable("AI_MODEL"),
        qEnvironmentVariable("OPENAI_MODEL"),
        qEnvironmentVariable("DEEPSEEK_MODEL")});
+  const auto image_path = argument("--image");
+  std::vector<std::string> images;
+  if (!image_path.trimmed().isEmpty()) {
+    QFile image(image_path);
+    if (!image.open(QIODevice::ReadOnly) ||
+        image.size() > 8 * 1024 * 1024) {
+      std::fprintf(stderr, "cannot read image or image is larger than 8 MiB\n");
+      return 3;
+    }
+    const auto suffix = QFileInfo(image_path).suffix().toLower();
+    QString mime;
+    if (suffix == "png") mime = "image/png";
+    else if (suffix == "jpg" || suffix == "jpeg") mime = "image/jpeg";
+    else if (suffix == "webp") mime = "image/webp";
+    else if (suffix == "bmp") mime = "image/bmp";
+    else {
+      std::fprintf(stderr, "unsupported image format\n");
+      return 3;
+    }
+    images.push_back(("data:" + mime.toStdString() + ";base64," +
+                      image.readAll().toBase64().toStdString()));
+  }
 
   sketchcad::OpenAiCompatibleConfig config{
       key,
@@ -151,7 +176,7 @@ int main(int argc, char** argv) {
       goal.empty()
           ? "Build a 60x40x16 plate with a centered diameter 12 through hole."
           : goal,
-      20);
+      40, std::move(images));
 
   std::printf("ai_smoke: ok=%d done=%d steps=%d features=%zu errors=%zu\n",
               result.ok ? 1 : 0, result.done ? 1 : 0, result.steps,
