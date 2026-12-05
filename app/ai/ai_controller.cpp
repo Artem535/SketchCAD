@@ -1,8 +1,10 @@
 #include "ai_controller.h"
 
+#include <QDebug>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QUrl>
 
 #include <algorithm>
 #include <optional>
@@ -51,7 +53,10 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   }
   std::vector<std::string> images;
   if (!image_path.trimmed().isEmpty()) {
-    QFile file(image_path);
+    QString local_path = image_path;
+    if (local_path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive))
+      local_path = QUrl(local_path).toLocalFile();
+    QFile file(local_path);
     if (!file.open(QIODevice::ReadOnly)) {
       result.errors << "Cannot read the attached image";
       emit finished(generation, std::move(result));
@@ -62,7 +67,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       emit finished(generation, std::move(result));
       return;
     }
-    const QFileInfo info(image_path);
+    const QFileInfo info(local_path);
     const auto suffix = info.suffix().toLower();
     QString mime;
     if (suffix == "png") mime = "image/png";
@@ -74,7 +79,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       emit finished(generation, std::move(result));
       return;
     }
-    QImageReader reader(image_path);
+    QImageReader reader(local_path);
     if (!reader.canRead()) {
       result.errors << "The attached file is not a readable image";
       emit finished(generation, std::move(result));
@@ -192,6 +197,7 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
   if (!result_.ok) {
     error_ = result_.errors.join(QStringLiteral("\n"));
     if (error_.isEmpty()) error_ = QStringLiteral("AI build failed");
+    qWarning().noquote() << "AI build failed:" << error_;
     status_ = QStringLiteral("Сборка не удалась");
     emit changed();
     return;

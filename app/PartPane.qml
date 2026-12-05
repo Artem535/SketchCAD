@@ -32,7 +32,7 @@ Rectangle {
         id: aiImageDialog
         title: qsTr("Изображение для AI")
         nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)")]
-        onAccepted: pane.aiImagePath = selectedFile
+        onAccepted: pane.aiImagePath = selectedFile.toLocalFile()
     }
     // Guards: the pane is created before Main.qml assigns `theme` in onLoaded,
     // so raw `theme.x` bindings would throw once and be cancelled.
