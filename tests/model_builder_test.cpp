@@ -1,0 +1,199 @@
+#include "sketchcad/model_builder.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <set>
+
+namespace sketchcad {
+namespace {
+
+ModelSession make_plate_with_hole() {
+  ModelSession session;
+  EXPECT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  EXPECT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 60, 40}).ok);
+  EXPECT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 16}).ok);
+  EXPECT_TRUE(session.apply(CreateSketchTool{
+      "S2", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  EXPECT_TRUE(session.apply(AddCircleTool{"S2", 0, 0, 6}).ok);
+  EXPECT_TRUE(session.apply(CutThroughTool{"S2", "C1"}).ok);
+  return session;
+}
+
+ModelSession make_cube_with_side_hole_and_engraving() {
+  ModelSession session;
+  EXPECT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  EXPECT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 30, 30}).ok);
+  EXPECT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 30}).ok);
+  EXPECT_TRUE(session.apply(FilletAllTool{"F1", 3}).ok);
+  EXPECT_TRUE(session.apply(CreateSketchTool{
+      "S2", SketchSupportRef::body_face("F1", BodyFace::kRight)}).ok);
+  EXPECT_TRUE(session.apply(AddCircleTool{"S2", 0, 0, 6}).ok);
+  EXPECT_TRUE(session.apply(CutThroughTool{"S2", "C1"}).ok);
+  EXPECT_TRUE(session.apply(CreateSketchTool{
+      "S3", SketchSupportRef::body_face("C1", BodyFace::kTop)}).ok);
+  EXPECT_TRUE(session.apply(AddCircleTool{"S3", 0, 0, 4}).ok);
+  EXPECT_TRUE(session.apply(CutDepthTool{"S3", "C2", 1}).ok);
+  return session;
+}
+
+TEST(ModelBuilder, SchemaCoversCurrentOperations) {
+  const auto schema = model_tool_schema();
+  std::set<std::string> names;
+  for (const auto& tool : schema) names.insert(tool.name);
+  for (const auto* name : {"sketch.create", "sketch.rectangle", "sketch.circle",
+                           "feature.extrude", "feature.cut_through",
+                           "feature.cut_depth", "feature.fillet_all",
+                           "feature.fillet_edges"})
+    EXPECT_TRUE(names.count(name)) << name;
+  for (const auto& tool : schema) EXPECT_FALSE(tool.required_arguments.empty())
+      << tool.name;
+  const auto cut = std::find_if(schema.begin(), schema.end(), [](const auto& tool) {
+    return tool.name == "feature.cut_depth";
+  });
+  ASSERT_NE(cut, schema.end());
+  EXPECT_NE(std::find(cut->required_arguments.begin(),
+                      cut->required_arguments.end(), "sketch"),
+            cut->required_arguments.end());
+  EXPECT_NE(std::find(cut->required_arguments.begin(),
+                      cut->required_arguments.end(), "depth"),
+            cut->required_arguments.end());
+}
+
+TEST(ModelBuilder, ScriptedPlateBuildsAndObservesTree) {
+  const auto session = make_plate_with_hole();
+  const auto observation = session.observe();
+  ASSERT_TRUE(observation.structurally_valid);
+  EXPECT_EQ(observation.features.size(), 4);
+  EXPECT_EQ(observation.sketches.size(), 2);
+  ASSERT_TRUE(observation.tip);
+  EXPECT_EQ(*observation.tip, session.definition().features.back().id);
+  EXPECT_FALSE(observation.geometry);
+  ASSERT_TRUE(session.find("S1"));
+  ASSERT_TRUE(session.find("S2"));
+  ASSERT_TRUE(session.find("B1"));
+  ASSERT_TRUE(session.find("C1"));
+  for (const auto& sketch : observation.sketches) {
+    EXPECT_TRUE(sketch.solved) << sketch.name;
+    EXPECT_TRUE(sketch.profile_ready) << sketch.name;
+    EXPECT_GT(sketch.entities, 0u) << sketch.name;
+    EXPECT_GE(sketch.dof, 0) << sketch.name;
+  }
+  std::map<std::string, int> counts;
+  for (const auto& feature : observation.features) ++counts[feature.kind];
+  EXPECT_EQ(counts["sketch"], 2);
+  EXPECT_EQ(counts["extrusion"], 1);
+  EXPECT_EQ(counts["cut_through"], 1);
+}
+
+TEST(ModelBuilder, ScriptedCubeUsesFilletCutsAndDepth) {
+  const auto session = make_cube_with_side_hole_and_engraving();
+  const auto observation = session.observe();
+  ASSERT_TRUE(observation.structurally_valid);
+  EXPECT_EQ(observation.features.size(), 7);
+  EXPECT_EQ(observation.sketches.size(), 3);
+  std::map<std::string, int> counts;
+  for (const auto& feature : observation.features) ++counts[feature.kind];
+  EXPECT_EQ(counts["sketch"], 3);
+  EXPECT_EQ(counts["extrusion"], 1);
+  EXPECT_EQ(counts["fillet_all"], 1);
+  EXPECT_EQ(counts["cut_through"], 1);
+  EXPECT_EQ(counts["cut_depth"], 1);
+  EXPECT_EQ(*observation.tip, session.find("C2"));
+}
+
+TEST(ModelBuilder, SelectedEdgeToolAddsFeature) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 30, 30}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 30}).ok);
+  ASSERT_TRUE(session.apply(FilletEdgesTool{
+      "F1", 2, {{0, 0, 0, 0, 0, 1}}}).ok);
+  EXPECT_EQ(session.definition().features.size(), 3);
+  ASSERT_TRUE(session.find("F1"));
+  EXPECT_TRUE(std::holds_alternative<PartFilletEdges>(
+      session.definition().features.back().operation));
+}
+
+TEST(ModelBuilder, AcceptanceChecksGeometryAndFeatures) {
+  const auto session = make_plate_with_hole();
+  const GeometryObservation geometry{
+      60.0 * 40.0 * 16.0 - 36.0 * std::numbers::pi_v<double> * 16.0,
+      {0, 0, 0, 60, 40, 16}, 1};
+  const auto observation = session.observe(geometry);
+  AcceptanceCriteria criteria;
+  criteria.bounds = std::array<double, 6>{0, 0, 0, 60, 40, 16};
+  criteria.volume = geometry.volume;
+  criteria.solids = 1;
+  criteria.feature_counts = {{"sketch", 2}, {"extrusion", 1}, {"cut_through", 1}};
+  EXPECT_TRUE(evaluate_acceptance(observation, criteria).ok);
+  EXPECT_TRUE(observation.geometry);
+
+  criteria.volume = 1;
+  EXPECT_FALSE(evaluate_acceptance(observation, criteria).ok);
+  criteria.volume = geometry.volume;
+  criteria.bounds = std::array<double, 6>{0, 0, 0, 61, 40, 16};
+  EXPECT_FALSE(evaluate_acceptance(observation, criteria).ok);
+  criteria.bounds = std::array<double, 6>{0, 0, 0, 60, 40, 16};
+  criteria.solids = 2;
+  EXPECT_FALSE(evaluate_acceptance(observation, criteria).ok);
+  criteria.solids = 1;
+  criteria.feature_counts = {{"cut_through", 2}};
+  EXPECT_FALSE(evaluate_acceptance(observation, criteria).ok);
+
+  criteria.feature_counts = {{"cut_through", 1}};
+  const auto without_geometry = session.observe();
+  const auto missing = evaluate_acceptance(without_geometry, criteria);
+  EXPECT_FALSE(missing.ok);
+  EXPECT_FALSE(missing.failures.empty());
+}
+
+TEST(ModelBuilder, InvalidToolsRestoreTheSession) {
+  ModelSession session;
+  EXPECT_FALSE(session.apply(AddRectangleTool{"S1", 0, 0, 10, 10}).ok);
+  EXPECT_TRUE(session.definition().features.empty());
+  EXPECT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  EXPECT_FALSE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  EXPECT_FALSE(session.apply(AddRectangleTool{"S1", 0, 0, -1, 10}).ok);
+  EXPECT_FALSE(session.apply(AddCircleTool{"missing", 0, 0, 1}).ok);
+  EXPECT_FALSE(session.apply(ExtrudeTool{"S1", "B1", 0}).ok);
+  EXPECT_FALSE(session.apply(CutThroughTool{"S1", "C1"}).ok);
+  EXPECT_FALSE(session.apply(CreateSketchTool{
+      "S2", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  EXPECT_FALSE(session.apply(CutDepthTool{"S1", "C2", 1}).ok);
+  EXPECT_EQ(session.definition().features.size(), 1);
+  EXPECT_TRUE(std::holds_alternative<PartSketch>(
+      session.definition().features.front().operation));
+  EXPECT_EQ(session.names().size(), 1);
+  EXPECT_TRUE(std::get<PartSketch>(
+                  session.definition().features.front().operation)
+                  .sketch.entities()
+                  .empty());
+}
+
+TEST(ModelBuilder, CommitIsOneUndoAndIdempotent) {
+  const auto session = make_plate_with_hole();
+  Document document;
+  ASSERT_TRUE(session.commit(document, "AI plate"));
+  ASSERT_TRUE(document.part_definition());
+  const auto revision = document.revision();
+  ASSERT_TRUE(session.commit(document, "AI plate again"));
+  EXPECT_EQ(document.revision(), revision);
+  ASSERT_TRUE(document.undo());
+  EXPECT_FALSE(document.part_definition());
+  ASSERT_TRUE(document.redo());
+  ASSERT_TRUE(document.part_definition());
+  ModelSession empty;
+  Document other;
+  EXPECT_FALSE(empty.commit(other, "empty"));
+}
+
+}  // namespace
+}  // namespace sketchcad

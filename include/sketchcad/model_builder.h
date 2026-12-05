@@ -1,0 +1,184 @@
+#pragma once
+
+#include <array>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "sketchcad/document.h"
+#include "sketchcad/part_definition.h"
+
+namespace sketchcad {
+
+// Symbolic support reference used by the tool layer. The session resolves the
+// body name to a feature ID; the model never guesses numeric IDs.
+struct SketchSupportRef {
+  enum class Kind { kPlane, kBody };
+  Kind kind = Kind::kPlane;
+  SketchPlane datum = SketchPlane::kXy;
+  std::string body;
+  BodyFace face = BodyFace::kTop;
+
+  static SketchSupportRef plane(SketchPlane value);
+  static SketchSupportRef body_face(std::string body_name, BodyFace value);
+};
+
+struct CreateSketchTool {
+  std::string name;
+  SketchSupportRef support;
+};
+struct AddRectangleTool {
+  std::string sketch;
+  double x = 0;
+  double y = 0;
+  double width = 0;
+  double height = 0;
+};
+struct AddCircleTool {
+  std::string sketch;
+  double x = 0;
+  double y = 0;
+  double radius = 0;
+};
+struct ExtrudeTool {
+  std::string sketch;
+  std::string name;
+  double height = 0;
+};
+struct CutThroughTool {
+  std::string sketch;
+  std::string name;
+};
+struct CutDepthTool {
+  std::string sketch;
+  std::string name;
+  double depth = 0;
+};
+struct FilletAllTool {
+  std::string name;
+  double radius = 0;
+};
+struct FilletEdgesTool {
+  std::string name;
+  double radius = 0;
+  std::vector<EdgeReference> edges;
+};
+
+using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool,
+                               ExtrudeTool, CutThroughTool, CutDepthTool,
+                               FilletAllTool, FilletEdgesTool>;
+
+enum class ModelToolKind {
+  kCreateSketch,
+  kAddRectangle,
+  kAddCircle,
+  kExtrude,
+  kCutThrough,
+  kCutDepth,
+  kFilletAll,
+  kFilletEdges
+};
+
+std::string_view model_tool_name(ModelToolKind kind);
+
+struct ToolSchema {
+  std::string name;
+  std::vector<std::string> required_arguments;
+};
+std::vector<ToolSchema> model_tool_schema();
+
+struct ToolResult {
+  bool ok = false;
+  std::string error;
+  std::string name;
+  std::optional<FeatureId> feature;
+};
+
+struct FeatureObservation {
+  FeatureId id = 0;
+  std::string name;
+  std::string kind;
+  std::string support;
+  std::map<std::string, double> parameters;
+};
+
+struct SketchObservation {
+  FeatureId id = 0;
+  std::string name;
+  std::size_t entities = 0;
+  std::size_t constraints = 0;
+  int dof = -1;
+  bool solved = false;
+  bool profile_ready = false;
+  std::size_t profiles = 0;
+};
+
+// Supplied by the modeling adapter; the Qt/OCCT-free core never computes it.
+struct GeometryObservation {
+  double volume = 0;
+  std::array<double, 6> bounds{};
+  int solids = 0;
+};
+
+struct ModelObservation {
+  std::vector<FeatureObservation> features;
+  std::vector<SketchObservation> sketches;
+  std::optional<FeatureId> tip;
+  std::optional<GeometryObservation> geometry;
+  bool structurally_valid = false;
+};
+
+ModelObservation observe_model(
+    const PartDefinition& definition,
+    const std::map<FeatureId, std::string>& names = {},
+    std::optional<GeometryObservation> geometry = std::nullopt);
+
+struct AcceptanceCriteria {
+  std::optional<std::array<double, 6>> bounds;
+  double bounds_tolerance = 1e-6;
+  std::optional<double> volume;
+  double volume_tolerance = 1e-3;
+  std::optional<int> solids = 1;
+  std::map<std::string, int> feature_counts;
+  bool require_solved_sketches = true;
+  bool require_ready_profiles = true;
+};
+
+struct AcceptanceResult {
+  bool ok = false;
+  std::vector<std::string> failures;
+};
+AcceptanceResult evaluate_acceptance(const ModelObservation& observation,
+                                     const AcceptanceCriteria& criteria);
+
+// Working definition for one scripted/AI build. Every successful tool is
+// validated structurally; a rejected tool restores the previous definition,
+// names and tip. commit() installs the whole chain as one Document history step.
+class ModelSession {
+ public:
+  ModelSession() = default;
+  ToolResult apply(const ModelTool& tool);
+  const PartDefinition& definition() const { return part_; }
+  const std::map<std::string, FeatureId>& names() const { return names_; }
+  std::optional<FeatureId> find(const std::string& name) const;
+  ModelObservation observe(
+      std::optional<GeometryObservation> geometry = std::nullopt) const;
+  bool commit(Document& document, std::string label) const;
+
+ private:
+  std::optional<FeatureId> allocate();
+  bool available(const std::string& name) const;
+  std::string auto_name(std::string_view prefix);
+  PartSketch* sketch_named(const std::string& name);
+
+  PartDefinition part_;
+  FeatureId next_id_ = 1;
+  FeatureId tip_ = 0;
+  std::map<std::string, FeatureId> names_;
+  std::map<FeatureId, std::string> names_by_id_;
+};
+
+}  // namespace sketchcad

@@ -1,0 +1,395 @@
+#include "sketchcad/model_builder.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <type_traits>
+#include <utility>
+
+#include "sketchcad/diagnostics.h"
+#include "sketchcad/part_feature.h"
+#include "sketchcad/sketch_profile.h"
+#include "sketchcad/solver.h"
+
+namespace sketchcad {
+namespace {
+
+bool finite_number(double value) { return std::isfinite(value); }
+
+bool valid_length(double value) { return valid_extrusion_height(value); }
+
+bool valid_coordinate(double value) {
+  return finite_number(value) && std::abs(value) <= 1e6;
+}
+
+std::string face_name(BodyFace face) {
+  switch (face) {
+    case BodyFace::kTop: return "top";
+    case BodyFace::kBottom: return "bottom";
+    case BodyFace::kFront: return "front";
+    case BodyFace::kBack: return "back";
+    case BodyFace::kRight: return "right";
+    case BodyFace::kLeft: return "left";
+    default: return "unknown";
+  }
+}
+
+std::string plane_name(SketchPlane plane) {
+  switch (plane) {
+    case SketchPlane::kXy: return "XY";
+    case SketchPlane::kXz: return "XZ";
+    case SketchPlane::kYz: return "YZ";
+    default: return "unknown";
+  }
+}
+
+}  // namespace
+
+SketchSupportRef SketchSupportRef::plane(SketchPlane value) {
+  SketchSupportRef reference;
+  reference.kind = Kind::kPlane;
+  reference.datum = value;
+  return reference;
+}
+
+SketchSupportRef SketchSupportRef::body_face(std::string body_name,
+                                             BodyFace value) {
+  SketchSupportRef reference;
+  reference.kind = Kind::kBody;
+  reference.body = std::move(body_name);
+  reference.face = value;
+  return reference;
+}
+
+std::string_view model_tool_name(ModelToolKind kind) {
+  switch (kind) {
+    case ModelToolKind::kCreateSketch: return "sketch.create";
+    case ModelToolKind::kAddRectangle: return "sketch.rectangle";
+    case ModelToolKind::kAddCircle: return "sketch.circle";
+    case ModelToolKind::kExtrude: return "feature.extrude";
+    case ModelToolKind::kCutThrough: return "feature.cut_through";
+    case ModelToolKind::kCutDepth: return "feature.cut_depth";
+    case ModelToolKind::kFilletAll: return "feature.fillet_all";
+    case ModelToolKind::kFilletEdges: return "feature.fillet_edges";
+  }
+  return {};
+}
+
+std::vector<ToolSchema> model_tool_schema() {
+  return {
+      {"sketch.create", {"name", "support"}},
+      {"sketch.rectangle", {"sketch", "x", "y", "width", "height"}},
+      {"sketch.circle", {"sketch", "x", "y", "radius"}},
+      {"feature.extrude", {"sketch", "height"}},
+      {"feature.cut_through", {"sketch"}},
+      {"feature.cut_depth", {"sketch", "depth"}},
+      {"feature.fillet_all", {"radius"}},
+      {"feature.fillet_edges", {"radius", "edges"}},
+  };
+}
+
+std::optional<FeatureId> ModelSession::allocate() {
+  if (next_id_ == 0 || next_id_ == std::numeric_limits<FeatureId>::max())
+    return std::nullopt;
+  return next_id_++;
+}
+
+bool ModelSession::available(const std::string& name) const {
+  return !name.empty() && names_.find(name) == names_.end();
+}
+
+std::string ModelSession::auto_name(std::string_view prefix) {
+  for (std::size_t index = 1;; ++index) {
+    const auto candidate = std::string(prefix) + std::to_string(index);
+    if (available(candidate)) return candidate;
+  }
+}
+
+PartSketch* ModelSession::sketch_named(const std::string& name) {
+  const auto found = names_.find(name);
+  if (found == names_.end()) return nullptr;
+  for (auto& feature : part_.features)
+    if (feature.id == found->second)
+      return std::get_if<PartSketch>(&feature.operation);
+  return nullptr;
+}
+
+std::optional<FeatureId> ModelSession::find(const std::string& name) const {
+  const auto found = names_.find(name);
+  if (found == names_.end()) return std::nullopt;
+  return found->second;
+}
+
+ToolResult ModelSession::apply(const ModelTool& tool) {
+  const auto backup_part = part_;
+  const auto backup_names = names_;
+  const auto backup_by_id = names_by_id_;
+  const auto backup_tip = tip_;
+  const auto backup_next = next_id_;
+  const auto fail = [&](std::string error) {
+    part_ = backup_part;
+    names_ = backup_names;
+    names_by_id_ = backup_by_id;
+    tip_ = backup_tip;
+    next_id_ = backup_next;
+    return ToolResult{false, std::move(error), {}, std::nullopt};
+  };
+  const auto finish = [&](FeatureId id, std::string name) {
+    return ToolResult{true, {}, std::move(name), id};
+  };
+
+  return std::visit(
+      [&](const auto& value) -> ToolResult {
+        using T = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T, CreateSketchTool>) {
+          if (!available(value.name)) return fail("duplicate or empty sketch name");
+          SketchSupport support;
+          if (value.support.kind == SketchSupportRef::Kind::kPlane) {
+            support = SketchSupport::plane(value.support.datum);
+          } else {
+            const auto body = names_.find(value.support.body);
+            if (body == names_.end()) return fail("unknown body support");
+            support = SketchSupport::body(body->second, value.support.face);
+          }
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          part_.features.push_back({*id, PartSketch{Sketch{}, support}});
+          names_[value.name] = *id;
+          names_by_id_[*id] = value.name;
+          if (!valid_part_definition(part_))
+            return fail("invalid sketch support or ordering");
+          return finish(*id, value.name);
+        } else if constexpr (std::is_same_v<T, AddRectangleTool>) {
+          if (!valid_coordinate(value.x) || !valid_coordinate(value.y) ||
+              !valid_length(value.width) || !valid_length(value.height))
+            return fail("invalid rectangle dimensions");
+          auto* sketch = sketch_named(value.sketch);
+          if (!sketch) return fail("unknown sketch");
+          Sketch updated = sketch->sketch;
+          if (!updated.create_rectangle({value.x, value.y}, value.width,
+                                        value.height))
+            return fail("cannot create rectangle");
+          sketch->sketch = std::move(updated);
+          if (!valid_part_definition(part_)) return fail("invalid profile");
+          return finish(names_.at(value.sketch), value.sketch);
+        } else if constexpr (std::is_same_v<T, AddCircleTool>) {
+          if (!valid_coordinate(value.x) || !valid_coordinate(value.y) ||
+              !valid_length(value.radius))
+            return fail("invalid circle dimensions");
+          auto* sketch = sketch_named(value.sketch);
+          if (!sketch) return fail("unknown sketch");
+          Sketch updated = sketch->sketch;
+          const auto center = updated.create_point({value.x, value.y});
+          if (!center || !updated.create_circle(*center, value.radius))
+            return fail("cannot create circle");
+          sketch->sketch = std::move(updated);
+          if (!valid_part_definition(part_)) return fail("invalid profile");
+          return finish(names_.at(value.sketch), value.sketch);
+        } else if constexpr (std::is_same_v<T, ExtrudeTool>) {
+          if (!valid_length(value.height)) return fail("invalid height");
+          if (!sketch_named(value.sketch)) return fail("unknown sketch");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name =
+              value.name.empty() ? auto_name("B") : value.name;
+          if (!available(name)) return fail("duplicate feature name");
+          part_.features.push_back(
+              {*id, PartExtrusion{names_.at(value.sketch), value.height}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid extrusion order");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, CutThroughTool>) {
+          if (!tip_) return fail("no body for cut");
+          if (!sketch_named(value.sketch)) return fail("unknown sketch");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name =
+              value.name.empty() ? auto_name("C") : value.name;
+          if (!available(name)) return fail("duplicate feature name");
+          part_.features.push_back(
+              {*id, PartThroughCut{names_.at(value.sketch), tip_}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid cut order");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, CutDepthTool>) {
+          if (!tip_) return fail("no body for cut");
+          if (!valid_length(value.depth)) return fail("invalid depth");
+          if (!sketch_named(value.sketch)) return fail("unknown sketch");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name =
+              value.name.empty() ? auto_name("C") : value.name;
+          if (!available(name)) return fail("duplicate feature name");
+          part_.features.push_back(
+              {*id, PartBoundedCut{names_.at(value.sketch), tip_, value.depth}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid bounded cut order");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, FilletAllTool>) {
+          if (!tip_) return fail("no body for fillet");
+          if (!valid_length(value.radius)) return fail("invalid fillet radius");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name =
+              value.name.empty() ? auto_name("F") : value.name;
+          if (!available(name)) return fail("duplicate feature name");
+          part_.features.push_back({*id, PartFilletAllEdges{tip_, value.radius}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid fillet order");
+          return finish(*id, name);
+        } else {
+          if (!tip_) return fail("no body for fillet");
+          if (!valid_length(value.radius)) return fail("invalid fillet radius");
+          if (value.edges.empty()) return fail("empty edge selection");
+          for (const auto& edge : value.edges)
+            for (const double number : edge)
+              if (!finite_number(number) || number < 0 || number > 1)
+                return fail("invalid edge reference");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name =
+              value.name.empty() ? auto_name("F") : value.name;
+          if (!available(name)) return fail("duplicate feature name");
+          part_.features.push_back(
+              {*id, PartFilletEdges{tip_, value.radius, value.edges}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid selected-edge fillet order");
+          return finish(*id, name);
+        }
+      },
+      tool);
+}
+
+ModelObservation ModelSession::observe(
+    std::optional<GeometryObservation> geometry) const {
+  return observe_model(part_, names_by_id_, std::move(geometry));
+}
+
+bool ModelSession::commit(Document& document, std::string label) const {
+  if (part_.features.empty()) return false;
+  return document.set_part(part_, std::move(label));
+}
+
+ModelObservation observe_model(
+    const PartDefinition& definition,
+    const std::map<FeatureId, std::string>& names,
+    std::optional<GeometryObservation> geometry) {
+  ModelObservation result;
+  result.structurally_valid = valid_part_definition(definition);
+  result.geometry = std::move(geometry);
+  for (const auto& feature : definition.features) {
+    FeatureObservation row;
+    row.id = feature.id;
+    const auto named = names.find(feature.id);
+    if (named != names.end()) row.name = named->second;
+    if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
+      row.kind = "sketch";
+      row.support = sketch->support.is_plane()
+                        ? plane_name(sketch->support.datum)
+                        : "body:" + face_name(sketch->support.face);
+      SketchObservation snapshot;
+      snapshot.id = feature.id;
+      snapshot.name = row.name;
+      snapshot.entities = sketch->sketch.entities().size();
+      snapshot.constraints = sketch->sketch.constraints().size();
+      snapshot.dof = diagnose(sketch->sketch).dof.value_or(-1);
+      snapshot.solved =
+          check_constraints(sketch->sketch).status == SolveStatus::kSolved;
+      const auto profiles = analyze_profiles(sketch->sketch);
+      snapshot.profile_ready = profiles.ready_for_extrude();
+      snapshot.profiles = profiles.faces.size();
+      result.sketches.push_back(std::move(snapshot));
+    } else if (const auto* extrusion =
+                   std::get_if<PartExtrusion>(&feature.operation)) {
+      row.kind = "extrusion";
+      row.parameters["height"] = extrusion->height;
+      result.tip = feature.id;
+    } else if (const auto* cut =
+                   std::get_if<PartThroughCut>(&feature.operation)) {
+      row.kind = "cut_through";
+      row.parameters["body"] = double(cut->body);
+      result.tip = feature.id;
+    } else if (const auto* cut =
+                   std::get_if<PartBoundedCut>(&feature.operation)) {
+      row.kind = "cut_depth";
+      row.parameters["depth"] = cut->depth;
+      result.tip = feature.id;
+    } else if (const auto* fillet =
+                   std::get_if<PartFilletAllEdges>(&feature.operation)) {
+      row.kind = "fillet_all";
+      row.parameters["radius"] = fillet->radius;
+      result.tip = feature.id;
+    } else {
+      const auto& selected = std::get<PartFilletEdges>(feature.operation);
+      row.kind = "fillet_edges";
+      row.parameters["radius"] = selected.radius;
+      row.parameters["edges"] = double(selected.edges.size());
+      result.tip = feature.id;
+    }
+    result.features.push_back(std::move(row));
+  }
+  return result;
+}
+
+AcceptanceResult evaluate_acceptance(const ModelObservation& observation,
+                                     const AcceptanceCriteria& criteria) {
+  AcceptanceResult result;
+  const auto require_geometry = [&](std::string_view name) {
+    if (!observation.geometry) {
+      result.failures.push_back("missing geometry for " + std::string(name));
+      return false;
+    }
+    return true;
+  };
+  if (criteria.bounds && require_geometry("bounds")) {
+    for (std::size_t i = 0; i < criteria.bounds->size(); ++i)
+      if (std::abs((*criteria.bounds)[i] - observation.geometry->bounds[i]) >
+          criteria.bounds_tolerance) {
+        result.failures.push_back("bounds mismatch at index " +
+                                  std::to_string(i));
+        break;
+      }
+  }
+  if (criteria.volume && require_geometry("volume")) {
+    const double tolerance =
+        std::max(criteria.volume_tolerance,
+                 std::abs(*criteria.volume) * 1e-9);
+    if (std::abs(observation.geometry->volume - *criteria.volume) > tolerance)
+      result.failures.push_back("volume mismatch");
+  }
+  if (criteria.solids && require_geometry("solids") &&
+      observation.geometry->solids != *criteria.solids)
+    result.failures.push_back("solid count mismatch");
+  if (!criteria.feature_counts.empty()) {
+    std::map<std::string, int> counts;
+    for (const auto& feature : observation.features) ++counts[feature.kind];
+    for (const auto& [kind, expected] : criteria.feature_counts)
+      if (counts[kind] != expected)
+        result.failures.push_back("feature count mismatch: " + kind);
+  }
+  for (const auto& sketch : observation.sketches) {
+    if (criteria.require_solved_sketches && !sketch.solved)
+      result.failures.push_back("unsolved sketch: " + sketch.name);
+    if (criteria.require_ready_profiles && !sketch.profile_ready)
+      result.failures.push_back("open profile: " + sketch.name);
+  }
+  result.ok = result.failures.empty();
+  return result;
+}
+
+}  // namespace sketchcad
