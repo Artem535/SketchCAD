@@ -1,0 +1,105 @@
+= P2: универсальный OpenAI-compatible provider
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/83[#83].
+Связано с xref:ai-provider-loop.adoc[] и xref:ai-layer-plan.adoc[].
+
+== Назначение
+
+Подключить реальный OpenAI-compatible API к `AiModelAgent` и `ModelSession`,
+не меняя детерминированное ядро. Провайдер не привязан к одному вендору:
+`base_url`, `model` и ключ задаются конфигурацией. DeepSeek — первая проверенная
+конфигурация, но тот же код работает с OpenAI, локальным gateway и другими
+совместимыми endpoint-ами.
+
+Модель по-прежнему не имеет доступа к документу: она возвращает tool calls,
+ядро проверяет и применяет их.
+
+== Контракт
+
+* Endpoint: `POST {base_url}/chat/completions`; хвостовой `/` у `base_url`
+  нормализуется.
+* Конфигурация: `api_key`, `model`, `base_url`. Значения по умолчанию для
+  модели и URL не навязываются классом; CLI подставляет DeepSeek только если
+  пользователь не задал их явно.
+* Ключ: `AI_API_KEY`, `OPENAI_API_KEY` или `DEEPSEEK_API_KEY`; либо первая
+  строка `~/.config/sketchcad/ai.key`, `openai.key` или `deepseek.key`. Ключ не
+  входит в проект, JSON, recovery, логи и сообщения об ошибках.
+* Заголовки: `Authorization: Bearer <key>`, `Content-Type: application/json`,
+  `Accept: application/json`.
+* Запрос: system prompt, user-сообщение с целью, observation JSON и feedback,
+  `tools` из reflect-cpp-схем, `tool_choice:"auto"`, `temperature:0`,
+  `stream:false`. Отдельные инструменты `sketch_create` (плоскость) и
+  `sketch_create_on_body` (грань тела) убирают неоднозначность support-объекта.
+* История: assistant tool_calls с `id` и отдельные tool-сообщения с результатом
+  каждого вызова; успешный вызов не повторяется моделью.
+* Ответ: `choices[0].message.content` и `tool_calls[]` с
+  `function.name`/`function.arguments` (arguments — JSON-строка). `done` только
+  при `finish_reason=="stop"` и отсутствии calls.
+* Ошибки: пустой ключ/model/base_url, HTTP non-2xx, таймаут, битый JSON,
+  отсутствие choices и API error object — явная ошибка провайдера. Секрет не
+  попадает в текст ошибки.
+
+== CLI smoke
+
+`ai_smoke --goal "..." [--base-url URL] [--model NAME]`
+
+Читает ключ, запускает `AiModelAgent` с реальным провайдером, печатает шаги,
+ошибки и дерево. Код 0 только при валидной модели, без ключа — код 2.
+По умолчанию CLI использует DeepSeek: `https://api.deepseek.com` и
+`deepseek-chat`; для OpenAI или локального gateway достаточно передать
+`--base-url`/`--model` или env.
+
+== Ограничения
+
+* Нет UI, стриминга, выбора модели в интерфейсе и хранения ключа в keychain;
+  ключ — env или локальный файл.
+* Нет автоматического повтора HTTP-ошибок; цикл ремонта относится к tool calls.
+* Реальный smoke зависит от сети, баланса и доступности провайдера; в CI только
+  fake transport.
+* Android/планшет не проверяются.
+
+== Критерии приёмки
+
+. Fake transport проверяет URL, заголовки, отсутствие ключа в body, model,
+   system prompt, цель, observation и tools.
+. Пользовательский `base_url`/`model` действительно используются в запросе.
+. Ответ с несколькими tool calls разбирается в `ProviderResponse`.
+. `finish_reason=="stop"` без calls даёт `done`.
+. HTTP 401, битый JSON, пустой choices, пустой ключ/model/base_url дают ошибку без
+   утечки секрета.
+. Реальный `ai_smoke` собирает пластину/куб при наличии ключа; без ключа
+   завершается кодом 2.
+. Полные Release и Debug/Werror, 2D core-тесты, Antora и `git diff --check`.
+
+== План
+
+. RED: тесты не компилируются без `openai_provider.h`.
+. Добавить wire-запросы/ответы reflect-cpp, `HttpTransport`,
+   `OpenAiCompatibleProvider`, ключ из env/файла и CLI smoke.
+. Добавить fake-transport тесты; при наличии ключа прогнать реальный smoke.
+. Обновить AI-план и handoff.
+
+== Execution record
+
+Execution, 5 December 2026. RED: `build/issue83-red.log` records the first
+provider build failing before the request/response fields were wired. GREEN:
+`OpenAiCompatibleProvider` 7 tests cover the request URL/headers/model/tools,
+absence of the key in the body, a custom gateway base URL, multiple tool calls,
+stop completion, 401 without secret leakage, malformed/empty responses, missing
+key without transport, and transport errors. Full Release 376/376
+(`build/issue83-release-final.log`), Debug/Werror 376/376
+(`build/issue83-werror-final.log`), 2D provider+AI+ModelBuilder+QML 24/24
+(`build/issue83-2d-final.log`), Antora (`build/issue83-docs.log`) and
+`git diff --check`.
+
+The real DeepSeek smoke was run with a locally supplied key (not committed): the
+plate scenario built with 0 errors in 7 steps and final volume 36590.443 mm3,
+bounds [-30,-20,0,30,20,16] (`build/issue83-real-plate.log`). The rounded-cube
+scenario built with 0 errors in 11 steps and volume 22935.363 mm3, bounds
+[-15,-15,0,15,15,30] (`build/issue83-real-cube.log`). First real attempts exposed
+two integration issues, both fixed here: provider function names must use
+`_` rather than `.`, and the model needs assistant tool_calls plus tool-result
+messages (not only the observation) so it does not repeat successful calls.
+The provider now exposes `sketch_create` for the base plane and
+`sketch_create_on_body` for a body face, and the prompt states local sketch
+coordinates. No key appears in logs, project files or errors.

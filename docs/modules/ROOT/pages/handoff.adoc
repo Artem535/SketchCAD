@@ -35,11 +35,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
 * P2 AI-контракт: reflect-cpp JSON Schema, строгий парсер tool calls через
   wire-структуры `NoExtraFields`, mock provider и цикл агента с обратной связью
   и ограниченным ремонтом (#82).
+* Универсальный OpenAI-compatible HTTP-провайдер с конфигурацией
+  `base_url`/`model`; DeepSeek — первая конфигурация. Реальный smoke собрал
+  пластину (36590.443 мм³) и куб с R3, боковым отверстием и карманом
+  (22935.363 мм³) без ошибок (#83).
 
-Последняя проверка 5 декабря: Release 369/369
-(`build/issue82-reflect-release-final.log`), Debug/Werror 369/369
-(`build/issue82-reflect-werror-final.log`), 2D AI+ModelBuilder+QML 17/17
-(`build/issue82-reflect-2d-final.log`), Antora (`build/issue82-reflect-docs.log`) и
+Последняя проверка 5 декабря: Release 376/376
+(`build/issue83-release-final.log`), Debug/Werror 376/376
+(`build/issue83-werror-final.log`), 2D provider+AI+ModelBuilder+QML 24/24
+(`build/issue83-2d-final.log`), Antora (`build/issue83-docs.log`) и
 `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
@@ -70,11 +74,13 @@ X11/OpenGL куб 30 мм со скруглением всех рёбер R3, б
 
 AI-помощник остаётся возможностью после 1.0. Цель — построение всей
 параметрической 3D-модели по описанию/изображению, а не только подсказки.
-P1-фундамент (сессия, инструменты, observation, acceptance) и P2-контракт
-(JSON schema, parser, mock provider, agent loop) реализованы локально. Следующий
-шаг — реальный HTTP-провайдер по ключу пользователя и UI предпросмотра.
-Границы и этапы: xref:ai-layer-plan.adoc[], P1:
-xref:ai-model-builder-foundation.adoc[], P2: xref:ai-provider-loop.adoc[].
+P1-фундамент (сессия, инструменты, observation, acceptance), P2-контракт
+(JSON schema, parser, mock provider, agent loop) и универсальный
+OpenAI-compatible провайдер реализованы локально; реальный DeepSeek smoke
+собрал пластину и куб. Следующий шаг — UI предпросмотра/принятия и геометрическая
+валидация внутри агентского цикла. Границы и этапы:
+xref:ai-layer-plan.adoc[], P1: xref:ai-model-builder-foundation.adoc[], P2:
+xref:ai-provider-loop.adoc[], provider: xref:ai-openai-provider.adoc[].
 
 Desktop-проверки не подтверждают Android. Отдельно различать скругление эскиза
 (есть) и скругление 3D-рёбер (есть локально, но только прямые осевые рёбра).

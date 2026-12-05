@@ -103,9 +103,9 @@ Provider: mock | external BYO-key | local runtime
 
 Узкий типизированный набор команд, а не свободная генерация C++:
 
-* `sketch.create_*`, `sketch.add_*`, `sketch.constrain`, `sketch.choose_support`;
-* `feature.extrude`, `feature.cut_through`, `feature.cut_depth`;
-* `feature.fillet_all`, `feature.fillet_edges`;
+* `sketch_create_*`, `sketch.add_*`, `sketch.constrain`, `sketch.choose_support`;
+* `feature_extrude`, `feature_cut_through`, `feature_cut_depth`;
+* `feature_fillet_all`, `feature_fillet_edges`;
 * `feature.remove`, `document.undo/redo`, `document.inspect`;
 * запросы профиля, DOF, габаритов, объёма и контрольных точек.
 
@@ -214,8 +214,10 @@ xref:ai-model-builder-foundation.adoc[]. Следующий шаг — сери�
 проходят геометрическую приёмку; остальные дают корректный отказ с объяснением.
 
 Контракт провайдера, JSON tool schema, mock provider и цикл с ограниченным
-ремонтом уже реализованы локально: xref:ai-provider-loop.adoc[]. Следующий шаг —
-реальный HTTP-провайдер по ключу пользователя и UI предпросмотра.
+ремонтом уже реализованы локально: xref:ai-provider-loop.adoc[]. Универсальный
+OpenAI-compatible HTTP-провайдер (DeepSeek — первая конфигурация) реализован:
+xref:ai-openai-provider.adoc[]. Следующий шаг — реальный smoke с ключом
+пользователя и UI предпросмотра.
 
 === P3. Изображение и неопределённость
 

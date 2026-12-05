@@ -33,9 +33,9 @@ reflect-cpp: для каждого набора аргументов опред�
 отсутствующее или лишнее поле, неверный тип отклоняются с ошибкой; частично
 применять такой call нельзя.
 
-Поддерживаются: `sketch.create`, `sketch.rectangle`, `sketch.circle`,
-`feature.extrude`, `feature.cut_through`, `feature.cut_depth`,
-`feature.fillet_all`, `feature.fillet_edges`.
+Поддерживаются: `sketch_create`, `sketch_create_on_body`, `sketch_rectangle`,
+`sketch_circle`, `feature_extrude`, `feature_cut_through`, `feature_cut_depth`,
+`feature_fillet_all`, `feature_fillet_edges`.
 Ссылки на эскизы и тела символические; числовые feature ID модель не задаёт.
 
 === Провайдер
@@ -75,7 +75,7 @@ reflect-cpp: для каждого набора аргументов опред�
 
 == Критерии приёмки
 
-. Схема содержит все восемь инструментов и обязательные аргументы.
+. Схема содержит все девять инструментов и обязательные аргументы.
 . Каждый инструмент парсится из JSON; битый JSON, неизвестное имя, неверный тип
    и отсутствующее поле отклоняются.
 . Mock provider собирает пластину с отверстием и куб с боковым отверстием;
