@@ -634,7 +634,7 @@ Rectangle {
     Popup {
         id: aiPanel
         objectName: "aiPanel"
-        width: Math.min(460, pane.width - 48)
+        width: Math.min(420, pane.width - 32)
         height: Math.min(560, pane.height - 96)
         anchors.centerIn: Overlay.overlay
         modal: false
@@ -648,15 +648,17 @@ Rectangle {
             border.color: pane.lineC
         }
 
-        ScrollView {
+        Flickable {
             anchors.fill: parent
             anchors.margins: 16
             clip: true
-            contentWidth: aiPanel.width - 32
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            contentWidth: width
+            contentHeight: aiColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
 
             ColumnLayout {
-                width: aiPanel.width - 32
+                id: aiColumn
+                width: parent.width
                 Layout.minimumWidth: 0
                 spacing: 10
 
@@ -674,6 +676,7 @@ Rectangle {
                     Button {
                         objectName: "aiClose"
                         text: qsTr("Закрыть")
+                        Layout.minimumWidth: 0
                         onClicked: pane.aiOpen = false
                     }
                 }
@@ -772,7 +775,7 @@ Rectangle {
                 }
                 Button {
                     objectName: "aiApply"
-                    text: qsTr("Применить модель")
+                    text: qsTr("Применить")
                     visible: typeof ai !== "undefined" && ai.previewing
                     enabled: typeof ai !== "undefined" && ai.can_apply
                     Layout.fillWidth: true
