@@ -20,16 +20,18 @@ xref:ai-model-builder-foundation.adoc[].
 
 === JSON-схема
 
-`tool_schema_json()` сериализует все инструменты `ModelSession`: имя и
-обязательные аргументы. Схема детерминирована, не содержит состояния и пригодна
-для передачи провайдеру как tool definitions.
+`tool_schema_json()` сериализует все инструменты `ModelSession` через
+reflect-cpp: для каждого набора аргументов определён wire-структура, а
+`rfl::json::to_schema<T>()` генерирует JSON Schema. Схема детерминирована, не
+содержит состояния и пригодна для передачи провайдеру как tool definitions.
 
 === Tool call
 
-Провайдер возвращает `{name, arguments_json}`. `parse_tool_call` проверяет
-JSON, имя инструмента, типы и обязательные поля и строит `ModelTool`.
-Неизвестный инструмент, битый JSON, отсутствующее поле или неверный тип
-отклоняются с ошибкой; частично применять такой call нельзя.
+Провайдер возвращает `{name, arguments_json}`. `parse_tool_call` читает
+аргументы через `rfl::json::read<WireArgs, rfl::NoExtraFields>`, проверяет
+диапазоны и строит `ModelTool`. Неизвестный инструмент, битый JSON,
+отсутствующее или лишнее поле, неверный тип отклоняются с ошибкой; частично
+применять такой call нельзя.
 
 Поддерживаются: `sketch.create`, `sketch.rectangle`, `sketch.circle`,
 `feature.extrude`, `feature.cut_through`, `feature.cut_depth`,
@@ -66,7 +68,9 @@ JSON, имя инструмента, типы и обязательные пол
 * Нет реальной LLM, сети, API-ключей, стриминга и UI.
 * Нет изображений/vision.
 * Mock provider не доказывает качество модели, только контракт и цикл.
-* Схема — плоский список обязательных аргументов, не полный JSON Schema.
+* Схема генерируется из wire-структур reflect-cpp и описывает текущий
+  tool-контракт; сложные `oneOf`/вложенные варианты опор пока описаны плоскими
+  optional-полями.
 * Acceptance и OCCT-перестроение остаются обязательными перед принятием.
 
 == Критерии приёмки
@@ -97,20 +101,22 @@ JSON, имя инструмента, типы и обязательные пол
 Execution, 5 December 2026. RED: `build/issue82-red.log` — configure failed
 because `src/ai_provider.cpp` did not exist. GREEN:
 
-* `AiProvider` 8 tests: schema contains all tools; every tool parses; malformed
-  JSON/name/type/missing field rejected; observation JSON uses a dot under a
-  comma locale; mock provider builds a plate and a rounded cube; an invalid step
-  is fed back and repaired on the next response; permanent failure stops at
-  `max_steps` without extra features.
+* `AiProvider` 8 tests: reflect-cpp schema contains all tools; every tool parses
+  through wire structs; malformed JSON/name/type/missing/extra field rejected;
+  optional names work; observation JSON uses a dot under a comma locale; mock
+  provider builds a plate and a rounded cube; an invalid step is fed back and
+  repaired on the next response; permanent failure stops at `max_steps` without
+  extra features.
 * `ModelBuilderGeometry` 3 tests: mock-agent rounded cube rebuilds as one body
   within 0–30 mm, in addition to the exact plate and session cube checks.
-* Full Release 369/369 (`build/issue82-release-final.log`), Debug/Werror 369/369
-  (`build/issue82-werror-final.log`), 2D AiProvider+ModelBuilder+QML 17/17
-  (`build/issue82-2d-final.log`), Antora (`build/issue82-docs.log`) and
+* Full Release 369/369 (`build/issue82-reflect-release-final.log`), Debug/Werror 369/369
+  (`build/issue82-reflect-werror-final.log`), 2D AiProvider+ModelBuilder+QML 17/17
+  (`build/issue82-reflect-2d-final.log`), Antora (`build/issue82-reflect-docs.log`) and
   `git diff --check`.
 
 Limitations: there is no real HTTP provider, key handling, streaming or UI; the
-mock provider proves the contract and loop, not model quality. The schema is a
-flat name/required-argument list, not full JSON Schema; image/vision and Android
-remain out of scope. The agent returns a working `ModelSession`; commit and user
+mock provider proves the contract and loop, not model quality. Reflect-cpp
+generates schemas from the wire structs, but support and edge shapes are still
+flat optional fields rather than fully discriminated JSON Schema; image/vision
+and Android remain out of scope. The agent returns a working `ModelSession`; commit and user
 acceptance stay separate.

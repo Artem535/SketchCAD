@@ -32,13 +32,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
 * P1 AI-фундамент: `ModelSession`, типизированные инструменты, Observation API,
   acceptance evaluator и один Undo на сессию; скриптовый planner собирает
   пластину и куб без LLM (#81).
-* P2 AI-контракт: JSON tool schema, строгий парсер tool calls, mock provider и
-  цикл агента с обратной связью и ограниченным ремонтом (#82).
+* P2 AI-контракт: reflect-cpp JSON Schema, строгий парсер tool calls через
+  wire-структуры `NoExtraFields`, mock provider и цикл агента с обратной связью
+  и ограниченным ремонтом (#82).
 
 Последняя проверка 5 декабря: Release 369/369
-(`build/issue82-release-final.log`), Debug/Werror 369/369
-(`build/issue82-werror-final.log`), 2D AI+ModelBuilder+QML 17/17
-(`build/issue82-2d-final.log`), Antora (`build/issue82-docs.log`) и
+(`build/issue82-reflect-release-final.log`), Debug/Werror 369/369
+(`build/issue82-reflect-werror-final.log`), 2D AI+ModelBuilder+QML 17/17
+(`build/issue82-reflect-2d-final.log`), Antora (`build/issue82-reflect-docs.log`) и
 `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
