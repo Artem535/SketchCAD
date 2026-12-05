@@ -90,6 +90,17 @@ if(SKETCHCAD_BUILD_APP)
  target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
  add_executable(ai_smoke app/ai/main.cpp)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)
+ if(TARGET sketchcad_part)
+  add_library(sketchcad_ai app/ai/ai_controller.cpp app/ai/ai_controller.h
+    app/ai/ai_key.cpp app/ai/ai_key.h)
+  target_include_directories(sketchcad_ai PUBLIC app/ai)
+  target_link_libraries(sketchcad_ai PUBLIC sketchcad_ai_http sketchcad_part
+    sketchcad_modeling)
+  target_link_libraries(sketchcad PRIVATE sketchcad_ai)
+  add_executable(ai_controller_test tests/ai_controller_test.cpp)
+  target_link_libraries(ai_controller_test PRIVATE sketchcad_ai Qt6::Test)
+  add_test(NAME ai_controller_test COMMAND ai_controller_test)
+ endif()
  if(TARGET sketchcad_modeling)
   target_link_libraries(ai_smoke PRIVATE sketchcad_modeling)
   target_compile_definitions(ai_smoke PRIVATE SKETCHCAD_AI_MODELING)
@@ -101,7 +112,7 @@ if(SKETCHCAD_BUILD_APP)
   FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
  if(TARGET sketchcad_part)
   add_executable(part_workflow_qml_test tests/part_workflow_qml_test.cpp)
-  target_link_libraries(part_workflow_qml_test PRIVATE sketchcad_part
+  target_link_libraries(part_workflow_qml_test PRIVATE sketchcad_part sketchcad_ai
     Qt6::QuickControls2 Qt6::Test)
   qt_add_resources(part_workflow_qml_test "part_test_qml" PREFIX "/" BASE app
     FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})

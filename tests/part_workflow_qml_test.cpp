@@ -10,6 +10,7 @@
 
 #include <optional>
 
+#include "ai_controller.h"
 #include "cad_view.h"
 #include "part_controller.h"
 #include "project_session.h"
@@ -23,6 +24,7 @@ class PartWorkflowQmlTest : public QObject {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;
     PartController part(sketch);
+    AiController ai(part);
     ProjectSession project(sketch);
     QTemporaryDir dir;
     auto store = std::make_unique<recovery::Store>(dir.path());
@@ -34,6 +36,7 @@ class PartWorkflowQmlTest : public QObject {
     engine.rootContext()->setContextProperty("project", &project);
     engine.rootContext()->setContextProperty("recovery", &recovery);
     engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
     engine.load(QUrl("qrc:/Main.qml"));
     QVERIFY(!engine.rootObjects().isEmpty());
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
@@ -90,6 +93,17 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(!part.previewing());
     QCOMPARE(sketch.document().revision(), revision);
     QTRY_VERIFY(item("constructionManager"));
+    QTRY_VERIFY(item("openAi"));
+    click("openAi");
+    auto* ai_panel = window->findChild<QObject*>("aiPanel");
+    QVERIFY(ai_panel);
+    QTRY_VERIFY(ai_panel->property("visible").toBool());
+    QVERIFY(item("aiGoal"));
+    QVERIFY(item("aiRun"));
+    QVERIFY(item("aiRun")->isEnabled());
+    QVERIFY(item("aiClose"));
+    click("openAi");
+    QTRY_VERIFY(!ai_panel->property("visible").toBool());
     auto* manager = item("constructionManager");
     auto* construction = item("constructionSketch");
     QVERIFY(construction);

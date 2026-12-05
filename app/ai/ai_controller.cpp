@@ -1,0 +1,185 @@
+#include "ai_controller.h"
+
+#include <algorithm>
+#include <optional>
+#include <utility>
+
+#include "ai_key.h"
+#include "part_controller.h"
+#include "qt_http_transport.h"
+#include "sketchcad/ai_provider.h"
+#include "sketchcad/openai_provider.h"
+#include "sketchcad/part_rebuild.h"
+
+namespace {
+
+sketchcad::GeometryCheck check_geometry(
+    const sketchcad::PartDefinition& definition) {
+  const bool has_solid = std::any_of(
+      definition.features.begin(), definition.features.end(),
+      [](const sketchcad::PartFeature& feature) {
+        return !std::holds_alternative<sketchcad::PartSketch>(feature.operation);
+      });
+  if (!has_solid) return {true, {}, std::nullopt};
+  const auto built = sketchcad::rebuild_part(definition);
+  if (const auto* build = std::get_if<sketchcad::PartBuild>(&built))
+    return {true, {},
+            sketchcad::GeometryObservation{build->body.volume,
+                                           build->body.bounds, 1}};
+  const auto& failure = std::get<sketchcad::PartFailure>(built);
+  return {false,
+          "geometry rebuild failed at feature " +
+              std::to_string(failure.feature) + " (reason " +
+              std::to_string(static_cast<int>(failure.reason)) + ")",
+          std::nullopt};
+}
+
+}  // namespace
+
+void AiWorker::run(const QString& goal, quint64 generation) {
+  AiBuildResult result;
+  const auto key = load_ai_key();
+  if (key.isEmpty()) {
+    result.errors << "AI key is not configured";
+    emit finished(generation, std::move(result));
+    return;
+  }
+  QtHttpTransport transport;
+  const sketchcad::OpenAiCompatibleConfig config{
+      key.toStdString(), default_ai_model().toStdString(),
+      default_ai_base_url().toStdString()};
+  sketchcad::OpenAiCompatibleProvider provider(config, transport);
+  sketchcad::ModelSession session;
+  const auto on_step = [this, generation](const sketchcad::AgentStep& step) {
+    QString line = QString::number(step.step) + QStringLiteral(". ") +
+                   QString::fromStdString(step.tool);
+    if (step.ok) {
+      line += QStringLiteral("  ✓");
+      if (!step.name.empty())
+        line += QStringLiteral(" ") + QString::fromStdString(step.name);
+    } else {
+      line += QStringLiteral("  ✗ ") + QString::fromStdString(step.error);
+    }
+    emit progress(generation, line);
+  };
+  sketchcad::AiModelAgent agent(provider, session, check_geometry, on_step);
+  const auto outcome = agent.run(goal.toStdString(), 20);
+  result.ok = outcome.ok;
+  result.done = outcome.done;
+  result.text = QString::fromStdString(outcome.text);
+  for (const auto& error : outcome.errors)
+    result.errors << QString::fromStdString(error);
+  result.definition = session.definition();
+  result.observation = outcome.observation;
+  emit finished(generation, std::move(result));
+}
+
+AiController::AiController(PartController& part, QObject* parent)
+    : QObject(parent), part_(part) {
+  qRegisterMetaType<AiBuildResult>("AiBuildResult");
+  worker_ = new AiWorker();
+  worker_->moveToThread(&thread_);
+  connect(&thread_, &QThread::finished, worker_, &QObject::deleteLater);
+  connect(worker_, &AiWorker::finished, this, &AiController::finished,
+          Qt::QueuedConnection);
+  connect(worker_, &AiWorker::progress, this, &AiController::progress,
+          Qt::QueuedConnection);
+  thread_.start();
+}
+
+AiController::~AiController() {
+  thread_.quit();
+  thread_.wait();
+}
+
+bool AiController::previewing() const {
+  return part_.previewing() && part_.preview_kind() == QStringLiteral("ai");
+}
+
+bool AiController::can_apply() const {
+  return previewing() && part_.can_confirm();
+}
+
+QVariantList AiController::features() const {
+  QVariantList rows;
+  if (!has_result_) return rows;
+  for (const auto& feature : result_.observation.features) {
+    rows.push_back(QVariantMap{{"name", QString::fromStdString(feature.name)},
+                               {"kind", QString::fromStdString(feature.kind)}});
+  }
+  return rows;
+}
+
+void AiController::run(const QString& goal) {
+  if (running_ || goal.trimmed().isEmpty()) return;
+  if (load_ai_key().isEmpty()) {
+    error_ = QStringLiteral(
+        "AI key is not configured. Set AI_API_KEY or a local key file.");
+    status_ = QStringLiteral("Ключ не настроен");
+    emit changed();
+    return;
+  }
+  running_ = true;
+  has_result_ = false;
+  result_ = {};
+  steps_.clear();
+  error_.clear();
+  status_ = QStringLiteral("Строю модель…");
+  const auto generation = ++generation_;
+  emit changed();
+  QMetaObject::invokeMethod(worker_, "run", Qt::QueuedConnection,
+                            Q_ARG(QString, goal),
+                            Q_ARG(quint64, generation));
+}
+
+void AiController::progress(quint64 generation, const QString& line) {
+  if (generation != generation_) return;
+  steps_ << line;
+  if (!status_.isEmpty())
+    status_ = line;
+  emit changed();
+}
+
+void AiController::finished(quint64 generation, AiBuildResult result) {
+  if (generation != generation_) return;
+  running_ = false;
+  result_ = std::move(result);
+  has_result_ = true;
+  if (!result_.ok) {
+    error_ = result_.errors.join(QStringLiteral("\n"));
+    if (error_.isEmpty()) error_ = QStringLiteral("AI build failed");
+    status_ = QStringLiteral("Сборка не удалась");
+    emit changed();
+    return;
+  }
+  if (part_.begin_ai_preview(result_.definition)) {
+    status_ = QStringLiteral("Предпросмотр готов");
+    error_.clear();
+  } else {
+    error_ = part_.error();
+    status_ = QStringLiteral("Не удалось показать предпросмотр");
+  }
+  emit changed();
+}
+
+void AiController::apply() {
+  if (!previewing()) return;
+  if (part_.confirm()) {
+    status_ = QStringLiteral("Модель применена");
+    error_.clear();
+  } else {
+    error_ = part_.error();
+  }
+  emit changed();
+}
+
+void AiController::cancel() {
+  if (previewing()) part_.cancel();
+  if (running_) {
+    ++generation_;
+    running_ = false;
+  }
+  status_ = QStringLiteral("Отменено");
+  error_.clear();
+  emit changed();
+}

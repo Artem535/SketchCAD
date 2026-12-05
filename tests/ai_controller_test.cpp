@@ -1,0 +1,74 @@
+#include "ai_controller.h"
+#include "part_controller.h"
+#include "sketch_controller.h"
+
+#include <QtTest>
+
+#include <cmath>
+
+#include "sketchcad/model_builder.h"
+
+namespace {
+
+sketchcad::ModelSession plate() {
+  sketchcad::ModelSession session;
+  session.apply(sketchcad::CreateSketchTool{
+      "S1", sketchcad::SketchSupportRef::plane(sketchcad::SketchPlane::kXy)});
+  session.apply(sketchcad::AddRectangleTool{"S1", 0, 0, 60, 40});
+  session.apply(sketchcad::ExtrudeTool{"S1", "B1", 16});
+  session.apply(sketchcad::CreateSketchTool{
+      "S2", sketchcad::SketchSupportRef::body_face("B1",
+                                                   sketchcad::BodyFace::kTop)});
+  session.apply(sketchcad::AddCircleTool{"S2", 0, 0, 6});
+  session.apply(sketchcad::CutThroughTool{"S2", "C1"});
+  return session;
+}
+
+}  // namespace
+
+class AiControllerTest : public QObject {
+  Q_OBJECT
+ private slots:
+  void ai_preview_applies_one_undo_and_cancels() {
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    const auto definition = plate().definition();
+    QCOMPARE(definition.features.size(), 4u);
+    QVERIFY(!ai.running());
+    QVERIFY(!ai.previewing());
+    QVERIFY(part.begin_ai_preview(definition));
+    QCOMPARE(part.preview_kind(), QStringLiteral("ai"));
+    QVERIFY(part.previewing());
+    QVERIFY(part.volume() > 30000);
+    QVERIFY(!sketch.document().part_definition());
+    QVERIFY(ai.previewing());
+    part.cancel();
+    QVERIFY(!part.previewing());
+    QVERIFY(!sketch.document().part_definition());
+
+    QVERIFY(part.begin_ai_preview(definition));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.confirm());
+    QVERIFY(sketch.document().part_definition());
+    QVERIFY(!part.previewing());
+    QVERIFY(sketch.undo());
+    QVERIFY(!sketch.document().part_definition());
+    QVERIFY(sketch.redo());
+    QVERIFY(sketch.document().part_definition());
+  }
+
+  void empty_ai_run_is_a_noop() {
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ai.run(QString{});
+    QVERIFY(!ai.running());
+    QVERIFY(ai.error().isEmpty());
+    ai.cancel();
+    QVERIFY(!ai.running());
+  }
+};
+
+QTEST_GUILESS_MAIN(AiControllerTest)
+#include "ai_controller_test.moc"

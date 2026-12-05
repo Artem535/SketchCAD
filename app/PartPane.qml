@@ -18,6 +18,7 @@ Rectangle {
     }
     readonly property string selectedConstruction: selectedFeature ? selectedFeature.kind : "sketch"
     property bool wasPreviewing: false
+    property bool aiOpen: false
     property string edgeHint: ""
     property var theme: null
     Timer {
@@ -133,6 +134,14 @@ Rectangle {
                     if (part.edit_sketch(pane.selectedConstruction === "sketch" ? pane.selectedId : part.active_sketch))
                         pane.exitToSketch(true)
                 }
+            }
+            PartToolButton {
+                objectName: "openAi"
+                iconName: "help"
+                visible: typeof ai !== "undefined"
+                text: qsTr("AI")
+                Layout.preferredWidth: 64
+                onClicked: pane.aiOpen = !pane.aiOpen
             }
             PartToolButton {
                 objectName: "startExtrusion"
@@ -612,6 +621,174 @@ Rectangle {
               : qsTr("Левая кнопка — вращение · Правая / средняя — сдвиг · Колесо — масштаб")
         color: pane.mutedC
         font.pixelSize: 12
+    }
+
+    Popup {
+        id: aiPanel
+        objectName: "aiPanel"
+        width: Math.min(460, pane.width - 48)
+        height: Math.min(560, pane.height - 96)
+        anchors.centerIn: Overlay.overlay
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        visible: pane.aiOpen
+        onClosed: pane.aiOpen = false
+        background: Rectangle {
+            radius: 12
+            color: pane.surfaceC
+            border.color: pane.lineC
+        }
+
+        ScrollView {
+            anchors.fill: parent
+            anchors.margins: 16
+            clip: true
+            contentWidth: aiPanel.width - 32
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+            ColumnLayout {
+                width: aiPanel.width - 32
+                Layout.minimumWidth: 0
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        text: qsTr("AI-построение детали")
+                        color: pane.inkC
+                        font.pixelSize: 20
+                        font.weight: Font.Medium
+                        Layout.fillWidth: true
+                    }
+                    Button {
+                        objectName: "aiClose"
+                        text: qsTr("Закрыть")
+                        onClicked: pane.aiOpen = false
+                    }
+                }
+                Label {
+                    text: qsTr("Опишите деталь. Модель построит её инструментами SketchCAD и покажет предпросмотр.")
+                    color: pane.mutedC
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+                TextArea {
+                    id: aiGoal
+                    objectName: "aiGoal"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 0
+                    Layout.preferredHeight: 96
+                    wrapMode: TextEdit.Wrap
+                    placeholderText: qsTr("Например: пластина 60×40×16 с отверстием Ø12 по центру")
+                    text: qsTr("Пластина 60×40×16 мм с центральным отверстием Ø12 насквозь")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                        objectName: "aiRun"
+                        text: qsTr("Собрать")
+                        enabled: typeof ai !== "undefined" && !ai.running
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        onClicked: ai.run(aiGoal.text)
+                    }
+                    Button {
+                        objectName: "aiClearPreview"
+                        text: qsTr("Отменить")
+                        visible: typeof ai !== "undefined" && (ai.running || ai.previewing)
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        onClicked: {
+                            ai.cancel()
+                            pane.aiOpen = false
+                        }
+                    }
+                }
+                Label {
+                    objectName: "aiStatus"
+                    visible: typeof ai !== "undefined" && ai.status.length > 0
+                    text: typeof ai !== "undefined" ? ai.status : ""
+                    color: pane.inkC
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+                Label {
+                    objectName: "aiError"
+                    visible: typeof ai !== "undefined" && ai.error.length > 0
+                    text: typeof ai !== "undefined" ? ai.error : ""
+                    color: pane.errC
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+                Label {
+                    text: qsTr("Шаги модели")
+                    color: pane.mutedC
+                    font.pixelSize: 13
+                    visible: typeof ai !== "undefined" && ai.steps.length > 0
+                }
+                Repeater {
+                    model: typeof ai !== "undefined" ? ai.steps : []
+                    delegate: Label {
+                        required property string modelData
+                        text: modelData
+                        color: pane.mutedC
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                    }
+                }
+                Label {
+                    text: qsTr("Построения")
+                    color: pane.mutedC
+                    font.pixelSize: 13
+                    visible: typeof ai !== "undefined" && ai.features.length > 0
+                }
+                Repeater {
+                    model: typeof ai !== "undefined" ? ai.features : []
+                    delegate: Label {
+                        required property var modelData
+                        text: qsTr("▱ %1 · %2").arg(modelData.kind).arg(modelData.name)
+                        color: pane.inkC
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                    }
+                }
+                Label {
+                    visible: typeof ai !== "undefined" && ai.text.length > 0
+                    text: typeof ai !== "undefined" ? ai.text : ""
+                    color: pane.mutedC
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                Button {
+                    objectName: "aiApply"
+                    text: qsTr("Применить модель")
+                    visible: typeof ai !== "undefined" && ai.previewing
+                    enabled: typeof ai !== "undefined" && ai.can_apply
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    onClicked: {
+                        ai.apply()
+                        pane.aiOpen = false
+                    }
+                }
+                Label {
+                    text: qsTr("Применение — один шаг Undo. Отмена возвращает прежнюю деталь.")
+                    color: pane.mutedC
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+            }
+        }
     }
 
     function exitToSketch(cancelPreview) {

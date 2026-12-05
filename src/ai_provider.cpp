@@ -311,14 +311,18 @@ std::string observation_json(const ModelObservation& observation) {
 }
 
 AiModelAgent::AiModelAgent(AiProvider& provider, ModelSession& session,
-                           GeometryValidator validator)
-    : provider_(provider), session_(session), validator_(std::move(validator)) {}
+                           GeometryValidator validator, AgentProgress progress)
+    : provider_(provider),
+      session_(session),
+      validator_(std::move(validator)),
+      progress_(std::move(progress)) {}
 
 AgentResult AiModelAgent::run(std::string goal, int max_steps) {
   AgentResult result;
   std::vector<std::string> feedback;
   std::vector<ProviderMessage> history;
   bool unresolved_failure = false;
+  int tool_step = 0;
   for (int step = 0; step < max_steps; ++step) {
     ProviderRequest request{goal, observation_json(session_.observe(geometry_)),
                             tool_schema_json(), feedback, history};
@@ -340,6 +344,7 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps) {
     bool failed = false;
     for (std::size_t i = 0; i < response.calls.size(); ++i) {
       const auto& call = response.calls[i];
+      ++tool_step;
       ToolResultWire tool_result{false, std::nullopt, call.name, {}};
       const auto parsed = parse_tool_call(call.name, call.arguments_json);
       if (!parsed.ok) {
@@ -378,14 +383,34 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps) {
           tool_result.name = applied.name;
         }
       }
+      if (progress_) {
+        AgentStep step;
+        step.step = tool_step;
+        step.tool = call.name;
+        step.arguments = call.arguments_json;
+        step.ok = tool_result.ok;
+        step.name = tool_result.name;
+        step.error = tool_result.error;
+        progress_(step);
+      }
       history.push_back(
           {"tool", rfl::json::write(tool_result), {}, call.id});
       if (failed) {
         for (std::size_t j = i + 1; j < response.calls.size(); ++j) {
           const auto& skipped = response.calls[j];
+          ++tool_step;
           const ToolResultWire not_run{
               false, std::nullopt, skipped.name,
               "not executed after previous failure"};
+          if (progress_) {
+            AgentStep step;
+            step.step = tool_step;
+            step.tool = skipped.name;
+            step.arguments = skipped.arguments_json;
+            step.ok = false;
+            step.error = not_run.error;
+            progress_(step);
+          }
           history.push_back(
               {"tool", rfl::json::write(not_run), {}, skipped.id});
         }

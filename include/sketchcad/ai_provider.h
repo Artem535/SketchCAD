@@ -82,6 +82,16 @@ struct GeometryCheck {
 };
 using GeometryValidator = std::function<GeometryCheck(const PartDefinition&)>;
 
+struct AgentStep {
+  int step = 0;
+  std::string tool;
+  std::string arguments;
+  bool ok = false;
+  std::string name;
+  std::string error;
+};
+using AgentProgress = std::function<void(const AgentStep&)>;
+
 struct AgentResult {
   bool ok = false;
   bool done = false;
@@ -94,13 +104,14 @@ struct AgentResult {
 class AiModelAgent {
  public:
   AiModelAgent(AiProvider& provider, ModelSession& session,
-               GeometryValidator validator = {});
+               GeometryValidator validator = {}, AgentProgress progress = {});
   AgentResult run(std::string goal, int max_steps = 16);
 
  private:
   AiProvider& provider_;
   ModelSession& session_;
   GeometryValidator validator_;
+  AgentProgress progress_;
   std::optional<GeometryObservation> geometry_;
 };
 

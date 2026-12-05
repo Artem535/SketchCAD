@@ -15,6 +15,7 @@
 #include <QImageWriter>
 #include <QImage>
 #include <QPointer>
+#include "ai_controller.h"
 #include "cad_view.h"
 #include "part_controller.h"
 #include <QQmlEngine>
@@ -41,6 +42,7 @@ int main(int argc, char** argv) {
   // context property; the pane itself is loaded lazily from PartPane.qml.
   qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
   PartController part(controller);
+  AiController ai(part);
 #endif
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("sketch", &controller);
@@ -48,6 +50,7 @@ int main(int argc, char** argv) {
   engine.rootContext()->setContextProperty("recovery", &recovery);
 #ifdef SKETCHCAD_WITH_MODELING
   engine.rootContext()->setContextProperty("part", &part);
+  engine.rootContext()->setContextProperty("ai", &ai);
 #endif
   engine.load(QUrl("qrc:/Main.qml"));
   if (engine.rootObjects().isEmpty()) return 1;
@@ -116,6 +119,66 @@ int main(int argc, char** argv) {
                             << (view ? view->error() : QStringLiteral("no view"));
           app.exit(ok ? 0 : 7);
         });
+      });
+    });
+  }
+  // Real-GL harness for the AI preview UI: opens the panel, submits a goal,
+  // waits for the worker, applies the preview and captures the result.
+  const int ai_ui_at = app.arguments().indexOf("--ai-ui-smoke");
+  if (ai_ui_at >= 0 && ai_ui_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[ai_ui_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      QMetaObject::invokeMethod(main_window, "enterPartMode");
+      QTimer::singleShot(700, &app, [&, shot] {
+        auto* open = main_window->findChild<QObject*>("openAi");
+        auto* goal = main_window->findChild<QObject*>("aiGoal");
+        auto* run = main_window->findChild<QObject*>("aiRun");
+        const bool started = open && goal && run &&
+            QMetaObject::invokeMethod(open, "clicked") &&
+            goal->setProperty("text", "Build a 60x40x16 plate with a centered "
+                                       "diameter 12 through hole.") &&
+            QMetaObject::invokeMethod(run, "clicked");
+        if (!started) {
+          std::fprintf(stderr, "ai ui smoke: controls missing\n");
+          app.exit(10);
+          return;
+        }
+        auto* timer = new QTimer(&app);
+        auto* ticks = new int(0);
+        QObject::connect(timer, &QTimer::timeout, &app, [&, shot, timer, ticks] {
+          ++*ticks;
+          if (ai.running()) {
+            if (*ticks > 480) {
+              std::fprintf(stderr, "ai ui smoke: timeout status=%s error=%s\n",
+                           ai.status().toUtf8().constData(),
+                           ai.error().toUtf8().constData());
+              app.exit(11);
+            }
+            return;
+          }
+          if (!ai.previewing()) {
+            std::fprintf(stderr, "ai ui smoke: no preview: %s\n",
+                         ai.error().toUtf8().constData());
+            app.exit(12);
+            return;
+          }
+          auto* apply = main_window->findChild<QObject*>("aiApply");
+          const bool applied = apply &&
+              apply->property("enabled").toBool() &&
+              QMetaObject::invokeMethod(apply, "clicked");
+          QTimer::singleShot(900, &app, [&, shot, applied] {
+            const auto frame = main_window->grabWindow();
+            QImageWriter probe(shot, "png");
+            const bool saved = !frame.isNull() && probe.write(frame);
+            const bool ok = applied && part.has_extrusion() && saved &&
+                            part.volume() > 30000;
+            std::fprintf(stderr,
+                         "ai ui smoke: apply=%d volume=%.3f saved=%d\n",
+                         applied, part.volume(), saved);
+            app.exit(ok ? 0 : 13);
+          });
+        });
+        timer->start(500);
       });
     });
   }

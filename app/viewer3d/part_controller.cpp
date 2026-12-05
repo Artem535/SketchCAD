@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <utility>
 
 #include "cad_view.h"
 #include "sketch_controller.h"
@@ -63,6 +64,7 @@ void PartController::refresh() {
     previewing_ = false;
     preview_cut_ = false;
     preview_bounded_cut_ = false;
+    preview_ai_ = false;
     preview_fillet_ = false;
     candidate_.reset();
   }
@@ -100,6 +102,7 @@ bool PartController::begin_fillet(double radius) {
   preview_revision_ = document_.revision();
   preview_cut_ = false;
   preview_bounded_cut_ = false;
+  preview_ai_ = false;
   preview_fillet_ = true;
   previewing_ = true;
   return preview_fillet(radius);
@@ -189,6 +192,7 @@ bool PartController::begin_fillet_edges(const QVariantList& edges) {
   preview_revision_ = document_.revision();
   preview_cut_ = false;
   preview_bounded_cut_ = false;
+  preview_ai_ = false;
   preview_fillet_ = true;
   previewing_ = true;
   return preview_fillet(1);
@@ -267,7 +271,8 @@ bool PartController::can_confirm() const {
 
 bool PartController::confirm() {
   if (!can_confirm()) return false;
-  const std::string label = preview_fillet_ ? "Fillet"
+  const std::string label = preview_ai_ ? preview_label_
+      : preview_fillet_ ? "Fillet"
       : preview_bounded_cut_ ? "Bounded cut"
       : preview_cut_ ? "Through cut" : "Extrusion";
   const bool ok = candidate_definition_
@@ -278,6 +283,7 @@ bool PartController::confirm() {
   previewing_ = false;
   preview_cut_ = false;
   preview_bounded_cut_ = false;
+  preview_ai_ = false;
   preview_fillet_ = false;
   candidate_.reset();
   candidate_definition_.reset();
@@ -290,6 +296,7 @@ void PartController::cancel() {
   previewing_ = false;
   preview_cut_ = false;
   preview_bounded_cut_ = false;
+  preview_ai_ = false;
   preview_fillet_ = false;
   candidate_definition_.reset();
   candidate_.reset();
@@ -470,6 +477,25 @@ bool PartController::edit_sketch(const QString& id) {
   return true;
 }
 
+bool PartController::begin_ai_preview(
+    const sketchcad::PartDefinition& definition, std::string label) {
+  if (!sketchcad::valid_part_definition(definition)) return false;
+  controller_.prepare_file_operation();
+  candidate_definition_ = definition;
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_bounded_cut_ = false;
+  preview_fillet_ = false;
+  preview_ai_ = true;
+  preview_label_ = std::move(label);
+  previewing_ = true;
+  error_.clear();
+  candidate_ = build(*candidate_definition_);
+  publish();
+  emit changed();
+  return candidate_.has_value();
+}
+
 bool PartController::begin_cut(const QString& id) {
   return begin_cut_impl(id, std::nullopt);
 }
@@ -536,6 +562,7 @@ bool PartController::begin_cut_impl(const QString& id,
   candidate_definition_ = std::move(part);
   preview_cut_ = true;
   preview_bounded_cut_ = depth.has_value();
+  preview_ai_ = false;
   previewing_ = true;
   preview_revision_ = document_.revision();
   publish();

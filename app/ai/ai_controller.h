@@ -1,0 +1,81 @@
+#pragma once
+
+#include <QMetaType>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QThread>
+#include <QVariantList>
+
+#include "sketchcad/model_builder.h"
+#include "sketchcad/part_definition.h"
+
+class PartController;
+class SketchController;
+
+struct AiBuildResult {
+  bool ok = false;
+  bool done = false;
+  QString text;
+  QStringList errors;
+  sketchcad::PartDefinition definition;
+  sketchcad::ModelObservation observation;
+};
+Q_DECLARE_METATYPE(AiBuildResult)
+
+class AiWorker : public QObject {
+  Q_OBJECT
+ public:
+  Q_INVOKABLE void run(const QString& goal, quint64 generation);
+
+ signals:
+  void finished(quint64 generation, AiBuildResult result);
+  void progress(quint64 generation, QString line);
+};
+
+class AiController : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(bool running READ running NOTIFY changed)
+  Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
+  Q_PROPERTY(bool can_apply READ can_apply NOTIFY changed)
+  Q_PROPERTY(QString status READ status NOTIFY changed)
+  Q_PROPERTY(QString error READ error NOTIFY changed)
+  Q_PROPERTY(QString text READ text NOTIFY changed)
+  Q_PROPERTY(QVariantList features READ features NOTIFY changed)
+  Q_PROPERTY(QStringList steps READ steps NOTIFY changed)
+
+ public:
+  explicit AiController(PartController& part, QObject* parent = nullptr);
+  ~AiController() override;
+
+  bool running() const { return running_; }
+  bool previewing() const;
+  bool can_apply() const;
+  QString status() const { return status_; }
+  QString error() const { return error_; }
+  QString text() const { return has_result_ ? result_.text : QString{}; }
+  QVariantList features() const;
+  QStringList steps() const { return steps_; }
+
+  Q_INVOKABLE void run(const QString& goal);
+  Q_INVOKABLE void apply();
+  Q_INVOKABLE void cancel();
+
+ signals:
+  void changed();
+
+ private:
+  void finished(quint64 generation, AiBuildResult result);
+  void progress(quint64 generation, const QString& line);
+
+  PartController& part_;
+  QThread thread_;
+  AiWorker* worker_ = nullptr;
+  quint64 generation_ = 0;
+  bool running_ = false;
+  bool has_result_ = false;
+  AiBuildResult result_;
+  QStringList steps_;
+  QString status_;
+  QString error_;
+};

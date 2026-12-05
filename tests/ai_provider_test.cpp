@@ -217,6 +217,23 @@ TEST(AiProvider, AgentBuildsPlateFromOneMockResponse) {
             std::string::npos);
 }
 
+TEST(AiProvider, ProgressReportsEachToolStep) {
+  ScriptedProvider provider({plate_response()});
+  ModelSession session;
+  std::vector<AgentStep> steps;
+  AiModelAgent agent(provider, session, {},
+                     [&](const AgentStep& step) { steps.push_back(step); });
+  const auto result = agent.run("plate", 4);
+  ASSERT_TRUE(result.ok) << result.text;
+  ASSERT_EQ(steps.size(), 6u);
+  for (const auto& step : steps) {
+    EXPECT_FALSE(step.tool.empty());
+    EXPECT_TRUE(step.ok) << step.error;
+  }
+  EXPECT_EQ(steps.back().tool, "feature_cut_through");
+  EXPECT_EQ(steps.back().name, "C1");
+}
+
 TEST(AiProvider, AgentBuildsCubeFromOneMockResponse) {
   ScriptedProvider provider({cube_response()});
   ModelSession session;

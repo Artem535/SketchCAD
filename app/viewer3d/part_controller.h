@@ -37,6 +37,7 @@ class PartController : public QObject {
   QString active_sketch() const { return QString::number(document_.active_sketch()); }
   QVariantList features() const;
   QString preview_kind() const {
+    if (preview_ai_) return "ai";
     if (preview_fillet_) return "fillet";
     if (preview_cut_) return preview_bounded_cut_ ? "cut_depth" : "cut";
     return "extrusion";
@@ -58,6 +59,9 @@ class PartController : public QObject {
   Q_INVOKABLE bool toggle_edge(const QVariantList& reference);
   Q_INVOKABLE void clear_edges();
   Q_INVOKABLE bool begin_selected_fillet();
+  // Preview a complete scripted/AI definition without committing it.
+  bool begin_ai_preview(const sketchcad::PartDefinition& definition,
+                        std::string label = "AI build");
   Q_INVOKABLE bool preview_fillet(double radius);
   Q_INVOKABLE bool preview_height(double height);
   Q_INVOKABLE bool confirm();
@@ -92,6 +96,8 @@ class PartController : public QObject {
   QString error_;
   bool preview_cut_ = false;
   bool preview_bounded_cut_ = false;
+  bool preview_ai_ = false;
+  std::string preview_label_;
   bool preview_fillet_ = false;
   double input_cut_depth_ = 1;
   std::optional<sketchcad::PartDefinition> candidate_definition_;
