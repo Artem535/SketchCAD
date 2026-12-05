@@ -58,6 +58,27 @@ class AiControllerTest : public QObject {
     QVERIFY(sketch.document().part_definition());
   }
 
+  void repeated_ai_preview_updates_without_commit() {
+    SketchController sketch;
+    PartController part(sketch);
+    auto definition = plate().definition();
+    QVERIFY(part.begin_ai_preview(definition));
+    const double first = part.volume();
+    QVERIFY(first > 30000);
+    for (auto& feature : definition.features) {
+      if (auto* extrusion =
+              std::get_if<sketchcad::PartExtrusion>(&feature.operation))
+        extrusion->height = 24;
+    }
+    const auto revision = sketch.document().revision();
+    QVERIFY(part.begin_ai_preview(definition));
+    QVERIFY(part.volume() > first);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!sketch.document().part_definition());
+    QVERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("ai"));
+  }
+
   void invalid_image_fails_before_network() {
     qputenv("AI_API_KEY", "dummy");
     SketchController sketch;

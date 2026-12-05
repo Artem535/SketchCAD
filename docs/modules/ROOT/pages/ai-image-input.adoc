@@ -73,10 +73,12 @@ proportions where dimensions were absent, and built a rounded cube with a side
 hole and a top ">|" sign. With the #87 tools it used closed polylines for both
 glyphs: 40 mm cube, R4 all-edge fillet, Ø14 side hole, chevron and bar cut 1 mm
 deep in separate sketches, volume 56210.797 mm3, one valid solid, 0 errors,
-14 steps (`build/issue87-real-image.log`). An earlier run decomposed the sign
-into three cuts: 20 mm cube, R2, Ø6 hole, volume 7199.209 mm3
-(`build/issue86-real-image.log`, 40-step limit). Dimensions from an image are
-not unique, so the user must review the preview. Clipboard paste writes a
+14 steps (`build/issue87-real-image.log`). After the #89 prompt change the same
+image run produced a six-point `>` and a four-point `|`, kept the front hole and
+finished in 14 steps at 56173.297 mm3 (`build/issue89-real-image2.log`). An
+earlier run decomposed the sign into three cuts: 20 mm cube, R2, Ø6 hole,
+volume 7199.209 mm3 (`build/issue86-real-image.log`, 40-step limit). Dimensions
+from an image are not unique, so the user must review the preview. Clipboard paste writes a
 private temporary PNG (0600, unique name) and is wired to both the button and
 `Ctrl+V`; real clipboard acceptance and Android remain pending; no GUI window
 was launched after the owner request.

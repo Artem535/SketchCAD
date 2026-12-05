@@ -355,6 +355,7 @@ TEST(AiProvider, AgentStopsAtStepLimit) {
   const auto result = agent.run("impossible pocket", 2);
   EXPECT_FALSE(result.ok);
   EXPECT_FALSE(result.done);
+  EXPECT_TRUE(result.step_limit_reached);
   EXPECT_EQ(result.steps, 2);
   EXPECT_EQ(result.errors.size(), 2u);
   EXPECT_EQ(session.definition().features.size(), 3u);

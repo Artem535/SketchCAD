@@ -19,6 +19,15 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/85[#85].
   модель сам: используется `rebuild_part`/валидатор агента.
 * Если сборка валидна, модель сразу показывается предпросмотром в существующем
   3D-окне; документ и история не меняются до «Применить».
+* Во время сборки каждый успешный tool call обновляет 3D-предпросмотр: в
+  viewport появляются эскизные профили, выдавливание, скругления и вырезы по
+  мере их создания. Список шагов остаётся подробностью, а не единственным
+  индикатором прогресса.
+* Пока агент работает, «Применить» недоступна. Ошибка или исчерпание лимита
+  шагов отменяют частичный предпросмотр, чтобы неполную модель нельзя было
+  принять.
+* Лимит шагов по умолчанию — 60; при исчерпании показывается явная ошибка
+  «лимит шагов», а не молчаливый неполный результат.
 * «Применить» фиксирует всю цепочку через существующий `Document` как один шаг
   Undo. «Отменить» возвращает последнее корректное тело и не создаёт историю.
 * Ошибка провайдера/ключа/геометрии показывается в панели; предыдущая модель
@@ -51,6 +60,12 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/85[#85].
    применяется.
 . Ошибка без ключа показывается текстом, документ не меняется.
 . Применение AI-модели оставляет обычное редактируемое дерево и один Undo.
+. После каждого успешного шага `PartDefinition` уходит в GUI и обновляет
+   существующий предпросмотр; повторный `begin_ai_preview` не коммитит и не
+   готовит файловую операцию заново.
+. Во время running `can_apply` ложно; ошибка/лимит шагов отменяют частичный
+   предпросмотр. При лимите `AgentResult.step_limit_reached` истинно, панель
+   показывает явную ошибку.
 . Release/Debug-Werror, 2D QML, Antora и `git diff --check`.
 . Реальный DeepSeek-запуск через UI не обязателен для CI; проверяется CLI-дым и
    fake/скриптовый результат. Android не заявляется.
@@ -79,3 +94,26 @@ clipping, and shows a live step log from `AgentStep` callbacks. A real
 provider-through-UI smoke was not rerun after the owner asked not to launch
 desktop windows; the CLI real DeepSeek smokes and offscreen QML checks are the
 evidence. Android/touch remain unverified.
+
+=== Live viewport and step limit (#89)
+
+While the agent runs, each successful tool call sends the current
+`PartDefinition` through a queued `AiWorker::preview` signal. `AiController`
+calls `PartController::begin_ai_preview` on the GUI thread; repeated calls reuse
+the active AI preview instead of preparing the file operation again, so the
+existing `CadView` updates after extrusion, fillets and each cut. The step list
+is hidden while running and shown afterwards as details; `can_apply` is false
+until the run finishes. A failed run or an exhausted limit cancels the partial
+preview, so an incomplete model cannot be applied.
+
+The application default is 60 steps. `AgentResult.step_limit_reached` is set
+when the loop is exhausted, and the panel shows the limit in the error text.
+The system prompt now states that `>` is a six-point closed polyline, not a
+triangle, and that an image request must include every visible feature.
+
+Real DeepSeek image run after this change: 40 mm rounded cube, R4, Ø14 front
+hole, six-point `>` and four-point `|` cuts 1 mm deep in separate sketches,
+14 steps, one solid, 56173.297 mm3, 0 errors
+(`build/issue89-real-image2.log`). Repeatable preview updates are covered by
+`AiControllerTest::repeated_ai_preview_updates_without_commit`; the real GUI
+live-update path is not automated, and Android/Wayland remain unverified.

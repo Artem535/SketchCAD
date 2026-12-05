@@ -32,6 +32,7 @@ class AiWorker : public QObject {
  signals:
   void finished(quint64 generation, AiBuildResult result);
   void progress(quint64 generation, QString line);
+  void preview(quint64 generation, AiBuildResult result);
 };
 
 class AiController : public QObject {
@@ -71,6 +72,7 @@ class AiController : public QObject {
  private:
   void finished(quint64 generation, AiBuildResult result);
   void progress(quint64 generation, const QString& line);
+  void preview(quint64 generation, AiBuildResult result);
 
   PartController& part_;
   QThread thread_;
@@ -78,6 +80,7 @@ class AiController : public QObject {
   quint64 generation_ = 0;
   bool running_ = false;
   bool has_result_ = false;
+  bool live_preview_ = false;
   AiBuildResult result_;
   QStringList steps_;
   QString status_;

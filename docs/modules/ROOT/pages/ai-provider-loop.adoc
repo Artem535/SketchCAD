@@ -34,7 +34,8 @@ reflect-cpp: для каждого набора аргументов опред�
 применять такой call нельзя.
 
 Поддерживаются: `sketch_create`, `sketch_create_on_body`, `sketch_rectangle`,
-`sketch_circle`, `feature_extrude`, `feature_cut_through`, `feature_cut_depth`,
+`sketch_circle`, `sketch_line`, `sketch_polyline`, `sketch_arc`,
+`feature_extrude`, `feature_cut_through`, `feature_cut_depth`,
 `feature_fillet_all`, `feature_fillet_edges`.
 Ссылки на эскизы и тела символические; числовые feature ID модель не задаёт.
 
@@ -58,7 +59,9 @@ reflect-cpp: для каждого набора аргументов опред�
 . При ошибке сохраняет её в feedback и делает следующую попытку, пока не
    исчерпан `max_steps`.
 . Завершается по `done`, пустому ответу или лимиту; возвращает текст, ошибки,
-   число шагов и итоговое observation.
+   число шагов и итоговое observation. Приложение по умолчанию даёт 60 шагов;
+   исчерпание выставляет `step_limit_reached`, и панель показывает, что модель
+   неполная, вместо молчаливого результата.
 
 Агент не подтверждает и не коммитит модель сам: `ModelSession` остаётся
 рабочей копией, финальное принятие — отдельный шаг пользователя.

@@ -98,6 +98,7 @@ using AgentProgress = std::function<void(const AgentStep&)>;
 struct AgentResult {
   bool ok = false;
   bool done = false;
+  bool step_limit_reached = false;
   std::string text;
   std::vector<std::string> errors;
   int steps = 0;

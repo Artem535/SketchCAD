@@ -60,11 +60,18 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   теперь показывает `cad.error`, а не молчаливый пустой вид. Проверка без
   переменных окружения: `--part-smoke` вернул frames=1, grid=1, saved=1
   (`build/issue88-part-smoke.png`).
+* Живой 3D-предпросмотр и лимит шагов (#89): после каждого успешного tool call
+  текущий `PartDefinition` уходит в GUI и обновляет `CadView`; «Применить»
+  недоступна до завершения, ошибка/лимит отменяют частичную модель. Лимит — 60
+  шагов, при исчерпании `step_limit_reached` и явная ошибка. Промпт требует
+  шеститочечный `>` и все видимые элементы изображения. Реальный image smoke:
+  куб 40 мм, R4, Ø14, `>|` двумя полилиниями, 14 шагов, 56173.297 мм³
+  (`build/issue89-real-image2.log`).
 
 Последняя проверка 5 декабря: Release 383/383
-(`build/issue88-release.log`), Debug/Werror 383/383
-(`build/issue88-werror.log`), 2D 348/348 (`build/issue88-2d.log`),
-Antora (`build/issue88-docs.log`) и `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
+(`build/issue89-release.log`), Debug/Werror 383/383
+(`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),
+Antora (`build/issue89-docs.log`) и `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
 (`build/issue74b-edge-smoke.png`). Новый `--cube-smoke` собрал в реальном

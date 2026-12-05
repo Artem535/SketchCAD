@@ -392,6 +392,7 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
   std::vector<std::string> feedback;
   std::vector<ProviderMessage> history;
   bool unresolved_failure = false;
+  bool completed = false;
   int tool_step = 0;
   for (int step = 0; step < max_steps; ++step) {
     ProviderRequest request{goal, observation_json(session_.observe(geometry_)),
@@ -489,11 +490,15 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
     }
     if (failed) unresolved_failure = true;
     else if (!response.calls.empty()) unresolved_failure = false;
-    if (!failed && (response.done || response.calls.empty())) break;
+    if (!failed && (response.done || response.calls.empty())) {
+      completed = response.done;
+      break;
+    }
     if (failed && step + 1 >= max_steps) break;
     if (!failed && response.calls.empty() && !response.done)
       feedback.push_back("provider returned no calls and no completion");
   }
+  result.step_limit_reached = !completed && result.steps >= max_steps;
   result.observation = session_.observe(geometry_);
   result.ok = result.done && !unresolved_failure &&
               !session_.definition().features.empty() &&

@@ -480,12 +480,16 @@ bool PartController::edit_sketch(const QString& id) {
 bool PartController::begin_ai_preview(
     const sketchcad::PartDefinition& definition, std::string label) {
   if (!sketchcad::valid_part_definition(definition)) return false;
-  controller_.prepare_file_operation();
+  // Live updates reuse the same preview: only the first entry prepares the
+  // file operation and records the document revision.
+  if (!previewing_ || !preview_ai_) {
+    controller_.prepare_file_operation();
+    preview_revision_ = document_.revision();
+    preview_cut_ = false;
+    preview_bounded_cut_ = false;
+    preview_fillet_ = false;
+  }
   candidate_definition_ = definition;
-  preview_revision_ = document_.revision();
-  preview_cut_ = false;
-  preview_bounded_cut_ = false;
-  preview_fillet_ = false;
   preview_ai_ = true;
   preview_label_ = std::move(label);
   previewing_ = true;

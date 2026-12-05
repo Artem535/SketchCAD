@@ -105,6 +105,7 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(item("aiRun")->isEnabled());
     QVERIFY(item("aiPickImage"));
     QVERIFY(item("aiPasteImage"));
+    QVERIFY(item("aiApply"));
     QVERIFY(item("aiClose"));
     click("openAi");
     QTRY_VERIFY(!ai_panel->property("visible").toBool());

@@ -841,7 +841,7 @@ Rectangle {
                 Button {
                     objectName: "aiApply"
                     text: qsTr("Применить")
-                    visible: typeof ai !== "undefined" && ai.previewing
+                    visible: typeof ai !== "undefined" && ai.previewing && !ai.running
                     enabled: typeof ai !== "undefined" && ai.can_apply
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -851,8 +851,10 @@ Rectangle {
                     }
                 }
                 Label {
-                    visible: typeof ai !== "undefined" && ai.previewing
-                    text: qsTr("Модель показана за панелью. Закройте панель, чтобы увидеть её в 3D.")
+                    visible: typeof ai !== "undefined" && (ai.previewing || ai.running)
+                    text: typeof ai !== "undefined" && ai.running
+                          ? qsTr("3D-модель обновляется по ходу сборки.")
+                          : qsTr("Модель показана в 3D. Применение — один Undo.")
                     color: pane.mutedC
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
@@ -863,10 +865,10 @@ Rectangle {
                     text: qsTr("Шаги модели")
                     color: pane.mutedC
                     font.pixelSize: 13
-                    visible: typeof ai !== "undefined" && ai.steps.length > 0
+                    visible: typeof ai !== "undefined" && !ai.running && ai.steps.length > 0
                 }
                 Column {
-                    visible: typeof ai !== "undefined" && ai.steps.length > 0
+                    visible: typeof ai !== "undefined" && !ai.running && ai.steps.length > 0
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: 2

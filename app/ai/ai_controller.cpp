@@ -100,7 +100,8 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       default_ai_base_url().toStdString()};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   sketchcad::ModelSession session;
-  const auto on_step = [this, generation](const sketchcad::AgentStep& step) {
+  const auto on_step = [this, generation, &session](
+                           const sketchcad::AgentStep& step) {
     QString line = QString::number(step.step) + QStringLiteral(". ") +
                    QString::fromStdString(step.tool);
     QString arguments = QString::fromStdString(step.arguments);
@@ -114,14 +115,27 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       line += QStringLiteral("  ✗ ") + QString::fromStdString(step.error);
     }
     emit progress(generation, line);
+    if (step.ok) {
+      AiBuildResult partial;
+      partial.ok = true;
+      partial.definition = session.definition();
+      emit preview(generation, std::move(partial));
+    }
   };
+  constexpr int kMaxAgentSteps = 60;
   sketchcad::AiModelAgent agent(provider, session, check_geometry, on_step);
-  const auto outcome = agent.run(goal.toStdString(), 40, std::move(images));
+  const auto outcome = agent.run(goal.toStdString(), kMaxAgentSteps,
+                                 std::move(images));
   result.ok = outcome.ok;
   result.done = outcome.done;
   result.text = QString::fromStdString(outcome.text);
   for (const auto& error : outcome.errors)
     result.errors << QString::fromStdString(error);
+  if (outcome.step_limit_reached)
+    result.errors << QStringLiteral(
+                         "Достигнут лимит шагов AI (%1). Модель неполная; "
+                         "упростите запрос или повторите сборку.")
+                         .arg(kMaxAgentSteps);
   result.definition = session.definition();
   result.observation = outcome.observation;
   emit finished(generation, std::move(result));
@@ -137,6 +151,8 @@ AiController::AiController(PartController& part, QObject* parent)
           Qt::QueuedConnection);
   connect(worker_, &AiWorker::progress, this, &AiController::progress,
           Qt::QueuedConnection);
+  connect(worker_, &AiWorker::preview, this, &AiController::preview,
+          Qt::QueuedConnection);
   thread_.start();
 }
 
@@ -150,7 +166,7 @@ bool AiController::previewing() const {
 }
 
 bool AiController::can_apply() const {
-  return previewing() && part_.can_confirm();
+  return !running_ && previewing() && part_.can_confirm();
 }
 
 QVariantList AiController::features() const {
@@ -174,6 +190,7 @@ void AiController::run(const QString& goal, const QString& image_path) {
   }
   running_ = true;
   has_result_ = false;
+  live_preview_ = false;
   result_ = {};
   steps_.clear();
   error_.clear();
@@ -194,12 +211,22 @@ void AiController::progress(quint64 generation, const QString& line) {
   emit changed();
 }
 
+void AiController::preview(quint64 generation, AiBuildResult result) {
+  if (generation != generation_ || !running_) return;
+  if (part_.begin_ai_preview(result.definition)) {
+    live_preview_ = true;
+    emit changed();
+  }
+}
+
 void AiController::finished(quint64 generation, AiBuildResult result) {
   if (generation != generation_) return;
   running_ = false;
   result_ = std::move(result);
   has_result_ = true;
   if (!result_.ok) {
+    if (live_preview_ && part_.previewing()) part_.cancel();
+    live_preview_ = false;
     error_ = result_.errors.join(QStringLiteral("\n"));
     if (error_.isEmpty()) error_ = QStringLiteral("AI build failed");
     qWarning().noquote() << "AI build failed:" << error_;
@@ -214,6 +241,7 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
     error_ = part_.error();
     status_ = QStringLiteral("Не удалось показать предпросмотр");
   }
+  live_preview_ = false;
   emit changed();
 }
 
@@ -251,6 +279,7 @@ void AiController::cancel() {
     ++generation_;
     running_ = false;
   }
+  live_preview_ = false;
   status_ = QStringLiteral("Отменено");
   error_.clear();
   emit changed();

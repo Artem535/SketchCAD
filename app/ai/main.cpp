@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
       goal.empty()
           ? "Build a 60x40x16 plate with a centered diameter 12 through hole."
           : goal,
-      40, std::move(images));
+      60, std::move(images));
 
   std::printf("ai_smoke: ok=%d done=%d steps=%d features=%zu errors=%zu\n",
               result.ok ? 1 : 0, result.done ? 1 : 0, result.steps,
