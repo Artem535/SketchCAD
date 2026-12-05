@@ -1,5 +1,9 @@
 #include "ai_controller.h"
 
+#include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
+
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -36,13 +40,49 @@ sketchcad::GeometryCheck check_geometry(
 
 }  // namespace
 
-void AiWorker::run(const QString& goal, quint64 generation) {
+void AiWorker::run(const QString& goal, const QString& image_path,
+                   quint64 generation) {
   AiBuildResult result;
   const auto key = load_ai_key();
   if (key.isEmpty()) {
     result.errors << "AI key is not configured";
     emit finished(generation, std::move(result));
     return;
+  }
+  std::vector<std::string> images;
+  if (!image_path.trimmed().isEmpty()) {
+    QFile file(image_path);
+    if (!file.open(QIODevice::ReadOnly)) {
+      result.errors << "Cannot read the attached image";
+      emit finished(generation, std::move(result));
+      return;
+    }
+    if (file.size() > 8 * 1024 * 1024) {
+      result.errors << "Attached image is larger than 8 MiB";
+      emit finished(generation, std::move(result));
+      return;
+    }
+    const QFileInfo info(image_path);
+    const auto suffix = info.suffix().toLower();
+    QString mime;
+    if (suffix == "png") mime = "image/png";
+    else if (suffix == "jpg" || suffix == "jpeg") mime = "image/jpeg";
+    else if (suffix == "webp") mime = "image/webp";
+    else if (suffix == "bmp") mime = "image/bmp";
+    if (mime.isEmpty()) {
+      result.errors << "Unsupported image format (use PNG, JPEG, WebP or BMP)";
+      emit finished(generation, std::move(result));
+      return;
+    }
+    QImageReader reader(image_path);
+    if (!reader.canRead()) {
+      result.errors << "The attached file is not a readable image";
+      emit finished(generation, std::move(result));
+      return;
+    }
+    const QByteArray bytes = file.readAll();
+    images.push_back(("data:" + mime.toStdString() + ";base64," +
+                      bytes.toBase64().toStdString()));
   }
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
@@ -66,7 +106,7 @@ void AiWorker::run(const QString& goal, quint64 generation) {
     emit progress(generation, line);
   };
   sketchcad::AiModelAgent agent(provider, session, check_geometry, on_step);
-  const auto outcome = agent.run(goal.toStdString(), 20);
+  const auto outcome = agent.run(goal.toStdString(), 20, std::move(images));
   result.ok = outcome.ok;
   result.done = outcome.done;
   result.text = QString::fromStdString(outcome.text);
@@ -113,7 +153,7 @@ QVariantList AiController::features() const {
   return rows;
 }
 
-void AiController::run(const QString& goal) {
+void AiController::run(const QString& goal, const QString& image_path) {
   if (running_ || goal.trimmed().isEmpty()) return;
   if (load_ai_key().isEmpty()) {
     error_ = QStringLiteral(
@@ -132,6 +172,7 @@ void AiController::run(const QString& goal) {
   emit changed();
   QMetaObject::invokeMethod(worker_, "run", Qt::QueuedConnection,
                             Q_ARG(QString, goal),
+                            Q_ARG(QString, image_path),
                             Q_ARG(quint64, generation));
 }
 

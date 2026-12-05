@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Window
+import QtQuick.Dialogs
 import SketchCAD.Spike 1.0
 
 // Part mode: the real OCCT body with a numeric height preview (part-workflow.adoc).
@@ -19,12 +20,19 @@ Rectangle {
     readonly property string selectedConstruction: selectedFeature ? selectedFeature.kind : "sketch"
     property bool wasPreviewing: false
     property bool aiOpen: false
+    property string aiImagePath: ""
     property string edgeHint: ""
     property var theme: null
     Timer {
         id: edgeHintTimer
         interval: 2600
         onTriggered: pane.edgeHint = ""
+    }
+    FileDialog {
+        id: aiImageDialog
+        title: qsTr("Изображение для AI")
+        nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)")]
+        onAccepted: pane.aiImagePath = selectedFile
     }
     // Guards: the pane is created before Main.qml assigns `theme` in onLoaded,
     // so raw `theme.x` bindings would throw once and be cancelled.
@@ -690,12 +698,36 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     Button {
+                        objectName: "aiPickImage"
+                        text: qsTr("Изображение")
+                        enabled: typeof ai !== "undefined" && !ai.running
+                        onClicked: aiImageDialog.open()
+                    }
+                    Label {
+                        objectName: "aiImageName"
+                        visible: pane.aiImagePath.length > 0
+                        text: pane.aiImagePath.substring(pane.aiImagePath.lastIndexOf("/") + 1)
+                        color: pane.mutedC
+                        elide: Text.ElideMiddle
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                    }
+                    Button {
+                        objectName: "aiClearImage"
+                        text: qsTr("Убрать")
+                        visible: pane.aiImagePath.length > 0
+                        onClicked: pane.aiImagePath = ""
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
                         objectName: "aiRun"
                         text: qsTr("Собрать")
                         enabled: typeof ai !== "undefined" && !ai.running
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        onClicked: ai.run(aiGoal.text)
+                        onClicked: ai.run(aiGoal.text, pane.aiImagePath)
                     }
                     Button {
                         objectName: "aiClearPreview"

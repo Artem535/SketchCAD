@@ -26,7 +26,8 @@ Q_DECLARE_METATYPE(AiBuildResult)
 class AiWorker : public QObject {
   Q_OBJECT
  public:
-  Q_INVOKABLE void run(const QString& goal, quint64 generation);
+  Q_INVOKABLE void run(const QString& goal, const QString& image_path,
+                       quint64 generation);
 
  signals:
   void finished(quint64 generation, AiBuildResult result);
@@ -57,7 +58,8 @@ class AiController : public QObject {
   QVariantList features() const;
   QStringList steps() const { return steps_; }
 
-  Q_INVOKABLE void run(const QString& goal);
+  Q_INVOKABLE void run(const QString& goal,
+                       const QString& image_path = QString{});
   Q_INVOKABLE void apply();
   Q_INVOKABLE void cancel();
 

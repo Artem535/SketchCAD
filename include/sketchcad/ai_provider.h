@@ -32,17 +32,20 @@ struct ProviderMessage {
 struct ProviderRequest {
   ProviderRequest(std::string request_goal, std::string observation,
                   std::string schema, std::vector<std::string> request_feedback,
-                  std::vector<ProviderMessage> request_history = {})
+                  std::vector<ProviderMessage> request_history = {},
+                  std::vector<std::string> request_images = {})
       : goal(std::move(request_goal)),
         observation_json(std::move(observation)),
         tool_schema_json(std::move(schema)),
         feedback(std::move(request_feedback)),
-        history(std::move(request_history)) {}
+        history(std::move(request_history)),
+        images(std::move(request_images)) {}
   std::string goal;
   std::string observation_json;
   std::string tool_schema_json;
   std::vector<std::string> feedback;
   std::vector<ProviderMessage> history;
+  std::vector<std::string> images;
 };
 
 struct ProviderResponse {
@@ -105,7 +108,8 @@ class AiModelAgent {
  public:
   AiModelAgent(AiProvider& provider, ModelSession& session,
                GeometryValidator validator = {}, AgentProgress progress = {});
-  AgentResult run(std::string goal, int max_steps = 16);
+  AgentResult run(std::string goal, int max_steps = 16,
+                  std::vector<std::string> images = {});
 
  private:
   AiProvider& provider_;

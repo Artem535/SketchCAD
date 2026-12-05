@@ -85,6 +85,25 @@ TEST(OpenAiCompatibleProvider, UsesConfiguredBaseUrlAndModel) {
             std::string::npos);
 }
 
+TEST(OpenAiCompatibleProvider, SendsImageContentPartAndKeepsKeyOut) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"sk-test-secret", "vision-model",
+                                "https://gateway.example/v1"};
+  OpenAiCompatibleProvider provider(config, transport);
+  auto input = request();
+  input.images = {"data:image/png;base64,AAAA"};
+  const auto response = provider.complete(input);
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_NE(transport.body.find("\"type\":\"text\""), std::string::npos);
+  EXPECT_NE(transport.body.find("\"type\":\"image_url\""),
+            std::string::npos);
+  EXPECT_NE(transport.body.find("data:image/png;base64,AAAA"),
+            std::string::npos);
+  EXPECT_NE(transport.body.find("\"content\":"), std::string::npos);
+  EXPECT_EQ(transport.body.find("sk-test-secret"), std::string::npos);
+}
+
 TEST(OpenAiCompatibleProvider, StopWithoutCallsCompletes) {
   FakeTransport transport;
   transport.response = {200, stop_response(), {}};

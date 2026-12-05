@@ -317,7 +317,8 @@ AiModelAgent::AiModelAgent(AiProvider& provider, ModelSession& session,
       validator_(std::move(validator)),
       progress_(std::move(progress)) {}
 
-AgentResult AiModelAgent::run(std::string goal, int max_steps) {
+AgentResult AiModelAgent::run(std::string goal, int max_steps,
+                              std::vector<std::string> images) {
   AgentResult result;
   std::vector<std::string> feedback;
   std::vector<ProviderMessage> history;
@@ -325,7 +326,7 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps) {
   int tool_step = 0;
   for (int step = 0; step < max_steps; ++step) {
     ProviderRequest request{goal, observation_json(session_.observe(geometry_)),
-                            tool_schema_json(), feedback, history};
+                            tool_schema_json(), feedback, history, images};
     auto response = provider_.complete(request);
     ++result.steps;
     result.text = response.text;

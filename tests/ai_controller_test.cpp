@@ -58,6 +58,18 @@ class AiControllerTest : public QObject {
     QVERIFY(sketch.document().part_definition());
   }
 
+  void invalid_image_fails_before_network() {
+    qputenv("AI_API_KEY", "dummy");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ai.run(QStringLiteral("Build a plate"), QStringLiteral("/missing/image.png"));
+    QTRY_VERIFY(!ai.running());
+    QVERIFY(ai.error().contains(QStringLiteral("image"), Qt::CaseInsensitive));
+    QVERIFY(!part.previewing());
+    qunsetenv("AI_API_KEY");
+  }
+
   void empty_ai_run_is_a_noop() {
     SketchController sketch;
     PartController part(sketch);

@@ -23,7 +23,7 @@ struct ChatToolCallWire {
 
 struct ChatMessageWire {
   rfl::Field<"role", std::string> role;
-  rfl::Field<"content", std::optional<std::string>> content;
+  rfl::Field<"content", std::optional<rfl::Generic>> content;
   rfl::Field<"tool_calls", std::optional<std::vector<ChatToolCallWire>>> tool_calls;
   rfl::Field<"tool_call_id", std::optional<std::string>> tool_call_id;
 };
@@ -121,24 +121,43 @@ std::string observation_content(const ProviderRequest& request) {
   return content;
 }
 
+std::optional<rfl::Generic> text_content(const std::string& text) {
+  return std::optional<rfl::Generic>(rfl::Generic(text));
+}
+
+std::optional<rfl::Generic> goal_content(const ProviderRequest& request) {
+  if (request.images.empty()) return text_content("Goal:\n" + request.goal);
+  rfl::Generic::Array parts;
+  rfl::Generic::Object text_part;
+  text_part.insert(std::string("type"), rfl::Generic("text"));
+  text_part.insert(std::string("text"), rfl::Generic("Goal:\n" + request.goal));
+  parts.emplace_back(rfl::Generic(text_part));
+  for (const auto& image : request.images) {
+    rfl::Generic::Object image_url;
+    image_url.insert(std::string("url"), rfl::Generic(image));
+    rfl::Generic::Object image_part;
+    image_part.insert(std::string("type"), rfl::Generic("image_url"));
+    image_part.insert(std::string("image_url"), rfl::Generic(image_url));
+    parts.emplace_back(rfl::Generic(image_part));
+  }
+  return std::optional<rfl::Generic>(rfl::Generic(parts));
+}
+
 std::vector<ChatMessageWire> chat_messages(const ProviderRequest& request) {
   std::vector<ChatMessageWire> messages;
+  messages.push_back({"system", text_content(system_prompt()), std::nullopt,
+                      std::nullopt});
   messages.push_back(
-      {"system", std::optional<std::string>(system_prompt()), std::nullopt,
-       std::nullopt});
-  messages.push_back(
-      {"user", std::optional<std::string>("Goal:\n" + request.goal),
-       std::nullopt, std::nullopt});
+      {"user", goal_content(request), std::nullopt, std::nullopt});
   for (const auto& message : request.history) {
     if (message.role == "assistant") {
       std::vector<ChatToolCallWire> calls;
       for (const auto& call : message.tool_calls)
         calls.push_back({call.id, "function",
                          ChatFunctionCall{call.name, call.arguments_json}});
-      const std::optional<std::string> content =
-          message.content.empty()
-              ? std::nullopt
-              : std::optional<std::string>(message.content);
+      const auto content = message.content.empty()
+                               ? std::nullopt
+                               : text_content(message.content);
       messages.push_back({"assistant", content,
                           calls.empty()
                               ? std::nullopt
@@ -146,12 +165,11 @@ std::vector<ChatMessageWire> chat_messages(const ProviderRequest& request) {
                                     std::move(calls)),
                           std::nullopt});
     } else if (message.role == "tool") {
-      messages.push_back({"tool", std::optional<std::string>(message.content),
-                          std::nullopt, message.tool_call_id});
+      messages.push_back({"tool", text_content(message.content), std::nullopt,
+                          message.tool_call_id});
     }
   }
-  messages.push_back({"user",
-                      std::optional<std::string>(observation_content(request)),
+  messages.push_back({"user", text_content(observation_content(request)),
                       std::nullopt, std::nullopt});
   return messages;
 }
