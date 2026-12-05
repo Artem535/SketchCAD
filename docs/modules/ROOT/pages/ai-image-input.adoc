@@ -24,8 +24,9 @@ tool calls. Изображение — вход для модели, а не и�
 * Модель обязана явно указать неопределённые размеры; изображение не является
   доказательством точных размеров. Пользователь подтверждает предпросмотр.
 * Если выбранная модель/endpoint не поддерживает vision, ошибка провайдера
-  показывается без изменения документа. DeepSeek `deepseek-chat` — текстовая
-  модель; для изображений нужен vision-capable OpenAI-compatible endpoint/model.
+  показывается без изменения документа. Проверенный DeepSeek API принял
+  `image_url` и построил модель по изображению; для другого endpoint-а
+  vision-возможность остаётся его свойством.
 
 == Техническая граница
 
@@ -45,8 +46,8 @@ tool calls. Изображение — вход для модели, а не и�
 . Неподдерживаемый формат/слишком большой/нечитаемый файл дают ошибку без запроса.
 . QML: кнопка выбора, имя файла, очистка, run передаёт путь; панель парсится в 2D.
 . Release/Debug-Werror, 2D core/QML, Antora и diff checks.
-. Реальный vision smoke зависит от доступной модели; DeepSeek text-only
-   документируется как ограничение.
+. Реальный image smoke с DeepSeek API и `cube-reference.png` строит модель;
+   отсутствие размеров на изображении остаётся ограничением, не ошибкой.
 
 == Execution record
 
@@ -59,8 +60,12 @@ Full Release 381/381 (`build/issue86-release-final.log`), Debug/Werror 381/381
 (`build/issue86-2d-final.log`), Antora (`build/issue86-docs.log`) and
 `git diff --check`.
 
-The real vision smoke was not run: `deepseek-chat` is a text-only model and no
-vision-capable OpenAI-compatible endpoint/model was configured. The attachment
-path is therefore verified through fake transport and controller error tests,
-not by a real image-to-model run. No GUI window was launched after the owner's
-request; manual file-dialog acceptance remains pending.
+The real image smoke was run through the DeepSeek API with
+`docs/modules/ROOT/images/cube-reference.png`. The model read the image, chose
+proportions where dimensions were absent, and built a rounded cube with a side
+hole and a three-cut top ">|" sign: 20 mm cube, R2 all-edge fillet, Ø6 side
+hole, 1 mm engraving, volume 7199.209 mm3, one valid solid, 0 errors
+(`build/issue86-real-image.log`, 40-step limit). A first run chose a 40 mm cube
+and a different sign decomposition; dimensions from an image are not unique, so
+the user must review the preview. Manual file-dialog acceptance and Android
+remain pending; no GUI window was launched after the owner request.

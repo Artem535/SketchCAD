@@ -87,7 +87,7 @@ P1-фундамент (сессия, инструменты, observation, accept
 OpenAI-compatible провайдер, геометрическая валидация в цикле и AI-панель
 предпросмотра реализованы локально; реальный DeepSeek smoke собрал пластину и
 куб. UI-срез и вложение изображений ещё не закоммичены; следующий шаг —
-vision-модель/endpoint, стриминг и Android/касания. Границы и этапы:
+стриминг, ручная UI-проверка вложения и Android/касания. Границы и этапы:
 xref:ai-layer-plan.adoc[], P1: xref:ai-model-builder-foundation.adoc[], P2:
 xref:ai-provider-loop.adoc[], provider: xref:ai-openai-provider.adoc[].
 
