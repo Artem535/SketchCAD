@@ -132,6 +132,11 @@ TEST(AiProvider, ParsesEveryToolCall) {
   EXPECT_EQ(extrusion->name, "B1");
   EXPECT_DOUBLE_EQ(extrusion->height, 10);
 
+  auto anonymous = parse_tool_call("feature.extrude",
+                                   R"({"sketch":"S1","height":10})");
+  ASSERT_TRUE(anonymous.ok) << anonymous.error;
+  EXPECT_TRUE(std::get<ExtrudeTool>(*anonymous.tool).name.empty());
+
   auto through = parse_tool_call("feature.cut_through",
                                  R"({"sketch":"S2","name":"C1"})");
   ASSERT_TRUE(through.ok) << through.error;
@@ -168,7 +173,9 @@ TEST(AiProvider, RejectsMalformedCalls) {
            {"sketch.rectangle",
             R"({"sketch":"S1","x":0,"y":0,"width":-1,"height":4})"},
            {"feature.fillet_edges",
-            R"({"radius":2,"edges":[[0,0,0,0,0]]})"}}) {
+            R"({"radius":2,"edges":[[0,0,0,0,0]]})"},
+           {"feature.extrude",
+            R"({"sketch":"S1","height":10,"unexpected":1})"}}) {
     const auto parsed = parse_tool_call(name, json);
     EXPECT_FALSE(parsed.ok) << name << " " << json;
     EXPECT_FALSE(parsed.error.empty());
