@@ -3,6 +3,7 @@
 ** xref:scope-0.1.adoc[Scope 0.1]
 ** xref:scope-1.0.adoc[Scope 1.0]
 ** xref:roadmap.adoc[Roadmap]
+** xref:competitive-gap-solidcraft.adoc[Competitive gap: SolidCraft and three sprints]
 ** xref:ai-layer-plan.adoc[AI layer plan (post-1.0)]
 ** xref:ai-model-builder-foundation.adoc[P1: AI model-builder foundation]
 ** xref:ai-provider-loop.adoc[P2: AI provider and model-build loop]
