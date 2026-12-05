@@ -1,3 +1,4 @@
+#include "sketchcad/ai_provider.h"
 #include "sketchcad/model_builder.h"
 #include "sketchcad/part_rebuild.h"
 
@@ -39,6 +40,16 @@ ModelSession make_cube_with_side_hole_and_engraving() {
   EXPECT_TRUE(session.apply(CutDepthTool{"S3", "C2", 1}).ok);
   return session;
 }
+
+class ScriptedProvider final : public AiProvider {
+ public:
+  explicit ScriptedProvider(ProviderResponse response)
+      : response_(std::move(response)) {}
+  ProviderResponse complete(const ProviderRequest&) override { return response_; }
+
+ private:
+  ProviderResponse response_;
+};
 
 GeometryObservation geometry_of(const PartBuild& build) {
   return {build.body.volume, build.body.bounds, 1};
@@ -104,6 +115,41 @@ TEST(ModelBuilderGeometry, RoundedCubeWithSideHoleBuildsOneBody) {
   ASSERT_TRUE(session.commit(document, "AI cube"));
   ASSERT_TRUE(document.undo());
   EXPECT_FALSE(document.part_definition());
+}
+
+TEST(ModelBuilderGeometry, MockAgentBuildsRoundedCubeForAcceptance) {
+  ProviderResponse response;
+  response.done = true;
+  response.text = "cube complete";
+  response.calls = {
+      {"sketch.create",
+       R"({"name":"S1","support":{"kind":"plane","plane":"xy"}})"},
+      {"sketch.rectangle",
+       R"({"sketch":"S1","x":0,"y":0,"width":30,"height":30})"},
+      {"feature.extrude", R"({"sketch":"S1","height":30,"name":"B1"})"},
+      {"feature.fillet_all", R"({"radius":3,"name":"F1"})"},
+      {"sketch.create",
+       R"({"name":"S2","support":{"kind":"body","body":"F1","face":"right"}})"},
+      {"sketch.circle", R"({"sketch":"S2","x":0,"y":0,"radius":6})"},
+      {"feature.cut_through", R"({"sketch":"S2","name":"C1"})"},
+      {"sketch.create",
+       R"({"name":"S3","support":{"kind":"body","body":"C1","face":"top"}})"},
+      {"sketch.circle", R"({"sketch":"S3","x":0,"y":0,"radius":4})"},
+      {"feature.cut_depth", R"({"sketch":"S3","depth":1,"name":"C2"})"},
+  };
+  ScriptedProvider provider(std::move(response));
+  ModelSession session;
+  AiModelAgent agent(provider, session);
+  const auto result = agent.run("rounded cube with a side hole and top engraving");
+  ASSERT_TRUE(result.ok) << result.text;
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
+  const auto& body = std::get<PartBuild>(built).body;
+  EXPECT_GT(body.volume, 20000.0);
+  EXPECT_LT(body.volume, 27000.0);
+  EXPECT_NEAR(body.bounds[3], 30, 1e-6);
+  EXPECT_NEAR(body.bounds[4], 30, 1e-6);
+  EXPECT_NEAR(body.bounds[5], 30, 1e-6);
 }
 
 }  // namespace
