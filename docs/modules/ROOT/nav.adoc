@@ -8,6 +8,7 @@
 ** xref:ai-provider-loop.adoc[P2: AI provider and model-build loop]
 ** xref:ai-openai-provider.adoc[P2: OpenAI-compatible provider]
 ** xref:ai-preview-ui.adoc[P2: AI preview and acceptance UI]
+** xref:ai-image-input.adoc[P2: AI image input]
 ** xref:decision-log.adoc[Decision Log]
 ** xref:backlog-0.1.adoc[Backlog 0.1]
 ** xref:licensing.adoc[Licensing package]

@@ -1,0 +1,66 @@
+= P2: изображение в AI-запросе
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/86[#86].
+Связано с xref:ai-preview-ui.adoc[] и xref:ai-openai-provider.adoc[].
+
+== Назначение
+
+Позволить приложить изображение к запросу AI-панели, чтобы vision-модель
+предложила размеры/контур, а детерминированный агент построил модель обычными
+tool calls. Изображение — вход для модели, а не источник геометрии: всё
+по-прежнему проходит через эскизы, операции и OCCT-валидацию.
+
+== Поведение
+
+* В AI-панели есть «Изображение»: выбор PNG/JPEG/WebP/BMP, имя файла,
+  «Убрать».
+* Один файл на запрос; размер ограничен (8 MiB), неподдерживаемый формат и
+  ошибка чтения показываются в панели.
+* Файл кодируется в `data:image/...;base64,...` и передаётся в
+  OpenAI-compatible user-сообщение как `image_url` content part.
+* Ключ и изображение не пишутся в проект, логи и ошибки; в запрос уходит только
+  выбранный файл.
+* Без изображения запрос остаётся текстовым и совместим с текущими провайдерами.
+* Модель обязана явно указать неопределённые размеры; изображение не является
+  доказательством точных размеров. Пользователь подтверждает предпросмотр.
+* Если выбранная модель/endpoint не поддерживает vision, ошибка провайдера
+  показывается без изменения документа. DeepSeek `deepseek-chat` — текстовая
+  модель; для изображений нужен vision-capable OpenAI-compatible endpoint/model.
+
+== Техническая граница
+
+* `ProviderRequest.images` — data URL список; `AiModelAgent::run` передаёт его в
+  каждый запрос.
+* `ChatMessageWire.content` — `rfl::Generic`: строка для текста или массив
+  `{"type":"text"}` + `{"type":"image_url","image_url":{"url":...}}`.
+* `AiController::run(goal, image_path)` кодирует файл в worker thread и передаёт
+  data URL агенту.
+* QML: FileDialog, имя файла, очистка; вызов run с путём.
+* Лимит 8 MiB и проверка MIME; base64 не логируется.
+
+== Критерии приёмки
+
+. Fake transport видит текстовый content part и image_url с data URL; ключ не в body.
+. Запрос без изображения остаётся строковым content.
+. Неподдерживаемый формат/слишком большой/нечитаемый файл дают ошибку без запроса.
+. QML: кнопка выбора, имя файла, очистка, run передаёт путь; панель парсится в 2D.
+. Release/Debug-Werror, 2D core/QML, Antora и diff checks.
+. Реальный vision smoke зависит от доступной модели; DeepSeek text-only
+   документируется как ограничение.
+
+== Execution record
+
+Execution, 5 December 2026. GREEN: OpenAI-compatible provider 8/8 includes a
+text-only request plus an image request with `image_url` and a data URL, with the
+key absent from the body. AiController 5/5 includes an invalid image path failing
+before any network call. QML panel exposes the image picker/clear controls.
+Full Release 381/381 (`build/issue86-release-final.log`), Debug/Werror 381/381
+(`build/issue86-werror-final.log`), 2D provider+AI+ModelBuilder+QML 27/27
+(`build/issue86-2d-final.log`), Antora (`build/issue86-docs.log`) and
+`git diff --check`.
+
+The real vision smoke was not run: `deepseek-chat` is a text-only model and no
+vision-capable OpenAI-compatible endpoint/model was configured. The attachment
+path is therefore verified through fake transport and controller error tests,
+not by a real image-to-model run. No GUI window was launched after the owner's
+request; manual file-dialog acceptance remains pending.

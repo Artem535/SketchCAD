@@ -44,11 +44,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   повторная попытка модели (#84).
 * AI-панель в режиме «Деталь»: цель, фоновая сборка, live-лог шагов, ошибки,
   3D-предпросмотр, «Применить»/«Отменить»; применение — один Undo (#85).
+* Вложение изображения в AI-запрос: file dialog, data URL в OpenAI-compatible
+  content parts, лимит 8 MiB и ошибки до сети (#86). Нужен vision-capable
+  endpoint; `deepseek-chat` текстовая.
 
-Последняя проверка 5 декабря: Release 380/380
-(`build/issue85-release-final2.log`), Debug/Werror 380/380
-(`build/issue85-werror-final2.log`), 2D provider+AI+ModelBuilder+QML 26/26
-(`build/issue85-2d-final.log`), Antora (`build/issue85-docs.log`) и
+Последняя проверка 5 декабря: Release 381/381
+(`build/issue86-release-final.log`), Debug/Werror 381/381
+(`build/issue86-werror-final.log`), 2D provider+AI+ModelBuilder+QML 27/27
+(`build/issue86-2d-final.log`), Antora (`build/issue86-docs.log`) и
 `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
@@ -83,7 +86,8 @@ P1-фундамент (сессия, инструменты, observation, accept
 (JSON schema, parser, mock provider, agent loop) и универсальный
 OpenAI-compatible провайдер, геометрическая валидация в цикле и AI-панель
 предпросмотра реализованы локально; реальный DeepSeek smoke собрал пластину и
-куб. UI-срез ещё не закоммичен; следующий шаг — стриминг и Android/касания. Границы и этапы:
+куб. UI-срез и вложение изображений ещё не закоммичены; следующий шаг —
+vision-модель/endpoint, стриминг и Android/касания. Границы и этапы:
 xref:ai-layer-plan.adoc[], P1: xref:ai-model-builder-foundation.adoc[], P2:
 xref:ai-provider-loop.adoc[], provider: xref:ai-openai-provider.adoc[].
 
