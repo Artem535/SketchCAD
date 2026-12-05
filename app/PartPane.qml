@@ -21,6 +21,7 @@ Rectangle {
     property bool wasPreviewing: false
     property bool aiOpen: false
     property string aiImagePath: ""
+    property string aiImageHint: ""
     property string edgeHint: ""
     property var theme: null
     Timer {
@@ -697,6 +698,16 @@ Rectangle {
                     wrapMode: TextEdit.Wrap
                     placeholderText: qsTr("Например: пластина 60×40×16 с отверстием Ø12 по центру")
                     text: qsTr("Пластина 60×40×16 мм с центральным отверстием Ø12 насквозь")
+                    Keys.onPressed: (event) => {
+                        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
+                            const path = ai.clipboard_image_path()
+                            if (path.length > 0) {
+                                pane.aiImagePath = path
+                                pane.aiImageHint = ""
+                                event.accepted = true
+                            }
+                        }
+                    }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -706,9 +717,26 @@ Rectangle {
                         enabled: typeof ai !== "undefined" && !ai.running
                         onClicked: aiImageDialog.open()
                     }
+                    Button {
+                        objectName: "aiPasteImage"
+                        text: qsTr("Вставить")
+                        enabled: typeof ai !== "undefined" && !ai.running
+                        onClicked: {
+                            const path = ai.clipboard_image_path()
+                            if (path.length > 0) {
+                                pane.aiImagePath = path
+                                pane.aiImageHint = ""
+                            } else {
+                                pane.aiImageHint = qsTr("В буфере нет изображения")
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: pane.aiImagePath.length > 0
                     Label {
                         objectName: "aiImageName"
-                        visible: pane.aiImagePath.length > 0
                         text: pane.aiImagePath.substring(pane.aiImagePath.lastIndexOf("/") + 1)
                         color: pane.mutedC
                         elide: Text.ElideMiddle
@@ -718,9 +746,21 @@ Rectangle {
                     Button {
                         objectName: "aiClearImage"
                         text: qsTr("Убрать")
-                        visible: pane.aiImagePath.length > 0
-                        onClicked: pane.aiImagePath = ""
+                        onClicked: {
+                            pane.aiImagePath = ""
+                            pane.aiImageHint = ""
+                        }
                     }
+                }
+                Label {
+                    objectName: "aiImageHint"
+                    visible: pane.aiImageHint.length > 0
+                    text: pane.aiImageHint
+                    color: pane.mutedC
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                 }
                 Image {
                     objectName: "aiImagePreview"

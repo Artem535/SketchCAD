@@ -1,9 +1,14 @@
 #include "ai_controller.h"
 
+#include <QClipboard>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QImage>
 #include <QImageReader>
+#include <QTemporaryFile>
 #include <QUrl>
 
 #include <algorithm>
@@ -210,6 +215,23 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
     status_ = QStringLiteral("Не удалось показать предпросмотр");
   }
   emit changed();
+}
+
+bool AiController::has_clipboard_image() const {
+  const auto* clipboard = QGuiApplication::clipboard();
+  return clipboard && !clipboard->image().isNull();
+}
+
+QString AiController::clipboard_image_path() const {
+  const auto* clipboard = QGuiApplication::clipboard();
+  if (!clipboard || clipboard->image().isNull()) return {};
+  QTemporaryFile file(QDir(QDir::tempPath()).filePath(
+      QStringLiteral("sketchcad-ai-clipboard-XXXXXX.png")));
+  file.setAutoRemove(false);
+  if (!file.open()) return {};
+  const auto path = file.fileName();
+  file.close();
+  return clipboard->image().save(path, "PNG") ? path : QString{};
 }
 
 void AiController::apply() {

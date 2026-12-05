@@ -60,6 +60,8 @@ class AiController : public QObject {
 
   Q_INVOKABLE void run(const QString& goal,
                        const QString& image_path = QString{});
+  Q_INVOKABLE bool has_clipboard_image() const;
+  Q_INVOKABLE QString clipboard_image_path() const;
   Q_INVOKABLE void apply();
   Q_INVOKABLE void cancel();
 
