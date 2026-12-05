@@ -719,11 +719,22 @@ Rectangle {
                         onClicked: pane.aiImagePath = ""
                     }
                 }
+                Image {
+                    objectName: "aiImagePreview"
+                    visible: pane.aiImagePath.length > 0
+                    source: pane.aiImagePath
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: 96
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                }
                 RowLayout {
                     Layout.fillWidth: true
                     Button {
                         objectName: "aiRun"
                         text: qsTr("Собрать")
+                        highlighted: true
                         enabled: typeof ai !== "undefined" && !ai.running
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
