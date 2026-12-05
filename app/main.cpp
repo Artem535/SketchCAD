@@ -21,6 +21,18 @@
 #include <QQmlEngine>
 #endif
 int main(int argc, char** argv) {
+#if defined(SKETCHCAD_WITH_MODELING) && defined(Q_OS_LINUX) && \
+    !defined(Q_OS_ANDROID)
+  // The OCCT renderer uses GLX. Under a Wayland session Qt would otherwise pick
+  // the Wayland platform, initialize() would refuse it and the 3D pane would be
+  // blank. Select xcb before QGuiApplication reads the platform plugin.
+  if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") &&
+      !qEnvironmentVariableIsEmpty("DISPLAY")) {
+    qputenv("QT_QPA_PLATFORM", "xcb");
+  }
+  if (qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND"))
+    qputenv("QSG_RHI_BACKEND", "opengl");
+#endif
   QGuiApplication app(argc, argv);
   // Before any standard path lookup: names the recovery directory.
   QCoreApplication::setApplicationName("SketchCAD");

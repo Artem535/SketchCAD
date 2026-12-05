@@ -54,11 +54,17 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   100 мм² и вырезом 2 мм: одно тело, 38200 мм³. Реальный image smoke собрал
   `>|` двумя замкнутыми полилиниями: 40 мм куб, R4, Ø14, вырезы 1 мм,
   56210.797 мм³, 14 шагов, 0 ошибок (`build/issue87-real-image.log`).
+* Запуск 3D-вида (#88): Linux modeling-сборка сама выбирает `xcb`/GLX и
+  OpenGL RHI, если есть `DISPLAY`, а `QT_QPA_PLATFORM` не задан; иначе Qt
+  выбирал Wayland, GLX-рендерер отказывал и область была пустой. `PartPane`
+  теперь показывает `cad.error`, а не молчаливый пустой вид. Проверка без
+  переменных окружения: `--part-smoke` вернул frames=1, grid=1, saved=1
+  (`build/issue88-part-smoke.png`).
 
 Последняя проверка 5 декабря: Release 383/383
-(`build/issue87-release.log`), Debug/Werror 383/383
-(`build/issue87-werror.log`), 2D 348/348 (`build/issue87-2d-full.log`),
-Antora (`build/issue87-docs.log`) и `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
+(`build/issue88-release.log`), Debug/Werror 383/383
+(`build/issue88-werror.log`), 2D 348/348 (`build/issue88-2d.log`),
+Antora (`build/issue88-docs.log`) и `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
 (`build/issue74b-edge-smoke.png`). Новый `--cube-smoke` собрал в реальном

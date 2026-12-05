@@ -93,7 +93,9 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(!part.previewing());
     QCOMPARE(sketch.document().revision(), revision);
     QTRY_VERIFY(item("constructionManager"));
-    QTRY_VERIFY(item("openAi"));
+    QTRY_VERIFY(item("cadView"));
+    QVERIFY(item("cadError"));
+    QVERIFY(item("openAi"));
     click("openAi");
     auto* ai_panel = window->findChild<QObject*>("aiPanel");
     QVERIFY(ai_panel);

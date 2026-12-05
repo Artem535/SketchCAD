@@ -44,6 +44,11 @@ sketch -> Extrude -> height/preview -> explicit confirmation, Undo/Redo and save
   state or operation change, and it works identically during preview and after
   commit. Unknown orientation names are ignored.
   Desktop spike acceptance does not establish Android/native Wayland readiness.
+* On desktop Linux with `DISPLAY` present, a modeling build selects
+  `QT_QPA_PLATFORM=xcb` and the OpenGL RHI backend before Qt creates the
+  application, because the OCCT renderer uses GLX and native Wayland/EGL is not
+  implemented. If the renderer still fails, Part mode shows the `cad.error`
+  text over the pane instead of a silent blank viewport.
 
 == Acceptance
 
@@ -66,6 +71,9 @@ sketch -> Extrude -> height/preview -> explicit confirmation, Undo/Redo and save
 . Standard view switches change the rendered frame on a real GL run (top vs iso
   pixels differ), refit the body and leave document revision/dirty state untouched
   (`--part-smoke`).
+. A Linux Wayland session launched without `QT_QPA_PLATFORM` still opens the
+  part pane on xcb/GLX and shows the grid and solid. If the renderer refuses the
+  platform, `cad.error` is visible instead of an empty dark viewport.
 
 == Implementation plan
 

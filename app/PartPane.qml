@@ -90,6 +90,31 @@ Rectangle {
         }
     }
 
+    // A renderer/platform failure must not leave an unexplained empty pane.
+    Rectangle {
+        objectName: "cadErrorBox"
+        visible: cad.visible && cad.error.length > 0
+        z: 2
+        anchors.centerIn: cad
+        width: Math.max(160, Math.min(cad.width - 32, 440))
+        height: cadError.implicitHeight + 24
+        radius: 8
+        color: pane.surfaceC
+        border.color: pane.errC
+        Label {
+            id: cadError
+            objectName: "cadError"
+            anchors.fill: parent
+            anchors.margins: 12
+            text: cad.error
+            color: pane.errC
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
     component PartToolButton: ToolButton {
         id: tool
         property string iconName
