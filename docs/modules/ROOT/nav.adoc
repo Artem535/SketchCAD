@@ -4,6 +4,7 @@
 ** xref:scope-1.0.adoc[Scope 1.0]
 ** xref:roadmap.adoc[Roadmap]
 ** xref:ai-layer-plan.adoc[AI layer plan (post-1.0)]
+** xref:ai-model-builder-foundation.adoc[P1: AI model-builder foundation]
 ** xref:decision-log.adoc[Decision Log]
 ** xref:backlog-0.1.adoc[Backlog 0.1]
 ** xref:licensing.adoc[Licensing package]

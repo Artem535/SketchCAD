@@ -1,0 +1,103 @@
+= P1: фундамент AI-построения полной модели
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/81[#81].
+Связано с xref:ai-layer-plan.adoc[].
+
+== Назначение
+
+Подготовить детерминированный слой, на который затем сядет AI: он должен уметь
+наблюдать модель, вызывать типизированные операции, проверять результат по
+критериям и фиксировать всю сборку одной отменяемой сессией. Реальной модели,
+провайдера, сети и AI-панели в этом срезе нет.
+
+Цель — чтобы скриптовый planner без AI собрал эталонные детали теми же
+средствами, которыми потом будет пользоваться модель. Это отделяет проблемы
+геометрии и API от проблем качества генерации.
+
+== Что входит
+
+* `ModelSession` — рабочая копия `PartDefinition`, символические имена эскизов и
+  тел, последовательное применение инструментов с откатом при ошибке.
+* Типизированные инструменты текущих операций: создание эскиза на плоскости или
+  грани, прямоугольник, окружность, выдавливание, сквозной вырез, вырез на
+  глубину, скругление всех рёбер и выбранных рёбер.
+* `Observation` — дерево построений, имена, параметры, активный tip, эскизы,
+  DOF, статус solver, готовность профиля и (если передана) сводка геометрии:
+  габариты, объём, число тел.
+* `AcceptanceCriteria` — проверяемые ожидания: габариты, объём, одно тело,
+  количество операций по видам, решённые ограничения и замкнутые профили.
+* `commit(Document&)` — установка готовой цепочки через `Document::set_part`,
+  то есть один шаг Undo на всю сессию.
+* Схема инструментов с именами и обязательными аргументами — будущий контракт
+  для tool calls модели.
+
+== Что не входит
+
+* реальная LLM, провайдер, сеть, ключи и UI-панель;
+* изображения, OCR и vision;
+* автоматический ремонт геометрии;
+* произвольный код и макросы;
+* новые CAD-операции;
+* физический планшет и Android.
+
+== Поведение
+
+* Инструмент принимает только конечные размеры в миллиметрах; высота/глубина
+  используют существующий диапазон `(1e-5, 1e6]`, размеры прямоугольника и
+  радиус — положительные конечные числа.
+* Символическая ссылка на эскиз или тело разрешается сессией. Неизвестное имя,
+  дубликат, неверная опора или нарушение порядка операций отклоняют шаг целиком.
+* После каждого успешного шага `valid_part_definition` должен подтверждать
+  структуру; при отказе рабочая копия и `tip` возвращаются к предыдущему
+  состоянию.
+* `observe` не меняет модель. `commit` не выполняет перестроение OCCT: геометрию
+  проверяет modeling-адаптер или acceptance на переданной сводке.
+* Одна сессия = одна запись истории. Пустая или уже совпадающая модель не
+  создаёт лишний шаг.
+* Acceptance не заменяет OCCT-валидацию: он проверяет заявленные ожидания и
+  обязан провалиться, если геометрия отсутствует или не совпадает.
+
+== Критерии приёмки
+
+. Схема содержит все текущие операции и обязательные аргументы.
+. Скриптовый planner собирает пластину с верхним отверстием и куб с боковым
+   отверстием; структура валидна, имена и дерево читаемы.
+. `Observation` показывает эскизы, solver/DOF, готовность профиля, tip и
+   переданную геометрию.
+. Acceptance ловит неверные габариты, объём, число тел и отсутствие операций.
+. `commit` создаёт один шаг Undo; повторный commit идемпотентен, отмена
+   возвращает исходное состояние без частичных features.
+. Неверный инструмент/аргумент/имя не меняет сессию.
+. Полные Release и Debug/Werror, Antora и `git diff --check`; UI и Android не
+   заявляются.
+
+== План
+
+. RED: тесты не компилируются без `model_builder.h` и API.
+. Добавить Qt/OCCT-free `model_builder.h/.cpp`: инструменты, сессия, observation,
+   acceptance и схема.
+. Добавить modeling-тест: перестроить собранные детали, проверить объём,
+   габариты, одно тело и один Undo через `Document`.
+. Обновить AI-план и handoff; полный набор проверок.
+
+== Execution record
+
+Execution, 5 December 2026. RED: `build/issue81-red.log` — the new test targets
+could not configure because `src/model_builder.cpp` did not exist. GREEN:
+
+* `ModelBuilder` 7 tests: schema completeness, plate and cube tool chains,
+  selected-edge tool, observation counts/DOF/profile, acceptance failures,
+  invalid-tool rollback, one-undo/idempotent commit.
+* `ModelBuilderGeometry` 2 tests: exact plate volume `60·40·16 − π·6²·16`,
+  bounds and one solid; rounded cube with side hole and top pocket builds one
+  body within 0–30 mm and commits with a single Undo.
+* Full Release 360/360 (`build/issue81-release-final.log`), Debug/Werror 360/360
+  (`build/issue81-werror-final.log`), 2D-only ModelBuilder+QML 9/9
+  (`build/issue81-2d-final.log`), Antora (`build/issue81-docs.log`) and
+  `git diff --check`.
+
+Limitations: the tool schema is a C++ table, not yet serialized to the provider
+JSON schema; there is no LLM/provider/UI, image input or automatic repair;
+selected-edge references are validated structurally only and need the modeling
+adapter for exact resolution; commit uses `Document::set_part` as the single
+history step; Android/physical tablet not tested.
