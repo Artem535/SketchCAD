@@ -182,6 +182,78 @@ int main(int argc, char** argv) {
       });
     });
   }
+  // Real-GL harness for the current rounded-cube target: 30 mm cube, all-edge
+  // R3 fillet, side through hole and a top engraving. The handoff sign uses two
+  // separate islands, which the current single-outer-profile contract does not
+  // support yet; this smoke uses one top circle and records the limitation.
+  const int cube_at = app.arguments().indexOf("--cube-smoke");
+  if (cube_at >= 0 && cube_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[cube_at + 1];
+    QTimer::singleShot(600, &app, [&, shot] {
+      controller.set_snap_enabled(false);
+      controller.set_tool("rectangle");
+      for (const QPointF p : {controller.screen_of(0, 0),
+                              controller.screen_of(30, 30)}) {
+        controller.press(p.x(), p.y());
+        controller.release(p.x(), p.y());
+      }
+      const bool entered = QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+                           main_window->property("partMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, entered] {
+        const bool base = part.begin_preview() && part.preview_height(30) &&
+                          part.confirm();
+        const double base_volume = part.volume();
+        const bool fillet = part.begin_fillet(3) && part.confirm();
+        const bool rounded = fillet && part.volume() < base_volume;
+        const bool right_sketch = part.add_body_sketch(QStringLiteral("right"));
+        const QString right_id = part.active_sketch();
+        controller.set_tool("circle");
+        for (const QPointF p : {controller.screen_of(0, 0),
+                                controller.screen_of(6, 0)}) {
+          controller.press(p.x(), p.y());
+          controller.release(p.x(), p.y());
+        }
+        QMetaObject::invokeMethod(main_window, "enterPartMode");
+        const bool side_cut = part.begin_cut(right_id) && part.confirm();
+        const bool top_sketch = part.add_body_sketch(QStringLiteral("top"));
+        const QString top_id = part.active_sketch();
+        controller.set_tool("circle");
+        for (const QPointF p : {controller.screen_of(0, 0),
+                                controller.screen_of(4, 0)}) {
+          controller.press(p.x(), p.y());
+          controller.release(p.x(), p.y());
+        }
+        QMetaObject::invokeMethod(main_window, "enterPartMode");
+        const bool engraving = part.begin_cut_depth(top_id, 1) && part.confirm();
+        const bool volume_ok = part.volume() < base_volume &&
+                               part.volume() > 20000;
+        QTimer::singleShot(1100, &app, [&, shot, entered, base, rounded,
+                                         right_sketch, side_cut, top_sketch,
+                                         engraving, volume_ok, base_volume] {
+          auto* loader = main_window->findChild<QObject*>("partPane");
+          auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                              : nullptr;
+          auto* view = pane ? pane->findChild<CadView*>("cadView") : nullptr;
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const bool ok = entered && base && rounded && right_sketch && side_cut &&
+                          top_sketch && engraving && volume_ok && saved && frames;
+          std::fprintf(stderr,
+                       "cube smoke: enter=%d base=%d fillet=%d right=%d "
+                       "side=%d top=%d engrave=%d volume=%d frames=%d saved=%d "
+                       "volume_mm3=%.1f base_mm3=%.1f error=%s\n",
+                       entered, base, rounded, right_sketch, side_cut,
+                       top_sketch, engraving, volume_ok, frames, saved,
+                       part.volume(), base_volume,
+                       view ? view->error().toUtf8().constData() : "no view");
+          app.exit(ok ? 0 : 9);
+        });
+      });
+    });
+  }
   // Real-GL harness for the part workflow (part-workflow.adoc): draws a
   // rectangle, previews and commits the extrusion, checks Undo/Redo and the
   // rendered camera, then exits with a status code. Offscreen checks in

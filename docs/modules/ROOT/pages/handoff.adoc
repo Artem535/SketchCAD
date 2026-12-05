@@ -37,7 +37,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
 `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
-(`build/issue74b-edge-smoke.png`). Это не remote CI и не Android.
+(`build/issue74b-edge-smoke.png`). Новый `--cube-smoke` собрал в реальном
+X11/OpenGL куб 30 мм со скруглением всех рёбер R3, боковым отверстием Ø12
+насквозь и верхним карманом 1 мм: объём 22897.7 мм³, дерево из семи операций,
+снимок `build/issue79-cube-smoke.png`. Знак из двух отдельных островов в этом
+сценарии заменён одним круглым контуром — множественные острова пока не
+поддержаны. Это не remote CI и не Android.
 
 == Продолжить здесь
 
