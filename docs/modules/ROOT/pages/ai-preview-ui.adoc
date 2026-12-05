@@ -1,0 +1,81 @@
+= P2: AI-панель, предпросмотр и принятие модели
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/85[#85].
+Связано с xref:ai-layer-plan.adoc[] и xref:ai-openai-provider.adoc[].
+
+== Назначение
+
+Дать пользователю desktop-интерфейс к реальному AI-сборщику: ввести замысел,
+запустить сборку в фоне, увидеть дерево и ошибки, посмотреть 3D-предпросмотр,
+применить одной операцией или отменить без изменения документа.
+
+== Поведение
+
+* В режиме «Деталь» доступна кнопка «AI». Панель содержит поле цели, запуск,
+  статус, список построений, ошибки и кнопки «Применить»/«Отменить».
+* Сборка идёт в рабочем потоке; UI не блокируется. Пока идёт запрос, повторный
+  запуск запрещён, статус показывает «Строю…».
+* Результат приходит как `PartDefinition` + observation. GUI не пересобирает
+  модель сам: используется `rebuild_part`/валидатор агента.
+* Если сборка валидна, модель сразу показывается предпросмотром в существующем
+  3D-окне; документ и история не меняются до «Применить».
+* «Применить» фиксирует всю цепочку через существующий `Document` как один шаг
+  Undo. «Отменить» возвращает последнее корректное тело и не создаёт историю.
+* Ошибка провайдера/ключа/геометрии показывается в панели; предыдущая модель
+  остаётся. Пустая или невалидная сборка не применяется.
+* Ключ читается из env/файла; в UI, QML-свойства, логи и проект не попадает.
+* Повторный запуск после результата заменяет предпросмотр; отмена запроса
+  игнорирует поздний ответ по generation id.
+* Панель и кнопки доступны на планшете и в раскладке 720 px; физическое касание
+  и Android проверяются отдельно.
+
+== Техническая граница
+
+* `AiController` (QObject) — QML-фасад: свойства running/status/error/text/
+  features/can_apply, методы run/apply/cancel.
+* Worker в `QThread` создаёт Qt HTTP transport, провайдера, `ModelSession` и
+  `AiModelAgent` с OCCT-валидатором; результат передаётся queued signal.
+* `PartController::begin_ai_preview(PartDefinition)` — новый явный вход в
+  предпросмотр; `preview_kind=="ai"`, `confirm()` фиксирует одну запись
+  «AI build», `cancel()` откатывает.
+* AI-слой не меняет существующие 2D/3D операции и не включается в сборках без
+  modeling.
+
+== Критерии приёмки
+
+. `PartController` preview: begin_ai_preview показывает объём, cancel
+   восстанавливает, confirm создаёт ровно один Undo и возвращает модель.
+. QML: кнопка AI открывает панель, поле цели и кнопки доступны, панель
+   парсится без `ai` context в 2D-сборке.
+. При running повторный run запрещён; поздний результат старой generation не
+   применяется.
+. Ошибка без ключа показывается текстом, документ не меняется.
+. Применение AI-модели оставляет обычное редактируемое дерево и один Undo.
+. Release/Debug-Werror, 2D QML, Antora и `git diff --check`.
+. Реальный DeepSeek-запуск через UI не обязателен для CI; проверяется CLI-дым и
+   fake/скриптовый результат. Android не заявляется.
+
+== План
+
+. RED: тест `PartController` и QML не компилируются без AI preview/panel.
+. Добавить `begin_ai_preview`, `AiController`, worker и QML-панель.
+. Проверить preview/cancel/apply и 720 px; обновить handoff.
+
+== Execution record
+
+Execution, 5 December 2026. GREEN: `AiControllerTest` 4/4 covers
+begin_ai_preview volume, cancel restoring the old document, confirm producing
+exactly one Undo/Redo, and an empty run no-op. `part_workflow_qml_test` opens the
+AI panel from the left rail, verifies the goal/run/close controls and that the
+run button is enabled, then closes the panel; it also covers 720x480 layout.
+Full Release 380/380 (`build/issue85-release-final2.log`), Debug/Werror 380/380
+(`build/issue85-werror-final2.log`), 2D provider+AI+ModelBuilder+QML 26/26
+(`build/issue85-2d-final.log`), Antora (`build/issue85-docs.log`) and
+`git diff --check`.
+
+The panel now keeps the model visible (outside clicks no longer close it),
+uses explicit close/Escape, wraps and constrains all rows to avoid horizontal
+clipping, and shows a live step log from `AgentStep` callbacks. A real
+provider-through-UI smoke was not rerun after the owner asked not to launch
+desktop windows; the CLI real DeepSeek smokes and offscreen QML checks are the
+evidence. Android/touch remain unverified.
