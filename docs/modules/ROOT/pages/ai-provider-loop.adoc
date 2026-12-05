@@ -120,3 +120,45 @@ generates schemas from the wire structs, but support and edge shapes are still
 flat optional fields rather than fully discriminated JSON Schema; image/vision
 and Android remain out of scope. The agent returns a working `ModelSession`; commit and user
 acceptance stay separate.
+
+== Геометрическая валидация в цикле
+
+Опциональный `GeometryValidator` вызывается после каждого успешного tool call.
+Он получает текущий `PartDefinition`, перестраивает OCCT (или иную геометрию)
+и возвращает:
+
+* `ok=true` и `GeometryObservation` — сессия сохраняется, а объём/габариты/
+  число тел попадают в observation для следующего запроса модели;
+* `ok=false` и текст ошибки — сессия и последняя геометрия откатываются,
+  tool result получает `ok:false`, ошибка уходит в feedback, и модель может
+  исправить шаг в пределах `max_steps`.
+
+Без валидатора поведение P1 не меняется. `ai_smoke` подключает
+`rebuild_part`-валидатор и печатает итоговую геометрию из observation агента.
+
+Критерии:
+
+. Fake-валидатор отклоняет один шаг и принимает повторный; в сессии нет
+   дубликатов и частично применённого шага.
+. Следующий запрос провайдера содержит геометрию последнего корректного шага.
+. Реальный OCCT-валидатор отклоняет невозможный радиус/глубину, агент
+   откатывается и собирает корректную деталь следующим ответом.
+. `ai_smoke` для пластины и куба печатает объём/габариты из observation.
+. Полные Release/Debug/Werror, 2D core-тесты, Antora и diff checks.
+
+=== Execution record
+
+Execution, 5 December 2026. GREEN: `AiProvider` 9 tests (including a fake
+validator that rejects one geometry step, rolls the session back and accepts the
+retry); `ModelBuilderGeometry` 4 tests (agent-built rounded cube with per-step
+OCCT validation, and a real-geometry rollback of an impossible R100 fillet
+followed by R3). Full Release 378/378 (`build/issue84-release-final.log`),
+Debug/Werror 378/378 (`build/issue84-werror-final.log`), 2D
+AI+ModelBuilder+QML 25/25 (`build/issue84-2d-final.log`), Antora
+(`build/issue84-docs.log`) and `git diff --check`.
+
+Real DeepSeek with the loop validator: plate built with 0 errors in 7 steps,
+volume 36590.443 mm3 (`build/issue84-real-plate.log`); rounded cube built with
+0 errors, volume 22935.363 mm3 (`build/issue84-real-cube.log`). The model now
+sees volume/bounds/solids after every successful tool call. No UI, streaming or
+Android yet.

@@ -39,11 +39,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   `base_url`/`model`; DeepSeek — первая конфигурация. Реальный smoke собрал
   пластину (36590.443 мм³) и куб с R3, боковым отверстием и карманом
   (22935.363 мм³) без ошибок (#83).
+* Геометрическая валидация внутри агентского цикла: после каждого tool call
+  OCCT-перестроение, объём/габариты в observation, откат неудачного шага и
+  повторная попытка модели (#84).
 
-Последняя проверка 5 декабря: Release 376/376
-(`build/issue83-release-final.log`), Debug/Werror 376/376
-(`build/issue83-werror-final.log`), 2D provider+AI+ModelBuilder+QML 24/24
-(`build/issue83-2d-final.log`), Antora (`build/issue83-docs.log`) и
+Последняя проверка 5 декабря: Release 378/378
+(`build/issue84-release-final.log`), Debug/Werror 378/378
+(`build/issue84-werror-final.log`), 2D provider+AI+ModelBuilder+QML 25/25
+(`build/issue84-2d-final.log`), Antora (`build/issue84-docs.log`) и
 `git diff --check`. Реальный X11/OpenGL `--bounded-cut-smoke` построил верхний
 карман глубиной 2, изменил её на 4 и подтвердил; код 0, снимок
 `build/issue79-bounded-smoke.png`. `--edge-fillet-smoke` по-прежнему проходит
@@ -76,9 +79,9 @@ AI-помощник остаётся возможностью после 1.0. Ц
 параметрической 3D-модели по описанию/изображению, а не только подсказки.
 P1-фундамент (сессия, инструменты, observation, acceptance), P2-контракт
 (JSON schema, parser, mock provider, agent loop) и универсальный
-OpenAI-compatible провайдер реализованы локально; реальный DeepSeek smoke
-собрал пластину и куб. Следующий шаг — UI предпросмотра/принятия и геометрическая
-валидация внутри агентского цикла. Границы и этапы:
+OpenAI-compatible провайдер и геометрическая валидация в цикле реализованы
+локально; реальный DeepSeek smoke собрал пластину и куб. Следующий шаг — UI
+предпросмотра/принятия. Границы и этапы:
 xref:ai-layer-plan.adoc[], P1: xref:ai-model-builder-foundation.adoc[], P2:
 xref:ai-provider-loop.adoc[], provider: xref:ai-openai-provider.adoc[].
 
