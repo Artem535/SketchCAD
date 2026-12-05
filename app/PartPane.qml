@@ -660,6 +660,8 @@ Rectangle {
                         font.pixelSize: 20
                         font.weight: Font.Medium
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
                     }
                     Button {
                         objectName: "aiClose"
@@ -725,48 +727,6 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                 }
-                Label {
-                    text: qsTr("Шаги модели")
-                    color: pane.mutedC
-                    font.pixelSize: 13
-                    visible: typeof ai !== "undefined" && ai.steps.length > 0
-                }
-                Repeater {
-                    model: typeof ai !== "undefined" ? ai.steps : []
-                    delegate: Label {
-                        required property string modelData
-                        text: modelData
-                        color: pane.mutedC
-                        font.pixelSize: 12
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                    }
-                }
-                Label {
-                    text: qsTr("Построения")
-                    color: pane.mutedC
-                    font.pixelSize: 13
-                    visible: typeof ai !== "undefined" && ai.features.length > 0
-                }
-                Repeater {
-                    model: typeof ai !== "undefined" ? ai.features : []
-                    delegate: Label {
-                        required property var modelData
-                        text: qsTr("▱ %1 · %2").arg(modelData.kind).arg(modelData.name)
-                        color: pane.inkC
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                    }
-                }
-                Label {
-                    visible: typeof ai !== "undefined" && ai.text.length > 0
-                    text: typeof ai !== "undefined" ? ai.text : ""
-                    color: pane.mutedC
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
                 Button {
                     objectName: "aiApply"
                     text: qsTr("Применить модель")
@@ -778,6 +738,67 @@ Rectangle {
                         ai.apply()
                         pane.aiOpen = false
                     }
+                }
+                Label {
+                    visible: typeof ai !== "undefined" && ai.previewing
+                    text: qsTr("Модель показана за панелью. Закройте панель, чтобы увидеть её в 3D.")
+                    color: pane.mutedC
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+                Label {
+                    text: qsTr("Шаги модели")
+                    color: pane.mutedC
+                    font.pixelSize: 13
+                    visible: typeof ai !== "undefined" && ai.steps.length > 0
+                }
+                Column {
+                    visible: typeof ai !== "undefined" && ai.steps.length > 0
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 2
+                    Repeater {
+                        model: typeof ai !== "undefined" ? ai.steps : []
+                        delegate: Label {
+                            required property string modelData
+                            width: parent.width
+                            text: modelData
+                            color: pane.mutedC
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+                Label {
+                    text: qsTr("Построения")
+                    color: pane.mutedC
+                    font.pixelSize: 13
+                    visible: typeof ai !== "undefined" && ai.features.length > 0
+                }
+                Column {
+                    visible: typeof ai !== "undefined" && ai.features.length > 0
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 2
+                    Repeater {
+                        model: typeof ai !== "undefined" ? ai.features : []
+                        delegate: Label {
+                            required property var modelData
+                            width: parent.width
+                            text: qsTr("▱ %1 · %2").arg(modelData.kind).arg(modelData.name)
+                            color: pane.inkC
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+                Label {
+                    visible: typeof ai !== "undefined" && ai.text.length > 0
+                    text: typeof ai !== "undefined" ? ai.text : ""
+                    color: pane.mutedC
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
                 }
                 Label {
                     text: qsTr("Применение — один шаг Undo. Отмена возвращает прежнюю деталь.")
