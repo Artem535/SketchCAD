@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -74,6 +75,13 @@ std::vector<ToolDefinition> tool_definitions();
 std::string tool_schema_json();
 std::string observation_json(const ModelObservation& observation);
 
+struct GeometryCheck {
+  bool ok = false;
+  std::string error;
+  std::optional<GeometryObservation> observation;
+};
+using GeometryValidator = std::function<GeometryCheck(const PartDefinition&)>;
+
 struct AgentResult {
   bool ok = false;
   bool done = false;
@@ -85,12 +93,15 @@ struct AgentResult {
 
 class AiModelAgent {
  public:
-  AiModelAgent(AiProvider& provider, ModelSession& session);
+  AiModelAgent(AiProvider& provider, ModelSession& session,
+               GeometryValidator validator = {});
   AgentResult run(std::string goal, int max_steps = 16);
 
  private:
   AiProvider& provider_;
   ModelSession& session_;
+  GeometryValidator validator_;
+  std::optional<GeometryObservation> geometry_;
 };
 
 }  // namespace sketchcad

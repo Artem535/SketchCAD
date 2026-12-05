@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QStringList>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -118,7 +119,34 @@ int main(int argc, char** argv) {
           ? static_cast<sketchcad::AiProvider*>(&logging)
           : static_cast<sketchcad::AiProvider*>(&provider);
   sketchcad::ModelSession session;
-  sketchcad::AiModelAgent agent(*selected, session);
+  sketchcad::GeometryValidator geometry_validator;
+#ifdef SKETCHCAD_AI_MODELING
+  geometry_validator = [](const sketchcad::PartDefinition& definition) {
+    const bool has_solid = std::any_of(
+        definition.features.begin(), definition.features.end(),
+        [](const sketchcad::PartFeature& feature) {
+          return !std::holds_alternative<sketchcad::PartSketch>(
+              feature.operation);
+        });
+    if (!has_solid) return sketchcad::GeometryCheck{true, {}, std::nullopt};
+    const auto built = sketchcad::rebuild_part(definition);
+    if (const auto* build = std::get_if<sketchcad::PartBuild>(&built)) {
+      return sketchcad::GeometryCheck{
+          true, {},
+          sketchcad::GeometryObservation{build->body.volume,
+                                         build->body.bounds, 1}};
+    }
+    const auto& failure = std::get<sketchcad::PartFailure>(built);
+    return sketchcad::GeometryCheck{
+        false,
+        "geometry rebuild failed at feature " +
+            std::to_string(failure.feature) +
+            " (reason " + std::to_string(static_cast<int>(failure.reason)) +
+            ")",
+        std::nullopt};
+  };
+#endif
+  sketchcad::AiModelAgent agent(*selected, session, geometry_validator);
   const auto result = agent.run(
       goal.empty()
           ? "Build a 60x40x16 plate with a centered diameter 12 through hole."

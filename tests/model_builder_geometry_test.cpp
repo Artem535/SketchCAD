@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -44,15 +45,38 @@ ModelSession make_cube_with_side_hole_and_engraving() {
 class ScriptedProvider final : public AiProvider {
  public:
   explicit ScriptedProvider(ProviderResponse response)
-      : response_(std::move(response)) {}
-  ProviderResponse complete(const ProviderRequest&) override { return response_; }
+      : responses_{std::move(response)} {}
+  explicit ScriptedProvider(std::vector<ProviderResponse> responses)
+      : responses_(std::move(responses)) {}
+  ProviderResponse complete(const ProviderRequest&) override {
+    if (responses_.empty()) return {};
+    auto response = std::move(responses_.front());
+    responses_.erase(responses_.begin());
+    return response;
+  }
 
  private:
-  ProviderResponse response_;
+  std::vector<ProviderResponse> responses_;
 };
 
 GeometryObservation geometry_of(const PartBuild& build) {
   return {build.body.volume, build.body.bounds, 1};
+}
+
+GeometryCheck geometry_check(const PartDefinition& definition) {
+  const bool has_solid = std::any_of(
+      definition.features.begin(), definition.features.end(),
+      [](const PartFeature& feature) {
+        return !std::holds_alternative<PartSketch>(feature.operation);
+      });
+  if (!has_solid) return {true, {}, std::nullopt};
+  const auto built = rebuild_part(definition);
+  if (const auto* build = std::get_if<PartBuild>(&built))
+    return {true, {}, std::optional<GeometryObservation>(geometry_of(*build))};
+  const auto& failure = std::get<PartFailure>(built);
+  return {false,
+          "rebuild failed at feature " + std::to_string(failure.feature),
+          std::nullopt};
 }
 
 TEST(ModelBuilderGeometry, PlateWithHoleBuildsExactVolumeAndCommitsOnce) {
@@ -138,9 +162,11 @@ TEST(ModelBuilderGeometry, MockAgentBuildsRoundedCubeForAcceptance) {
   };
   ScriptedProvider provider(std::move(response));
   ModelSession session;
-  AiModelAgent agent(provider, session);
+  AiModelAgent agent(provider, session, geometry_check);
   const auto result = agent.run("rounded cube with a side hole and top engraving");
   ASSERT_TRUE(result.ok) << result.text;
+  ASSERT_TRUE(result.observation.geometry);
+  EXPECT_GT(result.observation.geometry->volume, 20000.0);
   const auto built = rebuild_part(session.definition());
   ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
   const auto& body = std::get<PartBuild>(built).body;
@@ -149,6 +175,31 @@ TEST(ModelBuilderGeometry, MockAgentBuildsRoundedCubeForAcceptance) {
   EXPECT_NEAR(body.bounds[3], 30, 1e-6);
   EXPECT_NEAR(body.bounds[4], 30, 1e-6);
   EXPECT_NEAR(body.bounds[5], 30, 1e-6);
+}
+
+TEST(ModelBuilderGeometry, AgentRollsBackImpossibleFilletWithRealGeometry) {
+  ProviderResponse bad;
+  bad.calls = {
+      {"sketch_create", R"({"name":"S1","plane":"xy"})"},
+      {"sketch_rectangle",
+       R"({"sketch":"S1","x":0,"y":0,"width":30,"height":30})"},
+      {"feature_extrude", R"({"sketch":"S1","height":30,"name":"B1"})"},
+      {"feature_fillet_all", R"({"radius":100,"name":"F1"})"}};
+  ProviderResponse good;
+  good.done = true;
+  good.calls = {{"feature_fillet_all", R"({"radius":3,"name":"F1"})"}};
+  ScriptedProvider provider(
+      std::vector<ProviderResponse>{std::move(bad), std::move(good)});
+  ModelSession session;
+  AiModelAgent agent(provider, session, geometry_check);
+  const auto result = agent.run("rounded cube", 3);
+  ASSERT_TRUE(result.ok) << result.text;
+  EXPECT_EQ(result.steps, 2);
+  EXPECT_EQ(result.errors.size(), 1u);
+  EXPECT_EQ(session.definition().features.size(), 3u);
+  ASSERT_TRUE(result.observation.geometry);
+  EXPECT_GT(result.observation.geometry->volume, 20000.0);
+  EXPECT_LT(result.observation.geometry->volume, 27000.0);
 }
 
 }  // namespace

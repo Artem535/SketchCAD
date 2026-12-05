@@ -252,6 +252,38 @@ TEST(AiProvider, AgentFeedsBackAnInvalidStepAndRetries) {
   EXPECT_EQ(session.definition().features.size(), 4u);
 }
 
+TEST(AiProvider, AgentRollsBackRejectedGeometryAndRetries) {
+  ProviderResponse first;
+  first.calls = {
+      {"sketch_create", R"({"name":"S1","plane":"xy"})"},
+      {"sketch_rectangle",
+       R"({"sketch":"S1","x":0,"y":0,"width":60,"height":40})"},
+      {"feature_extrude", R"({"sketch":"S1","height":16,"name":"B1"})"}};
+  ProviderResponse second;
+  second.done = true;
+  second.calls = {
+      {"feature_extrude", R"({"sketch":"S1","height":16,"name":"B1"})"}};
+  ScriptedProvider provider({first, second});
+  ModelSession session;
+  int rejected = 0;
+  const auto validator = [&](const PartDefinition& part) -> GeometryCheck {
+    if (part.features.size() >= 2 && rejected++ == 0)
+      return {false, "simulated bad solid", std::nullopt};
+    return {true, {}, GeometryObservation{100.0, {0, 0, 0, 60, 40, 16}, 1}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  const auto result = agent.run("plate", 3);
+  ASSERT_TRUE(result.ok) << result.text;
+  EXPECT_EQ(result.steps, 2);
+  EXPECT_EQ(result.errors.size(), 1u);
+  EXPECT_EQ(session.definition().features.size(), 2u);
+  ASSERT_EQ(provider.requests.size(), 2u);
+  EXPECT_NE(provider.requests[1].observation_json.find("volume"),
+            std::string::npos);
+  ASSERT_TRUE(result.observation.geometry);
+  EXPECT_DOUBLE_EQ(result.observation.geometry->volume, 100.0);
+}
+
 TEST(AiProvider, AgentStopsAtStepLimit) {
   ProviderResponse bad;
   bad.calls = {{"feature_cut_depth", R"({"sketch":"S2","depth":0})"}};

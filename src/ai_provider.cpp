@@ -310,15 +310,17 @@ std::string observation_json(const ModelObservation& observation) {
   return rfl::json::write(to_wire(observation));
 }
 
-AiModelAgent::AiModelAgent(AiProvider& provider, ModelSession& session)
-    : provider_(provider), session_(session) {}
+AiModelAgent::AiModelAgent(AiProvider& provider, ModelSession& session,
+                           GeometryValidator validator)
+    : provider_(provider), session_(session), validator_(std::move(validator)) {}
 
 AgentResult AiModelAgent::run(std::string goal, int max_steps) {
   AgentResult result;
   std::vector<std::string> feedback;
   std::vector<ProviderMessage> history;
+  bool unresolved_failure = false;
   for (int step = 0; step < max_steps; ++step) {
-    ProviderRequest request{goal, observation_json(session_.observe()),
+    ProviderRequest request{goal, observation_json(session_.observe(geometry_)),
                             tool_schema_json(), feedback, history};
     auto response = provider_.complete(request);
     ++result.steps;
@@ -346,12 +348,30 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps) {
         feedback.push_back(parsed.error);
         failed = true;
       } else {
+        const ModelSession backup_session = session_;
+        const auto backup_geometry = geometry_;
         const auto applied = session_.apply(*parsed.tool);
         if (!applied.ok) {
           tool_result.error = applied.error;
           result.errors.push_back(applied.error);
           feedback.push_back(applied.error);
           failed = true;
+        } else if (validator_) {
+          const auto check = validator_(session_.definition());
+          if (!check.ok) {
+            session_ = backup_session;
+            geometry_ = backup_geometry;
+            tool_result.error =
+                check.error.empty() ? "geometry validation failed" : check.error;
+            result.errors.push_back(tool_result.error);
+            feedback.push_back(tool_result.error);
+            failed = true;
+          } else {
+            geometry_ = check.observation;
+            tool_result.ok = true;
+            tool_result.feature = applied.feature;
+            tool_result.name = applied.name;
+          }
         } else {
           tool_result.ok = true;
           tool_result.feature = applied.feature;
@@ -372,13 +392,16 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps) {
         break;
       }
     }
+    if (failed) unresolved_failure = true;
+    else if (!response.calls.empty()) unresolved_failure = false;
     if (!failed && (response.done || response.calls.empty())) break;
     if (failed && step + 1 >= max_steps) break;
     if (!failed && response.calls.empty() && !response.done)
       feedback.push_back("provider returned no calls and no completion");
   }
-  result.observation = session_.observe();
-  result.ok = result.done && !session_.definition().features.empty() &&
+  result.observation = session_.observe(geometry_);
+  result.ok = result.done && !unresolved_failure &&
+              !session_.definition().features.empty() &&
               result.observation.structurally_valid;
   return result;
 }
