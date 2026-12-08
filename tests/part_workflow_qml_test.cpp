@@ -100,6 +100,8 @@ class PartWorkflowQmlTest : public QObject {
     auto* ai_panel = window->findChild<QObject*>("aiPanel");
     QVERIFY(ai_panel);
     QTRY_VERIFY(ai_panel->property("visible").toBool());
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/ai_dock.png"));
     QVERIFY(item("aiGoal"));
     QVERIFY(item("aiRun"));
     QVERIFY(item("aiRun")->isEnabled());

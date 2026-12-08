@@ -51,7 +51,12 @@ Rectangle {
     CadView {
         id: cad
         objectName: "cadView"
-        anchors { left: partToolRail.right; top: parent.top; bottom: parent.bottom; right: constructionManager.left }
+        anchors {
+            left: partToolRail.right
+            top: parent.top
+            bottom: parent.bottom
+            right: pane.aiOpen ? aiPanel.left : constructionManager.left
+        }
         visible: part.has_extrusion || part.previewing
         darkTheme: pane.dark
         // Same reference grid as the sketch canvas (2 mm at default zoom).
@@ -271,6 +276,7 @@ Rectangle {
         id: constructionManager
         objectName: "constructionManager"
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 8 }
+        visible: !pane.aiOpen
         width: 270
         radius: 12
         color: pane.surfaceC
@@ -657,22 +663,23 @@ Rectangle {
         font.pixelSize: 12
     }
 
-    Popup {
+    // Docked on the right instead of covering the model: the viewport shrinks
+    // to the panel edge, so the live 3D preview stays visible while AI builds.
+    Rectangle {
         id: aiPanel
         objectName: "aiPanel"
-        width: Math.min(420, pane.width - 32)
-        height: Math.min(560, pane.height - 96)
-        anchors.centerIn: Overlay.overlay
-        modal: false
-        focus: true
-        closePolicy: Popup.CloseOnEscape
         visible: pane.aiOpen
-        onClosed: pane.aiOpen = false
-        background: Rectangle {
-            radius: 12
-            color: pane.surfaceC
-            border.color: pane.lineC
+        width: Math.min(420, Math.max(300, pane.width - 360))
+        anchors {
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+            margins: 8
         }
+        radius: 12
+        color: pane.surfaceC
+        border.color: pane.lineC
+        z: 4
 
         Flickable {
             anchors.fill: parent

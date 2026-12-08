@@ -1,5 +1,7 @@
 #pragma once
 #include <QObject>
+
+#include <limits>
 #include <QPointF>
 #include <QRectF>
 #include <QString>
@@ -337,6 +339,7 @@ class SketchController : public QObject {
   sketchcad::Diagnosis diagnosis_;
   std::uint64_t analysed_revision_ = 0;
   bool analysed_ = false;
+  std::uint64_t scene_revision_ = std::numeric_limits<std::uint64_t>::max();
   QStringList applicable_;
   std::optional<std::vector<sketchcad::EntityId>> applicable_selection_;
 };

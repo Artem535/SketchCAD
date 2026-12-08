@@ -93,6 +93,20 @@ All CTest checks stay green; the core stays Qt-free. Runtime on Android is verif
 * The first non-empty viewport size fits the sketch (or the default 100 × 100 mm area); later resizes keep the current view.
 * The context bar floats over the canvas bottom centre, as in the mockup; canvas taps under it reach the bar, not the tool.
 
+== Large traced sketches
+
+* Select-tool hover only updates the snap state when the document revision is
+  unchanged; it does not rebuild every spline path and marker.
+* While a point or curve is dragged in a sketch with more than 24 entities,
+  `diagnose` and `analyze_profiles` are deferred until release/cancel. The
+  outline still updates every frame; the profile fill and endpoint markers may
+  lag by one gesture. This removes the repeated Ceres solve and O(n²) profile
+  trace that dominated the 71-point keychain (75 entities).
+* Small drawings (<= 24 entities) keep the previous live profile/endpoint
+  behaviour, so short lines and rectangles update while dragging.
+* Pan/zoom still recompute the screen-space SVG layers; profile analysis stays
+  cached by document revision.
+
 == Execution record
 Environment: Ubuntu 26.04, GCC 15.2, CMake 4.2, system Qt 6.10.2, vcpkg Ceres/Eigen/GoogleTest; build directory `build/ubuntu`.
 Baseline: 33/33 CTest checks passed before U01.

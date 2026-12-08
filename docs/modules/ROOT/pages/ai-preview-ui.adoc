@@ -111,6 +111,14 @@ when the loop is exhausted, and the panel shows the limit in the error text.
 The system prompt now states that `>` is a six-point closed polyline, not a
 triangle, and that an image request must include every visible feature.
 
+The AI panel is docked on the right, not a centered popup. While it is open
+the construction manager is hidden and `CadView` anchors to the panel's left
+edge, so the 3D preview shrinks and stays visible during the run. Closing the
+panel restores the construction manager and the wider viewport; the panel keeps
+the `aiPanel`/`aiGoal`/`aiRun` object names used by the QML tests. The panel
+width adapts (up to 420 px, at least 300 px, leaving room for the rail and
+viewport).
+
 Real DeepSeek image run after this change: 40 mm rounded cube, R4, Ø14 front
 hole, six-point `>` and four-point `|` cuts 1 mm deep in separate sketches,
 14 steps, one solid, 56173.297 mm3, 0 errors

@@ -160,6 +160,14 @@ void SketchController::set_viewport_size(double width, double height) {
 void SketchController::hover(double x, double y) {
   session_.hover(world(x, y));
   snap_hint_ = session_.tool() != Tool::kSelect;
+  // The select tool has no hover preview: its snap marker is published through
+  // changed() below. Rebuilding the whole scene (and its spline tessellation)
+  // on every pointer move made traced keychains lag.
+  if (session_.tool() == Tool::kSelect && !session_.in_progress() &&
+      document_.revision() == scene_revision_) {
+    emit changed();
+    return;
+  }
   refresh_scene();
   emit changed();
 }
@@ -639,6 +647,7 @@ void SketchController::refresh_scene() {
               .arg(num(s.x - 4), num(s.y - 4), num(s.x + 4), num(s.y + 4));
     }
   }
+  scene_revision_ = document_.revision();
   if (selected_constraint_ && !sketch.constraint(selected_constraint_))
     selected_constraint_ = 0;
   constraint_path_.clear();
@@ -853,6 +862,16 @@ std::optional<EntityId> SketchController::add_action(Sketch& sketch,
 
 void SketchController::refresh_analysis() {
   const auto& sketch = document_.sketch();
+  // While a point or curve is being dragged, keep the last diagnosis/profile
+  // for large traced sketches: re-solving and re-tracing every profile on each
+  // pointer move dominated the frame time on the 71-point keychain (75 entities).
+  // Small drawings keep the live endpoint markers; release() refreshes once.
+  constexpr std::size_t kLiveProfileLimit = 24;
+  if (document_.gesture_active() &&
+      sketch.entities().size() > kLiveProfileLimit) {
+    profile_was_gesture_ = true;
+    return;
+  }
   if (document_.revision() != analysed_revision_ || !analysed_) {
     diagnosis_ = sketchcad::diagnose(sketch);
     analysed_revision_ = document_.revision();
@@ -860,10 +879,14 @@ void SketchController::refresh_analysis() {
     applicable_selection_.reset();
   }
   if (profile_revision_ != document_.revision() || !profile_analysed_ ||
-      document_.gesture_active() || profile_was_gesture_) {
+      profile_was_gesture_ ||
+      (document_.gesture_active() &&
+       sketch.entities().size() <= kLiveProfileLimit)) {
     profile_analysis_ = sketchcad::analyze_profiles(sketch);
     profile_revision_ = document_.revision();
     profile_analysed_ = true;
+    // Keep this set through the gesture so cancel/release recomputes once even
+    // when the revision is restored to its pre-drag value.
     profile_was_gesture_ = document_.gesture_active();
   }
   if (applicable_selection_ != session_.selected()) {
