@@ -68,6 +68,8 @@ TEST(OpenAiCompatibleProvider, BuildsRequestAndParsesMultipleToolCalls) {
   EXPECT_NE(transport.body.find("previous error"), std::string::npos);
   EXPECT_NE(transport.body.find("\"tools\""), std::string::npos);
   EXPECT_NE(transport.body.find("\"parameters\""), std::string::npos);
+  // The plate goal retrieves the plate few-shot example.
+  EXPECT_NE(transport.body.find("Example: plate"), std::string::npos);
   EXPECT_EQ(transport.body.find("sk-test-secret"), std::string::npos);
 }
 

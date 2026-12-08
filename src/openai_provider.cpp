@@ -1,5 +1,7 @@
 #include "sketchcad/openai_provider.h"
 
+#include "sketchcad/ai_examples.h"
+
 #include <rfl/json.hpp>
 
 #include <optional>
@@ -83,8 +85,9 @@ std::string endpoint(std::string base) {
   return base + "/chat/completions";
 }
 
-std::string system_prompt() {
-  return "You are SketchCAD's model builder. Build the complete parametric 3D "
+std::string system_prompt(const ProviderRequest& request) {
+  std::string prompt =
+      "You are SketchCAD's model builder. Build the complete parametric 3D "
          "model by calling the provided tools. All lengths are millimetres.\n"
          "Workflow rules:\n"
          "1. Create exactly one base sketch with sketch_create on plane XY.\n"
@@ -119,11 +122,9 @@ std::string system_prompt() {
          "from the reference views. Never stretch a torus or ellipsoid into a "
          "tube to connect parts: a torus is a ring (major/minor at most 8), an "
          "ellipsoid's radii ratio is at most 12, and a cylinder's length is at "
-         "most 40 diameters. For a 40 mm sheep use: body ellipsoid (0,0,20) "
-         "radii (16,14,16); head (0,-13,24) radii (9,8,10); ears (+/-14,-8,28) "
-         "radii (6,4,5); legs cylinders (+/-7,+/-6,0) radius 3 height 10; ring "
-         "torus (0,0,37.5) major 5 minor 1.5 axis y; wool on the body with "
-         "bump_radius 2.5.\n"
+         "most 40 diameters. The retrieved examples below show a working tool "
+         "order; adapt their proportions and parameters to the current goal "
+         "instead of copying them.\n"
          "Complete each sketch -> profile -> cut sequence before starting the "
          "next sketch. Never create a second body sketch before the previous "
          "cut succeeded.\n"
@@ -154,7 +155,9 @@ std::string system_prompt() {
          "Never repeat a successful tool call. Use the symbolic names returned "
          "by tool results; never invent numeric feature IDs. Read tool results "
          "and feedback, and correct failed steps. When the model is complete "
-         "and valid, reply with a short summary and no tool calls.";
+         "and valid, reply with a short summary and no tool calls.\n";
+  prompt += format_ai_examples(select_ai_examples(request.goal, 2));
+  return prompt;
 }
 
 std::string observation_content(const ProviderRequest& request) {
@@ -192,7 +195,7 @@ std::optional<rfl::Generic> goal_content(const ProviderRequest& request) {
 
 std::vector<ChatMessageWire> chat_messages(const ProviderRequest& request) {
   std::vector<ChatMessageWire> messages;
-  messages.push_back({"system", text_content(system_prompt()), std::nullopt,
+  messages.push_back({"system", text_content(system_prompt(request)), std::nullopt,
                       std::nullopt});
   messages.push_back(
       {"user", goal_content(request), std::nullopt, std::nullopt});

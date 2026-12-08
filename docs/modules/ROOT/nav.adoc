@@ -11,6 +11,7 @@
 ** xref:ai-preview-ui.adoc[P2: AI preview and acceptance UI]
 ** xref:ai-image-input.adoc[P2: AI image input]
 ** xref:ai-sketch-tools.adoc[P2: AI line, polyline and arc tools]
+** xref:ai-examples.adoc[AI few-shot example bank]
 ** xref:decision-log.adoc[Decision Log]
 ** xref:backlog-0.1.adoc[Backlog 0.1]
 ** xref:licensing.adoc[Licensing package]
