@@ -279,6 +279,31 @@ TEST(AiProvider, ProgressReportsEachToolStep) {
   EXPECT_EQ(steps.back().name, "C1");
 }
 
+TEST(AiProvider, AgentAttachesTheCurrentModelSnapshot) {
+  ProviderResponse first;
+  first.calls = {
+      {"solid_primitive",
+       R"({"shape":"ellipsoid","x":0,"y":0,"z":10,"rx":5,"ry":4,"rz":3})"}};
+  ProviderResponse done;
+  done.done = true;
+  done.text = "done";
+  ScriptedProvider provider({first, done});
+  ModelSession session;
+  AiModelAgent agent(provider, session);
+  int snapshots = 0;
+  agent.set_snapshot_provider([&]() -> std::optional<std::string> {
+    if (snapshots++ == 0) return std::nullopt;  // no body before step 1
+    return std::string("data:image/png;base64,current");
+  });
+  const auto result = agent.run("build an ellipsoid", 4);
+  EXPECT_TRUE(result.ok);
+  ASSERT_GE(provider.requests.size(), 2u);
+  EXPECT_TRUE(provider.requests[0].images.empty());
+  ASSERT_FALSE(provider.requests[1].images.empty());
+  EXPECT_EQ(provider.requests[1].images.back(),
+            "data:image/png;base64,current");
+}
+
 TEST(AiProvider, AgentBuildsCubeFromOneMockResponse) {
   ScriptedProvider provider({cube_response()});
   ModelSession session;

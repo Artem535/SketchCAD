@@ -214,6 +214,20 @@ bool PartController::preview_fillet(double radius) {
   return candidate_.has_value();
 }
 
+bool PartController::has_body() const {
+  const auto part = document_.part_definition();
+  if (!part) return false;
+  return std::any_of(part->features.begin(), part->features.end(),
+                     [](const sketchcad::PartFeature& feature) {
+                       return !std::holds_alternative<sketchcad::PartSketch>(
+                           feature.operation);
+                     });
+}
+
+bool PartController::has_extrusion() const {
+  return document_.extrusion_height().has_value() || has_body();
+}
+
 bool PartController::begin_preview() {
   clear_selection_state();
   controller_.prepare_file_operation();

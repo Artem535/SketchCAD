@@ -667,8 +667,14 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
   bool completed = false;
   int tool_step = 0;
   for (int step = 0; step < max_steps; ++step) {
+    std::vector<std::string> request_images = images;
+    if (snapshot_provider_) {
+      if (auto snapshot = snapshot_provider_())
+        request_images.push_back(std::move(*snapshot));
+    }
     ProviderRequest request{goal, observation_json(session_.observe(geometry_)),
-                            tool_schema_json(), feedback, history, images};
+                            tool_schema_json(), feedback, history,
+                            std::move(request_images)};
     auto response = provider_.complete(request);
     ++result.steps;
     result.text = response.text;

@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "ai_key.h"
+#include "part_snapshot.h"
 #include "reference_trace.h"
 #include "part_controller.h"
 #include "qt_http_transport.h"
@@ -138,6 +139,9 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   };
   constexpr int kMaxAgentSteps = 60;
   sketchcad::AiModelAgent agent(provider, session, check_geometry, on_step);
+  agent.set_snapshot_provider([&session]() {
+    return render_part_snapshot(session.definition());
+  });
   const auto outcome = agent.run(goal.toStdString(), kMaxAgentSteps,
                                  std::move(images));
   result.ok = outcome.ok;

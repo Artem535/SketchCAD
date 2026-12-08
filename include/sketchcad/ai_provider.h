@@ -94,6 +94,8 @@ struct AgentStep {
   std::string error;
 };
 using AgentProgress = std::function<void(const AgentStep&)>;
+// Produces a data URL of the current model preview for the next request.
+using SnapshotProvider = std::function<std::optional<std::string>()>;
 
 struct AgentResult {
   bool ok = false;
@@ -109,6 +111,10 @@ class AiModelAgent {
  public:
   AiModelAgent(AiProvider& provider, ModelSession& session,
                GeometryValidator validator = {}, AgentProgress progress = {});
+  // Called before each provider request; the last image is the current model.
+  void set_snapshot_provider(SnapshotProvider provider) {
+    snapshot_provider_ = std::move(provider);
+  }
   AgentResult run(std::string goal, int max_steps = 16,
                   std::vector<std::string> images = {});
 
@@ -117,6 +123,7 @@ class AiModelAgent {
   ModelSession& session_;
   GeometryValidator validator_;
   AgentProgress progress_;
+  SnapshotProvider snapshot_provider_;
   std::optional<GeometryObservation> geometry_;
 };
 

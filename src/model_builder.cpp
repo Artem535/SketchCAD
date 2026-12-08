@@ -359,7 +359,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             return fail("invalid bounded cut order");
           return finish(*id, name);
         } else if constexpr (std::is_same_v<T, AddBoxTool>) {
-          if (!tip_) return fail("no body for a solid primitive");
+          if (!tip_ && value.cut) return fail("cut needs a body");
           for (const double value : value.center)
             if (!valid_coordinate(value)) return fail("invalid center");
           for (const double value : value.half_extents)
@@ -377,7 +377,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             return fail("invalid box primitive");
           return finish(*id, name);
         } else if constexpr (std::is_same_v<T, AddEllipsoidTool>) {
-          if (!tip_) return fail("no body for a solid primitive");
+          if (!tip_ && value.cut) return fail("cut needs a body");
           for (const double value : value.center)
             if (!valid_coordinate(value)) return fail("invalid center");
           for (const double value : value.radii)
@@ -395,7 +395,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             return fail("invalid ellipsoid primitive");
           return finish(*id, name);
         } else if constexpr (std::is_same_v<T, AddCylinderTool>) {
-          if (!tip_) return fail("no body for a solid primitive");
+          if (!tip_ && value.cut) return fail("cut needs a body");
           for (const double value : value.center)
             if (!valid_coordinate(value)) return fail("invalid center");
           if (!valid_length(value.radius) || !valid_length(value.height))
@@ -414,7 +414,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             return fail("invalid cylinder primitive");
           return finish(*id, name);
         } else if constexpr (std::is_same_v<T, AddTorusTool>) {
-          if (!tip_) return fail("no body for a solid primitive");
+          if (!tip_ && value.cut) return fail("cut needs a body");
           for (const double value : value.center)
             if (!valid_coordinate(value)) return fail("invalid center");
           if (!valid_length(value.major_radius) ||

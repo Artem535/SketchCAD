@@ -12,10 +12,6 @@
 namespace sketchcad {
 bool valid_part_definition(const PartDefinition& definition) {
   if (definition.features.empty()) return false;
-  const auto* root = std::get_if<PartSketch>(&definition.features.front().operation);
-  // The base sketch cannot follow a solid; it is a model datum plane.
-  if (!root || !root->support.is_plane() || !plane_frame(root->support.datum))
-    return false;
   std::set<FeatureId> ids;
   std::map<FeatureId, const PartSketch*> sketches;
   FeatureId tip = 0;
@@ -47,17 +43,24 @@ bool valid_part_definition(const PartDefinition& definition) {
     const double diameter = 2 * radius;
     return std::max(diameter, height) / std::min(diameter, height) <= 40;
   };
+  bool first = true;
   for (const auto& f : definition.features) {
     if (f.id == 0 || !ids.insert(f.id).second) return false;
     if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
-      if (s->support.is_body() && (!tip || s->support.support != tip)) return false;
-      // A datum-plane sketch cannot branch an existing single-body chain.
-      if (s->support.is_plane() && tip) return false;
+      if (first) {
+        // A datum-plane base sketch; it cannot follow a solid.
+        if (!s->support.is_plane() || !plane_frame(s->support.datum))
+          return false;
+      } else {
+        if (s->support.is_body() && (!tip || s->support.support != tip))
+          return false;
+        if (s->support.is_plane() && tip) return false;
+      }
       if (check_constraints(s->sketch).status != SolveStatus::kSolved) return false;
       sketches.emplace(f.id, s);
     } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
       const auto it = sketches.find(e->sketch);
-      if (tip || it == sketches.end() || it->second->support.is_body() ||
+      if (first || tip || it == sketches.end() || it->second->support.is_body() ||
           e->sketch != definition.features.front().id ||
           !valid_extrusion_height(e->height) || !profile(it->second->sketch))
         return false;
@@ -84,21 +87,25 @@ bool valid_part_definition(const PartDefinition& definition) {
         return false;
       tip = f.id;
     } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {
-      if (!tip || box->body != tip || !finite3(box->center) ||
-          !positive3(box->half_extents) ||
+      if ((first ? (box->body != 0 || box->cut)
+                 : (!tip || box->body != tip)) ||
+          !finite3(box->center) || !positive3(box->half_extents) ||
           !proportions_ok(box->half_extents, 50))
         return false;
       tip = f.id;
     } else if (const auto* ellipsoid =
                    std::get_if<PartEllipsoidPrimitive>(&f.operation)) {
-      if (!tip || ellipsoid->body != tip || !finite3(ellipsoid->center) ||
-          !positive3(ellipsoid->radii) ||
+      if ((first ? (ellipsoid->body != 0 || ellipsoid->cut)
+                 : (!tip || ellipsoid->body != tip)) ||
+          !finite3(ellipsoid->center) || !positive3(ellipsoid->radii) ||
           !proportions_ok(ellipsoid->radii, 12))
         return false;
       tip = f.id;
     } else if (const auto* cylinder =
                    std::get_if<PartCylinderPrimitive>(&f.operation)) {
-      if (!tip || cylinder->body != tip || !finite3(cylinder->center) ||
+      if ((first ? (cylinder->body != 0 || cylinder->cut)
+                 : (!tip || cylinder->body != tip)) ||
+          !finite3(cylinder->center) ||
           !std::isfinite(cylinder->radius) || cylinder->radius <= 0 ||
           !std::isfinite(cylinder->height) || cylinder->height <= 0 ||
           !cylinder_proportions_ok(cylinder->radius, cylinder->height) ||
@@ -107,7 +114,9 @@ bool valid_part_definition(const PartDefinition& definition) {
       tip = f.id;
     } else if (const auto* torus =
                    std::get_if<PartTorusPrimitive>(&f.operation)) {
-      if (!tip || torus->body != tip || !finite3(torus->center) ||
+      if ((first ? (torus->body != 0 || torus->cut)
+                 : (!tip || torus->body != tip)) ||
+          !finite3(torus->center) ||
           !std::isfinite(torus->major_radius) || torus->major_radius <= 0 ||
           !std::isfinite(torus->minor_radius) || torus->minor_radius <= 0 ||
           torus->minor_radius >= torus->major_radius ||
@@ -117,7 +126,7 @@ bool valid_part_definition(const PartDefinition& definition) {
       tip = f.id;
     } else if (const auto* wool =
                    std::get_if<PartWoolPrimitive>(&f.operation)) {
-      if (!tip || wool->body != tip || !finite3(wool->center) ||
+      if (first || !tip || wool->body != tip || !finite3(wool->center) ||
           !positive3(wool->radii) || !proportions_ok(wool->radii, 12) ||
           !std::isfinite(wool->bump_radius) ||
           wool->bump_radius <= 0 ||
@@ -140,6 +149,7 @@ bool valid_part_definition(const PartDefinition& definition) {
     } else {
       return false;
     }
+    first = false;
   }
   return tip != 0 || definition.features.size() == 1;
 }

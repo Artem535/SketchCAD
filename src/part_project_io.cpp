@@ -290,7 +290,10 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
     } else return invalid;
   }
   if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
-  const Sketch base = std::get<PartSketch>(part.features.front().operation).sketch;
+  Sketch base;
+  if (const auto* first_sketch =
+          std::get_if<PartSketch>(&part.features.front().operation))
+    base = first_sketch->sketch;
   const auto height = part_height(part);
   return ProjectData{base, *revision, height, std::move(part), *next};
 }

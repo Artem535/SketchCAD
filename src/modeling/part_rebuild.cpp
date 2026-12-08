@@ -430,63 +430,86 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         result.tip = feature.id;
         solids.insert(feature.id);
       } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
-        if (!solids.contains(box->body) || box->body != result.tip)
+        const bool first = result.tip == 0;
+        if (first ? (box->body != 0 || box->cut)
+                  : (!solids.contains(box->body) ||
+                     box->body != result.tip))
           return fail(PartError::kInvalidReference);
         const auto tool = primitive_shape(*box);
         if (!tool) return fail(PartError::kKernelFailure);
-        auto combined = boolean_body(result.body, *tool, box->cut);
-        if (!combined) return fail(PartError::kKernelFailure);
-        if (box->cut &&
-            result.body.volume - combined->volume <=
+        auto next = first ? inspect_solid(*tool)
+                          : boolean_body(result.body, *tool, box->cut);
+        if (!next)
+          return fail(first ? PartError::kInvalidSolid
+                            : PartError::kKernelFailure);
+        if (!first && box->cut &&
+            result.body.volume - next->volume <=
                 std::max(1e-6, result.body.volume * 1e-10))
           return fail(PartError::kIneffectiveCut);
-        result.body = std::move(*combined);
+        result.body = std::move(*next);
         result.tip = feature.id;
         solids.insert(feature.id);
       } else if (const auto* ellipsoid =
                      std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
-        if (!solids.contains(ellipsoid->body) ||
-            ellipsoid->body != result.tip)
+        const bool first = result.tip == 0;
+        if (first ? (ellipsoid->body != 0 || ellipsoid->cut)
+                  : (!solids.contains(ellipsoid->body) ||
+                     ellipsoid->body != result.tip))
           return fail(PartError::kInvalidReference);
         const auto tool = primitive_shape(*ellipsoid);
         if (!tool) return fail(PartError::kKernelFailure);
-        auto combined = boolean_body(result.body, *tool, ellipsoid->cut);
-        if (!combined) return fail(PartError::kKernelFailure);
-        if (ellipsoid->cut &&
-            result.body.volume - combined->volume <=
+        auto next = first ? inspect_solid(*tool)
+                          : boolean_body(result.body, *tool, ellipsoid->cut);
+        if (!next)
+          return fail(first ? PartError::kInvalidSolid
+                            : PartError::kKernelFailure);
+        if (!first && ellipsoid->cut &&
+            result.body.volume - next->volume <=
                 std::max(1e-6, result.body.volume * 1e-10))
           return fail(PartError::kIneffectiveCut);
-        result.body = std::move(*combined);
+        result.body = std::move(*next);
         result.tip = feature.id;
         solids.insert(feature.id);
       } else if (const auto* cylinder =
                      std::get_if<PartCylinderPrimitive>(&feature.operation)) {
-        if (!solids.contains(cylinder->body) || cylinder->body != result.tip)
+        const bool first = result.tip == 0;
+        if (first ? (cylinder->body != 0 || cylinder->cut)
+                  : (!solids.contains(cylinder->body) ||
+                     cylinder->body != result.tip))
           return fail(PartError::kInvalidReference);
         const auto tool = primitive_shape(*cylinder);
         if (!tool) return fail(PartError::kKernelFailure);
-        auto combined = boolean_body(result.body, *tool, cylinder->cut);
-        if (!combined) return fail(PartError::kKernelFailure);
-        if (cylinder->cut &&
-            result.body.volume - combined->volume <=
+        auto next = first ? inspect_solid(*tool)
+                          : boolean_body(result.body, *tool, cylinder->cut);
+        if (!next)
+          return fail(first ? PartError::kInvalidSolid
+                            : PartError::kKernelFailure);
+        if (!first && cylinder->cut &&
+            result.body.volume - next->volume <=
                 std::max(1e-6, result.body.volume * 1e-10))
           return fail(PartError::kIneffectiveCut);
-        result.body = std::move(*combined);
+        result.body = std::move(*next);
         result.tip = feature.id;
         solids.insert(feature.id);
       } else if (const auto* torus =
                      std::get_if<PartTorusPrimitive>(&feature.operation)) {
-        if (!solids.contains(torus->body) || torus->body != result.tip)
+        const bool first = result.tip == 0;
+        if (first ? (torus->body != 0 || torus->cut)
+                  : (!solids.contains(torus->body) ||
+                     torus->body != result.tip))
           return fail(PartError::kInvalidReference);
         const auto tool = primitive_shape(*torus);
         if (!tool) return fail(PartError::kKernelFailure);
-        auto combined = boolean_body(result.body, *tool, torus->cut);
-        if (!combined) return fail(PartError::kKernelFailure);
-        if (torus->cut &&
-            result.body.volume - combined->volume <=
+        auto next = first ? inspect_solid(*tool)
+                          : boolean_body(result.body, *tool, torus->cut);
+        if (!next)
+          return fail(first ? PartError::kInvalidSolid
+                            : PartError::kKernelFailure);
+        if (!first && torus->cut &&
+            result.body.volume - next->volume <=
                 std::max(1e-6, result.body.volume * 1e-10))
           return fail(PartError::kIneffectiveCut);
-        result.body = std::move(*combined);
+        result.body = std::move(*next);
         result.tip = feature.id;
         solids.insert(feature.id);
       } else if (const auto* wool =

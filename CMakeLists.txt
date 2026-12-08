@@ -93,7 +93,8 @@ if(SKETCHCAD_BUILD_APP)
  if(TARGET sketchcad_part)
   add_library(sketchcad_ai app/ai/ai_controller.cpp app/ai/ai_controller.h
     app/ai/ai_key.cpp app/ai/ai_key.h app/ai/reference_trace.cpp
-    app/ai/reference_trace.h)
+    app/ai/reference_trace.h app/ai/part_snapshot.cpp
+    app/ai/part_snapshot.h)
   target_include_directories(sketchcad_ai PUBLIC app/ai)
   target_link_libraries(sketchcad_ai PUBLIC sketchcad_ai_http sketchcad_part
     sketchcad_modeling Qt6::Gui)
@@ -105,6 +106,11 @@ if(SKETCHCAD_BUILD_APP)
   target_link_libraries(reference_trace_test PRIVATE sketchcad_ai Qt6::Test)
   add_test(NAME reference_trace_test COMMAND reference_trace_test)
   set_tests_properties(reference_trace_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
+  add_executable(part_snapshot_test tests/part_snapshot_test.cpp)
+  target_link_libraries(part_snapshot_test PRIVATE sketchcad_ai Qt6::Test)
+  add_test(NAME part_snapshot_test COMMAND part_snapshot_test)
+  set_tests_properties(part_snapshot_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
  endif()
  if(TARGET sketchcad_modeling)

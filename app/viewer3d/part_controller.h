@@ -28,7 +28,9 @@ class PartController : public QObject {
  public:
   explicit PartController(SketchController&, QObject* parent = nullptr);
   ~PartController() override;
-  bool has_extrusion() const { return document_.extrusion_height().has_value(); }
+  bool has_extrusion() const;
+  // A body may start from a solid primitive, without a base extrusion.
+  bool has_body() const;
   bool previewing() const { return previewing_; }
   bool can_confirm() const;
   double height() const { return input_height_; }

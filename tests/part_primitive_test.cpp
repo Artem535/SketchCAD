@@ -91,7 +91,8 @@ TEST(PartPrimitive, SheepLikeAssemblyBuildsOneSolid) {
 
 TEST(PartPrimitive, CutWithoutBodyAndInvalidTorusAreRejected) {
   ModelSession empty;
-  EXPECT_FALSE(empty.apply(AddBoxTool{{0, 0, 0}, {1, 1, 1}}).ok);
+  EXPECT_FALSE(
+      empty.apply(AddBoxTool{{0, 0, 0}, {1, 1, 1}, true}).ok);
   auto session = make_plate(20, 20, 5);
   EXPECT_FALSE(
       session.apply(AddTorusTool{{0, 0, 0}, 2, 2}).ok);
@@ -112,6 +113,31 @@ TEST(PartPrimitive, RejectsTubeLikePrimitiveProportions) {
   // The reasonably proportioned versions still work.
   EXPECT_TRUE(session.apply(
       AddEllipsoidTool{{0, 0, 20}, {8, 6, 7}}).ok);
+}
+
+TEST(PartPrimitive, PrimitiveFirstBuildsWithoutSketch) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{0, 0, 20}, {16, 14, 16}}).ok);
+  ASSERT_EQ(session.definition().features.size(), 1u);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{0, -13, 24}, {9, 8, 10}}).ok);
+  ASSERT_TRUE(session.apply(
+      AddTorusTool{{0, 0, 37.5}, 5, 1.5, PrimitiveAxis::kY}).ok);
+
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  EXPECT_GT(std::get<PartBuild>(built).body.volume, 1000.0);
+
+  ProjectData project{Sketch{}, 3, std::nullopt, session.definition(), 4};
+  const auto bytes = encode_project(project);
+  ASSERT_TRUE(bytes);
+  const auto decoded = decode_project(*bytes);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  EXPECT_EQ(std::get<ProjectData>(decoded).part, project.part);
+  EXPECT_TRUE(std::get<ProjectData>(decoded).sketch.entities().empty());
 }
 
 TEST(PartPrimitive, ParserKnowsEachPrimitive) {
