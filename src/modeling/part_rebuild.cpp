@@ -26,6 +26,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Quaternion.hxx>
 #include <gp_Dir.hxx>
 #include <gp_GTrsf.hxx>
 #include <gp_Mat.hxx>
@@ -83,6 +84,51 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   return result;
 }
 
+constexpr double kDegreesToRadians = std::numbers::pi / 180.0;
+
+bool has_rotation(const std::array<double, 3>& rotation) {
+  return rotation[0] != 0 || rotation[1] != 0 || rotation[2] != 0;
+}
+
+// Intrinsic XYZ Euler angles in degrees, applied X then Y then Z about the
+// local origin. gp_Trsf multiplication applies the right operand first.
+gp_Trsf rotation_transform(const std::array<double, 3>& rotation) {
+  gp_Trsf result;
+  const gp_Pnt origin(0, 0, 0);
+  const gp_Dir axes[3] = {gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), gp_Dir(0, 0, 1)};
+  for (int index = 0; index < 3; ++index) {
+    if (rotation[index] == 0) continue;
+    gp_Trsf step;
+    step.SetRotation(gp_Ax1(origin, axes[index]),
+                     rotation[index] * kDegreesToRadians);
+    result = step * result;
+  }
+  return result;
+}
+
+gp_Vec rotate_vector(const std::array<double, 3>& rotation,
+                     const gp_Vec& vector) {
+  if (!has_rotation(rotation)) return vector;
+  return rotation_transform(rotation).GetRotation().Multiply(vector);
+}
+
+// Roto-translation that places a primitive built at its local origin. The
+// rotation pivots on that origin, so a tilted cylinder keeps its base centre.
+gp_Trsf placement(const std::array<double, 3>& center,
+                  const std::array<double, 3>& rotation) {
+  gp_Trsf transform = rotation_transform(rotation);
+  transform.SetTranslationPart(gp_Vec(center[0], center[1], center[2]));
+  return transform;
+}
+
+std::optional<TopoDS_Shape> place(const TopoDS_Shape& shape,
+                                  const std::array<double, 3>& center,
+                                  const std::array<double, 3>& rotation) {
+  BRepBuilderAPI_Transform move(shape, placement(center, rotation), true);
+  if (!move.IsDone()) return std::nullopt;
+  return move.Shape();
+}
+
 gp_Dir axis_direction(PrimitiveAxis axis) {
   switch (axis) {
     case PrimitiveAxis::kX: return gp_Dir(1, 0, 0);
@@ -93,13 +139,12 @@ gp_Dir axis_direction(PrimitiveAxis axis) {
 }
 
 std::optional<TopoDS_Shape> primitive_shape(const PartBoxPrimitive& box) {
-  const auto& c = box.center;
   const auto& h = box.half_extents;
-  BRepPrimAPI_MakeBox make(gp_Pnt(c[0] - h[0], c[1] - h[1], c[2] - h[2]),
-                           2 * h[0], 2 * h[1], 2 * h[2]);
+  BRepPrimAPI_MakeBox make(gp_Pnt(-h[0], -h[1], -h[2]), 2 * h[0], 2 * h[1],
+                           2 * h[2]);
   make.Build();
   if (!make.IsDone()) return std::nullopt;
-  return make.Shape();
+  return place(make.Shape(), box.center, box.rotation);
 }
 
 std::optional<TopoDS_Shape> primitive_shape(
@@ -107,36 +152,31 @@ std::optional<TopoDS_Shape> primitive_shape(
   BRepPrimAPI_MakeSphere unit(gp_Pnt(0, 0, 0), 1.0);
   unit.Build();
   if (!unit.IsDone()) return std::nullopt;
-  const auto& c = ellipsoid.center;
   const auto& r = ellipsoid.radii;
-  gp_GTrsf transform;
-  transform.SetVectorialPart(gp_Mat(r[0], 0, 0, 0, r[1], 0, 0, 0, r[2]));
-  transform.SetTranslationPart(gp_XYZ(c[0], c[1], c[2]));
-  BRepBuilderAPI_GTransform scaled(unit.Shape(), transform, true);
+  gp_GTrsf scale;
+  scale.SetVectorialPart(gp_Mat(r[0], 0, 0, 0, r[1], 0, 0, 0, r[2]));
+  BRepBuilderAPI_GTransform scaled(unit.Shape(), scale, true);
   if (!scaled.IsDone()) return std::nullopt;
-  return scaled.Shape();
+  return place(scaled.Shape(), ellipsoid.center, ellipsoid.rotation);
 }
 
 std::optional<TopoDS_Shape> primitive_shape(
     const PartCylinderPrimitive& cylinder) {
   BRepPrimAPI_MakeCylinder make(
-      gp_Ax2(gp_Pnt(cylinder.center[0], cylinder.center[1],
-                    cylinder.center[2]),
-             axis_direction(cylinder.axis)),
+      gp_Ax2(gp_Pnt(0, 0, 0), axis_direction(cylinder.axis)),
       cylinder.radius, cylinder.height);
   make.Build();
   if (!make.IsDone()) return std::nullopt;
-  return make.Shape();
+  return place(make.Shape(), cylinder.center, cylinder.rotation);
 }
 
 std::optional<TopoDS_Shape> primitive_shape(const PartTorusPrimitive& torus) {
-  BRepPrimAPI_MakeTorus make(
-      gp_Ax2(gp_Pnt(torus.center[0], torus.center[1], torus.center[2]),
-             axis_direction(torus.axis)),
-      torus.major_radius, torus.minor_radius);
+  BRepPrimAPI_MakeTorus make(gp_Ax2(gp_Pnt(0, 0, 0),
+                                    axis_direction(torus.axis)),
+                             torus.major_radius, torus.minor_radius);
   make.Build();
   if (!make.IsDone()) return std::nullopt;
-  return make.Shape();
+  return place(make.Shape(), torus.center, torus.rotation);
 }
 
 std::optional<Extrusion> boolean_body(const Extrusion& body,
@@ -158,9 +198,11 @@ std::optional<Extrusion> wool_body(const Extrusion& body,
     const double dx = radius * std::cos(theta);
     const double dy = radius * std::sin(theta);
     const double inset = wool.bump_radius * 0.3;
-    const gp_Pnt center(c[0] + dx * (r[0] - inset),
-                        c[1] + dy * (r[1] - inset),
-                        c[2] + z * (r[2] - inset));
+    gp_Vec offset(dx * (r[0] - inset), dy * (r[1] - inset),
+                  z * (r[2] - inset));
+    offset = rotate_vector(wool.rotation, offset);
+    const gp_Pnt center(c[0] + offset.X(), c[1] + offset.Y(),
+                        c[2] + offset.Z());
     BRepPrimAPI_MakeSphere sphere(center, wool.bump_radius);
     sphere.Build();
     if (!sphere.IsDone()) return std::nullopt;

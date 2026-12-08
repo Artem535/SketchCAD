@@ -26,6 +26,10 @@ bool valid_part_definition(const PartDefinition& definition) {
   const auto positive3 = [&](const std::array<double, 3>& value) {
     return finite3(value) && value[0] > 0 && value[1] > 0 && value[2] > 0;
   };
+  const auto rotation_ok = [&](const std::array<double, 3>& value) {
+    return finite3(value) && std::abs(value[0]) <= 3600 &&
+           std::abs(value[1]) <= 3600 && std::abs(value[2]) <= 3600;
+  };
   const auto valid_axis = [](PrimitiveAxis axis) {
     return axis == PrimitiveAxis::kX || axis == PrimitiveAxis::kY ||
            axis == PrimitiveAxis::kZ;
@@ -90,7 +94,8 @@ bool valid_part_definition(const PartDefinition& definition) {
       if ((first ? (box->body != 0 || box->cut)
                  : (!tip || box->body != tip)) ||
           !finite3(box->center) || !positive3(box->half_extents) ||
-          !proportions_ok(box->half_extents, 50))
+          !proportions_ok(box->half_extents, 50) ||
+          !rotation_ok(box->rotation))
         return false;
       tip = f.id;
     } else if (const auto* ellipsoid =
@@ -98,7 +103,8 @@ bool valid_part_definition(const PartDefinition& definition) {
       if ((first ? (ellipsoid->body != 0 || ellipsoid->cut)
                  : (!tip || ellipsoid->body != tip)) ||
           !finite3(ellipsoid->center) || !positive3(ellipsoid->radii) ||
-          !proportions_ok(ellipsoid->radii, 12))
+          !proportions_ok(ellipsoid->radii, 12) ||
+          !rotation_ok(ellipsoid->rotation))
         return false;
       tip = f.id;
     } else if (const auto* cylinder =
@@ -109,7 +115,7 @@ bool valid_part_definition(const PartDefinition& definition) {
           !std::isfinite(cylinder->radius) || cylinder->radius <= 0 ||
           !std::isfinite(cylinder->height) || cylinder->height <= 0 ||
           !cylinder_proportions_ok(cylinder->radius, cylinder->height) ||
-          !valid_axis(cylinder->axis))
+          !valid_axis(cylinder->axis) || !rotation_ok(cylinder->rotation))
         return false;
       tip = f.id;
     } else if (const auto* torus =
@@ -121,7 +127,7 @@ bool valid_part_definition(const PartDefinition& definition) {
           !std::isfinite(torus->minor_radius) || torus->minor_radius <= 0 ||
           torus->minor_radius >= torus->major_radius ||
           torus->major_radius / torus->minor_radius > 8 ||
-          !valid_axis(torus->axis))
+          !valid_axis(torus->axis) || !rotation_ok(torus->rotation))
         return false;
       tip = f.id;
     } else if (const auto* wool =
@@ -134,7 +140,8 @@ bool valid_part_definition(const PartDefinition& definition) {
                                         wool->radii[2]}) ||
           wool->rings < 2 || wool->rings > 32 ||
           wool->segments < 4 || wool->segments > 64 ||
-          wool->rings * wool->segments > 256)
+          wool->rings * wool->segments > 256 ||
+          !rotation_ok(wool->rotation))
         return false;
       tip = f.id;
     } else if (const auto* through =

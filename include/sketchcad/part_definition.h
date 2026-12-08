@@ -86,8 +86,10 @@ struct PartFilletEdges {
   bool operator==(const PartFilletEdges&) const = default;
 };
 
-// Axis-aligned solid primitives. `body` is the current tip; `cut` subtracts
-// the primitive instead of adding it. Coordinates are millimetres, Z is up.
+// Solid primitives. `body` is the current tip; `cut` subtracts the primitive
+// instead of adding it. Coordinates are millimetres, Z is up. `rotation` holds
+// intrinsic XYZ Euler angles in degrees around the primitive's local origin
+// (box/ellipsoid/torus centre, cylinder base centre).
 enum class PrimitiveAxis { kX, kY, kZ };
 
 struct PartBoxPrimitive {
@@ -95,6 +97,7 @@ struct PartBoxPrimitive {
   std::array<double, 3> center{};
   std::array<double, 3> half_extents{};
   bool cut = false;
+  std::array<double, 3> rotation{};
   bool operator==(const PartBoxPrimitive&) const = default;
 };
 struct PartEllipsoidPrimitive {
@@ -102,6 +105,7 @@ struct PartEllipsoidPrimitive {
   std::array<double, 3> center{};
   std::array<double, 3> radii{};
   bool cut = false;
+  std::array<double, 3> rotation{};
   bool operator==(const PartEllipsoidPrimitive&) const = default;
 };
 struct PartCylinderPrimitive {
@@ -111,6 +115,7 @@ struct PartCylinderPrimitive {
   double height = 0;
   PrimitiveAxis axis = PrimitiveAxis::kZ;
   bool cut = false;
+  std::array<double, 3> rotation{};
   bool operator==(const PartCylinderPrimitive&) const = default;
 };
 struct PartTorusPrimitive {
@@ -120,6 +125,7 @@ struct PartTorusPrimitive {
   double minor_radius = 0;
   PrimitiveAxis axis = PrimitiveAxis::kZ;
   bool cut = false;
+  std::array<double, 3> rotation{};
   bool operator==(const PartTorusPrimitive&) const = default;
 };
 
@@ -132,6 +138,7 @@ struct PartWoolPrimitive {
   double bump_radius = 0;
   int rings = 0;
   int segments = 0;
+  std::array<double, 3> rotation{};
   bool operator==(const PartWoolPrimitive&) const = default;
 };
 

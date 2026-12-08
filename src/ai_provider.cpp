@@ -126,6 +126,9 @@ struct PrimitiveArgs {
   rfl::Field<"segments", std::optional<int>> segments;
   rfl::Field<"axis", std::optional<std::string>> axis;
   rfl::Field<"cut", std::optional<bool>> cut;
+  rfl::Field<"rot_x", std::optional<double>> rot_x;
+  rfl::Field<"rot_y", std::optional<double>> rot_y;
+  rfl::Field<"rot_z", std::optional<double>> rot_z;
 };
 
 struct WoolArgs {
@@ -410,6 +413,12 @@ ToolParseResult parse_tool_call(std::string_view name,
                                               args->z.get()};
     for (const double value : center)
       if (!valid_coordinate(value)) return fail("invalid primitive center");
+    const auto rotation = std::array<double, 3>{
+        args->rot_x.get().value_or(0), args->rot_y.get().value_or(0),
+        args->rot_z.get().value_or(0)};
+    for (const double angle : rotation)
+      if (!std::isfinite(angle) || std::abs(angle) > 3600)
+        return fail("invalid primitive rotation");
     const auto require = [&](const std::optional<double>& value,
                              const char* name_of_field) {
       if (!value || !valid_length(*value)) {
@@ -422,25 +431,26 @@ ToolParseResult parse_tool_call(std::string_view name,
       const auto hx = require(args->hx.get(), "hx");
       if (!hx) return fail(error);
       if (shape == "cube") {
-        return success(AddBoxTool{center, {*hx, *hx, *hx}, cut});
+        return success(AddBoxTool{center, {*hx, *hx, *hx}, cut, rotation});
       }
       const auto hy = require(args->hy.get(), "hy");
       const auto hz = require(args->hz.get(), "hz");
       if (!hy || !hz) return fail(error);
-      return success(AddBoxTool{center, {*hx, *hy, *hz}, cut});
+      return success(AddBoxTool{center, {*hx, *hy, *hz}, cut, rotation});
     }
     if (shape == "sphere") {
       const auto radius = require(args->radius.get(), "radius");
       if (!radius) return fail(error);
       return success(
-          AddEllipsoidTool{center, {*radius, *radius, *radius}, cut});
+          AddEllipsoidTool{center, {*radius, *radius, *radius}, cut,
+                           rotation});
     }
     if (shape == "ellipsoid") {
       const auto rx = require(args->rx.get(), "rx");
       const auto ry = require(args->ry.get(), "ry");
       const auto rz = require(args->rz.get(), "rz");
       if (!rx || !ry || !rz) return fail(error);
-      return success(AddEllipsoidTool{center, {*rx, *ry, *rz}, cut});
+      return success(AddEllipsoidTool{center, {*rx, *ry, *rz}, cut, rotation});
     }
     if (shape == "cylinder") {
       const auto radius = require(args->radius.get(), "radius");
@@ -449,7 +459,8 @@ ToolParseResult parse_tool_call(std::string_view name,
                             ? parse_axis(*args->axis.get())
                             : std::optional<PrimitiveAxis>(PrimitiveAxis::kZ);
       if (!radius || !height || !axis) return fail("invalid cylinder");
-      return success(AddCylinderTool{center, *radius, *height, *axis, cut});
+      return success(
+          AddCylinderTool{center, *radius, *height, *axis, cut, rotation});
     }
     if (shape == "torus") {
       const auto major = require(args->major_radius.get(), "major_radius");
@@ -459,7 +470,8 @@ ToolParseResult parse_tool_call(std::string_view name,
                             : std::optional<PrimitiveAxis>(PrimitiveAxis::kZ);
       if (!major || !minor || !axis || *minor >= *major)
         return fail("invalid torus");
-      return success(AddTorusTool{center, *major, *minor, *axis, cut});
+      return success(
+          AddTorusTool{center, *major, *minor, *axis, cut, rotation});
     }
     if (shape == "wool") {
       const auto rx = require(args->rx.get(), "rx");
@@ -474,7 +486,7 @@ ToolParseResult parse_tool_call(std::string_view name,
           rings * segments > 256)
         return fail("invalid wool density");
       return success(AddWoolTool{center, {*rx, *ry, *rz}, *bump, rings,
-                                 segments});
+                                 segments, rotation});
     }
     return fail("unknown primitive shape: " + shape);
   }

@@ -279,6 +279,25 @@ TEST(AiProvider, ProgressReportsEachToolStep) {
   EXPECT_EQ(steps.back().name, "C1");
 }
 
+
+TEST(AiProvider, ParsesPrimitiveRotation) {
+  const auto parsed = parse_tool_call(
+      "solid_primitive",
+      R"({"shape":"ellipsoid","x":0,"y":-12,"z":24,"rx":8,"ry":4,"rz":8,
+          "rot_x":0,"rot_y":30,"rot_z":-15})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto& tool = std::get<AddEllipsoidTool>(*parsed.tool);
+  EXPECT_DOUBLE_EQ(tool.rotation[0], 0);
+  EXPECT_DOUBLE_EQ(tool.rotation[1], 30);
+  EXPECT_DOUBLE_EQ(tool.rotation[2], -15);
+  const auto bad = parse_tool_call(
+      "solid_primitive",
+      R"({"shape":"ellipsoid","x":0,"y":0,"z":0,"rx":8,"ry":4,"rz":8,
+          "rot_y":4000})");
+  EXPECT_FALSE(bad.ok);
+  EXPECT_NE(bad.error.find("rotation"), std::string::npos);
+}
+
 TEST(AiProvider, AgentAttachesTheCurrentModelSnapshot) {
   ProviderResponse first;
   first.calls = {

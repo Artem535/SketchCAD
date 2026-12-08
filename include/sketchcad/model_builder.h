@@ -81,11 +81,13 @@ struct AddBoxTool {
   std::array<double, 3> center{};
   std::array<double, 3> half_extents{};
   bool cut = false;
+  std::array<double, 3> rotation{};
 };
 struct AddEllipsoidTool {
   std::array<double, 3> center{};
   std::array<double, 3> radii{};
   bool cut = false;
+  std::array<double, 3> rotation{};
 };
 struct AddCylinderTool {
   std::array<double, 3> center{};
@@ -93,6 +95,7 @@ struct AddCylinderTool {
   double height = 0;
   PrimitiveAxis axis = PrimitiveAxis::kZ;
   bool cut = false;
+  std::array<double, 3> rotation{};
 };
 struct AddTorusTool {
   std::array<double, 3> center{};
@@ -100,6 +103,7 @@ struct AddTorusTool {
   double minor_radius = 0;
   PrimitiveAxis axis = PrimitiveAxis::kZ;
   bool cut = false;
+  std::array<double, 3> rotation{};
 };
 struct AddWoolTool {
   std::array<double, 3> center{};
@@ -107,6 +111,7 @@ struct AddWoolTool {
   double bump_radius = 0;
   int rings = 6;
   int segments = 10;
+  std::array<double, 3> rotation{};
 };
 struct ExtrudeTool {
   std::string sketch;

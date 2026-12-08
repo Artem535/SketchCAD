@@ -40,6 +40,18 @@ const char* axis_text(PrimitiveAxis axis) {
   return "z";
 }
 
+bool read_rotation(yyjson_val* feature, std::array<double, 3>& rotation) {
+  yyjson_val* value = yyjson_obj_get(feature, "rotation");
+  if (!yyjson_is_arr(value) || yyjson_arr_size(value) != 3) return false;
+  for (std::size_t index = 0; index < 3; ++index) {
+    yyjson_val* item = yyjson_arr_get(value, index);
+    if (!yyjson_is_num(item) || !std::isfinite(yyjson_get_num(item)))
+      return false;
+    rotation[index] = yyjson_get_num(item);
+  }
+  return true;
+}
+
 bool valid_watermark(const PartDefinition& part, FeatureId next) {
   for (const auto& f : part.features)
     if (next && f.id >= next) return false;
@@ -52,13 +64,15 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   // Version 4 stored a bare string support ("0" is global XY, anything else is
   // the semantic top plane). Version 5 stores an explicit support object.
   // Version 6 adds the all-edge fillet, version 7 selected-edge fillets,
-  // version 8 bounded-depth cuts and version 9 axis-aligned solid primitives.
+  // version 8 bounded-depth cuts, version 9 axis-aligned solid primitives and
+  // version 10 primitive rotations.
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
-      version != 8 && version != 9) return invalid;
+      version != 8 && version != 9 && version != 10)
+    return invalid;
   if (!shape(root, {{"format", T::kString}, {"version", T::kInteger},
                     {"units", T::kString}, {"revision", T::kString},
                     {"next_feature_id", T::kString}, {"features", T::kArray}}) ||
@@ -187,13 +201,23 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
       part.features.push_back({*id, std::move(fillet)});
     } else if (kind == "box" && version >= 9) {
-      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"body", T::kString}, {"cut", T::kBoolean},
-                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
-                     {"hx", T::kNumber}, {"hy", T::kNumber},
-                     {"hz", T::kNumber}})) return invalid;
+      const bool rotated = version >= 10;
+      if (!rotated ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                                {"body", T::kString}, {"cut", T::kBoolean},
+                                {"x", T::kNumber}, {"y", T::kNumber},
+                                {"z", T::kNumber}, {"hx", T::kNumber},
+                                {"hy", T::kNumber}, {"hz", T::kNumber}})
+                   : !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                                {"body", T::kString}, {"cut", T::kBoolean},
+                                {"x", T::kNumber}, {"y", T::kNumber},
+                                {"z", T::kNumber}, {"hx", T::kNumber},
+                                {"hy", T::kNumber}, {"hz", T::kNumber},
+                                {"rotation", T::kArray}}))
+        return invalid;
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!body) return invalid;
+      std::array<double, 3> rotation{};
+      if (rotated && !read_rotation(f, rotation)) return invalid;
       part.features.push_back(
           {*id, PartBoxPrimitive{*body,
                                  {yyjson_get_num(yyjson_obj_get(f, "x")),
@@ -202,15 +226,27 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                                  {yyjson_get_num(yyjson_obj_get(f, "hx")),
                                   yyjson_get_num(yyjson_obj_get(f, "hy")),
                                   yyjson_get_num(yyjson_obj_get(f, "hz"))},
-                                 yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+                                 yyjson_get_bool(yyjson_obj_get(f, "cut")),
+                                 rotation}});
     } else if (kind == "ellipsoid" && version >= 9) {
-      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"body", T::kString}, {"cut", T::kBoolean},
-                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
-                     {"rx", T::kNumber}, {"ry", T::kNumber},
-                     {"rz", T::kNumber}})) return invalid;
+      const bool rotated = version >= 10;
+      if (!rotated
+              ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"cut", T::kBoolean},
+                           {"x", T::kNumber}, {"y", T::kNumber},
+                           {"z", T::kNumber}, {"rx", T::kNumber},
+                           {"ry", T::kNumber}, {"rz", T::kNumber}})
+              : !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"cut", T::kBoolean},
+                           {"x", T::kNumber}, {"y", T::kNumber},
+                           {"z", T::kNumber}, {"rx", T::kNumber},
+                           {"ry", T::kNumber}, {"rz", T::kNumber},
+                           {"rotation", T::kArray}}))
+        return invalid;
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!body) return invalid;
+      std::array<double, 3> rotation{};
+      if (rotated && !read_rotation(f, rotation)) return invalid;
       part.features.push_back(
           {*id, PartEllipsoidPrimitive{
                      *body,
@@ -220,17 +256,28 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      {yyjson_get_num(yyjson_obj_get(f, "rx")),
                       yyjson_get_num(yyjson_obj_get(f, "ry")),
                       yyjson_get_num(yyjson_obj_get(f, "rz"))},
-                     yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+                     yyjson_get_bool(yyjson_obj_get(f, "cut")), rotation}});
     } else if (kind == "cylinder" && version >= 9) {
-      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"body", T::kString}, {"cut", T::kBoolean},
-                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
-                     {"radius", T::kNumber}, {"height", T::kNumber},
-                     {"axis", T::kString}})) return invalid;
+      const bool rotated = version >= 10;
+      if (!rotated
+              ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"cut", T::kBoolean},
+                           {"x", T::kNumber}, {"y", T::kNumber},
+                           {"z", T::kNumber}, {"radius", T::kNumber},
+                           {"height", T::kNumber}, {"axis", T::kString}})
+              : !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"cut", T::kBoolean},
+                           {"x", T::kNumber}, {"y", T::kNumber},
+                           {"z", T::kNumber}, {"radius", T::kNumber},
+                           {"height", T::kNumber}, {"axis", T::kString},
+                           {"rotation", T::kArray}}))
+        return invalid;
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!body) return invalid;
       const auto axis = text(yyjson_obj_get(f, "axis"));
       if (axis != "x" && axis != "y" && axis != "z") return invalid;
+      std::array<double, 3> rotation{};
+      if (rotated && !read_rotation(f, rotation)) return invalid;
       part.features.push_back(
           {*id, PartCylinderPrimitive{
                      *body,
@@ -240,14 +287,23 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_num(yyjson_obj_get(f, "radius")),
                      yyjson_get_num(yyjson_obj_get(f, "height")),
                      axis_from_text(axis),
-                     yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+                     yyjson_get_bool(yyjson_obj_get(f, "cut")), rotation}});
     } else if (kind == "wool" && version >= 9) {
-      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"body", T::kString}, {"x", T::kNumber},
-                     {"y", T::kNumber}, {"z", T::kNumber},
-                     {"rx", T::kNumber}, {"ry", T::kNumber},
-                     {"rz", T::kNumber}, {"bump_radius", T::kNumber},
-                     {"rings", T::kInteger}, {"segments", T::kInteger}}))
+      const bool rotated = version >= 10;
+      if (!rotated
+              ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"x", T::kNumber},
+                           {"y", T::kNumber}, {"z", T::kNumber},
+                           {"rx", T::kNumber}, {"ry", T::kNumber},
+                           {"rz", T::kNumber}, {"bump_radius", T::kNumber},
+                           {"rings", T::kInteger}, {"segments", T::kInteger}})
+              : !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"x", T::kNumber},
+                           {"y", T::kNumber}, {"z", T::kNumber},
+                           {"rx", T::kNumber}, {"ry", T::kNumber},
+                           {"rz", T::kNumber}, {"bump_radius", T::kNumber},
+                           {"rings", T::kInteger}, {"segments", T::kInteger},
+                           {"rotation", T::kArray}}))
         return invalid;
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!body) return invalid;
@@ -255,6 +311,8 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       const auto segments = yyjson_get_int(yyjson_obj_get(f, "segments"));
       if (rings < 0 || segments < 0 || rings > 1000 || segments > 1000)
         return invalid;
+      std::array<double, 3> rotation{};
+      if (rotated && !read_rotation(f, rotation)) return invalid;
       part.features.push_back(
           {*id, PartWoolPrimitive{
                      *body,
@@ -265,18 +323,29 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                       yyjson_get_num(yyjson_obj_get(f, "ry")),
                       yyjson_get_num(yyjson_obj_get(f, "rz"))},
                      yyjson_get_num(yyjson_obj_get(f, "bump_radius")),
-                     static_cast<int>(rings), static_cast<int>(segments)}});
+                     static_cast<int>(rings), static_cast<int>(segments),
+                     rotation}});
     } else if (kind == "torus" && version >= 9) {
-      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"body", T::kString}, {"cut", T::kBoolean},
-                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
-                     {"major_radius", T::kNumber},
-                     {"minor_radius", T::kNumber},
-                     {"axis", T::kString}})) return invalid;
+      const bool rotated = version >= 10;
+      if (!rotated
+              ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"cut", T::kBoolean},
+                           {"x", T::kNumber}, {"y", T::kNumber},
+                           {"z", T::kNumber}, {"major_radius", T::kNumber},
+                           {"minor_radius", T::kNumber}, {"axis", T::kString}})
+              : !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"cut", T::kBoolean},
+                           {"x", T::kNumber}, {"y", T::kNumber},
+                           {"z", T::kNumber}, {"major_radius", T::kNumber},
+                           {"minor_radius", T::kNumber}, {"axis", T::kString},
+                           {"rotation", T::kArray}}))
+        return invalid;
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!body) return invalid;
       const auto axis = text(yyjson_obj_get(f, "axis"));
       if (axis != "x" && axis != "y" && axis != "z") return invalid;
+      std::array<double, 3> rotation{};
+      if (rotated && !read_rotation(f, rotation)) return invalid;
       part.features.push_back(
           {*id, PartTorusPrimitive{
                      *body,
@@ -286,7 +355,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_num(yyjson_obj_get(f, "major_radius")),
                      yyjson_get_num(yyjson_obj_get(f, "minor_radius")),
                      axis_from_text(axis),
-                     yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+                     yyjson_get_bool(yyjson_obj_get(f, "cut")), rotation}});
     } else return invalid;
   }
   if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
@@ -339,12 +408,43 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                std::holds_alternative<PartTorusPrimitive>(f.operation) ||
                std::holds_alternative<PartWoolPrimitive>(f.operation);
       });
+  const auto rotated = [](const auto& primitive) {
+    return primitive.rotation[0] != 0 || primitive.rotation[1] != 0 ||
+           primitive.rotation[2] != 0;
+  };
+  bool has_rotation = false;
+  for (const auto& f : project.part->features) {
+    if (const auto* value = std::get_if<PartBoxPrimitive>(&f.operation))
+      has_rotation = has_rotation || rotated(*value);
+    else if (const auto* value =
+                 std::get_if<PartEllipsoidPrimitive>(&f.operation))
+      has_rotation = has_rotation || rotated(*value);
+    else if (const auto* value =
+                 std::get_if<PartCylinderPrimitive>(&f.operation))
+      has_rotation = has_rotation || rotated(*value);
+    else if (const auto* value = std::get_if<PartTorusPrimitive>(&f.operation))
+      has_rotation = has_rotation || rotated(*value);
+    else if (const auto* value = std::get_if<PartWoolPrimitive>(&f.operation))
+      has_rotation = has_rotation || rotated(*value);
+  }
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_primitive ? "9" : has_bounded ? "8" : has_selected ? "7"
-                                     : has_fillet ? "6" : "5") +
+      std::string(has_rotation ? "10" : has_primitive ? "9" : has_bounded ? "8"
+                                                          : has_selected ? "7"
+                                                                         : has_fillet ? "6" : "5") +
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\",\"features\":[";
+  const auto append_rotation = [&bytes](const std::array<double, 3>& rotation) {
+    bytes += ",\"rotation\":[";
+    for (std::size_t index = 0; index < 3; ++index) {
+      const auto text = number_text(rotation[index]);
+      if (!text) return false;
+      if (index) bytes += ',';
+      bytes += *text;
+    }
+    bytes += ']';
+    return true;
+  };
   bool first = true;
   for (const auto& f : project.part->features) {
     if (!first) bytes += ',';
@@ -420,6 +520,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         if (!text) return std::nullopt;
         bytes += ",\"" + std::string(fields[i]) + "\":" + *text;
       }
+      if (has_rotation && !append_rotation(box->rotation)) return std::nullopt;
       bytes += "}";
     } else if (const auto* ellipsoid =
                    std::get_if<PartEllipsoidPrimitive>(&f.operation)) {
@@ -435,6 +536,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         if (!text) return std::nullopt;
         bytes += ",\"" + std::string(fields[i]) + "\":" + *text;
       }
+      if (has_rotation && !append_rotation(ellipsoid->rotation))
+        return std::nullopt;
       bytes += "}";
     } else if (const auto* cylinder =
                    std::get_if<PartCylinderPrimitive>(&f.operation)) {
@@ -449,7 +552,10 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                "\",\"cut\":" + (cylinder->cut ? "true" : "false") +
                ",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
                ",\"radius\":" + *radius + ",\"height\":" + *height +
-               ",\"axis\":\"" + axis_text(cylinder->axis) + "\"}";
+               ",\"axis\":\"" + axis_text(cylinder->axis) + "\"";
+      if (has_rotation && !append_rotation(cylinder->rotation))
+        return std::nullopt;
+      bytes += "}";
     } else if (const auto* wool = std::get_if<PartWoolPrimitive>(&f.operation)) {
       const auto x = number_text(wool->center[0]);
       const auto y = number_text(wool->center[1]);
@@ -465,7 +571,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                ",\"rx\":" + *rx + ",\"ry\":" + *ry + ",\"rz\":" + *rz +
                ",\"bump_radius\":" + *bump + ",\"rings\":" +
                std::to_string(wool->rings) + ",\"segments\":" +
-               std::to_string(wool->segments) + "}";
+               std::to_string(wool->segments);
+      if (has_rotation && !append_rotation(wool->rotation)) return std::nullopt;
+      bytes += "}";
     } else if (const auto* torus =
                    std::get_if<PartTorusPrimitive>(&f.operation)) {
       const auto x = number_text(torus->center[0]);
@@ -478,7 +586,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                "\",\"cut\":" + (torus->cut ? "true" : "false") +
                ",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
                ",\"major_radius\":" + *major + ",\"minor_radius\":" +
-               *minor + ",\"axis\":\"" + axis_text(torus->axis) + "\"}";
+               *minor + ",\"axis\":\"" + axis_text(torus->axis) + "\"";
+      if (has_rotation && !append_rotation(torus->rotation)) return std::nullopt;
+      bytes += "}";
     } else {
       return std::nullopt;
     }

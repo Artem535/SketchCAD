@@ -25,6 +25,12 @@ bool valid_coordinate(double value) {
   return finite_number(value) && std::abs(value) <= 1e6;
 }
 
+bool valid_rotation(const std::array<double, 3>& rotation) {
+  for (const double angle : rotation)
+    if (!finite_number(angle) || std::abs(angle) > 3600) return false;
+  return true;
+}
+
 std::string face_name(BodyFace face) {
   switch (face) {
     case BodyFace::kTop: return "top";
@@ -364,12 +370,14 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             if (!valid_coordinate(value)) return fail("invalid center");
           for (const double value : value.half_extents)
             if (!valid_length(value)) return fail("invalid box half extents");
+          if (!valid_rotation(value.rotation))
+            return fail("invalid box rotation");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name = auto_name("P");
           part_.features.push_back(
               {*id, PartBoxPrimitive{tip_, value.center, value.half_extents,
-                                     value.cut}});
+                                     value.cut, value.rotation}});
           names_[name] = *id;
           names_by_id_[*id] = name;
           tip_ = *id;
@@ -382,12 +390,14 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             if (!valid_coordinate(value)) return fail("invalid center");
           for (const double value : value.radii)
             if (!valid_length(value)) return fail("invalid ellipsoid radii");
+          if (!valid_rotation(value.rotation))
+            return fail("invalid ellipsoid rotation");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name = auto_name("P");
           part_.features.push_back(
               {*id, PartEllipsoidPrimitive{tip_, value.center, value.radii,
-                                           value.cut}});
+                                           value.cut, value.rotation}});
           names_[name] = *id;
           names_by_id_[*id] = name;
           tip_ = *id;
@@ -400,13 +410,15 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             if (!valid_coordinate(value)) return fail("invalid center");
           if (!valid_length(value.radius) || !valid_length(value.height))
             return fail("invalid cylinder dimensions");
+          if (!valid_rotation(value.rotation))
+            return fail("invalid cylinder rotation");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name = auto_name("P");
           part_.features.push_back(
               {*id, PartCylinderPrimitive{tip_, value.center, value.radius,
-                                          value.height, value.axis,
-                                          value.cut}});
+                                          value.height, value.axis, value.cut,
+                                          value.rotation}});
           names_[name] = *id;
           names_by_id_[*id] = name;
           tip_ = *id;
@@ -421,13 +433,15 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
               !valid_length(value.minor_radius) ||
               value.minor_radius >= value.major_radius)
             return fail("invalid torus radii");
+          if (!valid_rotation(value.rotation))
+            return fail("invalid torus rotation");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name = auto_name("P");
           part_.features.push_back(
               {*id, PartTorusPrimitive{tip_, value.center, value.major_radius,
                                        value.minor_radius, value.axis,
-                                       value.cut}});
+                                       value.cut, value.rotation}});
           names_[name] = *id;
           names_by_id_[*id] = name;
           tip_ = *id;
@@ -445,13 +459,15 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (value.rings < 2 || value.rings > 32 || value.segments < 4 ||
               value.segments > 64 || value.rings * value.segments > 256)
             return fail("invalid wool density");
+          if (!valid_rotation(value.rotation))
+            return fail("invalid wool rotation");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name = auto_name("W");
           part_.features.push_back(
               {*id, PartWoolPrimitive{tip_, value.center, value.radii,
                                       value.bump_radius, value.rings,
-                                      value.segments}});
+                                      value.segments, value.rotation}});
           names_[name] = *id;
           names_by_id_[*id] = name;
           tip_ = *id;
@@ -574,6 +590,9 @@ ModelObservation observe_model(
       row.parameters["hy"] = box->half_extents[1];
       row.parameters["hz"] = box->half_extents[2];
       row.parameters["cut"] = box->cut ? 1 : 0;
+      row.parameters["rot_x"] = box->rotation[0];
+      row.parameters["rot_y"] = box->rotation[1];
+      row.parameters["rot_z"] = box->rotation[2];
       result.tip = feature.id;
     } else if (const auto* ellipsoid =
                    std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
@@ -585,6 +604,9 @@ ModelObservation observe_model(
       row.parameters["ry"] = ellipsoid->radii[1];
       row.parameters["rz"] = ellipsoid->radii[2];
       row.parameters["cut"] = ellipsoid->cut ? 1 : 0;
+      row.parameters["rot_x"] = ellipsoid->rotation[0];
+      row.parameters["rot_y"] = ellipsoid->rotation[1];
+      row.parameters["rot_z"] = ellipsoid->rotation[2];
       result.tip = feature.id;
     } else if (const auto* cylinder =
                    std::get_if<PartCylinderPrimitive>(&feature.operation)) {
@@ -596,6 +618,9 @@ ModelObservation observe_model(
       row.parameters["height"] = cylinder->height;
       row.parameters["axis"] = double(static_cast<int>(cylinder->axis));
       row.parameters["cut"] = cylinder->cut ? 1 : 0;
+      row.parameters["rot_x"] = cylinder->rotation[0];
+      row.parameters["rot_y"] = cylinder->rotation[1];
+      row.parameters["rot_z"] = cylinder->rotation[2];
       result.tip = feature.id;
     } else if (const auto* torus =
                    std::get_if<PartTorusPrimitive>(&feature.operation)) {
@@ -607,6 +632,9 @@ ModelObservation observe_model(
       row.parameters["minor_radius"] = torus->minor_radius;
       row.parameters["axis"] = double(static_cast<int>(torus->axis));
       row.parameters["cut"] = torus->cut ? 1 : 0;
+      row.parameters["rot_x"] = torus->rotation[0];
+      row.parameters["rot_y"] = torus->rotation[1];
+      row.parameters["rot_z"] = torus->rotation[2];
       result.tip = feature.id;
     } else if (const auto* wool =
                    std::get_if<PartWoolPrimitive>(&feature.operation)) {
@@ -619,6 +647,9 @@ ModelObservation observe_model(
       row.parameters["rz"] = wool->radii[2];
       row.parameters["bump_radius"] = wool->bump_radius;
       row.parameters["bumps"] = wool->rings * wool->segments;
+      row.parameters["rot_x"] = wool->rotation[0];
+      row.parameters["rot_y"] = wool->rotation[1];
+      row.parameters["rot_z"] = wool->rotation[2];
       result.tip = feature.id;
     } else {
       return result;

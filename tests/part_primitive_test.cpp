@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <limits>
 
 namespace sketchcad {
 namespace {
@@ -277,6 +278,52 @@ TEST(PartPrimitive, WoolFortyBumpsOnTheSameEllipsoid) {
 }
 
 
+
+
+TEST(PartPrimitive, RotatedCylinderChangesBounds) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(AddCylinderTool{
+      {0, 0, 0}, 2, 10, PrimitiveAxis::kZ, false, {90, 0, 0}}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  const auto& bounds = std::get<PartBuild>(built).body.bounds;
+  // Local +Z becomes -Y: the cylinder lies along Y with radius 2 in XZ.
+  EXPECT_NEAR(bounds[0], -2.0, 1e-6);
+  EXPECT_NEAR(bounds[1], -10.0, 1e-6);
+  EXPECT_NEAR(bounds[2], -2.0, 1e-6);
+  EXPECT_NEAR(bounds[3], 2.0, 1e-6);
+  EXPECT_NEAR(bounds[4], 0.0, 1e-6);
+  EXPECT_NEAR(bounds[5], 2.0, 1e-6);
+}
+
+TEST(PartPrimitive, RotatedEllipsoidUsesItsTiltedExtent) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{
+      {0, 0, 0}, {4, 4, 8}, false, {0, 45, 0}}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  const auto& bounds = std::get<PartBuild>(built).body.bounds;
+  const double tilted = std::sqrt(4.0 * 4.0 / 2 + 8.0 * 8.0 / 2);
+  EXPECT_NEAR(bounds[0], -tilted, 1e-6);
+  EXPECT_NEAR(bounds[3], tilted, 1e-6);
+  EXPECT_NEAR(bounds[1], -4.0, 1e-6);
+  EXPECT_NEAR(bounds[4], 4.0, 1e-6);
+}
+
+TEST(PartPrimitive, RejectsNonFiniteRotation) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{{0, 0, 10}, {8, 6, 5}}).ok);
+  const auto nan = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(session.apply(
+      AddEllipsoidTool{{0, -10, 12}, {4, 3, 4}, false, {0, nan, 0}}).ok);
+  EXPECT_FALSE(session.apply(
+      AddEllipsoidTool{{0, -10, 12}, {4, 3, 4}, false, {0, 4000, 0}}).ok);
+}
+
 TEST(PartPrimitive, WoolCoatIsAppliedAfterLaterSolids) {
   ModelSession session;
   ASSERT_TRUE(session.apply(AddEllipsoidTool{{0, 0, 20}, {16, 14, 16}}).ok);
@@ -377,6 +424,38 @@ TEST(PartPrimitive, ProjectRoundTripAtVersionNine) {
   const auto decoded = decode_project(*bytes);
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   EXPECT_EQ(std::get<ProjectData>(decoded).part, project.part);
+}
+
+TEST(PartPrimitive, ProjectRoundTripKeepsPrimitiveRotationAtVersionTen) {
+  auto session = make_plate(30, 20, 4);
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{
+      {0, 0, 8}, {8, 4, 8}, false, {0, 30, -15}}).ok);
+  const auto& definition = session.definition();
+  const auto& sketch =
+      std::get<PartSketch>(definition.features.front().operation).sketch;
+  ProjectData project{sketch, 10, 4, definition, 4};
+  const auto bytes = encode_project(project);
+  ASSERT_TRUE(bytes);
+  EXPECT_NE(bytes->find("\"version\":10"), std::string::npos);
+  EXPECT_NE(bytes->find("\"rotation\":[0,30,-15]"), std::string::npos);
+  const auto decoded = decode_project(*bytes);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  EXPECT_EQ(std::get<ProjectData>(decoded).part, definition);
+}
+
+TEST(PartPrimitive, RejectsRotationOnAProjectBelowVersionTen) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{
+      {0, 0, 10}, {8, 4, 8}, false, {0, 30, 0}}).ok);
+  const auto bytes = encode_project(
+      ProjectData{Sketch{}, 10, 10, session.definition(), 2});
+  ASSERT_TRUE(bytes);
+  auto downgraded = *bytes;
+  downgraded.replace(downgraded.find("\"version\":10"),
+                     std::string("\"version\":10").size(),
+                     "\"version\":9");
+  const auto decoded = decode_project(downgraded);
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decoded));
 }
 
 }  // namespace
