@@ -414,6 +414,85 @@ bool SketchController::redo() {
   return ok;
 }
 
+QRectF SketchController::reference_rect() const {
+  if (!has_reference()) return {};
+  const double width = reference_width_mm_ * view_.scale();
+  const double height = width / reference_aspect_;
+  const ScreenPoint center = view_.to_screen(reference_center_);
+  return {center.x - width / 2, center.y - height / 2, width, height};
+}
+
+bool SketchController::spline_selected() const {
+  const auto& selected = session_.selected();
+  if (selected.size() != 1) return false;
+  const auto entity = document_.sketch().entity(selected.front());
+  return entity && std::holds_alternative<SketchSpline>(*entity);
+}
+
+void SketchController::begin_insert_spline_point() {
+  session_.begin_spline_insert();
+  refresh_scene();
+  emit changed();
+}
+
+void SketchController::set_reference_image(const QString& path) {
+  reference_image_ = path.trimmed();
+  reference_aspect_ = 1;
+  reference_center_ = {0, 0};
+  reference_width_mm_ = 100;
+  emit reference_image_changed();
+  emit changed();
+}
+
+void SketchController::clear_reference_image() {
+  if (reference_image_.isEmpty()) return;
+  reference_image_.clear();
+  emit reference_image_changed();
+  emit changed();
+}
+
+void SketchController::center_reference() {
+  reference_center_ = {0, 0};
+  emit reference_changed();
+  emit changed();
+}
+
+void SketchController::set_reference_aspect(double aspect) {
+  if (!std::isfinite(aspect) || aspect <= 0) return;
+  reference_aspect_ = aspect;
+  emit reference_changed();
+  emit changed();
+}
+
+void SketchController::nudge_reference(double dx, double dy) {
+  if (!std::isfinite(dx) || !std::isfinite(dy)) return;
+  reference_center_.x += dx;
+  reference_center_.y += dy;
+  emit reference_changed();
+  emit changed();
+}
+
+void SketchController::set_reference_opacity(double value) {
+  if (!std::isfinite(value)) return;
+  reference_opacity_ = std::clamp(value, 0.0, 1.0);
+  emit reference_changed();
+  emit changed();
+}
+
+void SketchController::set_reference_width(double value) {
+  if (!std::isfinite(value)) return;
+  reference_width_mm_ = std::clamp(value, 1.0, 10000.0);
+  emit reference_changed();
+  emit changed();
+}
+
+void SketchController::set_reference_center(QPointF value) {
+  if (!std::isfinite(value.x()) || !std::isfinite(value.y())) return;
+  reference_center_ = {value.x(), value.y()};
+  emit reference_changed();
+  emit changed();
+}
+
 QPointF SketchController::screen_of(double x_mm, double y_mm) const {
   const ScreenPoint p = view_.to_screen({x_mm, y_mm});
   return {p.x, p.y};

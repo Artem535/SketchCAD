@@ -660,6 +660,25 @@ class QmlTest : public QObject {
     QCOMPARE(controller.scale(), scale);
     QTRY_VERIFY(rail->property("contentY").toReal() > 0);
   }
+  void reference_underlay_renders_and_clears() {
+    SketchController controller;
+    QQmlApplicationEngine engine;
+    open(engine, controller);
+    QVERIFY(!item("referenceUnderlay")->isVisible());
+    controller.set_reference_image("qrc:/icons/select.svg");
+    QTRY_VERIFY(item("referenceUnderlay")->isVisible());
+    QTRY_VERIFY(item("underlayPanel")->isVisible());
+    QTRY_VERIFY(item("referenceUnderlay")->width() > 0);
+    QVERIFY(window_->grabWindow().save(QCoreApplication::applicationDirPath() +
+                                       "/sketch_tracing.png"));
+    const double before = item("referenceUnderlay")->x();
+    controller.nudge_reference(5, -5);
+    QTRY_VERIFY(item("referenceUnderlay")->x() > before);
+    controller.clear_reference_image();
+    QTRY_VERIFY(!item("referenceUnderlay")->isVisible());
+    QTRY_VERIFY(!item("underlayPanel")->isVisible());
+  }
+
   void trim_tool_cuts_at_the_crossing() {
     SketchController controller;
     QQmlApplicationEngine engine;

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Shapes
 
@@ -26,6 +27,31 @@ Item {
         objectName: "canvasBackground"
         anchors.fill: parent
         color: root.theme.canvas
+    }
+
+    // Tracing aid: a reference image under the grid and geometry. It is a view
+    // overlay, not document data, and is not saved with the project.
+    Image {
+        id: referenceUnderlay
+        objectName: "referenceUnderlay"
+        visible: root.controller.has_reference
+        source: root.controller.reference_image
+        x: root.controller.reference_rect.x
+        y: root.controller.reference_rect.y
+        width: root.controller.reference_rect.width
+        height: root.controller.reference_rect.height
+        opacity: root.controller.reference_opacity
+        fillMode: Image.Stretch
+        smooth: true
+        onStatusChanged: {
+            if (status === Image.Error) {
+                root.controller.clear_reference_image()
+            } else if (status === Image.Ready
+                       && sourceSize.width > 0 && sourceSize.height > 0) {
+                root.controller.set_reference_aspect(
+                    sourceSize.width / sourceSize.height)
+            }
+        }
     }
 
     Shape {
@@ -447,4 +473,115 @@ Item {
         onWheel: (event) => root.controller.zoom_at(
                      event.x, event.y, Math.pow(1.0015, event.angleDelta.y))
     }
+
+    // Reference-underlay controls: opacity, width in mm and 1 mm nudges.
+    Rectangle {
+        id: underlayPanel
+        objectName: "underlayPanel"
+        visible: root.controller.has_reference
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: 12
+        anchors.bottomMargin: 172
+        width: 236
+        height: underlayColumn.implicitHeight + 24
+        radius: 12
+        color: root.theme.surface
+        border.color: root.theme.line
+        z: 6
+        Column {
+            id: underlayColumn
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 6
+            Label {
+                text: qsTr("Подложка")
+                color: root.theme.ink
+                font.bold: true
+            }
+            Label {
+                text: qsTr("Прозрачность")
+                color: root.theme.muted
+                font.pixelSize: 12
+            }
+            Slider {
+                objectName: "underlayOpacity"
+                width: parent.width
+                from: 0.05
+                to: 0.9
+                value: root.controller.reference_opacity
+                onMoved: root.controller.reference_opacity = value
+            }
+            Label {
+                text: qsTr("Ширина: %1 мм")
+                          .arg(Math.round(root.controller.reference_width))
+                color: root.theme.muted
+                font.pixelSize: 12
+            }
+            Slider {
+                objectName: "underlayWidth"
+                width: parent.width
+                from: 10
+                to: 400
+                stepSize: 1
+                value: root.controller.reference_width
+                onMoved: root.controller.reference_width = value
+            }
+            Row {
+                spacing: 2
+                Button {
+                    objectName: "underlayLeft"
+                    text: "←"
+                    flat: true
+                    width: 40
+                    height: 36
+                    padding: 0
+                    onClicked: root.controller.nudge_reference(-1, 0)
+                }
+                Button {
+                    objectName: "underlayRight"
+                    text: "→"
+                    flat: true
+                    width: 40
+                    height: 36
+                    padding: 0
+                    onClicked: root.controller.nudge_reference(1, 0)
+                }
+                Button {
+                    objectName: "underlayUp"
+                    text: "↑"
+                    flat: true
+                    width: 40
+                    height: 36
+                    padding: 0
+                    onClicked: root.controller.nudge_reference(0, 1)
+                }
+                Button {
+                    objectName: "underlayDown"
+                    text: "↓"
+                    flat: true
+                    width: 40
+                    height: 36
+                    padding: 0
+                    onClicked: root.controller.nudge_reference(0, -1)
+                }
+            }
+            Row {
+                spacing: 2
+                Button {
+                    objectName: "underlayCenter"
+                    text: qsTr("Центр")
+                    flat: true
+                    onClicked: root.controller.center_reference()
+                }
+                Button {
+                    objectName: "underlayClear"
+                    text: qsTr("Убрать")
+                    flat: true
+                    onClicked: root.controller.clear_reference_image()
+                }
+            }
+        }
+    }
+
 }

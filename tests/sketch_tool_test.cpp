@@ -12,6 +12,7 @@
 #include "sketchcad/dimension_layout.h"
 #include "sketchcad/solver.h"
 #include "sketchcad/sketch_profile.h"
+#include "sketchcad/spline.h"
 using namespace sketchcad;
 namespace {
 constexpr double kPi = std::numbers::pi;
@@ -1572,6 +1573,32 @@ TEST_F(Tools, SplinePreviewIsACurveNotSegments) {
   session.hover({20, 0});
   EXPECT_EQ(count<SketchSpline>(session.preview()), 1u);
   EXPECT_EQ(count<SketchLine>(session.preview()), 0u);
+}
+
+TEST_F(Tools, InsertSplineVertexFromSelection) {
+  session.set_tool(Tool::kSpline);
+  session.press({0, 0});
+  session.press({10, 0});
+  session.press({10, 10});
+  ASSERT_TRUE(session.finish());
+  const auto spline = only<SketchSpline>(sketch());
+  const auto segments = spline_segments(sketch(), spline);
+  ASSERT_GE(segments.size(), 2u);
+  const Position first = bezier_point(segments[0], 0.5);
+  const Position second = bezier_point(segments[1], 0.6);
+
+  session.set_tool(Tool::kSelect);
+  session.press(first);
+  ASSERT_TRUE(session.selection());
+  EXPECT_EQ(*session.selection(), spline.id);
+  const std::size_t before = only<SketchSpline>(sketch()).points.size();
+  session.begin_spline_insert();
+  EXPECT_TRUE(session.inserting_spline_point());
+  session.press(second);
+  EXPECT_FALSE(session.inserting_spline_point());
+  EXPECT_EQ(only<SketchSpline>(sketch()).points.size(), before + 1);
+  ASSERT_TRUE(doc.undo());
+  EXPECT_EQ(only<SketchSpline>(sketch()).points.size(), before);
 }
 
 TEST_F(Tools, DraggingASplineVertexMovesTheCurve) {

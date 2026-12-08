@@ -1,5 +1,7 @@
 #include "sketchcad/sketch.h"
 
+#include "sketchcad/spline.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -245,6 +247,47 @@ std::optional<EntityId> Sketch::create_spline_from_points(
   }
   std::vector<EntityId> ids(points.begin(), points.end());
   return insert(SketchSpline{0, std::move(ids), closed, construction});
+}
+
+bool Sketch::insert_spline_point(EntityId id, std::size_t segment,
+                                 double t) {
+  auto it = entities_.find(id);
+  if (it == entities_.end() ||
+      !std::holds_alternative<SketchSpline>(it->second))
+    return false;
+  const auto& spline = std::get<SketchSpline>(it->second);
+  if (!std::isfinite(t) || t < 0.0 || t > 1.0) return false;
+  const auto segments = spline_segments(*this, spline);
+  if (segment >= segments.size()) return false;
+  // Keep the new vertex away from both segment ends: a near-duplicate would
+  // break the minimum spacing invariant.
+  constexpr double kEndMargin = 1e-3;
+  if (t < kEndMargin || t > 1.0 - kEndMargin) return false;
+  const Position at = bezier_point(segments[segment], t);
+
+  Sketch candidate = *this;
+  const auto point = candidate.create_point(at);
+  if (!point) return false;
+  auto* candidate_spline =
+      std::get_if<SketchSpline>(&candidate.entities_.at(id));
+  if (!candidate_spline) return false;
+  auto& points = candidate_spline->points;
+  points.insert(points.begin() + static_cast<std::ptrdiff_t>(segment) + 1,
+                *point);
+  constexpr double kMinVertexSpacing = 1e-6;
+  const auto position = [&](std::size_t index) {
+    return std::get<SketchPoint>(candidate.entities_.at(points[index]))
+        .position;
+  };
+  const std::size_t inserted = segment + 1;
+  const std::size_t next = (inserted + 1) % points.size();
+  const Position before = position(inserted - 1);
+  const Position after = position(next);
+  if (std::hypot(at.x - before.x, at.y - before.y) <= kMinVertexSpacing ||
+      std::hypot(at.x - after.x, at.y - after.y) <= kMinVertexSpacing)
+    return false;
+  *this = std::move(candidate);
+  return true;
 }
 
 bool Sketch::update_spline(EntityId id, std::span<const EntityId> points,

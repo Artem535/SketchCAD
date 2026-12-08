@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -45,6 +46,9 @@ class SketchController : public QObject {
   Q_PROPERTY(bool can_redo READ can_redo NOTIFY changed)
   Q_PROPERTY(int entity_count READ entity_count NOTIFY changed)
   Q_PROPERTY(bool has_selection READ has_selection NOTIFY changed)
+  Q_PROPERTY(bool spline_selected READ spline_selected NOTIFY changed)
+  Q_PROPERTY(bool inserting_spline_point READ inserting_spline_point NOTIFY
+                 changed)
   Q_PROPERTY(bool in_progress READ in_progress NOTIFY changed)
   Q_PROPERTY(bool can_finish READ can_finish NOTIFY changed)
   Q_PROPERTY(QString chamfer_step READ chamfer_step NOTIFY changed)
@@ -52,6 +56,18 @@ class SketchController : public QObject {
   Q_PROPERTY(QVariantMap chamfer_handle READ chamfer_handle NOTIFY changed)
   Q_PROPERTY(QString message READ message NOTIFY changed)
   Q_PROPERTY(double scale READ scale NOTIFY changed)
+  // Reference image underlay (tracing aid, not part of the document).
+  Q_PROPERTY(QString reference_image READ reference_image NOTIFY
+                 reference_image_changed)
+  Q_PROPERTY(bool has_reference READ has_reference NOTIFY
+                 reference_image_changed)
+  Q_PROPERTY(double reference_opacity READ reference_opacity WRITE
+                 set_reference_opacity NOTIFY reference_changed)
+  Q_PROPERTY(double reference_width READ reference_width WRITE
+                 set_reference_width NOTIFY reference_changed)
+  Q_PROPERTY(QPointF reference_center READ reference_center WRITE
+                 set_reference_center NOTIFY reference_changed)
+  Q_PROPERTY(QRectF reference_rect READ reference_rect NOTIFY changed)
   // Current snap grid step in mm (depends on zoom).
   Q_PROPERTY(double grid_step READ grid_step NOTIFY changed)
   // {id, kind, value}; lengths in mm, angles in degrees.
@@ -136,6 +152,10 @@ class SketchController : public QObject {
   bool can_redo() const { return document_.can_redo(); }
   int entity_count() const;
   bool has_selection() const { return session_.selection().has_value(); }
+  bool spline_selected() const;
+  bool inserting_spline_point() const {
+    return session_.inserting_spline_point();
+  }
   bool in_progress() const { return session_.in_progress(); }
   bool can_finish() const { return session_.can_finish(); }
   QString chamfer_step() const;
@@ -144,6 +164,17 @@ class SketchController : public QObject {
   // Translation key of the last rejected action, empty when none.
   QString message() const { return message_; }
   double scale() const { return view_.scale(); }
+  QString reference_image() const { return reference_image_; }
+  bool has_reference() const { return !reference_image_.isEmpty(); }
+  double reference_opacity() const { return reference_opacity_; }
+  double reference_width() const { return reference_width_mm_; }
+  QPointF reference_center() const {
+    return {reference_center_.x, reference_center_.y};
+  }
+  QRectF reference_rect() const;
+  void set_reference_opacity(double value);
+  void set_reference_width(double value);
+  void set_reference_center(QPointF value);
   double grid_step() const { return session_.snap_settings().grid_step_mm; }
   QVariantList dimensions() const;
   QStringList applicable() const;
@@ -220,11 +251,20 @@ class SketchController : public QObject {
   // Highlights the constraints the diagnosis lists as dependent.
   Q_INVOKABLE void highlight_dependent();
   Q_INVOKABLE QPointF screen_of(double x_mm, double y_mm) const;
+  // Underlay controls: load/clear, aspect from the decoded image, nudge in mm.
+  Q_INVOKABLE void set_reference_image(const QString& path);
+  Q_INVOKABLE void clear_reference_image();
+  Q_INVOKABLE void center_reference();
+  Q_INVOKABLE void set_reference_aspect(double aspect);
+  Q_INVOKABLE void nudge_reference(double dx, double dy);
+  Q_INVOKABLE void begin_insert_spline_point();
   Q_INVOKABLE QPointF world_of(double x, double y) const;
   Q_INVOKABLE void prepare_file_operation();
 
  signals:
   void changed();
+  void reference_changed();
+  void reference_image_changed();
   void file_operation_prepared();
 
  private:
@@ -254,6 +294,11 @@ class SketchController : public QObject {
   sketchcad::Document document_;
   sketchcad::ToolSession session_{document_};
   sketchcad::ViewTransform view_;
+  QString reference_image_;
+  double reference_opacity_ = 0.35;
+  double reference_width_mm_ = 100;
+  double reference_aspect_ = 1;
+  sketchcad::Position reference_center_{0, 0};
   double width_ = 0;
   double height_ = 0;
   bool snap_enabled_ = true;

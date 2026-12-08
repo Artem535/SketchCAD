@@ -93,6 +93,8 @@ class Sketch {
       bool construction = false);
   // Replaces the fit-point references and closure of an existing spline.
   bool update_spline(EntityId, std::span<const EntityId> points, bool closed);
+  // Inserts a fit point on segment `segment` at local parameter `t`.
+  bool insert_spline_point(EntityId spline, std::size_t segment, double t);
   bool update_point(EntityId, Position);
   bool update_line(EntityId, EntityId start, EntityId end);
   bool update_circle(EntityId, EntityId center, double radius);

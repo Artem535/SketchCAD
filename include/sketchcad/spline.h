@@ -1,5 +1,7 @@
 #pragma once
 
+#include <limits>
+#include <optional>
 #include <vector>
 
 #include "sketchcad/sketch.h"
@@ -38,5 +40,16 @@ std::vector<Position> tessellate_bezier(const CubicBezier& bezier,
 std::vector<Position> tessellate_spline(
     const Sketch& sketch, const SketchSpline& spline,
     double tolerance = kSplineChordTolerance);
+
+// Nearest point on the curve: the segment index and local Bezier parameter.
+struct SplineHit {
+  std::size_t segment = 0;
+  double t = 0;
+  Position position{0, 0};
+  double distance = 0;
+};
+std::optional<SplineHit> nearest_spline_point(
+    const Sketch& sketch, const SketchSpline& spline, Position point,
+    double max_distance = std::numeric_limits<double>::infinity());
 
 }  // namespace sketchcad

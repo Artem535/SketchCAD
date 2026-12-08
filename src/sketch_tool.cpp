@@ -143,6 +143,10 @@ void ToolSession::hover(Position p) {
 
 void ToolSession::press(Position p) {
   message_.clear();
+  if (spline_insert_) {
+    press_spline_insert(p);
+    return;
+  }
   if (is_corner_tool()) {
     press_chamfer(p);
     return;
@@ -227,6 +231,34 @@ std::optional<ToolSession::DimensionPick> ToolSession::dimension_pick() const {
       std::holds_alternative<SketchArc>(e))
     return DimensionPick{ConstraintKind::kRadius, picks[0], 0};
   return std::nullopt;
+}
+
+void ToolSession::begin_spline_insert() {
+  spline_insert_.reset();
+  if (selected_.size() != 1) return;
+  const auto entity = document_.sketch().entity(selected_.front());
+  if (entity && std::holds_alternative<SketchSpline>(*entity))
+    spline_insert_ = selected_.front();
+}
+
+void ToolSession::press_spline_insert(Position p) {
+  const EntityId id = *spline_insert_;
+  const auto entity = document_.sketch().entity(id);
+  if (!entity || !std::holds_alternative<SketchSpline>(*entity)) {
+    spline_insert_.reset();
+    return;
+  }
+  const auto hit = nearest_spline_point(
+      document_.sketch(), std::get<SketchSpline>(*entity), p,
+      pick_tolerance_mm_);
+  if (!hit) return;
+  if (document_.execute("Insert spline point", [&](Sketch& sk) {
+        return sk.insert_spline_point(id, hit->segment, hit->t);
+      })) {
+    spline_insert_.reset();
+    selected_.clear();
+  }
+  update_preview(std::nullopt);
 }
 
 void ToolSession::press_dimension(Position p) {
@@ -465,6 +497,7 @@ bool ToolSession::finish() {
 }
 
 bool ToolSession::cancel() {
+  spline_insert_.reset();
   edit_preview_.reset();
   if (!chamfer_lines_.empty()) {
     preview_ = Sketch();

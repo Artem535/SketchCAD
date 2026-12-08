@@ -91,6 +91,9 @@ class ToolSession {
     return is_corner_tool() ? chamfer_lines_ : selected_;
   }
   void clear_selection() { selected_.clear(); }
+  // Starts a one-tap "insert a fit point on the selected spline" mode.
+  void begin_spline_insert();
+  bool inserting_spline_point() const { return spline_insert_.has_value(); }
   DeleteResult delete_selection();
   // Toggles the construction flag of the selected curves in one command:
   // on if any of them was off (sketch-editing.adoc). False without curves.
@@ -134,6 +137,7 @@ class ToolSession {
   void add_vertex(const SnapResult&);
   bool commit_polyline(bool closed);
   bool commit_spline(bool closed);
+  void press_spline_insert(Position);
   void update_preview(std::optional<Position> cursor);
   void drop_stale_selection();
 
@@ -143,6 +147,7 @@ class ToolSession {
   double pick_tolerance_mm_ = 4;
   std::vector<Vertex> vertices_;
   std::vector<EntityId> selected_;
+  std::optional<EntityId> spline_insert_;
   std::optional<EntityId> dragged_point_;
   // Curve drag (U03b): press position and the defining points' starts.
   std::optional<Position> curve_press_;

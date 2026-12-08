@@ -61,6 +61,15 @@ ApplicationWindow {
         onRejected: if (!window.syncingFileDialogs) project.cancel_file()
     }
     FileDialogs.FileDialog {
+        id: referenceImageDialog
+        objectName: "referenceImageDialog"
+        title: qsTr("Подложка для эскиза")
+        fileMode: FileDialogs.FileDialog.OpenFile
+        nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)"),
+                      qsTr("Все файлы (*)")]
+        onAccepted: sketch.set_reference_image(selectedFile.toString())
+    }
+    FileDialogs.FileDialog {
         id: projectSaveDialog
         objectName: "projectSaveDialog"
         title: qsTr("Сохранить проект")
@@ -286,6 +295,8 @@ ApplicationWindow {
         if (window.cornerTool)
             return (window.cornerStep === "distance" || window.cornerStep === "radius") ? qsTr("Тяните маркер · Размер — точный ввод · «Готово» — применить")
                                                      : qsTr("Выберите два отрезка с общей вершиной")
+        if (sketch.inserting_spline_point)
+            return qsTr("Коснитесь сплайна, чтобы вставить вершину")
         if (sketch.in_progress) {
             if (sketch.tool === "polyline" || sketch.tool === "spline")
                 return qsTr("Касание — вершина; первая точка замыкает, «Готово» — завершить")
@@ -626,6 +637,12 @@ ApplicationWindow {
                         onTriggered: recoveryDialog.show()
                     }
                     MenuSeparator {}
+                    MenuItem {
+                        objectName: "referenceImageAction"
+                        text: qsTr("Подложка…")
+                        enabled: !window.partMode && !project.busy
+                        onTriggered: referenceImageDialog.open()
+                    }
                     MenuItem {
                         objectName: "mergeVerticesAction"
                         text: qsTr("Объединить вершины…")
@@ -1002,6 +1019,16 @@ ApplicationWindow {
                 text: qsTr("Удалить")
                 tint: theme.err
                 onClicked: sketch.delete_selection()
+            }
+            Chip {
+                objectName: "insertSplinePoint"
+                visible: sketch.spline_selected || sketch.inserting_spline_point
+                enabled: !sketch.inserting_spline_point
+                icon.source: "qrc:/icons/spline.svg"
+                text: sketch.inserting_spline_point ? qsTr("Коснитесь сплайна")
+                                                    : qsTr("Добавить точку")
+                tint: theme.primary
+                onClicked: sketch.begin_insert_spline_point()
             }
             Chip {
                 objectName: "finishShape"

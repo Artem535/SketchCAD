@@ -935,6 +935,32 @@ class SketchControllerTest : public QObject {
     c->set_tool("spline");
     QCOMPARE(c->tool(), QString("spline"));
   }
+
+  void reference_underlay_rect_tracks_center_width_and_aspect() {
+    auto* c = make();
+    c->set_viewport_size(800, 600);
+    c->set_reference_image("file:///tmp/reference.png");
+    c->set_reference_aspect(2.0);
+    c->set_reference_width(100);
+    c->set_reference_center(QPointF(10, 20));
+    QVERIFY(c->has_reference());
+    const QRectF rect = c->reference_rect();
+    const QPointF center = c->screen_of(10, 20);
+    QVERIFY(std::abs(rect.center().x() - center.x()) < 1e-6);
+    QVERIFY(std::abs(rect.center().y() - center.y()) < 1e-6);
+    QVERIFY(std::abs(rect.width() - 100 * c->scale()) < 1e-6);
+    QVERIFY(std::abs(rect.height() - 50 * c->scale()) < 1e-6);
+    c->nudge_reference(2, -3);
+    QVERIFY(std::abs(c->reference_center().x() - 12) < 1e-6);
+    QVERIFY(std::abs(c->reference_center().y() - 17) < 1e-6);
+    c->center_reference();
+    QVERIFY(std::abs(c->reference_center().x()) < 1e-6);
+    c->set_reference_opacity(4);
+    QCOMPARE(c->reference_opacity(), 1.0);
+    c->clear_reference_image();
+    QVERIFY(!c->has_reference());
+    QVERIFY(c->reference_rect().isEmpty());
+  }
 };
 QTEST_MAIN(SketchControllerTest)
 #include "sketch_controller_test.moc"

@@ -26,15 +26,34 @@ double point_segment_distance(Position p, Position a, Position b) {
   return std::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
-CubicBezier catmull_rom(Position previous, Position start, Position end,
-                        Position next) {
+// Centripetal knot spacing (alpha = 0.5). Uniform Catmull-Rom loops when
+// traced vertices are unevenly spaced, which showed up as spikes on a traced
+// keychain outline.
+double knot_distance(Position a, Position b) {
+  return std::sqrt(std::hypot(b.x - a.x, b.y - a.y));
+}
+
+Position tangent(Position previous, Position current, Position next,
+                 double d_previous, double d_next) {
+  if (d_previous <= 1e-12 || d_next <= 1e-12) return {0, 0};
+  return {
+      (current.x - previous.x) / d_previous -
+          (next.x - previous.x) / (d_previous + d_next) +
+          (next.x - current.x) / d_next,
+      (current.y - previous.y) / d_previous -
+          (next.y - previous.y) / (d_previous + d_next) +
+          (next.y - current.y) / d_next};
+}
+
+CubicBezier segment(Position start, Position end, Position start_tangent,
+                    Position end_tangent, double delta) {
   CubicBezier bezier;
   bezier.p0 = start;
   bezier.p3 = end;
-  bezier.p1 = {start.x + (end.x - previous.x) / 6.0,
-               start.y + (end.y - previous.y) / 6.0};
-  bezier.p2 = {end.x - (next.x - start.x) / 6.0,
-               end.y - (next.y - start.y) / 6.0};
+  bezier.p1 = {start.x + start_tangent.x * delta / 3.0,
+               start.y + start_tangent.y * delta / 3.0};
+  bezier.p2 = {end.x - end_tangent.x * delta / 3.0,
+               end.y - end_tangent.y * delta / 3.0};
   return bezier;
 }
 
@@ -88,28 +107,45 @@ std::vector<CubicBezier> spline_segments(const Sketch& sketch,
             static_cast<std::ptrdiff_t>(count)) %
            static_cast<std::ptrdiff_t>(count);
   };
-  for (std::size_t i = 0; i + 1 < count || (spline.closed && i < count); ++i) {
-    const std::size_t next = spline.closed ? (i + 1) % count : i + 1;
-    Position previous, following;
-    if (spline.closed) {
-      previous = points[wrap(static_cast<std::ptrdiff_t>(i) - 1)];
-      following = points[wrap(static_cast<std::ptrdiff_t>(i) + 2)];
-    } else if (i == 0) {
-      previous = {2.0 * points[0].x - points[1].x,
-                  2.0 * points[0].y - points[1].y};
-      following = count > 2 ? points[2]
-                            : Position{2.0 * points[1].x - points[0].x,
-                                       2.0 * points[1].y - points[0].y};
-    } else if (i + 2 >= count) {
-      previous = points[i - 1];
-      following = {2.0 * points[count - 1].x - points[count - 2].x,
-                   2.0 * points[count - 1].y - points[count - 2].y};
-    } else {
-      previous = points[i - 1];
-      following = points[i + 2];
+  if (spline.closed) {
+    std::vector<double> distances(count);
+    for (std::size_t i = 0; i < count; ++i)
+      distances[i] = knot_distance(points[i], points[(i + 1) % count]);
+    std::vector<Position> tangents(count);
+    for (std::size_t i = 0; i < count; ++i)
+      tangents[i] = tangent(
+          points[wrap(static_cast<std::ptrdiff_t>(i) - 1)], points[i],
+          points[(i + 1) % count],
+          distances[wrap(static_cast<std::ptrdiff_t>(i) - 1)], distances[i]);
+    for (std::size_t i = 0; i < count; ++i) {
+      const std::size_t next = (i + 1) % count;
+      segments.push_back(segment(points[i], points[next], tangents[i],
+                                 tangents[next], distances[i]));
     }
+    return segments;
+  }
+
+  std::vector<Position> extended;
+  extended.reserve(count + 2);
+  extended.push_back({2.0 * points[0].x - points[1].x,
+                      2.0 * points[0].y - points[1].y});
+  extended.insert(extended.end(), points.begin(), points.end());
+  extended.push_back(
+      {2.0 * points[count - 1].x - points[count - 2].x,
+       2.0 * points[count - 1].y - points[count - 2].y});
+  std::vector<double> distances(count + 1);
+  for (std::size_t i = 0; i <= count; ++i)
+    distances[i] = knot_distance(extended[i], extended[i + 1]);
+  for (std::size_t i = 0; i + 1 < count; ++i) {
+    const Position start = points[i], end = points[i + 1];
+    const Position start_tangent = tangent(extended[i], extended[i + 1],
+                                           extended[i + 2], distances[i],
+                                           distances[i + 1]);
+    const Position end_tangent = tangent(extended[i + 1], extended[i + 2],
+                                         extended[i + 3], distances[i + 1],
+                                         distances[i + 2]);
     segments.push_back(
-        catmull_rom(previous, points[i], points[next], following));
+        segment(start, end, start_tangent, end_tangent, distances[i + 1]));
   }
   return segments;
 }
@@ -132,6 +168,31 @@ std::vector<Position> tessellate_bezier(const CubicBezier& bezier,
   if (!std::isfinite(tolerance) || tolerance <= 0.0) return points;
   flatten(bezier, tolerance, 0, points);
   return points;
+}
+
+std::optional<SplineHit> nearest_spline_point(const Sketch& sketch,
+                                              const SketchSpline& spline,
+                                              Position point,
+                                              double max_distance) {
+  const auto segments = spline_segments(sketch, spline);
+  if (segments.empty()) return std::nullopt;
+  constexpr int kSamples = 48;
+  SplineHit best;
+  best.distance = std::numeric_limits<double>::infinity();
+  for (std::size_t segment = 0; segment < segments.size(); ++segment) {
+    for (int sample = 0; sample <= kSamples; ++sample) {
+      const double t = static_cast<double>(sample) / kSamples;
+      const Position on_curve = bezier_point(segments[segment], t);
+      const double distance =
+          std::hypot(on_curve.x - point.x, on_curve.y - point.y);
+      if (distance < best.distance) {
+        best = {segment, t, on_curve, distance};
+      }
+    }
+  }
+  if (!std::isfinite(best.distance) || best.distance > max_distance)
+    return std::nullopt;
+  return best;
 }
 
 std::vector<Position> tessellate_spline(const Sketch& sketch,

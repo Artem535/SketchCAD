@@ -241,5 +241,51 @@ TEST(SplineTool, SchemaDeclaresSplineKindAndName) {
   EXPECT_TRUE(found);
 }
 
+
+TEST(SplineGeometryMath, UnevenPointSpacingDoesNotOvershoot) {
+  Sketch sketch;
+  const std::vector<Position> points{{0, 0}, {10, 0}, {11, 0}, {20, 0}};
+  ASSERT_TRUE(sketch.create_spline(points, false));
+  const EntityId id = sketch.entities().rbegin()->first;
+  const auto spline = std::get<SketchSpline>(*sketch.entity(id));
+  const auto chords = tessellate_spline(sketch, spline);
+  ASSERT_GE(chords.size(), 2u);
+  for (const Position& p : chords) {
+    EXPECT_GE(p.x, -1e-9);
+    EXPECT_LE(p.x, 20.0 + 1e-9);
+    EXPECT_NEAR(p.y, 0.0, 1e-9);
+  }
+}
+
+
+TEST(Spline, InsertPointAddsAVertexOnTheCurve) {
+  Sketch sketch;
+  const auto id = *sketch.create_spline(
+      std::vector<Position>{{0, 0}, {10, 0}, {10, 10}, {0, 10}}, true);
+  const auto spline = std::get<SketchSpline>(*sketch.entity(id));
+  const auto hit = nearest_spline_point(sketch, spline, {10, 5}, 10.0);
+  ASSERT_TRUE(hit);
+  const std::size_t before = spline.points.size();
+  ASSERT_TRUE(sketch.insert_spline_point(id, hit->segment, hit->t));
+  const auto updated = std::get<SketchSpline>(*sketch.entity(id));
+  EXPECT_EQ(updated.points.size(), before + 1);
+  EXPECT_TRUE(updated.closed);
+  EXPECT_TRUE(analyze_profiles(sketch).ready_for_extrude());
+  const Position inserted =
+      std::get<SketchPoint>(*sketch.entity(updated.points[hit->segment + 1]))
+          .position;
+  EXPECT_NEAR(inserted.x, hit->position.x, 1e-9);
+  EXPECT_NEAR(inserted.y, hit->position.y, 1e-9);
+}
+
+TEST(Spline, InsertPointRejectsSegmentEnds) {
+  Sketch sketch;
+  const auto id = *sketch.create_spline(
+      std::vector<Position>{{0, 0}, {10, 0}, {10, 10}}, false);
+  EXPECT_FALSE(sketch.insert_spline_point(id, 0, 0.0));
+  EXPECT_FALSE(sketch.insert_spline_point(id, 0, 1.0));
+  EXPECT_FALSE(sketch.insert_spline_point(id, 9, 0.5));
+}
+
 }  // namespace
 }  // namespace sketchcad
