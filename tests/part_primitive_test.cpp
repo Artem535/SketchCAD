@@ -214,6 +214,65 @@ TEST(PartPrimitive, WoolBumpsFuseIntoOneBody) {
   EXPECT_GT(std::get<PartBuild>(after).body.volume, body_volume);
 }
 
+TEST(PartPrimitive, WoolOnACylinderBaseEllipsoid) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddCircleTool{"S1", 0, 0, 4}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "base_pad", 8}).ok);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{0, 0, 20}, {16, 14, 16}}).ok);
+  const auto wool =
+      session.apply(AddWoolTool{{0, 0, 20}, {16, 14, 16}, 2.5, 5, 8});
+  ASSERT_TRUE(wool.ok) << wool.error;
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+}
+
+TEST(PartPrimitive, WoolFortyBumpsOnTheSameEllipsoid) {
+  auto session = make_plate(10, 10, 10);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{0, 0, 20}, {16, 14, 16}}).ok);
+  ASSERT_TRUE(session.apply(
+      AddWoolTool{{0, 0, 20}, {16, 14, 16}, 2.5, 5, 8}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  EXPECT_GT(std::get<PartBuild>(built).body.volume, 0);
+}
+
+TEST(PartPrimitive, FullSheepWithCylinderBaseAndWoolBuilds) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "base_sketch", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddCircleTool{"base_sketch", 0, 0, 4}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"base_sketch", "base_pad", 8}).ok);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{0, 0, 20}, {16, 14, 16}}).ok);
+  ASSERT_TRUE(session.apply(
+      AddWoolTool{{0, 0, 20}, {16, 14, 16}, 2.5, 5, 8}).ok);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{0, -13, 24}, {9, 8, 10}}).ok);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{14, -8, 28}, {6, 4, 5}}).ok);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{-14, -8, 28}, {6, 4, 5}}).ok);
+  for (const double x : {-7.0, 7.0})
+    for (const double y : {-6.0, 6.0})
+      ASSERT_TRUE(session.apply(
+          AddCylinderTool{{x, y, 0}, 3, 10, PrimitiveAxis::kZ}).ok);
+  ASSERT_TRUE(session.apply(
+      AddTorusTool{{0, 0, 37.5}, 5, 1.5, PrimitiveAxis::kY}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  EXPECT_GT(std::get<PartBuild>(built).body.volume, 15000.0);
+}
+
 TEST(PartPrimitive, ProjectRoundTripAtVersionNine) {
   auto session = make_plate(30, 20, 4);
   ASSERT_TRUE(session.apply(AddBoxTool{{0, 0, 6}, {3, 3, 2}}).ok);

@@ -149,6 +149,7 @@ std::optional<Extrusion> wool_body(const Extrusion& body,
   const auto& c = wool.center;
   const auto& r = wool.radii;
   Extrusion current = body;
+  int fused = 0;
   for (int index = 0; index < count; ++index) {
     const double z = 1.0 - 2.0 * (index + 0.5) / count;
     const double radius = std::sqrt(std::max(0.0, 1.0 - z * z));
@@ -163,9 +164,14 @@ std::optional<Extrusion> wool_body(const Extrusion& body,
     sphere.Build();
     if (!sphere.IsDone()) return std::nullopt;
     auto combined = boolean_body(current, sphere.Shape(), false);
-    if (!combined) return std::nullopt;
+    // A bump touching the base pad or a neighbour can make the boolean fail.
+    // Skip that bump instead of losing the whole coat; the remaining bumps
+    // still keep one connected solid.
+    if (!combined) continue;
     current = std::move(*combined);
+    ++fused;
   }
+  if (fused == 0) return std::nullopt;
   return current;
 }
 
