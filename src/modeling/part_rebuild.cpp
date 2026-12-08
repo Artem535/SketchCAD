@@ -245,6 +245,26 @@ std::optional<Extrusion> wool_body(const Extrusion& body,
   return current;
 }
 
+// Mirror and pattern duplicate the additive primitive that produced the tip.
+std::optional<TopoDS_Shape> primitive_source(const PartDefinition& definition,
+                                              FeatureId id) {
+  for (const auto& feature : definition.features) {
+    if (feature.id != id) continue;
+    if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation))
+      return box->cut ? std::nullopt : primitive_shape(*box);
+    if (const auto* ellipsoid =
+            std::get_if<PartEllipsoidPrimitive>(&feature.operation))
+      return ellipsoid->cut ? std::nullopt : primitive_shape(*ellipsoid);
+    if (const auto* cylinder =
+            std::get_if<PartCylinderPrimitive>(&feature.operation))
+      return cylinder->cut ? std::nullopt : primitive_shape(*cylinder);
+    if (const auto* torus = std::get_if<PartTorusPrimitive>(&feature.operation))
+      return torus->cut ? std::nullopt : primitive_shape(*torus);
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
 std::optional<Extrusion> boolean_body(const Extrusion& body,
                                       const TopoDS_Shape& tool, bool cut) {
   if (tool.IsNull()) return std::nullopt;
@@ -665,6 +685,41 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         auto combined = wool_body(result.body, *wool);
         if (!combined) return fail(PartError::kKernelFailure);
         result.body = std::move(*combined);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* mirror = std::get_if<PartMirror>(&feature.operation)) {
+        if (!solids.contains(mirror->body) || mirror->body != result.tip)
+          return fail(PartError::kInvalidReference);
+        const auto source = primitive_source(ordered, mirror->body);
+        if (!source) return fail(PartError::kUnsupportedSequence);
+        gp_Trsf transform;
+        transform.SetMirror(
+            gp_Ax2(gp_Pnt(0, 0, 0), axis_direction(mirror->axis)));
+        BRepBuilderAPI_Transform moved(*source, transform, true);
+        if (!moved.IsDone()) return fail(PartError::kKernelFailure);
+        auto next = boolean_body(result.body, moved.Shape(), false);
+        if (!next) return fail(PartError::kKernelFailure);
+        result.body = std::move(*next);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* pattern = std::get_if<PartPattern>(&feature.operation)) {
+        if (!solids.contains(pattern->body) || pattern->body != result.tip)
+          return fail(PartError::kInvalidReference);
+        const auto source = primitive_source(ordered, pattern->body);
+        if (!source) return fail(PartError::kUnsupportedSequence);
+        for (int x = 0; x < pattern->count_x; ++x) {
+          for (int y = 0; y < pattern->count_y; ++y) {
+            if (x == 0 && y == 0) continue;
+            gp_Trsf transform;
+            transform.SetTranslation(
+                gp_Vec(x * pattern->step_x, y * pattern->step_y, 0));
+            BRepBuilderAPI_Transform moved(*source, transform, true);
+            if (!moved.IsDone()) return fail(PartError::kKernelFailure);
+            auto next = boolean_body(result.body, moved.Shape(), false);
+            if (!next) return fail(PartError::kKernelFailure);
+            result.body = std::move(*next);
+          }
+        }
         result.tip = feature.id;
         solids.insert(feature.id);
       } else if (const auto* cut = std::get_if<PartBoundedCut>(&feature.operation)) {

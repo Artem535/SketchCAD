@@ -280,6 +280,28 @@ TEST(AiProvider, ProgressReportsEachToolStep) {
 }
 
 
+
+TEST(AiProvider, ParsesMirrorAndPattern) {
+  const auto mirror = parse_tool_call("solid_mirror", R"({"axis":"x"})");
+  ASSERT_TRUE(mirror.ok) << mirror.error;
+  EXPECT_EQ(std::get<MirrorTool>(*mirror.tool).axis, PrimitiveAxis::kX);
+  const auto fallback = parse_tool_call("solid_mirror", "{}");
+  ASSERT_TRUE(fallback.ok) << fallback.error;
+  EXPECT_EQ(std::get<MirrorTool>(*fallback.tool).axis, PrimitiveAxis::kX);
+  const auto pattern = parse_tool_call(
+      "solid_pattern", R"({"count_x":2,"count_y":2,"step_x":12,"step_y":8})");
+  ASSERT_TRUE(pattern.ok) << pattern.error;
+  const auto& value = std::get<PatternTool>(*pattern.tool);
+  EXPECT_EQ(value.count_x, 2);
+  EXPECT_EQ(value.count_y, 2);
+  EXPECT_DOUBLE_EQ(value.step_x, 12);
+  EXPECT_DOUBLE_EQ(value.step_y, 8);
+  EXPECT_FALSE(
+      parse_tool_call("solid_pattern", R"({"count_x":0,"step_x":1})").ok);
+  EXPECT_FALSE(
+      parse_tool_call("solid_mirror", R"({"axis":"w"})").ok);
+}
+
 TEST(AiProvider, ParsesPrimitiveRotation) {
   const auto parsed = parse_tool_call(
       "solid_primitive",

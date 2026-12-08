@@ -232,13 +232,14 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     const auto format_version = yyjson_get_uint(version);
     // V4 stores the ordered feature chain; V5 adds explicit sketch supports,
     // V6 the all-edge fillet, V7 selected-edge fillets, V8 bounded cuts and
-    // V9 solid primitives and V10 primitive rotations. A standalone sketch
+    // V9 solid primitives, V10 primitive rotations and V11 mirror/pattern.
+    // A standalone sketch
     // envelope has no feature chain;
     // a future standalone version stays unsupported rather than being parsed
     // as a part by accident.
     if (format_version >= 9 && !yyjson_obj_get(root, "features"))
       return ProjectError::kUnsupportedVersion;
-    if (format_version >= 4 && format_version <= 10)
+    if (format_version >= 4 && format_version <= 11)
       return decode_part_project(root);
     if (format_version != 1 && format_version != 2 && format_version != 3)
       return ProjectError::kUnsupportedVersion;

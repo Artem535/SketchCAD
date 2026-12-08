@@ -170,6 +170,17 @@ struct ArcArgs {
   rfl::Field<"sweep_degrees", double> sweep_degrees;
 };
 
+struct MirrorArgs {
+  rfl::Field<"axis", std::optional<std::string>> axis;
+};
+
+struct PatternArgs {
+  rfl::Field<"count_x", int> count_x;
+  rfl::Field<"count_y", std::optional<int>> count_y;
+  rfl::Field<"step_x", double> step_x;
+  rfl::Field<"step_y", std::optional<double>> step_y;
+};
+
 struct ExtrudeArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"height", double> height;
@@ -390,6 +401,31 @@ ToolParseResult parse_tool_call(std::string_view name,
         return fail("spline points must be finite");
     return success(
         AddSplineTool{args->sketch.get(), args->points.get(), closed});
+  }
+  if (name == "solid_mirror") {
+    const auto args = read_args<MirrorArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const auto axis = args->axis.get().has_value()
+                          ? parse_axis(*args->axis.get())
+                          : std::optional<PrimitiveAxis>(PrimitiveAxis::kX);
+    if (!axis) return fail("invalid mirror axis");
+    return success(MirrorTool{*axis});
+  }
+  if (name == "solid_pattern") {
+    const auto args = read_args<PatternArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (args->count_x.get() < 1 || args->count_x.get() > 32)
+      return fail("invalid pattern count_x");
+    const int count_y = args->count_y.get().value_or(1);
+    if (count_y < 1 || count_y > 32) return fail("invalid pattern count_y");
+    if (!std::isfinite(args->step_x.get()) ||
+        std::abs(args->step_x.get()) > 1000)
+      return fail("invalid pattern step_x");
+    const double step_y = args->step_y.get().value_or(0);
+    if (!std::isfinite(step_y) || std::abs(step_y) > 1000)
+      return fail("invalid pattern step_y");
+    return success(PatternTool{args->count_x.get(), count_y,
+                               args->step_x.get(), step_y});
   }
   if (name == "sketch_trace") {
     const auto args = read_args<TraceArgs>(arguments_json, error);
@@ -637,6 +673,8 @@ std::vector<ToolDefinition> tool_definitions() {
       {"sketch_spline", rfl::json::to_schema<SplineArgs>()},
       {"sketch_trace", rfl::json::to_schema<TraceArgs>()},
       {"solid_primitive", rfl::json::to_schema<PrimitiveArgs>()},
+      {"solid_mirror", rfl::json::to_schema<MirrorArgs>()},
+      {"solid_pattern", rfl::json::to_schema<PatternArgs>()},
       {"sketch_arc", rfl::json::to_schema<ArcArgs>()},
       {"feature_extrude", rfl::json::to_schema<ExtrudeArgs>()},
       {"feature_cut_through", rfl::json::to_schema<CutThroughArgs>()},

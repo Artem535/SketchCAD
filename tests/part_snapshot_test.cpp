@@ -5,7 +5,11 @@
 
 #include <string>
 
+#include "sketchcad/ai_examples.h"
+#include "sketchcad/ai_provider.h"
+#include "sketchcad/model_builder.h"
 #include "sketchcad/part_definition.h"
+#include "sketchcad/part_rebuild.h"
 
 class PartSnapshotTest : public QObject {
   Q_OBJECT
@@ -67,6 +71,36 @@ class PartSnapshotTest : public QObject {
     const double coverage = filled / area;
     QVERIFY2(coverage > 0.6,
              qPrintable(QStringLiteral("wool coat coverage %1").arg(coverage)));
+  }
+
+  void renders_the_sheep_example() {
+    using namespace sketchcad;
+    const auto& examples = ai_examples();
+    const AiExample* sheep = nullptr;
+    for (const auto& example : examples)
+      if (example.name == "sheep keychain") sheep = &example;
+    QVERIFY(sheep);
+    ModelSession session;
+    for (const auto& call : sheep->calls) {
+      const auto parsed = parse_tool_call(call.first, call.second);
+      QVERIFY2(parsed.ok, call.first.c_str());
+      const auto applied = session.apply(*parsed.tool);
+      QVERIFY2(applied.ok, applied.error.c_str());
+    }
+    const auto snapshot = render_part_snapshot(session.definition(), 512);
+    QVERIFY(snapshot);
+    const std::string prefix = "data:image/png;base64,";
+    const QByteArray bytes = QByteArray::fromBase64(
+        QByteArray::fromStdString(snapshot->substr(prefix.size())));
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QVERIFY(image.save(QCoreApplication::applicationDirPath() +
+                       "/example_sheep.png"));
+    int filled = 0;
+    for (int y = 0; y < image.height(); ++y)
+      for (int x = 0; x < image.width(); ++x)
+        if (image.pixelColor(x, y) != QColor(244, 247, 251)) ++filled;
+    QVERIFY(filled > 20000);
   }
 
   void rejects_an_empty_definition() {

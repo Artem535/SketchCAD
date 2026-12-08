@@ -113,6 +113,16 @@ struct AddWoolTool {
   int segments = 10;
   std::array<double, 3> rotation{};
 };
+// Duplicates the previous additive primitive; see PartMirror/PartPattern.
+struct MirrorTool {
+  PrimitiveAxis axis = PrimitiveAxis::kX;
+};
+struct PatternTool {
+  int count_x = 1;
+  int count_y = 1;
+  double step_x = 0;
+  double step_y = 0;
+};
 struct ExtrudeTool {
   std::string sketch;
   std::string name;
@@ -142,7 +152,8 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                TraceImageTool, AddArcTool, ExtrudeTool,
                                CutThroughTool, CutDepthTool, FilletAllTool,
                                FilletEdgesTool, AddBoxTool, AddEllipsoidTool,
-                               AddCylinderTool, AddTorusTool, AddWoolTool>;
+                               AddCylinderTool, AddTorusTool, AddWoolTool,
+                               MirrorTool, PatternTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -157,6 +168,8 @@ enum class ModelToolKind {
   kAddCylinder,
   kAddTorus,
   kAddWool,
+  kMirror,
+  kPattern,
   kAddArc,
   kExtrude,
   kCutThrough,

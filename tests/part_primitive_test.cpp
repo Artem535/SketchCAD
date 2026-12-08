@@ -1,3 +1,4 @@
+#include "sketchcad/ai_examples.h"
 #include "sketchcad/ai_provider.h"
 #include "sketchcad/model_builder.h"
 #include "sketchcad/part_rebuild.h"
@@ -441,6 +442,95 @@ TEST(PartPrimitive, ProjectRoundTripKeepsPrimitiveRotationAtVersionTen) {
   const auto decoded = decode_project(*bytes);
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   EXPECT_EQ(std::get<ProjectData>(decoded).part, definition);
+}
+
+
+TEST(PartPrimitive, MirrorDuplicatesThePreviousPrimitive) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{
+      {0, 0, 10}, {12, 8, 8}, false}).ok);
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{
+      {-10, 0, 12}, {4, 3, 4}, false}).ok);
+  ASSERT_TRUE(session.apply(MirrorTool{PrimitiveAxis::kX}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  const auto& bounds = std::get<PartBuild>(built).body.bounds;
+  EXPECT_NEAR(bounds[0], -14.0, 1e-2);
+  EXPECT_NEAR(bounds[3], 14.0, 1e-2);
+}
+
+TEST(PartPrimitive, PatternFusesAGridOfCopies) {
+  auto session = make_plate(40, 40, 4);
+  ASSERT_TRUE(session.apply(
+      AddCylinderTool{{-6, -6, 3}, 2, 6, PrimitiveAxis::kZ}).ok);
+  ASSERT_TRUE(session.apply(PatternTool{2, 2, 12, 12}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  const auto& body = std::get<PartBuild>(built).body;
+  const double leg = std::numbers::pi * 4.0 * 5.0;
+  EXPECT_NEAR(body.volume, 40.0 * 40.0 * 4.0 + 4 * leg, 4.0);
+  EXPECT_NEAR(body.bounds[5], 9.0, 1e-6);
+}
+
+TEST(PartPrimitive, RejectsDuplicatingANonPrimitive) {
+  auto session = make_plate(40, 40, 4);
+  ASSERT_TRUE(session.apply(AddBoxTool{{0, 0, 6}, {4, 4, 4}, true}).ok);
+  EXPECT_FALSE(session.apply(PatternTool{2, 1, 10, 0}).ok);
+  EXPECT_FALSE(session.apply(MirrorTool{PrimitiveAxis::kX}).ok);
+}
+
+TEST(PartPrimitive, RejectsInvalidPatternCounts) {
+  auto session = make_plate(40, 40, 4);
+  ASSERT_TRUE(session.apply(AddCylinderTool{{-5, 0, 5}, 2, 6}).ok);
+  EXPECT_FALSE(session.apply(PatternTool{1, 1, 0, 0}).ok);
+  EXPECT_FALSE(session.apply(PatternTool{2, 1, 0, 0}).ok);
+  EXPECT_TRUE(session.apply(PatternTool{2, 1, 10, 0}).ok);
+}
+
+TEST(PartPrimitive, ProjectRoundTripAtVersionEleven) {
+  auto session = make_plate(40, 30, 4);
+  ASSERT_TRUE(session.apply(
+      AddCylinderTool{{-6, -4, 3}, 2, 6, PrimitiveAxis::kZ}).ok);
+  ASSERT_TRUE(session.apply(PatternTool{2, 2, 12, 8}).ok);
+  const auto& definition = session.definition();
+  const auto& sketch =
+      std::get<PartSketch>(definition.features.front().operation).sketch;
+  ProjectData project{sketch, 11, 4, definition, 5};
+  const auto bytes = encode_project(project);
+  ASSERT_TRUE(bytes);
+  EXPECT_NE(bytes->find("\"version\":11"), std::string::npos);
+  EXPECT_NE(bytes->find("\"kind\":\"pattern\""), std::string::npos);
+  const auto decoded = decode_project(*bytes);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  EXPECT_EQ(std::get<ProjectData>(decoded).part, definition);
+}
+
+
+TEST(PartPrimitive, EveryExampleReachesAValidBody) {
+  for (const auto& example : ai_examples()) {
+    bool uses_trace = false;
+    for (const auto& call : example.calls)
+      uses_trace = uses_trace || call.first == "sketch_trace";
+    if (uses_trace) continue;
+    ModelSession session;
+    for (const auto& call : example.calls) {
+      const auto parsed = parse_tool_call(call.first, call.second);
+      ASSERT_TRUE(parsed.ok) << example.name << " " << call.first << ": "
+                             << parsed.error;
+      const auto applied = session.apply(*parsed.tool);
+      ASSERT_TRUE(applied.ok) << example.name << " " << call.first << ": "
+                              << applied.error;
+    }
+    const auto built = rebuild_part(session.definition());
+    ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+        << example.name << " feature " << std::get<PartFailure>(built).feature
+        << " reason "
+        << static_cast<int>(std::get<PartFailure>(built).reason);
+  }
 }
 
 TEST(PartPrimitive, RejectsRotationOnAProjectBelowVersionTen) {

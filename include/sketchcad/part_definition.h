@@ -142,12 +142,32 @@ struct PartWoolPrimitive {
   bool operator==(const PartWoolPrimitive&) const = default;
 };
 
+// Duplicates the solid feature under this step across the plane through the
+// world origin normal to `axis` (x = 0, y = 0 or z = 0). Only an additive
+// primitive can be mirrored.
+struct PartMirror {
+  FeatureId body = 0;
+  PrimitiveAxis axis = PrimitiveAxis::kX;
+  bool operator==(const PartMirror&) const = default;
+};
+
+// Rectangular grid of copies of the previous additive primitive: the source is
+// the primitive at index (0,0), and copies are fused at every other grid point.
+struct PartPattern {
+  FeatureId body = 0;
+  int count_x = 1;
+  int count_y = 1;
+  double step_x = 0;
+  double step_y = 0;
+  bool operator==(const PartPattern&) const = default;
+};
+
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
                PartFilletAllEdges, PartFilletEdges, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
-               PartTorusPrimitive, PartWoolPrimitive>
+               PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern>
       operation;
   bool operator==(const PartFeature&) const = default;
 };

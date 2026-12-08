@@ -84,6 +84,8 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kAddCylinder: return "solid_cylinder";
     case ModelToolKind::kAddTorus: return "solid_torus";
     case ModelToolKind::kAddWool: return "solid_wool";
+    case ModelToolKind::kMirror: return "solid_mirror";
+    case ModelToolKind::kPattern: return "solid_pattern";
     case ModelToolKind::kAddArc: return "sketch_arc";
     case ModelToolKind::kExtrude: return "feature_extrude";
     case ModelToolKind::kCutThrough: return "feature_cut_through";
@@ -104,6 +106,8 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_spline", {"sketch", "points"}},
       {"sketch_trace", {"sketch"}},
       {"solid_primitive", {"shape", "x", "y", "z"}},
+      {"solid_mirror", {"axis"}},
+      {"solid_pattern", {"count_x", "step_x"}},
       {"sketch_arc",
        {"sketch", "x", "y", "radius", "start_degrees", "sweep_degrees"}},
       {"feature_extrude", {"sketch", "height"}},
@@ -474,6 +478,42 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (!valid_part_definition(part_))
             return fail("invalid wool primitive");
           return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, MirrorTool>) {
+          if (!tip_) return fail("no body to mirror");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("M");
+          part_.features.push_back({*id, PartMirror{tip_, value.axis}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("the previous step cannot be mirrored");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, PatternTool>) {
+          if (!tip_) return fail("no body to pattern");
+          if (value.count_x < 1 || value.count_y < 1 || value.count_x > 32 ||
+              value.count_y > 32 || value.count_x * value.count_y < 2 ||
+              value.count_x * value.count_y > 64)
+            return fail("invalid pattern counts");
+          if (!finite_number(value.step_x) || !finite_number(value.step_y) ||
+              std::abs(value.step_x) > 1000 || std::abs(value.step_y) > 1000)
+            return fail("invalid pattern steps");
+          if ((value.count_x > 1 && value.step_x == 0) ||
+              (value.count_y > 1 && value.step_y == 0))
+            return fail("pattern steps must be non-zero");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("M");
+          part_.features.push_back(
+              {*id, PartPattern{tip_, value.count_x, value.count_y,
+                                value.step_x, value.step_y}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("the previous step cannot be patterned");
+          return finish(*id, name);
         } else if constexpr (std::is_same_v<T, FilletAllTool>) {
           if (!tip_) return fail("no body for fillet");
           if (!valid_length(value.radius)) return fail("invalid fillet radius");
@@ -635,6 +675,18 @@ ModelObservation observe_model(
       row.parameters["rot_x"] = torus->rotation[0];
       row.parameters["rot_y"] = torus->rotation[1];
       row.parameters["rot_z"] = torus->rotation[2];
+      result.tip = feature.id;
+    } else if (const auto* mirror = std::get_if<PartMirror>(&feature.operation)) {
+      row.kind = "mirror";
+      row.parameters["axis"] = double(static_cast<int>(mirror->axis));
+      result.tip = feature.id;
+    } else if (const auto* pattern =
+                   std::get_if<PartPattern>(&feature.operation)) {
+      row.kind = "pattern";
+      row.parameters["count_x"] = pattern->count_x;
+      row.parameters["count_y"] = pattern->count_y;
+      row.parameters["step_x"] = pattern->step_x;
+      row.parameters["step_y"] = pattern->step_y;
       result.tip = feature.id;
     } else if (const auto* wool =
                    std::get_if<PartWoolPrimitive>(&feature.operation)) {

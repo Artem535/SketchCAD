@@ -71,7 +71,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
-      version != 8 && version != 9 && version != 10)
+      version != 8 && version != 9 && version != 10 && version != 11)
     return invalid;
   if (!shape(root, {{"format", T::kString}, {"version", T::kInteger},
                     {"units", T::kString}, {"revision", T::kString},
@@ -200,6 +200,31 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       records += fillet.edges.size();
       if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
       part.features.push_back({*id, std::move(fillet)});
+    } else if (kind == "mirror" && version >= 11) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"axis", T::kString}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      const auto axis = text(yyjson_obj_get(f, "axis"));
+      if (axis != "x" && axis != "y" && axis != "z") return invalid;
+      part.features.push_back({*id, PartMirror{*body, axis_from_text(axis)}});
+    } else if (kind == "pattern" && version >= 11) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"count_x", T::kInteger},
+                     {"count_y", T::kInteger}, {"step_x", T::kNumber},
+                     {"step_y", T::kNumber}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      part.features.push_back(
+          {*id, PartPattern{*body,
+                            static_cast<int>(yyjson_get_int(
+                                yyjson_obj_get(f, "count_x"))),
+                            static_cast<int>(yyjson_get_int(
+                                yyjson_obj_get(f, "count_y"))),
+                            yyjson_get_num(yyjson_obj_get(f, "step_x")),
+                            yyjson_get_num(yyjson_obj_get(f, "step_y"))}});
     } else if (kind == "box" && version >= 9) {
       const bool rotated = version >= 10;
       if (!rotated ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
@@ -408,6 +433,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                std::holds_alternative<PartTorusPrimitive>(f.operation) ||
                std::holds_alternative<PartWoolPrimitive>(f.operation);
       });
+  const bool has_duplicate = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartMirror>(f.operation) ||
+               std::holds_alternative<PartPattern>(f.operation);
+      });
   const auto rotated = [](const auto& primitive) {
     return primitive.rotation[0] != 0 || primitive.rotation[1] != 0 ||
            primitive.rotation[2] != 0;
@@ -428,12 +459,14 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       has_rotation = has_rotation || rotated(*value);
   }
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_rotation ? "10" : has_primitive ? "9" : has_bounded ? "8"
-                                                          : has_selected ? "7"
-                                                                         : has_fillet ? "6" : "5") +
+      std::string(has_duplicate ? "11" : has_rotation ? "10" : has_primitive ? "9"
+                                                      : has_bounded ? "8"
+                                                      : has_selected ? "7"
+                                                      : has_fillet ? "6" : "5") +
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\",\"features\":[";
+  const bool writes_rotation = has_rotation || has_duplicate;
   const auto append_rotation = [&bytes](const std::array<double, 3>& rotation) {
     bytes += ",\"rotation\":[";
     for (std::size_t index = 0; index < 3; ++index) {
@@ -508,6 +541,19 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     } else if (const auto* cut = std::get_if<PartThroughCut>(&f.operation)) {
       bytes += "through_cut\",\"source\":\"" + std::to_string(cut->sketch) +
                "\",\"body\":\"" + std::to_string(cut->body) + "\"}";
+    } else if (const auto* mirror = std::get_if<PartMirror>(&f.operation)) {
+      bytes += "mirror\",\"body\":\"" + std::to_string(mirror->body) +
+               "\",\"axis\":\"" + axis_text(mirror->axis) + "\"}";
+      ++records;
+    } else if (const auto* pattern = std::get_if<PartPattern>(&f.operation)) {
+      const auto step_x = number_text(pattern->step_x);
+      const auto step_y = number_text(pattern->step_y);
+      if (!step_x || !step_y) return std::nullopt;
+      bytes += "pattern\",\"body\":\"" + std::to_string(pattern->body) +
+               "\",\"count_x\":" + std::to_string(pattern->count_x) +
+               ",\"count_y\":" + std::to_string(pattern->count_y) +
+               ",\"step_x\":" + *step_x + ",\"step_y\":" + *step_y + "}";
+      ++records;
     } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {
       bytes += "box\",\"body\":\"" + std::to_string(box->body) +
                "\",\"cut\":" + (box->cut ? "true" : "false");
@@ -520,7 +566,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         if (!text) return std::nullopt;
         bytes += ",\"" + std::string(fields[i]) + "\":" + *text;
       }
-      if (has_rotation && !append_rotation(box->rotation)) return std::nullopt;
+      if (writes_rotation && !append_rotation(box->rotation))
+        return std::nullopt;
       bytes += "}";
     } else if (const auto* ellipsoid =
                    std::get_if<PartEllipsoidPrimitive>(&f.operation)) {
@@ -536,7 +583,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         if (!text) return std::nullopt;
         bytes += ",\"" + std::string(fields[i]) + "\":" + *text;
       }
-      if (has_rotation && !append_rotation(ellipsoid->rotation))
+      if (writes_rotation && !append_rotation(ellipsoid->rotation))
         return std::nullopt;
       bytes += "}";
     } else if (const auto* cylinder =
@@ -553,7 +600,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                ",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
                ",\"radius\":" + *radius + ",\"height\":" + *height +
                ",\"axis\":\"" + axis_text(cylinder->axis) + "\"";
-      if (has_rotation && !append_rotation(cylinder->rotation))
+      if (writes_rotation && !append_rotation(cylinder->rotation))
         return std::nullopt;
       bytes += "}";
     } else if (const auto* wool = std::get_if<PartWoolPrimitive>(&f.operation)) {
@@ -572,7 +619,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                ",\"bump_radius\":" + *bump + ",\"rings\":" +
                std::to_string(wool->rings) + ",\"segments\":" +
                std::to_string(wool->segments);
-      if (has_rotation && !append_rotation(wool->rotation)) return std::nullopt;
+      if (writes_rotation && !append_rotation(wool->rotation))
+        return std::nullopt;
       bytes += "}";
     } else if (const auto* torus =
                    std::get_if<PartTorusPrimitive>(&f.operation)) {
@@ -587,7 +635,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                ",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
                ",\"major_radius\":" + *major + ",\"minor_radius\":" +
                *minor + ",\"axis\":\"" + axis_text(torus->axis) + "\"";
-      if (has_rotation && !append_rotation(torus->rotation)) return std::nullopt;
+      if (writes_rotation && !append_rotation(torus->rotation))
+        return std::nullopt;
       bytes += "}";
     } else {
       return std::nullopt;
