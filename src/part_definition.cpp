@@ -97,6 +97,15 @@ bool valid_part_definition(const PartDefinition& definition) {
           !valid_axis(torus->axis))
         return false;
       tip = f.id;
+    } else if (const auto* wool =
+                   std::get_if<PartWoolPrimitive>(&f.operation)) {
+      if (!tip || wool->body != tip || !finite3(wool->center) ||
+          !positive3(wool->radii) || !std::isfinite(wool->bump_radius) ||
+          wool->bump_radius <= 0 || wool->rings < 2 || wool->rings > 32 ||
+          wool->segments < 4 || wool->segments > 64 ||
+          wool->rings * wool->segments > 256)
+        return false;
+      tip = f.id;
     } else if (const auto* through =
                    std::get_if<PartThroughCut>(&f.operation)) {
       const auto it = sketches.find(through->sketch);

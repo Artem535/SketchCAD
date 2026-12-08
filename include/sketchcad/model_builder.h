@@ -101,6 +101,13 @@ struct AddTorusTool {
   PrimitiveAxis axis = PrimitiveAxis::kZ;
   bool cut = false;
 };
+struct AddWoolTool {
+  std::array<double, 3> center{};
+  std::array<double, 3> radii{};
+  double bump_radius = 0;
+  int rings = 6;
+  int segments = 10;
+};
 struct ExtrudeTool {
   std::string sketch;
   std::string name;
@@ -130,7 +137,7 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                TraceImageTool, AddArcTool, ExtrudeTool,
                                CutThroughTool, CutDepthTool, FilletAllTool,
                                FilletEdgesTool, AddBoxTool, AddEllipsoidTool,
-                               AddCylinderTool, AddTorusTool>;
+                               AddCylinderTool, AddTorusTool, AddWoolTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -144,6 +151,7 @@ enum class ModelToolKind {
   kAddEllipsoid,
   kAddCylinder,
   kAddTorus,
+  kAddWool,
   kAddArc,
   kExtrude,
   kCutThrough,

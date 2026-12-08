@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <limits>
 #include <map>
 #include <set>
@@ -134,6 +135,38 @@ std::optional<TopoDS_Shape> primitive_shape(const PartTorusPrimitive& torus) {
   make.Build();
   if (!make.IsDone()) return std::nullopt;
   return make.Shape();
+}
+
+std::optional<Extrusion> boolean_body(const Extrusion& body,
+                                      const TopoDS_Shape& tool, bool cut);
+
+std::optional<Extrusion> wool_body(const Extrusion& body,
+                                   const PartWoolPrimitive& wool) {
+  const int count = wool.rings * wool.segments;
+  if (count <= 0 || count > 256) return std::nullopt;
+  const double golden_angle =
+      std::numbers::pi * (3.0 - std::sqrt(5.0));
+  const auto& c = wool.center;
+  const auto& r = wool.radii;
+  Extrusion current = body;
+  for (int index = 0; index < count; ++index) {
+    const double z = 1.0 - 2.0 * (index + 0.5) / count;
+    const double radius = std::sqrt(std::max(0.0, 1.0 - z * z));
+    const double theta = golden_angle * index;
+    const double dx = radius * std::cos(theta);
+    const double dy = radius * std::sin(theta);
+    const double inset = wool.bump_radius * 0.3;
+    const gp_Pnt center(c[0] + dx * (r[0] - inset),
+                        c[1] + dy * (r[1] - inset),
+                        c[2] + z * (r[2] - inset));
+    BRepPrimAPI_MakeSphere sphere(center, wool.bump_radius);
+    sphere.Build();
+    if (!sphere.IsDone()) return std::nullopt;
+    auto combined = boolean_body(current, sphere.Shape(), false);
+    if (!combined) return std::nullopt;
+    current = std::move(*combined);
+  }
+  return current;
 }
 
 std::optional<Extrusion> boolean_body(const Extrusion& body,
@@ -447,6 +480,15 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             result.body.volume - combined->volume <=
                 std::max(1e-6, result.body.volume * 1e-10))
           return fail(PartError::kIneffectiveCut);
+        result.body = std::move(*combined);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* wool =
+                     std::get_if<PartWoolPrimitive>(&feature.operation)) {
+        if (!solids.contains(wool->body) || wool->body != result.tip)
+          return fail(PartError::kInvalidReference);
+        auto combined = wool_body(result.body, *wool);
+        if (!combined) return fail(PartError::kKernelFailure);
         result.body = std::move(*combined);
         result.tip = feature.id;
         solids.insert(feature.id);

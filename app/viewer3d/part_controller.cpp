@@ -661,6 +661,10 @@ QVariantList PartController::features() const {
                    std::get_if<sketchcad::PartTorusPrimitive>(&f.operation)) {
       kind = "primitive";
       title = torus->cut ? tr("Вырез · тор") : tr("Тор");
+    } else if (const auto* wool =
+                   std::get_if<sketchcad::PartWoolPrimitive>(&f.operation)) {
+      kind = "primitive";
+      title = tr("Шерсть · %1 бугров").arg(wool->rings * wool->segments);
     } else {
       kind = "cut";
       title = tr("Вырез %1 · насквозь").arg(++cut_number);

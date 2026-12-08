@@ -131,10 +131,79 @@ TEST(PartPrimitive, ParserKnowsEachPrimitive) {
                    .ok);
 }
 
+TEST(PartPrimitive, GenericPrimitiveSelectsEachShape) {
+  const auto cube = parse_tool_call(
+      "solid_primitive",
+      R"({"shape":"cube","x":1,"y":2,"z":3,"hx":4})");
+  ASSERT_TRUE(cube.ok) << cube.error;
+  const auto* box = std::get_if<AddBoxTool>(&*cube.tool);
+  ASSERT_TRUE(box);
+  EXPECT_DOUBLE_EQ(box->half_extents[0], 4.0);
+  EXPECT_DOUBLE_EQ(box->half_extents[1], 4.0);
+  EXPECT_DOUBLE_EQ(box->half_extents[2], 4.0);
+
+  const auto sphere = parse_tool_call(
+      "solid_primitive",
+      R"({"shape":"sphere","x":0,"y":0,"z":0,"radius":5})");
+  ASSERT_TRUE(sphere.ok) << sphere.error;
+  EXPECT_DOUBLE_EQ(std::get<AddEllipsoidTool>(*sphere.tool).radii[2], 5.0);
+
+  const auto cylinder = parse_tool_call(
+      "solid_primitive",
+      R"({"shape":"cylinder","x":0,"y":0,"z":0,"radius":2,"height":5,"axis":"x"})");
+  ASSERT_TRUE(cylinder.ok) << cylinder.error;
+  EXPECT_EQ(std::get<AddCylinderTool>(*cylinder.tool).axis,
+            PrimitiveAxis::kX);
+
+  const auto torus = parse_tool_call(
+      "solid_primitive",
+      R"({"shape":"torus","x":0,"y":0,"z":0,"major_radius":5,"minor_radius":1})");
+  ASSERT_TRUE(torus.ok) << torus.error;
+
+  const auto wool = parse_tool_call(
+      "solid_primitive",
+      R"({"shape":"wool","x":0,"y":0,"z":10,"rx":10,"ry":8,"rz":9,"bump_radius":2,"rings":4,"segments":6})");
+  ASSERT_TRUE(wool.ok) << wool.error;
+  EXPECT_EQ(std::get<AddWoolTool>(*wool.tool).rings, 4);
+
+  EXPECT_FALSE(parse_tool_call(
+                   "solid_primitive",
+                   R"({"shape":"cube","x":0,"y":0,"z":0})")
+                   .ok);
+  EXPECT_FALSE(parse_tool_call(
+                   "solid_primitive",
+                   R"({"shape":"pyramid","x":0,"y":0,"z":0})")
+                   .ok);
+  bool has_generic = false, has_legacy = false;
+  for (const auto& definition : tool_definitions()) {
+    has_generic = has_generic || definition.name == "solid_primitive";
+    has_legacy = has_legacy || definition.name == "solid_box";
+  }
+  EXPECT_TRUE(has_generic);
+  EXPECT_FALSE(has_legacy);
+}
+
+TEST(PartPrimitive, WoolBumpsFuseIntoOneBody) {
+  auto session = make_plate(10, 10, 10);
+  ASSERT_TRUE(session.apply(
+      AddEllipsoidTool{{0, 0, 20}, {12, 10, 12}}).ok);
+  const auto before = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(before));
+  const double body_volume = std::get<PartBuild>(before).body.volume;
+  ASSERT_TRUE(session.apply(
+      AddWoolTool{{0, 0, 20}, {12, 10, 12}, 2.5, 4, 6}).ok);
+  const auto after = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(after))
+      << "feature " << std::get<PartFailure>(after).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(after).reason);
+  EXPECT_GT(std::get<PartBuild>(after).body.volume, body_volume);
+}
+
 TEST(PartPrimitive, ProjectRoundTripAtVersionNine) {
   auto session = make_plate(30, 20, 4);
   ASSERT_TRUE(session.apply(AddBoxTool{{0, 0, 6}, {3, 3, 2}}).ok);
   ASSERT_TRUE(session.apply(AddEllipsoidTool{{0, 0, 8}, {4, 3, 2}}).ok);
+  ASSERT_TRUE(session.apply(AddWoolTool{{0, 0, 8}, {4, 3, 2}, 1.0, 3, 4}).ok);
   const auto& sketch =
       std::get<PartSketch>(session.definition().features.front().operation)
           .sketch;
@@ -143,6 +212,7 @@ TEST(PartPrimitive, ProjectRoundTripAtVersionNine) {
   ASSERT_TRUE(bytes);
   EXPECT_NE(bytes->find("\"version\":9"), std::string::npos);
   EXPECT_NE(bytes->find("\"kind\":\"ellipsoid\""), std::string::npos);
+  EXPECT_NE(bytes->find("\"kind\":\"wool\""), std::string::npos);
   const auto decoded = decode_project(*bytes);
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   EXPECT_EQ(std::get<ProjectData>(decoded).part, project.part);

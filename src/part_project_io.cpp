@@ -241,6 +241,31 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_num(yyjson_obj_get(f, "height")),
                      axis_from_text(axis),
                      yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+    } else if (kind == "wool" && version >= 9) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"x", T::kNumber},
+                     {"y", T::kNumber}, {"z", T::kNumber},
+                     {"rx", T::kNumber}, {"ry", T::kNumber},
+                     {"rz", T::kNumber}, {"bump_radius", T::kNumber},
+                     {"rings", T::kInteger}, {"segments", T::kInteger}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      const auto rings = yyjson_get_int(yyjson_obj_get(f, "rings"));
+      const auto segments = yyjson_get_int(yyjson_obj_get(f, "segments"));
+      if (rings < 0 || segments < 0 || rings > 1000 || segments > 1000)
+        return invalid;
+      part.features.push_back(
+          {*id, PartWoolPrimitive{
+                     *body,
+                     {yyjson_get_num(yyjson_obj_get(f, "x")),
+                      yyjson_get_num(yyjson_obj_get(f, "y")),
+                      yyjson_get_num(yyjson_obj_get(f, "z"))},
+                     {yyjson_get_num(yyjson_obj_get(f, "rx")),
+                      yyjson_get_num(yyjson_obj_get(f, "ry")),
+                      yyjson_get_num(yyjson_obj_get(f, "rz"))},
+                     yyjson_get_num(yyjson_obj_get(f, "bump_radius")),
+                     static_cast<int>(rings), static_cast<int>(segments)}});
     } else if (kind == "torus" && version >= 9) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"body", T::kString}, {"cut", T::kBoolean},
@@ -308,7 +333,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return std::holds_alternative<PartBoxPrimitive>(f.operation) ||
                std::holds_alternative<PartEllipsoidPrimitive>(f.operation) ||
                std::holds_alternative<PartCylinderPrimitive>(f.operation) ||
-               std::holds_alternative<PartTorusPrimitive>(f.operation);
+               std::holds_alternative<PartTorusPrimitive>(f.operation) ||
+               std::holds_alternative<PartWoolPrimitive>(f.operation);
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
       std::string(has_primitive ? "9" : has_bounded ? "8" : has_selected ? "7"
@@ -421,6 +447,22 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                ",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
                ",\"radius\":" + *radius + ",\"height\":" + *height +
                ",\"axis\":\"" + axis_text(cylinder->axis) + "\"}";
+    } else if (const auto* wool = std::get_if<PartWoolPrimitive>(&f.operation)) {
+      const auto x = number_text(wool->center[0]);
+      const auto y = number_text(wool->center[1]);
+      const auto z = number_text(wool->center[2]);
+      const auto rx = number_text(wool->radii[0]);
+      const auto ry = number_text(wool->radii[1]);
+      const auto rz = number_text(wool->radii[2]);
+      const auto bump = number_text(wool->bump_radius);
+      if (!x || !y || !z || !rx || !ry || !rz || !bump)
+        return std::nullopt;
+      bytes += "wool\",\"body\":\"" + std::to_string(wool->body) +
+               "\",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
+               ",\"rx\":" + *rx + ",\"ry\":" + *ry + ",\"rz\":" + *rz +
+               ",\"bump_radius\":" + *bump + ",\"rings\":" +
+               std::to_string(wool->rings) + ",\"segments\":" +
+               std::to_string(wool->segments) + "}";
     } else if (const auto* torus =
                    std::get_if<PartTorusPrimitive>(&f.operation)) {
       const auto x = number_text(torus->center[0]);

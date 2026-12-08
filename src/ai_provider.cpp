@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -103,6 +104,40 @@ struct TorusArgs {
   rfl::Field<"minor_radius", double> minor_radius;
   rfl::Field<"axis", std::optional<std::string>> axis;
   rfl::Field<"cut", std::optional<bool>> cut;
+};
+
+struct PrimitiveArgs {
+  rfl::Field<"shape", std::string> shape;
+  rfl::Field<"x", double> x;
+  rfl::Field<"y", double> y;
+  rfl::Field<"z", double> z;
+  rfl::Field<"hx", std::optional<double>> hx;
+  rfl::Field<"hy", std::optional<double>> hy;
+  rfl::Field<"hz", std::optional<double>> hz;
+  rfl::Field<"rx", std::optional<double>> rx;
+  rfl::Field<"ry", std::optional<double>> ry;
+  rfl::Field<"rz", std::optional<double>> rz;
+  rfl::Field<"radius", std::optional<double>> radius;
+  rfl::Field<"height", std::optional<double>> height;
+  rfl::Field<"major_radius", std::optional<double>> major_radius;
+  rfl::Field<"minor_radius", std::optional<double>> minor_radius;
+  rfl::Field<"bump_radius", std::optional<double>> bump_radius;
+  rfl::Field<"rings", std::optional<int>> rings;
+  rfl::Field<"segments", std::optional<int>> segments;
+  rfl::Field<"axis", std::optional<std::string>> axis;
+  rfl::Field<"cut", std::optional<bool>> cut;
+};
+
+struct WoolArgs {
+  rfl::Field<"x", double> x;
+  rfl::Field<"y", double> y;
+  rfl::Field<"z", double> z;
+  rfl::Field<"rx", double> rx;
+  rfl::Field<"ry", double> ry;
+  rfl::Field<"rz", double> rz;
+  rfl::Field<"bump_radius", double> bump_radius;
+  rfl::Field<"rings", std::optional<int>> rings;
+  rfl::Field<"segments", std::optional<int>> segments;
 };
 
 std::optional<PrimitiveAxis> parse_axis(const std::string& name) {
@@ -361,6 +396,106 @@ ToolParseResult parse_tool_call(std::string_view name,
       return fail("trace width must be a positive length");
     return success(TraceImageTool{args->sketch.get(), width});
   }
+  if (name == "solid_primitive") {
+    const auto args = read_args<PrimitiveArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const auto lower = [](std::string value) {
+      std::transform(value.begin(), value.end(), value.begin(),
+                     [](unsigned char c) { return std::tolower(c); });
+      return value;
+    };
+    const auto shape = lower(args->shape.get());
+    const bool cut = args->cut.get().value_or(false);
+    const auto center = std::array<double, 3>{args->x.get(), args->y.get(),
+                                              args->z.get()};
+    for (const double value : center)
+      if (!valid_coordinate(value)) return fail("invalid primitive center");
+    const auto require = [&](const std::optional<double>& value,
+                             const char* name_of_field) {
+      if (!value || !valid_length(*value)) {
+        error = std::string("missing or invalid ") + name_of_field;
+        return std::optional<double>();
+      }
+      return value;
+    };
+    if (shape == "box" || shape == "cube") {
+      const auto hx = require(args->hx.get(), "hx");
+      if (!hx) return fail(error);
+      if (shape == "cube") {
+        return success(AddBoxTool{center, {*hx, *hx, *hx}, cut});
+      }
+      const auto hy = require(args->hy.get(), "hy");
+      const auto hz = require(args->hz.get(), "hz");
+      if (!hy || !hz) return fail(error);
+      return success(AddBoxTool{center, {*hx, *hy, *hz}, cut});
+    }
+    if (shape == "sphere") {
+      const auto radius = require(args->radius.get(), "radius");
+      if (!radius) return fail(error);
+      return success(
+          AddEllipsoidTool{center, {*radius, *radius, *radius}, cut});
+    }
+    if (shape == "ellipsoid") {
+      const auto rx = require(args->rx.get(), "rx");
+      const auto ry = require(args->ry.get(), "ry");
+      const auto rz = require(args->rz.get(), "rz");
+      if (!rx || !ry || !rz) return fail(error);
+      return success(AddEllipsoidTool{center, {*rx, *ry, *rz}, cut});
+    }
+    if (shape == "cylinder") {
+      const auto radius = require(args->radius.get(), "radius");
+      const auto height = require(args->height.get(), "height");
+      const auto axis = args->axis.get().has_value()
+                            ? parse_axis(*args->axis.get())
+                            : std::optional<PrimitiveAxis>(PrimitiveAxis::kZ);
+      if (!radius || !height || !axis) return fail("invalid cylinder");
+      return success(AddCylinderTool{center, *radius, *height, *axis, cut});
+    }
+    if (shape == "torus") {
+      const auto major = require(args->major_radius.get(), "major_radius");
+      const auto minor = require(args->minor_radius.get(), "minor_radius");
+      const auto axis = args->axis.get().has_value()
+                            ? parse_axis(*args->axis.get())
+                            : std::optional<PrimitiveAxis>(PrimitiveAxis::kZ);
+      if (!major || !minor || !axis || *minor >= *major)
+        return fail("invalid torus");
+      return success(AddTorusTool{center, *major, *minor, *axis, cut});
+    }
+    if (shape == "wool") {
+      const auto rx = require(args->rx.get(), "rx");
+      const auto ry = require(args->ry.get(), "ry");
+      const auto rz = require(args->rz.get(), "rz");
+      const auto bump = require(args->bump_radius.get(), "bump_radius");
+      if (!rx || !ry || !rz || !bump) return fail(error);
+      const int rings = args->rings.get().value_or(5);
+      const int segments = args->segments.get().value_or(8);
+      if (cut) return fail("wool is additive");
+      if (rings < 2 || rings > 32 || segments < 4 || segments > 64 ||
+          rings * segments > 256)
+        return fail("invalid wool density");
+      return success(AddWoolTool{center, {*rx, *ry, *rz}, *bump, rings,
+                                 segments});
+    }
+    return fail("unknown primitive shape: " + shape);
+  }
+  if (name == "solid_wool") {
+    const auto args = read_args<WoolArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (!valid_coordinate(args->x.get()) || !valid_coordinate(args->y.get()) ||
+        !valid_coordinate(args->z.get()) || !valid_length(args->rx.get()) ||
+        !valid_length(args->ry.get()) || !valid_length(args->rz.get()) ||
+        !valid_length(args->bump_radius.get()))
+      return fail("invalid wool dimensions");
+    const int rings = args->rings.get().value_or(6);
+    const int segments = args->segments.get().value_or(10);
+    if (rings < 2 || rings > 32 || segments < 4 || segments > 64 ||
+        rings * segments > 256)
+      return fail("invalid wool density");
+    return success(AddWoolTool{
+        {args->x.get(), args->y.get(), args->z.get()},
+        {args->rx.get(), args->ry.get(), args->rz.get()},
+        args->bump_radius.get(), rings, segments});
+  }
   if (name == "solid_box" || name == "solid_ellipsoid" ||
       name == "solid_cylinder" || name == "solid_torus") {
     const auto center_ok = [](double x, double y, double z) {
@@ -489,10 +624,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"sketch_polyline", rfl::json::to_schema<PolylineArgs>()},
       {"sketch_spline", rfl::json::to_schema<SplineArgs>()},
       {"sketch_trace", rfl::json::to_schema<TraceArgs>()},
-      {"solid_box", rfl::json::to_schema<BoxArgs>()},
-      {"solid_ellipsoid", rfl::json::to_schema<EllipsoidArgs>()},
-      {"solid_cylinder", rfl::json::to_schema<CylinderArgs>()},
-      {"solid_torus", rfl::json::to_schema<TorusArgs>()},
+      {"solid_primitive", rfl::json::to_schema<PrimitiveArgs>()},
       {"sketch_arc", rfl::json::to_schema<ArcArgs>()},
       {"feature_extrude", rfl::json::to_schema<ExtrudeArgs>()},
       {"feature_cut_through", rfl::json::to_schema<CutThroughArgs>()},

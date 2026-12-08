@@ -14,7 +14,8 @@ xref:project-format.adoc[].
 == Модель
 
 * Новые операции цепочки: `PartBoxPrimitive`, `PartEllipsoidPrimitive`,
-  `PartCylinderPrimitive`, `PartTorusPrimitive`.
+  `PartCylinderPrimitive`, `PartTorusPrimitive` и `PartWoolPrimitive`
+  (детерминированные бугры шерсти на эллипсоиде).
 * У каждой есть `body` — текущее тело (tip) — и флаг `cut`. По умолчанию
   примитив **добавляется** к телу; `cut = true` вычитает его.
 * Координаты в миллиметрах, ось Z вверх. `center` — геометрический центр
@@ -42,15 +43,30 @@ xref:project-format.adoc[].
 
 == AI-инструменты
 
-* `solid_box {x,y,z,hx,hy,hz,cut?}`
-* `solid_ellipsoid {x,y,z,rx,ry,rz,cut?}`
-* `solid_cylinder {x,y,z,radius,height,axis?,cut?}`
-* `solid_torus {x,y,z,major_radius,minor_radius,axis?,cut?}`
+Один общий инструмент `solid_primitive`:
 
-Инструменты доступны через `ModelTool`, `ModelToolKind`, JSON-схему, парсер и
-`tool_definitions`; `cut` и `axis` необязательны. Системный промпт объясняет
-сборку игрушки: подушка-основание, эллипсоиды тела/головы/ушей, цилиндры ног,
-тор кольца; каждый примитив пересекается с телом.
+[source,json]
+----
+{"shape":"cube","x":0,"y":0,"z":5,"hx":4}
+{"shape":"ellipsoid","x":0,"y":0,"z":20,"rx":16,"ry":14,"rz":16}
+{"shape":"cylinder","x":7,"y":0,"z":0,"radius":3,"height":8,"axis":"z"}
+{"shape":"torus","x":0,"y":0,"z":38,"major_radius":5,"minor_radius":1.5,"axis":"y"}
+{"shape":"wool","x":0,"y":0,"z":20,"rx":16,"ry":14,"rz":16,"bump_radius":2.5}
+----
+
+* `shape`: `box`, `cube`, `sphere`, `ellipsoid`, `cylinder`, `torus`, `wool`.
+* Параметры по форме: box `hx,hy,hz`; cube `hx`; sphere `radius`;
+  ellipsoid/wool `rx,ry,rz`; cylinder `radius,height,axis`; torus
+  `major_radius,minor_radius,axis`; wool дополнительно `bump_radius`, опционально
+  `rings`/`segments` (по умолчанию 5×8 = 40 бугров, максимум 256).
+* `cut` и `axis` необязательны; `cut` для wool запрещён.
+* Старые имена `solid_box`/`solid_ellipsoid`/`solid_cylinder`/`solid_torus`/
+  `solid_wool` остаются в парсере для совместимости, но в
+  `tool_definitions`/`model_tool_schema` не публикуются: модель видит один
+  общий инструмент.
+* Шерсть: бугры раскладываются по сфере Фибоначчи на поверхности эллипсоида
+  и последовательно объединяются с телом; результат — один валидный solid.
+  Это геометрия, а не текстура: мягкая «шубка» получается из 40–60 бугров.
 
 == Формат проекта
 
@@ -72,6 +88,10 @@ xref:project-format.adoc[].
 . Парсер и `ModelSession` применяют все четыре инструмента; неверные
   параметры откатывают шаг.
 . Project round-trip v9 сохраняет примитивы; v4–v8 файлы читаются.
+. `solid_primitive` выбирает каждую форму; неизвестная форма и отсутствующий
+  параметр отклоняются; рекламируется ровно один инструмент.
+. `PartWoolPrimitive` добавляет бугры к эллипсоиду, остаётся одним solid и
+  увеличивает объём.
 . Core-only и Qt/OCCT-сборки, `-Werror`, Antora и `git diff --check` зелёные.
 . Android не проверялся.
 
@@ -81,8 +101,8 @@ xref:project-format.adoc[].
   уши/детали пока approximations.
 * Одна цепочка тел: нет именованных тел, multi-body и булевых операций между
   произвольными телами.
-* Шерсть, текстура/ displacement, цвета и материалы не являются геометрией и
-  не реализованы; «пушистость» можно имитировать только набором тел.
+* Шерсть — только сферические бугры (без кубических/вытянутых), без текстуры и
+  displacement; цвет и материалы не являются геометрией.
 * Нет авто-подгонки пропорций по четырём видам; AI использует размеры с
   референса вручную.
 
@@ -94,5 +114,8 @@ xref:project-format.adoc[].
 * Part-формат v9; старые v4–v8 читаются, standalone v9 отклоняется.
 * Тесты: `part_primitive_test` — объёмы/булевы операции, валидация, парсер,
   v9 round-trip, сборка «барана» (объём 19005.5 мм³).
-* Сборки: Release 423/423 (`build/primitives-ctest.log`), Debug `-Werror`
-  423/423 (`build/primitives-werror-ctest.log`).
+* Сборки: Release 425/425 (`build/wool2-ctest.log`), Debug `-Werror`
+  425/425 (`build/wool2-werror-ctest.log`).
+* Общий инструмент: `solid_primitive` со `shape`; старые имена скрыты из
+  рекламируемого списка. Шерсть: `PartWoolPrimitive` и `solid_primitive
+  {shape:"wool"}`, 40 бугров по умолчанию; тест 24 бугров проходит за ~2.3 с.

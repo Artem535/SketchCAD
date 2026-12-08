@@ -123,12 +123,24 @@ struct PartTorusPrimitive {
   bool operator==(const PartTorusPrimitive&) const = default;
 };
 
+// Deterministic wool bumps on an ellipsoid surface. `rings * segments` bumps
+// are generated and fused with the current body in one boolean operation.
+struct PartWoolPrimitive {
+  FeatureId body = 0;
+  std::array<double, 3> center{};
+  std::array<double, 3> radii{};
+  double bump_radius = 0;
+  int rings = 0;
+  int segments = 0;
+  bool operator==(const PartWoolPrimitive&) const = default;
+};
+
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
                PartFilletAllEdges, PartFilletEdges, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
-               PartTorusPrimitive>
+               PartTorusPrimitive, PartWoolPrimitive>
       operation;
   bool operator==(const PartFeature&) const = default;
 };

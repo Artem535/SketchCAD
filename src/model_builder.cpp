@@ -77,6 +77,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kAddEllipsoid: return "solid_ellipsoid";
     case ModelToolKind::kAddCylinder: return "solid_cylinder";
     case ModelToolKind::kAddTorus: return "solid_torus";
+    case ModelToolKind::kAddWool: return "solid_wool";
     case ModelToolKind::kAddArc: return "sketch_arc";
     case ModelToolKind::kExtrude: return "feature_extrude";
     case ModelToolKind::kCutThrough: return "feature_cut_through";
@@ -96,10 +97,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_polyline", {"sketch", "points", "closed"}},
       {"sketch_spline", {"sketch", "points"}},
       {"sketch_trace", {"sketch"}},
-      {"solid_box", {"x", "y", "z", "hx", "hy", "hz"}},
-      {"solid_ellipsoid", {"x", "y", "z", "rx", "ry", "rz"}},
-      {"solid_cylinder", {"x", "y", "z", "radius", "height"}},
-      {"solid_torus", {"x", "y", "z", "major_radius", "minor_radius"}},
+      {"solid_primitive", {"shape", "x", "y", "z"}},
       {"sketch_arc",
        {"sketch", "x", "y", "radius", "start_degrees", "sweep_degrees"}},
       {"feature_extrude", {"sketch", "height"}},
@@ -436,6 +434,30 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (!valid_part_definition(part_))
             return fail("invalid torus primitive");
           return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, AddWoolTool>) {
+          if (!tip_) return fail("no body for wool");
+          for (const double value : value.center)
+            if (!valid_coordinate(value)) return fail("invalid wool center");
+          for (const double value : value.radii)
+            if (!valid_length(value)) return fail("invalid wool radii");
+          if (!valid_length(value.bump_radius))
+            return fail("invalid wool bump radius");
+          if (value.rings < 2 || value.rings > 32 || value.segments < 4 ||
+              value.segments > 64 || value.rings * value.segments > 256)
+            return fail("invalid wool density");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("W");
+          part_.features.push_back(
+              {*id, PartWoolPrimitive{tip_, value.center, value.radii,
+                                      value.bump_radius, value.rings,
+                                      value.segments}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid wool primitive");
+          return finish(*id, name);
         } else if constexpr (std::is_same_v<T, FilletAllTool>) {
           if (!tip_) return fail("no body for fillet");
           if (!valid_length(value.radius)) return fail("invalid fillet radius");
@@ -585,6 +607,18 @@ ModelObservation observe_model(
       row.parameters["minor_radius"] = torus->minor_radius;
       row.parameters["axis"] = double(static_cast<int>(torus->axis));
       row.parameters["cut"] = torus->cut ? 1 : 0;
+      result.tip = feature.id;
+    } else if (const auto* wool =
+                   std::get_if<PartWoolPrimitive>(&feature.operation)) {
+      row.kind = "wool";
+      row.parameters["x"] = wool->center[0];
+      row.parameters["y"] = wool->center[1];
+      row.parameters["z"] = wool->center[2];
+      row.parameters["rx"] = wool->radii[0];
+      row.parameters["ry"] = wool->radii[1];
+      row.parameters["rz"] = wool->radii[2];
+      row.parameters["bump_radius"] = wool->bump_radius;
+      row.parameters["bumps"] = wool->rings * wool->segments;
       result.tip = feature.id;
     } else {
       return result;
