@@ -111,6 +111,10 @@ when the loop is exhausted, and the panel shows the limit in the error text.
 The system prompt now states that `>` is a six-point closed polyline, not a
 triangle, and that an image request must include every visible feature.
 
+The goal TextArea grows with its content (120–260 px) instead of a fixed
+96 px, so a detailed reference description stays visible without scrolling
+inside a tiny box. It lives in the docked panel described below.
+
 The AI panel is docked on the right, not a centered popup. While it is open
 the construction manager is hidden and `CadView` anchors to the panel's left
 edge, so the 3D preview shrinks and stays visible during the run. Closing the

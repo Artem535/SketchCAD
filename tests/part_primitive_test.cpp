@@ -99,6 +99,21 @@ TEST(PartPrimitive, CutWithoutBodyAndInvalidTorusAreRejected) {
       AddBoxTool{{0, 0, 3}, {-1, 1, 1}, true}).ok);
 }
 
+TEST(PartPrimitive, RejectsTubeLikePrimitiveProportions) {
+  auto session = make_plate(30, 30, 5);
+  EXPECT_FALSE(session.apply(
+      AddEllipsoidTool{{0, 0, 20}, {100, 1, 1}}).ok);
+  EXPECT_FALSE(session.apply(
+      AddBoxTool{{0, 0, 10}, {100, 1, 1}}).ok);
+  EXPECT_FALSE(session.apply(
+      AddCylinderTool{{0, 0, 0}, 1, 100, PrimitiveAxis::kZ}).ok);
+  EXPECT_FALSE(session.apply(
+      AddTorusTool{{0, 0, 10}, 50, 1, PrimitiveAxis::kY}).ok);
+  // The reasonably proportioned versions still work.
+  EXPECT_TRUE(session.apply(
+      AddEllipsoidTool{{0, 0, 20}, {8, 6, 7}}).ok);
+}
+
 TEST(PartPrimitive, ParserKnowsEachPrimitive) {
   const auto box = parse_tool_call(
       "solid_box", R"({"x":0,"y":0,"z":5,"hx":2,"hy":3,"hz":4})");

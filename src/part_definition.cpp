@@ -1,5 +1,6 @@
 #include "sketchcad/part_definition.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <cmath>
@@ -32,6 +33,19 @@ bool valid_part_definition(const PartDefinition& definition) {
   const auto valid_axis = [](PrimitiveAxis axis) {
     return axis == PrimitiveAxis::kX || axis == PrimitiveAxis::kY ||
            axis == PrimitiveAxis::kZ;
+  };
+  // Reject "tubes" caused by one absurd dimension (a torus with a huge major
+  // radius or an ellipsoid stretched between parts). The limits are generous
+  // for toys but stop the exploded shapes the AI produced from a bad torus.
+  const auto proportions_ok = [](const std::array<double, 3>& value,
+                                 double limit) {
+    const double low = std::min({value[0], value[1], value[2]});
+    const double high = std::max({value[0], value[1], value[2]});
+    return low > 0 && high / low <= limit;
+  };
+  const auto cylinder_proportions_ok = [](double radius, double height) {
+    const double diameter = 2 * radius;
+    return std::max(diameter, height) / std::min(diameter, height) <= 40;
   };
   for (const auto& f : definition.features) {
     if (f.id == 0 || !ids.insert(f.id).second) return false;
@@ -71,13 +85,15 @@ bool valid_part_definition(const PartDefinition& definition) {
       tip = f.id;
     } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {
       if (!tip || box->body != tip || !finite3(box->center) ||
-          !positive3(box->half_extents))
+          !positive3(box->half_extents) ||
+          !proportions_ok(box->half_extents, 50))
         return false;
       tip = f.id;
     } else if (const auto* ellipsoid =
                    std::get_if<PartEllipsoidPrimitive>(&f.operation)) {
       if (!tip || ellipsoid->body != tip || !finite3(ellipsoid->center) ||
-          !positive3(ellipsoid->radii))
+          !positive3(ellipsoid->radii) ||
+          !proportions_ok(ellipsoid->radii, 12))
         return false;
       tip = f.id;
     } else if (const auto* cylinder =
@@ -85,6 +101,7 @@ bool valid_part_definition(const PartDefinition& definition) {
       if (!tip || cylinder->body != tip || !finite3(cylinder->center) ||
           !std::isfinite(cylinder->radius) || cylinder->radius <= 0 ||
           !std::isfinite(cylinder->height) || cylinder->height <= 0 ||
+          !cylinder_proportions_ok(cylinder->radius, cylinder->height) ||
           !valid_axis(cylinder->axis))
         return false;
       tip = f.id;
@@ -94,14 +111,19 @@ bool valid_part_definition(const PartDefinition& definition) {
           !std::isfinite(torus->major_radius) || torus->major_radius <= 0 ||
           !std::isfinite(torus->minor_radius) || torus->minor_radius <= 0 ||
           torus->minor_radius >= torus->major_radius ||
+          torus->major_radius / torus->minor_radius > 8 ||
           !valid_axis(torus->axis))
         return false;
       tip = f.id;
     } else if (const auto* wool =
                    std::get_if<PartWoolPrimitive>(&f.operation)) {
       if (!tip || wool->body != tip || !finite3(wool->center) ||
-          !positive3(wool->radii) || !std::isfinite(wool->bump_radius) ||
-          wool->bump_radius <= 0 || wool->rings < 2 || wool->rings > 32 ||
+          !positive3(wool->radii) || !proportions_ok(wool->radii, 12) ||
+          !std::isfinite(wool->bump_radius) ||
+          wool->bump_radius <= 0 ||
+          wool->bump_radius > std::min({wool->radii[0], wool->radii[1],
+                                        wool->radii[2]}) ||
+          wool->rings < 2 || wool->rings > 32 ||
           wool->segments < 4 || wool->segments > 64 ||
           wool->rings * wool->segments > 256)
         return false;

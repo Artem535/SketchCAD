@@ -726,7 +726,10 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 96
+                    Layout.minimumHeight: 120
+                    Layout.preferredHeight: Math.min(260,
+                                                    Math.max(120,
+                                                             contentHeight + 24))
                     wrapMode: TextEdit.Wrap
                     placeholderText: qsTr("Например: пластина 60×40×16 с отверстием Ø12 по центру")
                     text: qsTr("Пластина 60×40×16 мм с центральным отверстием Ø12 насквозь")
