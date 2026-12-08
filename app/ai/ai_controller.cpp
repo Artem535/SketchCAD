@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "ai_key.h"
+#include "reference_trace.h"
 #include "part_controller.h"
 #include "qt_http_transport.h"
 #include "sketchcad/ai_provider.h"
@@ -63,6 +64,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
     return;
   }
   std::vector<std::string> images;
+  QString trace_path;
   if (!image_path.trimmed().isEmpty()) {
     QString local_path = image_path;
     if (local_path.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive))
@@ -99,6 +101,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
     const QByteArray bytes = file.readAll();
     images.push_back(("data:" + mime.toStdString() + ";base64," +
                       bytes.toBase64().toStdString()));
+    trace_path = local_path;
   }
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
@@ -106,6 +109,11 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       default_ai_base_url().toStdString()};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   sketchcad::ModelSession session;
+  if (!trace_path.isEmpty()) {
+    session.set_trace_provider([trace_path](double width) {
+      return trace_reference_image(trace_path, width);
+    });
+  }
   const auto on_step = [this, generation, &session](
                            const sketchcad::AgentStep& step) {
     QString line = QString::number(step.step) + QStringLiteral(". ") +

@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Ceres CONFIG REQUIRED)
 find_package(reflectcpp CONFIG REQUIRED)
-add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model_builder.cpp src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/document.cpp src/sketch.cpp src/spline.cpp
+add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model_builder.cpp src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/document.cpp src/sketch.cpp src/spline.cpp src/image_trace.cpp
             src/sketch_frame.cpp
             src/sketch_tool.cpp src/sketch_tool_chamfer.cpp src/sketch_view.cpp src/constraint_solver.cpp
             src/constraint_diagnostics.cpp src/drag.cpp
@@ -23,7 +23,7 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})
@@ -92,14 +92,20 @@ if(SKETCHCAD_BUILD_APP)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)
  if(TARGET sketchcad_part)
   add_library(sketchcad_ai app/ai/ai_controller.cpp app/ai/ai_controller.h
-    app/ai/ai_key.cpp app/ai/ai_key.h)
+    app/ai/ai_key.cpp app/ai/ai_key.h app/ai/reference_trace.cpp
+    app/ai/reference_trace.h)
   target_include_directories(sketchcad_ai PUBLIC app/ai)
   target_link_libraries(sketchcad_ai PUBLIC sketchcad_ai_http sketchcad_part
-    sketchcad_modeling)
+    sketchcad_modeling Qt6::Gui)
   target_link_libraries(sketchcad PRIVATE sketchcad_ai)
   add_executable(ai_controller_test tests/ai_controller_test.cpp)
   target_link_libraries(ai_controller_test PRIVATE sketchcad_ai Qt6::Test)
   add_test(NAME ai_controller_test COMMAND ai_controller_test)
+  add_executable(reference_trace_test tests/reference_trace_test.cpp)
+  target_link_libraries(reference_trace_test PRIVATE sketchcad_ai Qt6::Test)
+  add_test(NAME reference_trace_test COMMAND reference_trace_test)
+  set_tests_properties(reference_trace_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
  endif()
  if(TARGET sketchcad_modeling)
   target_link_libraries(ai_smoke PRIVATE sketchcad_modeling)

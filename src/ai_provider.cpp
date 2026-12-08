@@ -68,6 +68,11 @@ struct PolylineArgs {
   rfl::Field<"closed", std::optional<bool>> closed;
 };
 
+struct TraceArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"width", std::optional<double>> width;
+};
+
 struct SplineArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"points", std::vector<Point2>> points;
@@ -304,6 +309,14 @@ ToolParseResult parse_tool_call(std::string_view name,
     return success(
         AddSplineTool{args->sketch.get(), args->points.get(), closed});
   }
+  if (name == "sketch_trace") {
+    const auto args = read_args<TraceArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const double width = args->width.get().value_or(45.0);
+    if (!valid_length(width))
+      return fail("trace width must be a positive length");
+    return success(TraceImageTool{args->sketch.get(), width});
+  }
   if (name == "sketch_arc") {
     const auto args = read_args<ArcArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -372,6 +385,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"sketch_line", rfl::json::to_schema<LineArgs>()},
       {"sketch_polyline", rfl::json::to_schema<PolylineArgs>()},
       {"sketch_spline", rfl::json::to_schema<SplineArgs>()},
+      {"sketch_trace", rfl::json::to_schema<TraceArgs>()},
       {"sketch_arc", rfl::json::to_schema<ArcArgs>()},
       {"feature_extrude", rfl::json::to_schema<ExtrudeArgs>()},
       {"feature_cut_through", rfl::json::to_schema<CutThroughArgs>()},

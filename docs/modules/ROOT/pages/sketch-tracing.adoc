@@ -76,6 +76,6 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/93[#93].
 * Тесты: `reference_underlay_rect_tracks_center_width_and_aspect`,
   `reference_underlay_renders_and_clears`, `Spline.InsertPoint*`,
   `Tools.InsertSplineVertexFromSelection`.
-* Проверки: Release 407/407 (`build/tracing-ctest.log`), Debug `-Werror`
-  407/407 (`build/tracing-werror-ctest.log`), Antora (`build/tracing-docs.log`);
+* Проверки: Release 416/416 (`build/tracing-ctest.log`), Debug `-Werror`
+  416/416 (`build/tracing-werror-ctest.log`), Antora (`build/tracing-docs.log`);
   снимок панели подложки: `build/sketch_tracing.png`.

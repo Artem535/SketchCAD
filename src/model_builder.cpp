@@ -72,6 +72,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kAddLine: return "sketch_line";
     case ModelToolKind::kAddPolyline: return "sketch_polyline";
     case ModelToolKind::kAddSpline: return "sketch_spline";
+    case ModelToolKind::kTraceImage: return "sketch_trace";
     case ModelToolKind::kAddArc: return "sketch_arc";
     case ModelToolKind::kExtrude: return "feature_extrude";
     case ModelToolKind::kCutThrough: return "feature_cut_through";
@@ -90,6 +91,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_line", {"sketch", "x1", "y1", "x2", "y2"}},
       {"sketch_polyline", {"sketch", "points", "closed"}},
       {"sketch_spline", {"sketch", "points"}},
+      {"sketch_trace", {"sketch"}},
       {"sketch_arc",
        {"sketch", "x", "y", "radius", "start_degrees", "sweep_degrees"}},
       {"feature_extrude", {"sketch", "height"}},
@@ -257,6 +259,27 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           Sketch updated = sketch->sketch;
           if (!updated.create_spline(points, value.closed))
             return fail("cannot create spline");
+          sketch->sketch = std::move(updated);
+          if (!valid_part_definition(part_)) return fail("invalid profile");
+          return finish(names_.at(value.sketch), value.sketch);
+        } else if constexpr (std::is_same_v<T, TraceImageTool>) {
+          if (!valid_length(value.width))
+            return fail("trace width must be a positive length");
+          if (!trace_provider_)
+            return fail("reference image tracing is not available");
+          const auto contours = trace_provider_(value.width);
+          if (!contours || contours->outer.size() < 3)
+            return fail("cannot trace the reference image");
+          auto* sketch = sketch_named(value.sketch);
+          if (!sketch) return fail("unknown sketch");
+          Sketch updated = sketch->sketch;
+          if (!updated.create_spline(contours->outer, true))
+            return fail("cannot create the traced outline");
+          for (const auto& hole : contours->holes) {
+            if (hole.size() < 3) continue;
+            if (!updated.create_spline(hole, true))
+              return fail("cannot create a traced hole");
+          }
           sketch->sketch = std::move(updated);
           if (!valid_part_definition(part_)) return fail("invalid profile");
           return finish(names_.at(value.sketch), value.sketch);

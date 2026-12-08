@@ -45,6 +45,7 @@
 ** xref:sketch-profiles.adoc[Vertex merge and closed profiles]
 ** xref:sketch-splines.adoc[Smooth splines and AI sketch_spline]
 ** xref:sketch-tracing.adoc[Reference underlay and spline vertex insertion]
+** xref:image-tracing.adoc[Reference image tracing for the AI]
 ** xref:first-extrusion.adoc[First OCCT extrusion and desktop viewer spike]
 ** xref:part-workflow.adoc[M02: Extrusion in the main document workflow]
 ** xref:part-workspace.adoc[M03: Explicit sketch editing and part workspace]

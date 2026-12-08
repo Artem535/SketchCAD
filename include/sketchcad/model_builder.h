@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "sketchcad/document.h"
+#include "sketchcad/image_trace.h"
 #include "sketchcad/part_definition.h"
 
 namespace sketchcad {
@@ -68,6 +70,12 @@ struct AddArcTool {
   double start_degrees = 0;
   double sweep_degrees = 0;
 };
+// Traces the attached reference image into a base sketch. The host supplies
+// the image; the Qt-free session only receives the contours in millimetres.
+struct TraceImageTool {
+  std::string sketch;
+  double width = 45;
+};
 struct ExtrudeTool {
   std::string sketch;
   std::string name;
@@ -94,8 +102,9 @@ struct FilletEdgesTool {
 
 using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool,
                                AddLineTool, AddPolylineTool, AddSplineTool,
-                               AddArcTool, ExtrudeTool, CutThroughTool,
-                               CutDepthTool, FilletAllTool, FilletEdgesTool>;
+                               TraceImageTool, AddArcTool, ExtrudeTool,
+                               CutThroughTool, CutDepthTool, FilletAllTool,
+                               FilletEdgesTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -104,6 +113,7 @@ enum class ModelToolKind {
   kAddLine,
   kAddPolyline,
   kAddSpline,
+  kTraceImage,
   kAddArc,
   kExtrude,
   kCutThrough,
@@ -187,9 +197,14 @@ AcceptanceResult evaluate_acceptance(const ModelObservation& observation,
 // Working definition for one scripted/AI build. Every successful tool is
 // validated structurally; a rejected tool restores the previous definition,
 // names and tip. commit() installs the whole chain as one Document history step.
+using TraceProvider = std::function<std::optional<TraceContours>(double)>;
+
 class ModelSession {
  public:
   ModelSession() = default;
+  void set_trace_provider(TraceProvider provider) {
+    trace_provider_ = std::move(provider);
+  }
   ToolResult apply(const ModelTool& tool);
   const PartDefinition& definition() const { return part_; }
   const std::map<std::string, FeatureId>& names() const { return names_; }
@@ -209,6 +224,7 @@ class ModelSession {
   FeatureId tip_ = 0;
   std::map<std::string, FeatureId> names_;
   std::map<FeatureId, std::string> names_by_id_;
+  TraceProvider trace_provider_;
 };
 
 }  // namespace sketchcad

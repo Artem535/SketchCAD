@@ -43,7 +43,7 @@ struct SketchArc {
 // A smooth interpolating curve through ordered fit points. The points are
 // ordinary SketchPoint entities, so dragging or constraining a vertex moves
 // the curve; the geometry is derived, never stored.
-inline constexpr std::size_t kSplineMaxPoints = 64;
+inline constexpr std::size_t kSplineMaxPoints = 128;
 struct SketchSpline {
   EntityId id;
   std::vector<EntityId> points;
