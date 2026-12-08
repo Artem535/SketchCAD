@@ -1,5 +1,6 @@
 #include "cad_view.h"
 
+#include <QGuiApplication>
 #include <QOpenGLContext>
 #include <QCoreApplication>
 #include <QOpenGLFramebufferObject>
@@ -279,11 +280,38 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   }
 
   void initialize() {
-    if (!glXGetCurrentContext() || !glXGetCurrentDisplay())
-      throw Standard_Failure("This desktop spike requires Qt xcb/GLX (QT_QPA_PLATFORM=xcb)");
-    Handle(Aspect_DisplayConnection) display = new Aspect_DisplayConnection(
-        static_cast<Aspect_XDisplay*>(glXGetCurrentDisplay()));
-    driver_ = new OpenGl_GraphicDriver(display, false);
+    Handle(Aspect_DisplayConnection) display;
+    Aspect_RenderingContext native_context = nullptr;
+    if (glXGetCurrentContext() && glXGetCurrentDisplay()) {
+      // X11/GLX: reuse the context Qt already made current.
+      display = new Aspect_DisplayConnection(
+          static_cast<Aspect_XDisplay*>(glXGetCurrentDisplay()));
+      native_context = glXGetCurrentContext();
+    } else {
+#if QT_CONFIG(egl)
+      // Wayland and X11/EGL: Qt owns an EGL context; hand it to OCCT instead
+      // of demanding a GLX display.
+      auto* current = QOpenGLContext::currentContext();
+      auto* egl = current
+                      ? current->nativeInterface<QNativeInterface::QEGLContext>()
+                      : nullptr;
+      if (!egl)
+        throw Standard_Failure(
+            "This desktop spike requires an OpenGL GLX or EGL context");
+      if (!driver_.IsNull()) driver_.Nullify();
+      driver_ = new OpenGl_GraphicDriver(display, false);
+      if (!driver_->InitEglContext(egl->display(), egl->nativeContext(),
+                                   egl->config()))
+        throw Standard_Failure("OCCT could not initialise the EGL context");
+      native_context = egl->nativeContext();
+#else
+      throw Standard_Failure(
+          "This desktop spike was built without EGL or GLX support");
+#endif
+    }
+    if (driver_.IsNull()) {
+      driver_ = new OpenGl_GraphicDriver(display, false);
+    }
     driver_->ChangeOptions().buffersNoSwap = true;
     driver_->ChangeOptions().useSystemBuffer = false;
     Handle(V3d_Viewer) viewer = new V3d_Viewer(driver_);
@@ -296,7 +324,7 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
     window_->SetNativeHandle(native_window_);
     window_->SetSize(framebufferObject()->width(), framebufferObject()->height());
     window_->SetVirtual(true);
-    view_->SetWindow(window_, glXGetCurrentContext());
+    view_->SetWindow(window_, native_context);
     view_->SetBackgroundColor(Quantity_Color(.055, .075, .10, Quantity_TOC_RGB));
     view_->SetProj(V3d_XposYnegZpos);
   }

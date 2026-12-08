@@ -1,0 +1,56 @@
+= 3D-вид на Wayland через EGL
+
+Tracked by https://github.com/Artem535/SketchCAD/issues/97[#97].
+Связано с xref:adr-0001-3d-viewer.adoc[] и xref:build.adoc[].
+
+== Назначение
+
+3D-панель детали исторически использовала GLX: `CadRenderer` брал
+`glXGetCurrentContext`/`glXGetCurrentDisplay` и требовал Qt xcb. На нативном
+Wayland без XWayland это даёт заглушку и пустой вид. OCCT умеет EGL
+(`OpenGl_GraphicDriver::InitEglContext`), а Qt отдаёт EGL-контекст через
+`QNativeInterface::QEGLContext`, поэтому путь можно включить без смены
+рендерера.
+
+== Поведение
+
+* `CadRenderer::initialize` сначала проверяет текущий GLX-контекст. Если он
+  есть — работает прежняя ветка X11/GLX.
+* Иначе берётся текущий `QOpenGLContext`, у него запрашивается
+  `QNativeInterface::QEGLContext` (display, context, config), и вызывается
+  `InitEglContext`; `V3d_View::SetWindow` получает EGL-контекст.
+* Если EGL недоступен, показывается явная ошибка вместо пустого окна.
+* `main.cpp` по умолчанию оставляет xcb, пока установленный OCCT собран без
+  EGL. `SKETCHCAD_NATIVE_WAYLAND=1` (или явный `QT_QPA_PLATFORM=wayland`)
+  включает нативный путь для проверки.
+
+== Зависимость
+
+Текущий vcpkg-пакет OCCT собран **без** EGL: вызов
+`OpenGl_GraphicDriver::InitEglContext()` возвращает заглушку
+`is not implemented` (видно на снимке `build/egl-part-smoke.png`). Поэтому
+кодовая ветка готова, но нативный Wayland заработает только после пересборки
+OCCT с `-DUSE_EGL=ON` (и доступными `libEGL`/`libGLESv2`), например через
+overlay-порт vcpkg. После пересборки приложение не нужно менять — достаточно
+запустить с `SKETCHCAD_NATIVE_WAYLAND=1`.
+
+== Критерии приёмки
+
+. На сборке OCCT с EGL: `QT_QPA_PLATFORM=wayland --part-smoke <png>` даёт
+  `frames > 0`, `grid > 0`, `views > 0` и сохранённый 3D-снимок.
+. На текущей сборке OCCT без EGL: приложение по умолчанию использует xcb и
+  3D-панель работает через XWayland; нативный запуск показывает понятную
+  ошибку `InitEglContext() is not implemented`, а не пустой вид.
+. GLX-путь на X11 не меняется.
+. Core-only/Qt-сборки и существующие тесты зелёные; Android не проверялся.
+
+== Реализация и проверка
+
+* `app/viewer3d/cad_renderer.cpp`: ветка GLX/EGL, `InitEglContext`,
+  EGL-контекст в `SetWindow`; сохранён FBO-путь.
+* `app/main.cpp`: xcb остаётся дефолтом при наличии `DISPLAY`;
+  `SKETCHCAD_NATIVE_WAYLAND=1` — opt-in.
+* Проверка на текущем OCCT: `QT_QPA_PLATFORM=wayland --part-smoke` доходит до
+  `InitEglContext` и показывает заглушку; Release 425/425 не затронут.
+* Для полного закрытия #97 нужен OCCT с `USE_EGL=ON`; это изменение
+  окружения/зависимости, а не логики приложения.

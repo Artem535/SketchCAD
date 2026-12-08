@@ -56,6 +56,7 @@
 ** xref:bounded-cut.adoc[Bounded-depth cut and top engraving]
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 ** xref:part-primitives.adoc[Solid primitives and booleans]
+** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]
 
 * Project files
 ** xref:project-format.adoc[F01: Project format and file commands]
