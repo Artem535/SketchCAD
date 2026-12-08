@@ -68,6 +68,12 @@ struct PolylineArgs {
   rfl::Field<"closed", std::optional<bool>> closed;
 };
 
+struct SplineArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"points", std::vector<Point2>> points;
+  rfl::Field<"closed", std::optional<bool>> closed;
+};
+
 struct ArcArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"x", double> x;
@@ -286,6 +292,18 @@ ToolParseResult parse_tool_call(std::string_view name,
         return fail("polyline points must be finite");
     return success(AddPolylineTool{args->sketch.get(), args->points.get(), closed});
   }
+  if (name == "sketch_spline") {
+    const auto args = read_args<SplineArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const bool closed = args->closed.get().value_or(false);
+    if (args->points.get().size() < (closed ? 3u : 2u))
+      return fail("spline needs at least two points (three if closed)");
+    for (const auto& point : args->points.get())
+      if (!valid_coordinate(point[0]) || !valid_coordinate(point[1]))
+        return fail("spline points must be finite");
+    return success(
+        AddSplineTool{args->sketch.get(), args->points.get(), closed});
+  }
   if (name == "sketch_arc") {
     const auto args = read_args<ArcArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -353,6 +371,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"sketch_circle", rfl::json::to_schema<CircleArgs>()},
       {"sketch_line", rfl::json::to_schema<LineArgs>()},
       {"sketch_polyline", rfl::json::to_schema<PolylineArgs>()},
+      {"sketch_spline", rfl::json::to_schema<SplineArgs>()},
       {"sketch_arc", rfl::json::to_schema<ArcArgs>()},
       {"feature_extrude", rfl::json::to_schema<ExtrudeArgs>()},
       {"feature_cut_through", rfl::json::to_schema<CutThroughArgs>()},

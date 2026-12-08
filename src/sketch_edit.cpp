@@ -1,5 +1,7 @@
 #include "sketchcad/sketch_edit.h"
 
+#include "sketchcad/spline.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -121,6 +123,10 @@ bool used_elsewhere(const Sketch& s, EntityId point, EntityId except) {
       if (c->center == point) return true;
     if (const auto* a = std::get_if<SketchArc>(&e))
       if (a->center == point) return true;
+    if (const auto* spline = std::get_if<SketchSpline>(&e))
+      if (std::find(spline->points.begin(), spline->points.end(), point) !=
+          spline->points.end())
+        return true;
   }
   for (const auto& [cid, c] : s.constraints()) {
     if (!is_arc_tangency(c.kind) || c.second == except) continue;
@@ -148,6 +154,8 @@ bool erase_curve(Sketch& s, EntityId id) {
   if (const auto* l = std::get_if<SketchLine>(&e)) defining = {l->start, l->end};
   if (const auto* c = std::get_if<SketchCircle>(&e)) defining = {c->center};
   if (const auto* a = std::get_if<SketchArc>(&e)) defining = {a->center};
+  if (const auto* spline = std::get_if<SketchSpline>(&e))
+    defining = spline->points;
   unconstrain(s, id);
   if (!s.erase(id)) return false;
   for (EntityId p : defining) drop_if_unused(s, p);

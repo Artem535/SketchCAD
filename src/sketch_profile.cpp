@@ -12,6 +12,7 @@
 
 #include "curve_geometry.h"
 #include "sketchcad/solver.h"
+#include "sketchcad/spline.h"
 
 namespace sketchcad {
 namespace {
@@ -649,6 +650,21 @@ ProfileAnalysis analyze_profiles(const Sketch& sketch) {
       }
       circle_segs.push_back(CircleSeg{
           id, detail::point_position(sketch, cir->center), cir->radius});
+    } else if (const auto* sp = std::get_if<SketchSpline>(&e)) {
+      if (sp->construction) continue;
+      const auto chords = tessellate_spline(sketch, *sp);
+      if (chords.size() < 2 || sp->points.empty()) {
+        if (!sp->points.empty())
+          append_unique_position(result.invalid_intersections,
+                                 detail::point_position(sketch,
+                                                        sp->points.front()));
+        continue;
+      }
+      for (std::size_t i = 1; i < chords.size(); ++i) {
+        open_segs.push_back(OpenSeg{id, false, chords[i - 1], chords[i],
+                                    std::nullopt, std::nullopt, {}, 0.0, 0.0,
+                                    0.0});
+      }
     }
   }
 

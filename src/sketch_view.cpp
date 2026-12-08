@@ -1,5 +1,7 @@
 #include "sketchcad/sketch_view.h"
 
+#include "sketchcad/spline.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -50,6 +52,14 @@ std::optional<double> curve_distance(const Sketch& s, const Entity& e,
     return std::abs(distance(p, point_position(s, c->center)) - c->radius);
   if (const auto* a = std::get_if<SketchArc>(&e))
     return arc_distance(p, *a, point_position(s, a->center));
+  if (const auto* spline = std::get_if<SketchSpline>(&e)) {
+    const auto chords = tessellate_spline(s, *spline);
+    if (chords.size() < 2) return std::nullopt;
+    double best = INFINITY;
+    for (std::size_t i = 1; i < chords.size(); ++i)
+      best = std::min(best, segment_distance(p, chords[i - 1], chords[i]));
+    return best;
+  }
   return std::nullopt;
 }
 
@@ -161,6 +171,9 @@ std::optional<Bounds> bounds(const Sketch& s) {
     } else if (const auto* a = std::get_if<SketchArc>(&e)) {
       center = a->center;
       r = a->radius;
+    } else if (const auto* spline = std::get_if<SketchSpline>(&e)) {
+      const auto chords = tessellate_spline(s, *spline);
+      for (const Position point : chords) extend(point, point);
     }
     if (center) {
       const Position c = point_position(s, *center);

@@ -75,8 +75,16 @@ struct WireArc {
   double start_angle;
   double sweep_angle;
 };
-using WireEntity =
-    rfl::TaggedUnion<"kind", WirePoint, WireLine, WireCircle, WireArc>;
+
+struct WireSpline {
+  using Tag = rfl::Literal<"spline">;
+  std::string id;
+  bool construction;
+  std::vector<std::string> points;
+  bool closed;
+};
+using WireEntity = rfl::TaggedUnion<"kind", WirePoint, WireLine, WireCircle,
+                                    WireArc, WireSpline>;
 struct WirePosition {
   double x;
   double y;
@@ -171,6 +179,12 @@ bool entity_shape(yyjson_val* e) {
                      {"radius", T::kNumber},
                      {"start_angle", T::kNumber},
                      {"sweep_angle", T::kNumber}});
+  if (kind == "spline")
+    return shape(e, {{"kind", T::kString},
+                     {"id", T::kString},
+                     {"construction", T::kBoolean},
+                     {"points", T::kArray},
+                     {"closed", T::kBoolean}});
   return false;
 }
 bool constraint_shape(yyjson_val* c) {
@@ -289,7 +303,13 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
           return SketchLine{id(v.id), id(v.start), id(v.end), v.construction};
         else if constexpr (std::is_same_v<W, WireCircle>)
           return SketchCircle{id(v.id), id(v.center), v.radius, v.construction};
-        else
+        else if constexpr (std::is_same_v<W, WireSpline>) {
+          std::vector<EntityId> points;
+          points.reserve(v.points.size());
+          for (const auto& point : v.points) points.push_back(id(point));
+          return SketchSpline{id(v.id), std::move(points), v.closed,
+                              v.construction};
+        } else
           return SketchArc{id(v.id),      id(v.center),  v.radius,
                            v.start_angle, v.sweep_angle, v.construction};
       }));
@@ -386,7 +406,14 @@ std::optional<std::string> encode_project(const ProjectData& project) {
             else if constexpr (std::is_same_v<E, SketchCircle>)
               return WireCircle{id, v.construction, std::to_string(v.center),
                                 v.radius};
-            else
+            else if constexpr (std::is_same_v<E, SketchSpline>) {
+              std::vector<std::string> point_ids;
+              point_ids.reserve(v.points.size());
+              for (const EntityId point : v.points)
+                point_ids.push_back(std::to_string(point));
+              return WireSpline{id, v.construction, std::move(point_ids),
+                                v.closed};
+            } else
               return WireArc{id,       v.construction, std::to_string(v.center),
                              v.radius, v.start_angle,  v.sweep_angle};
           },

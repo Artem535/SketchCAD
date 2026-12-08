@@ -1,5 +1,7 @@
 #include "sketchcad/sketch_tool.h"
 
+#include "sketchcad/spline.h"
+
 #include "sketchcad/diagnostics.h"
 #include "sketchcad/dimension_layout.h"
 #include "sketchcad/drag.h"
@@ -184,6 +186,8 @@ void ToolSession::press(Position p) {
       defining = {c->center};
     else if (const auto* a = std::get_if<SketchArc>(&e))
       defining = {a->center};
+    else if (const auto* s = std::get_if<SketchSpline>(&e))
+      defining = s->points;
     for (EntityId id : defining)
       curve_start_[id] = std::get<SketchPoint>(*sk.entity(id)).position;
     curve_press_ = p;
@@ -219,7 +223,8 @@ std::optional<ToolSession::DimensionPick> ToolSession::dimension_pick() const {
   const Entity e = *sk.entity(picks[0]);
   if (std::holds_alternative<SketchLine>(e))
     return DimensionPick{ConstraintKind::kLength, picks[0], 0};
-  if (!std::holds_alternative<SketchPoint>(e))
+  if (std::holds_alternative<SketchCircle>(e) ||
+      std::holds_alternative<SketchArc>(e))
     return DimensionPick{ConstraintKind::kRadius, picks[0], 0};
   return std::nullopt;
 }

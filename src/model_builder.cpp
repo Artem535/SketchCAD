@@ -71,6 +71,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kAddCircle: return "sketch_circle";
     case ModelToolKind::kAddLine: return "sketch_line";
     case ModelToolKind::kAddPolyline: return "sketch_polyline";
+    case ModelToolKind::kAddSpline: return "sketch_spline";
     case ModelToolKind::kAddArc: return "sketch_arc";
     case ModelToolKind::kExtrude: return "feature_extrude";
     case ModelToolKind::kCutThrough: return "feature_cut_through";
@@ -88,6 +89,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_circle", {"sketch", "x", "y", "radius"}},
       {"sketch_line", {"sketch", "x1", "y1", "x2", "y2"}},
       {"sketch_polyline", {"sketch", "points", "closed"}},
+      {"sketch_spline", {"sketch", "points"}},
       {"sketch_arc",
        {"sketch", "x", "y", "radius", "start_degrees", "sweep_degrees"}},
       {"feature_extrude", {"sketch", "height"}},
@@ -237,6 +239,24 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           Sketch updated = sketch->sketch;
           if (!updated.create_polyline(points, value.closed))
             return fail("cannot create polyline");
+          sketch->sketch = std::move(updated);
+          if (!valid_part_definition(part_)) return fail("invalid profile");
+          return finish(names_.at(value.sketch), value.sketch);
+        } else if constexpr (std::is_same_v<T, AddSplineTool>) {
+          if (value.points.size() < (value.closed ? 3u : 2u))
+            return fail("spline needs at least two points (three if closed)");
+          std::vector<Position> points;
+          points.reserve(value.points.size());
+          for (const auto& point : value.points) {
+            if (!valid_coordinate(point[0]) || !valid_coordinate(point[1]))
+              return fail("invalid spline point");
+            points.push_back({point[0], point[1]});
+          }
+          auto* sketch = sketch_named(value.sketch);
+          if (!sketch) return fail("unknown sketch");
+          Sketch updated = sketch->sketch;
+          if (!updated.create_spline(points, value.closed))
+            return fail("cannot create spline");
           sketch->sketch = std::move(updated);
           if (!valid_part_definition(part_)) return fail("invalid profile");
           return finish(names_.at(value.sketch), value.sketch);

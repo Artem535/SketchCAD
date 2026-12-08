@@ -38,6 +38,9 @@ bool references_point(const Entity& entity, EntityId id) {
         else if constexpr (std::is_same_v<T, SketchCircle> ||
                            std::is_same_v<T, SketchArc>)
           return value.center == id;
+        else if constexpr (std::is_same_v<T, SketchSpline>)
+          return std::find(value.points.begin(), value.points.end(), id) !=
+                 value.points.end();
         else
           return false;
       },
@@ -74,9 +77,11 @@ std::optional<Sketch> Sketch::from_snapshot(const SketchSnapshot& data) {
             return result.update_line(id, v.start, v.end);
           else if constexpr (std::is_same_v<T, SketchCircle>)
             return result.update_circle(id, v.center, v.radius);
-          else
+          else if constexpr (std::is_same_v<T, SketchArc>)
             return result.update_arc(id, v.center, v.radius, v.start_angle,
                                      v.sweep_angle);
+          else
+            return result.update_spline(id, v.points, v.closed);
         },
         e);
     if (!valid) return std::nullopt;
@@ -175,6 +180,78 @@ std::optional<EntityId> Sketch::create_arc(EntityId center, double radius,
     return std::nullopt;
   return insert(SketchArc{0, center, radius, start, sweep, construction});
 }
+std::optional<EntityId> Sketch::create_spline(
+    std::span<const Position> positions, bool closed, bool construction) {
+  std::vector<Position> unique(positions.begin(), positions.end());
+  constexpr double kMinVertexSpacing = 1e-6;
+  constexpr auto close = [](Position a, Position b) {
+    return std::hypot(a.x - b.x, a.y - b.y) <= kMinVertexSpacing;
+  };
+  if (closed && unique.size() > 1 && close(unique.front(), unique.back()))
+    unique.pop_back();
+  if (unique.size() < (closed ? 3u : 2u) ||
+      unique.size() > kSplineMaxPoints)
+    return std::nullopt;
+  for (const Position p : unique)
+    if (!valid_position(p)) return std::nullopt;
+  for (std::size_t i = 1; i < unique.size(); ++i)
+    if (close(unique[i - 1], unique[i])) return std::nullopt;
+  if (closed && close(unique.front(), unique.back())) return std::nullopt;
+
+  Sketch candidate = *this;
+  std::vector<EntityId> points;
+  points.reserve(unique.size());
+  for (const Position p : unique) {
+    const auto id = candidate.create_point(p, construction);
+    if (!id) return std::nullopt;
+    points.push_back(*id);
+  }
+  const auto id = candidate.insert(SketchSpline{0, std::move(points), closed,
+                                                construction});
+  if (!id) return std::nullopt;
+  *this = std::move(candidate);
+  return id;
+}
+
+bool Sketch::update_spline(EntityId id, std::span<const EntityId> points,
+                           bool closed) {
+  auto it = entities_.find(id);
+  if (it == entities_.end() ||
+      !std::holds_alternative<SketchSpline>(it->second))
+    return false;
+  constexpr double kMinVertexSpacing = 1e-6;
+  const auto position = [&](EntityId point) -> std::optional<Position> {
+    const auto entity = entities_.find(point);
+    if (entity == entities_.end()) return std::nullopt;
+    const auto* sketch_point = std::get_if<SketchPoint>(&entity->second);
+    if (!sketch_point) return std::nullopt;
+    return sketch_point->position;
+  };
+  if (points.size() < (closed ? 3u : 2u) || points.size() > kSplineMaxPoints)
+    return false;
+  std::optional<Position> previous;
+  for (const EntityId point : points) {
+    const auto p = position(point);
+    if (!p) return false;
+    if (previous && std::hypot(previous->x - p->x, previous->y - p->y) <=
+                        kMinVertexSpacing)
+      return false;
+    previous = p;
+  }
+  if (closed) {
+    const auto first = position(points.front());
+    const auto last = position(points.back());
+    if (!first || !last ||
+        std::hypot(first->x - last->x, first->y - last->y) <=
+            kMinVertexSpacing)
+      return false;
+  }
+  auto* spline = std::get_if<SketchSpline>(&it->second);
+  spline->points.assign(points.begin(), points.end());
+  spline->closed = closed;
+  return true;
+}
+
 bool Sketch::update_point(EntityId id, Position p) {
   auto it = entities_.find(id);
   if (it == entities_.end() || !valid_position(p)) return false;

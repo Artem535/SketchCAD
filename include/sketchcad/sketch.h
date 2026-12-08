@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -39,7 +40,19 @@ struct SketchArc {
   bool construction = false;
   bool operator==(const SketchArc&) const = default;
 };
-using Entity = std::variant<SketchPoint, SketchLine, SketchCircle, SketchArc>;
+// A smooth interpolating curve through ordered fit points. The points are
+// ordinary SketchPoint entities, so dragging or constraining a vertex moves
+// the curve; the geometry is derived, never stored.
+inline constexpr std::size_t kSplineMaxPoints = 64;
+struct SketchSpline {
+  EntityId id;
+  std::vector<EntityId> points;
+  bool closed = false;
+  bool construction = false;
+  bool operator==(const SketchSpline&) const = default;
+};
+using Entity = std::variant<SketchPoint, SketchLine, SketchCircle, SketchArc,
+                            SketchSpline>;
 struct Polyline {
   std::vector<EntityId> points;
   std::vector<EntityId> lines;
@@ -68,6 +81,13 @@ class Sketch {
   std::optional<EntityId> create_arc(EntityId center, double radius,
                                      double start_angle, double sweep_angle,
                                      bool construction = false);
+  // Creates a smooth spline through `positions` and its fit points
+  // transactionally. A closed spline drops a repeated final position.
+  std::optional<EntityId> create_spline(std::span<const Position> positions,
+                                        bool closed = false,
+                                        bool construction = false);
+  // Replaces the fit-point references and closure of an existing spline.
+  bool update_spline(EntityId, std::span<const EntityId> points, bool closed);
   bool update_point(EntityId, Position);
   bool update_line(EntityId, EntityId start, EntityId end);
   bool update_circle(EntityId, EntityId center, double radius);

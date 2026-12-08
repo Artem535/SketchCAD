@@ -1,5 +1,7 @@
 #include "sketch_controller.h"
 
+#include "sketchcad/spline.h"
+
 #include "sketchcad/dimension_layout.h"
 
 #include <algorithm>
@@ -17,6 +19,7 @@ using sketchcad::SketchArc;
 using sketchcad::SketchCircle;
 using sketchcad::SketchLine;
 using sketchcad::SketchPoint;
+using sketchcad::SketchSpline;
 using sketchcad::SnapKind;
 using sketchcad::Tool;
 
@@ -502,6 +505,14 @@ QString SketchController::curve_path(const Sketch& sketch,
   if (const auto* a = std::get_if<SketchArc>(&entity))
     return arc_path(view_, position(a->center), a->radius, a->start_angle,
                     a->sweep_angle);
+  if (const auto* spline = std::get_if<SketchSpline>(&entity)) {
+    const auto chords = tessellate_spline(sketch, *spline);
+    if (chords.empty()) return {};
+    QString path = move_to(view_.to_screen(chords.front()));
+    for (std::size_t i = 1; i < chords.size(); ++i)
+      path += line_to(view_.to_screen(chords[i]));
+    return path;
+  }
   return {};
 }
 
@@ -1015,6 +1026,9 @@ QVariantList SketchController::selection_properties() const {
     row(QStringLiteral("Радиус"), format_value(r->radius), mm);
     row(QStringLiteral("Угол дуги"), format_value(r->sweep_angle / kDegree),
         deg);
+  } else if (const auto* spline =
+                 std::get_if<sketchcad::SketchSpline>(&*entity)) {
+    row(QStringLiteral("Точек"), QString::number(spline->points.size()));
   }
   return rows;
 }
@@ -1032,7 +1046,9 @@ QString SketchController::selection_title() const {
     return QStringLiteral("Линия");
   if (std::holds_alternative<sketchcad::SketchCircle>(*entity))
     return QStringLiteral("Окружность");
-  return QStringLiteral("Дуга");
+  if (std::holds_alternative<sketchcad::SketchArc>(*entity))
+    return QStringLiteral("Дуга");
+  return QStringLiteral("Сплайн");
 }
 
 // ESKD dimension graphics (dimension-style.adoc) as two SVG layers.
