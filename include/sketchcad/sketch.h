@@ -86,6 +86,11 @@ class Sketch {
   std::optional<EntityId> create_spline(std::span<const Position> positions,
                                         bool closed = false,
                                         bool construction = false);
+  // Creates a spline over existing fit points, for the drawing tool that has
+  // already resolved snapped vertices.
+  std::optional<EntityId> create_spline_from_points(
+      std::span<const EntityId> points, bool closed = false,
+      bool construction = false);
   // Replaces the fit-point references and closure of an existing spline.
   bool update_spline(EntityId, std::span<const EntityId> points, bool closed);
   bool update_point(EntityId, Position);

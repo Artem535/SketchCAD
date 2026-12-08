@@ -162,13 +162,18 @@ int main(int argc, char** argv) {
                                          build->body.bounds, 1}};
     }
     const auto& failure = std::get<sketchcad::PartFailure>(built);
-    return sketchcad::GeometryCheck{
-        false,
+    std::string message =
         "geometry rebuild failed at feature " +
-            std::to_string(failure.feature) +
-            " (reason " + std::to_string(static_cast<int>(failure.reason)) +
-            ")",
-        std::nullopt};
+        std::to_string(failure.feature) + " (reason " +
+        std::to_string(static_cast<int>(failure.reason)) + ")";
+    if (failure.reason == sketchcad::PartError::kIneffectiveCut)
+      message +=
+          ": the cut profile removed no material because it does not "
+          "intersect the body. Body-face sketch coordinates start at the "
+          "face centre, not the world origin; move the profile toward "
+          "x=0,y=0 (subtract the centre of the observed body bounds). Build "
+          "the closed outer contour first, then add holes.";
+    return sketchcad::GeometryCheck{false, std::move(message), std::nullopt};
   };
 #endif
   sketchcad::AiModelAgent agent(*selected, session, geometry_validator);

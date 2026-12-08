@@ -319,13 +319,21 @@ void ToolSession::place(const SnapResult& s) {
           return true;
         }))
       vertices_.clear();
-  } else if (tool_ == Tool::kPolyline) {
-    if (vertices_.size() >= 2 && close_to(vertices_.back()))
-      commit_polyline(false);
-    else if (vertices_.size() >= 3 && close_to(vertices_.front()))
-      commit_polyline(true);
-    else if (s.position != vertices_.back().position)
+  } else if (tool_ == Tool::kPolyline || tool_ == Tool::kSpline) {
+    const bool spline = tool_ == Tool::kSpline;
+    if (vertices_.size() >= 2 && close_to(vertices_.back())) {
+      if (spline)
+        commit_spline(false);
+      else
+        commit_polyline(false);
+    } else if (vertices_.size() >= 3 && close_to(vertices_.front())) {
+      if (spline)
+        commit_spline(true);
+      else
+        commit_polyline(true);
+    } else if (s.position != vertices_.back().position) {
       add_vertex(s);
+    }
   } else if (tool_ == Tool::kRectangle) {
     const Position a = vertices_.front().position;
     Position b = s.position;
@@ -450,6 +458,8 @@ void ToolSession::release(Position) {
 
 bool ToolSession::finish() {
   if (is_corner_tool()) return finish_chamfer();
+  if (tool_ == Tool::kSpline)
+    return vertices_.size() >= 2 && commit_spline(false);
   return tool_ == Tool::kPolyline && vertices_.size() >= 2 &&
          commit_polyline(false);
 }
@@ -558,6 +568,24 @@ void ToolSession::add_vertex(const SnapResult& s) {
   vertices_.push_back({s.position, s.point, s.curves});
 }
 
+bool ToolSession::commit_spline(bool closed) {
+  const std::vector<Vertex> vertices = vertices_;
+  vertices_.clear();
+  update_preview(std::nullopt);
+  return document_.execute(closed ? "Closed spline" : "Spline",
+                           [&](Sketch& sk) {
+                             std::vector<EntityId> ids;
+                             for (const Vertex& v : vertices) {
+                               auto id = vertex_point(sk, v.position, v.point,
+                                                      v.curves);
+                               if (!id) return false;
+                               ids.push_back(*id);
+                             }
+                             return sk.create_spline_from_points(ids, closed)
+                                        .has_value();
+                           });
+}
+
 bool ToolSession::commit_polyline(bool closed) {
   const std::vector<Vertex> vertices = vertices_;
   vertices_.clear();
@@ -611,6 +639,14 @@ void ToolSession::update_preview(std::optional<Position> cursor) {
           current = preview_.create_line(points[i - 1], points[i]);
       // Live dimension of the segment being drawn.
       if (current && cursor) preview_dimension(ConstraintKind::kLength, *current);
+      break;
+    }
+    case Tool::kSpline: {
+      std::vector<EntityId> spline_points = points;
+      if (chain.size() > 1 && chain.back() == chain[chain.size() - 2])
+        spline_points.pop_back();
+      if (spline_points.size() >= 2)
+        preview_.create_spline_from_points(spline_points, false);
       break;
     }
     case Tool::kRectangle:
@@ -675,6 +711,8 @@ InputField ToolSession::input_field() const {
     case Tool::kLine:
     case Tool::kPolyline:
       return InputField::kLength;
+    case Tool::kSpline:
+      return InputField::kNone;
     case Tool::kRectangle:
       return locked_width_ ? InputField::kHeight : InputField::kWidth;
     case Tool::kCircle:

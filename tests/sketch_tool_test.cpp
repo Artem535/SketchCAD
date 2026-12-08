@@ -1528,3 +1528,66 @@ TEST_F(Snaps, ExtendToBoundaryContinuationIsOneUndoStep) {
   ASSERT_TRUE(doc.redo());
   EXPECT_NEAR(point_at(sketch(), end).x, 12, 1e-9);
 }
+
+TEST_F(Tools, SplineFinishesOpenAsOneCommand) {
+  session.set_tool(Tool::kSpline);
+  session.press({0, 0});
+  session.press({10, 0});
+  session.press({10, 10});
+  EXPECT_TRUE(session.in_progress());
+  EXPECT_TRUE(sketch().entities().empty());
+  ASSERT_TRUE(session.finish());
+  EXPECT_EQ(count<SketchPoint>(sketch()), 3u);
+  EXPECT_EQ(count<SketchSpline>(sketch()), 1u);
+  EXPECT_FALSE(only<SketchSpline>(sketch()).closed);
+  ASSERT_TRUE(doc.undo());
+  EXPECT_TRUE(sketch().entities().empty());
+}
+
+TEST_F(Tools, TappingFirstVertexClosesSpline) {
+  snapping();
+  session.set_tool(Tool::kSpline);
+  session.press({0, 0});
+  session.press({10, 0});
+  session.press({10, 10});
+  session.press({0.2, 0.1});
+  EXPECT_FALSE(session.in_progress());
+  EXPECT_EQ(count<SketchPoint>(sketch()), 3u);
+  EXPECT_EQ(count<SketchSpline>(sketch()), 1u);
+  EXPECT_TRUE(only<SketchSpline>(sketch()).closed);
+}
+
+TEST_F(Tools, SplineNeedsTwoVerticesToFinish) {
+  session.set_tool(Tool::kSpline);
+  EXPECT_FALSE(session.finish());
+  session.press({0, 0});
+  EXPECT_FALSE(session.finish());
+  EXPECT_TRUE(session.in_progress());
+}
+
+TEST_F(Tools, SplinePreviewIsACurveNotSegments) {
+  session.set_tool(Tool::kSpline);
+  session.press({0, 0});
+  session.press({10, 4});
+  session.hover({20, 0});
+  EXPECT_EQ(count<SketchSpline>(session.preview()), 1u);
+  EXPECT_EQ(count<SketchLine>(session.preview()), 0u);
+}
+
+TEST_F(Tools, DraggingASplineVertexMovesTheCurve) {
+  session.set_tool(Tool::kSpline);
+  session.press({0, 0});
+  session.press({10, 0});
+  session.press({10, 10});
+  ASSERT_TRUE(session.finish());
+  const auto spline = only<SketchSpline>(sketch());
+  const EntityId vertex = spline.points[1];
+  const Position before = point_at(sketch(), vertex);
+  session.set_tool(Tool::kSelect);
+  session.press(before);
+  session.drag({before.x + 4, before.y + 3});
+  session.release({before.x + 4, before.y + 3});
+  const Position after = point_at(sketch(), vertex);
+  EXPECT_NEAR(after.x, before.x + 4, 1e-6);
+  EXPECT_NEAR(after.y, before.y + 3, 1e-6);
+}

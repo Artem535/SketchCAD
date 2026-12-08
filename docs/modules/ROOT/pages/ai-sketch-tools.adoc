@@ -2,6 +2,7 @@
 
 Tracked by https://github.com/Artem535/SketchCAD/issues/87[#87].
 Связано с xref:ai-provider-loop.adoc[] и xref:ai-image-input.adoc[].
+Гладкие сплайны и ручной инструмент: xref:sketch-splines.adoc[].
 
 == Назначение
 

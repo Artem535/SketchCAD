@@ -14,6 +14,7 @@ enum class Tool {
   kSelect,
   kLine,
   kPolyline,
+  kSpline,
   kRectangle,
   kCircle,
   kArc,
@@ -132,6 +133,7 @@ class ToolSession {
   void preview_dimension(ConstraintKind kind, EntityId id);
   void add_vertex(const SnapResult&);
   bool commit_polyline(bool closed);
+  bool commit_spline(bool closed);
   void update_preview(std::optional<Position> cursor);
   void drop_stale_selection();
 

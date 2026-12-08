@@ -32,10 +32,11 @@ constexpr double kSelectedMarkerPx = 6;
 constexpr double kGapMarkerPx = 6.5;
 constexpr int kMajorEvery = 5;
 
-constexpr std::array<std::pair<Tool, const char*>, 11> kTools{{
+constexpr std::array<std::pair<Tool, const char*>, 12> kTools{{
     {Tool::kSelect, "select"},
     {Tool::kLine, "line"},
     {Tool::kPolyline, "polyline"},
+    {Tool::kSpline, "spline"},
     {Tool::kRectangle, "rectangle"},
     {Tool::kCircle, "circle"},
     {Tool::kArc, "arc"},

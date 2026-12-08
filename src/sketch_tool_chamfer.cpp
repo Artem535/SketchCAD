@@ -171,7 +171,8 @@ void ToolSession::press_chamfer(Position p) {
 bool ToolSession::can_finish() const {
   if (is_corner_tool())
     return chamfer_lines_.size() == 2 && edit_preview_.has_value();
-  return tool_ == Tool::kPolyline && vertices_.size() >= 2;
+  return (tool_ == Tool::kPolyline || tool_ == Tool::kSpline) &&
+         vertices_.size() >= 2;
 }
 
 bool ToolSession::finish_chamfer() {

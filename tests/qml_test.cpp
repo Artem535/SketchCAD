@@ -36,6 +36,24 @@ class QmlTest : public QObject {
     QVERIFY(target);
     QVERIFY(QQuickTest::qWaitForPolish(window_));
     QVERIFY(target->isVisible());
+    // The tool rail scrolls when the window is short; bring the button into
+    // view before computing its scene position.
+    if (auto* flick = item("toolRailFlick")) {
+      bool in_rail = false;
+      for (auto* parent = target->parentItem(); parent;
+           parent = parent->parentItem())
+        in_rail = in_rail || parent == flick;
+      if (in_rail) {
+        const QPointF local = target->mapToItem(flick, QPointF(0, 0));
+        double offset = flick->property("contentY").toDouble();
+        if (local.y() < 0)
+          offset += local.y();
+        else if (local.y() + target->height() > flick->height())
+          offset += local.y() + target->height() - flick->height();
+        flick->setProperty("contentY", offset);
+        QTest::qWait(30);
+      }
+    }
     QTest::mouseClick(
         window_, Qt::LeftButton, Qt::NoModifier,
         target->mapToScene(QPointF(target->width() / 2, target->height() / 2))

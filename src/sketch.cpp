@@ -206,11 +206,45 @@ std::optional<EntityId> Sketch::create_spline(
     if (!id) return std::nullopt;
     points.push_back(*id);
   }
-  const auto id = candidate.insert(SketchSpline{0, std::move(points), closed,
-                                                construction});
+  const auto id =
+      candidate.create_spline_from_points(points, closed, construction);
   if (!id) return std::nullopt;
   *this = std::move(candidate);
   return id;
+}
+
+std::optional<EntityId> Sketch::create_spline_from_points(
+    std::span<const EntityId> points, bool closed, bool construction) {
+  constexpr double kMinVertexSpacing = 1e-6;
+  if (points.size() < (closed ? 3u : 2u) || points.size() > kSplineMaxPoints)
+    return std::nullopt;
+  std::optional<Position> previous;
+  for (const EntityId point : points) {
+    const auto entity = entities_.find(point);
+    if (entity == entities_.end()) return std::nullopt;
+    const auto* sketch_point = std::get_if<SketchPoint>(&entity->second);
+    if (!sketch_point) return std::nullopt;
+    if (previous &&
+        std::hypot(previous->x - sketch_point->position.x,
+                   previous->y - sketch_point->position.y) <=
+            kMinVertexSpacing)
+      return std::nullopt;
+    previous = sketch_point->position;
+  }
+  if (closed) {
+    const auto first = entities_.find(points.front());
+    const auto last = entities_.find(points.back());
+    if (first == entities_.end() || last == entities_.end() ||
+        std::hypot(
+            std::get<SketchPoint>(first->second).position.x -
+                std::get<SketchPoint>(last->second).position.x,
+            std::get<SketchPoint>(first->second).position.y -
+                std::get<SketchPoint>(last->second).position.y) <=
+            kMinVertexSpacing)
+      return std::nullopt;
+  }
+  std::vector<EntityId> ids(points.begin(), points.end());
+  return insert(SketchSpline{0, std::move(ids), closed, construction});
 }
 
 bool Sketch::update_spline(EntityId id, std::span<const EntityId> points,

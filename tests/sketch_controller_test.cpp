@@ -929,6 +929,12 @@ class SketchControllerTest : public QObject {
     c->set_tool("teapot");
     QCOMPARE(c->tool(), QString("rectangle"));
   }
+
+  void spline_tool_name_is_mapped() {
+    auto* c = make();
+    c->set_tool("spline");
+    QCOMPARE(c->tool(), QString("spline"));
+  }
 };
 QTEST_MAIN(SketchControllerTest)
 #include "sketch_controller_test.moc"

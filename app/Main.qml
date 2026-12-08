@@ -202,6 +202,7 @@ ApplicationWindow {
         { name: "select", label: qsTr("Выбор") },
         { name: "line", label: qsTr("Линия") },
         { name: "polyline", label: qsTr("Ломаная") },
+        { name: "spline", label: qsTr("Сплайн") },
         { name: "rectangle", label: qsTr("Прямоуг.") },
         { name: "circle", label: qsTr("Окружн.") },
         { name: "arc", label: qsTr("Дуга") },
@@ -286,7 +287,7 @@ ApplicationWindow {
             return (window.cornerStep === "distance" || window.cornerStep === "radius") ? qsTr("Тяните маркер · Размер — точный ввод · «Готово» — применить")
                                                      : qsTr("Выберите два отрезка с общей вершиной")
         if (sketch.in_progress) {
-            if (sketch.tool === "polyline")
+            if (sketch.tool === "polyline" || sketch.tool === "spline")
                 return qsTr("Касание — вершина; первая точка замыкает, «Готово» — завершить")
             return qsTr("Укажите следующую точку · Esc — отмена")
         }
@@ -1005,6 +1006,7 @@ ApplicationWindow {
             Chip {
                 objectName: "finishShape"
                 visible: sketch.in_progress && (sketch.tool === "polyline"
+                                               || sketch.tool === "spline"
                                                || window.cornerStep === "distance" || window.cornerStep === "radius")
                 enabled: sketch.can_finish
                 icon.source: "qrc:/icons/check.svg"
