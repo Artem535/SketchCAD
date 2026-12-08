@@ -5,6 +5,12 @@
 
 #include <gtest/gtest.h>
 
+#include <BRepGProp.hxx>
+#include <GProp_GProps.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+
 #include <cmath>
 #include <numbers>
 
@@ -268,6 +274,61 @@ TEST(PartPrimitive, WoolFortyBumpsOnTheSameEllipsoid) {
       << "feature " << std::get<PartFailure>(built).feature << " reason "
       << static_cast<int>(std::get<PartFailure>(built).reason);
   EXPECT_GT(std::get<PartBuild>(built).body.volume, 0);
+}
+
+
+TEST(PartPrimitive, WoolCoatIsAppliedAfterLaterSolids) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{{0, 0, 20}, {16, 14, 16}}).ok);
+  ASSERT_TRUE(session.apply(
+      AddWoolTool{{0, 0, 20}, {16, 14, 16}, 2.5, 5, 8}).ok);
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{{0, -13, 24}, {9, 8, 10}}).ok);
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{{14, -8, 28}, {6, 4, 5}}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  int solids = 0;
+  for (TopExp_Explorer it(std::get<PartBuild>(built).body.shape, TopAbs_SOLID);
+       it.More(); it.Next())
+    ++solids;
+  EXPECT_EQ(solids, 1);
+  EXPECT_GT(std::get<PartBuild>(built).body.volume, 15000.0);
+}
+
+TEST(PartPrimitive, WoolCoatKeepsOneBodySurface) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(AddEllipsoidTool{{0, 0, 20}, {16, 14, 16}}).ok);
+  const auto plain = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(plain));
+  double plain_area = 0;
+  int plain_faces = 0;
+  for (TopExp_Explorer it(std::get<PartBuild>(plain).body.shape, TopAbs_FACE);
+       it.More(); it.Next()) {
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(TopoDS::Face(it.Current()), properties);
+    plain_area += properties.Mass();
+    ++plain_faces;
+  }
+  ASSERT_TRUE(session.apply(
+      AddWoolTool{{0, 0, 20}, {16, 14, 16}, 2.5, 5, 8}).ok);
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << "feature " << std::get<PartFailure>(built).feature << " reason "
+      << static_cast<int>(std::get<PartFailure>(built).reason);
+  double area = 0;
+  int faces = 0;
+  for (TopExp_Explorer it(std::get<PartBuild>(built).body.shape, TopAbs_FACE);
+       it.More(); it.Next()) {
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(TopoDS::Face(it.Current()), properties);
+    area += properties.Mass();
+    ++faces;
+  }
+  EXPECT_EQ(plain_faces, 1);
+  EXPECT_LE(faces, 40 + 6);
+  EXPECT_LT(area, plain_area * 1.35);
+  EXPECT_GT(area, plain_area);
 }
 
 TEST(PartPrimitive, FullSheepWithCylinderBaseAndWoolBuilds) {

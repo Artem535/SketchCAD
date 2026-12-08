@@ -34,12 +34,14 @@
 #include <gp_Vec.hxx>
 
 #include <algorithm>
+#include <iostream>
 #include <cmath>
 #include <numbers>
 #include <limits>
 #include <map>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "sketchcad/solver.h"
 
@@ -144,12 +146,11 @@ std::optional<Extrusion> wool_body(const Extrusion& body,
                                    const PartWoolPrimitive& wool) {
   const int count = wool.rings * wool.segments;
   if (count <= 0 || count > 256) return std::nullopt;
-  const double golden_angle =
-      std::numbers::pi * (3.0 - std::sqrt(5.0));
+  const double golden_angle = std::numbers::pi * (3.0 - std::sqrt(5.0));
   const auto& c = wool.center;
   const auto& r = wool.radii;
-  Extrusion current = body;
-  int fused = 0;
+  std::vector<TopoDS_Shape> bumps;
+  bumps.reserve(static_cast<std::size_t>(count));
   for (int index = 0; index < count; ++index) {
     const double z = 1.0 - 2.0 * (index + 0.5) / count;
     const double radius = std::sqrt(std::max(0.0, 1.0 - z * z));
@@ -163,12 +164,39 @@ std::optional<Extrusion> wool_body(const Extrusion& body,
     BRepPrimAPI_MakeSphere sphere(center, wool.bump_radius);
     sphere.Build();
     if (!sphere.IsDone()) return std::nullopt;
-    auto combined = boolean_body(current, sphere.Shape(), false);
-    // A bump touching the base pad or a neighbour can make the boolean fail.
-    // Skip that bump instead of losing the whole coat; the remaining bumps
-    // still keep one connected solid.
-    if (!combined) continue;
-    current = std::move(*combined);
+    bumps.push_back(sphere.Shape());
+  }
+  // One boolean over the whole coat is fast and leaves a single face with bump
+  // holes, but a body that already carries an unrelated seam (a pad fused to an
+  // ellipsoid) can make the multi-tool fuse give up and return a shell per
+  // bump. Fall back to one bump at a time, skipping the bump that fails.
+  {
+    NCollection_List<TopoDS_Shape> arguments, tools;
+    arguments.Append(body.shape);
+    for (const auto& bump : bumps) tools.Append(bump);
+    BRepAlgoAPI_Fuse operation;
+    operation.SetNonDestructive(true);
+    operation.SetRunParallel(false);
+    operation.SetArguments(arguments);
+    operation.SetTools(tools);
+    operation.Build();
+    if (operation.IsDone()) {
+      operation.SimplifyResult(true, true);
+      if (auto fused = inspect_solid(operation.Shape())) return fused;
+    }
+  }
+  Extrusion current = body;
+  int fused = 0;
+  for (const auto& bump : bumps) {
+    BRepAlgoAPI_Fuse operation(current.shape, bump);
+    operation.SetNonDestructive(true);
+    operation.SetRunParallel(false);
+    operation.Build();
+    if (!operation.IsDone()) continue;
+    operation.SimplifyResult(true, true);
+    auto candidate = inspect_solid(operation.Shape());
+    if (!candidate) continue;
+    current = std::move(*candidate);
     ++fused;
   }
   if (fused == 0) return std::nullopt;
@@ -332,6 +360,81 @@ std::optional<TopoDS_Shape> resolve_straight_edge(const TopoDS_Shape& body, cons
   return match;
 }
 
+// The wool coat is a surface treatment: fusing dozens of bump spheres leaves a
+// dense, unevenly split face that later booleans reject (a head or a leg fused
+// to a coated body came back as two separate solids). Applying every coat after
+// the last solid feature keeps placement independent of the order the model
+// lists its tools. References that point at a coat resolve to the body under
+// it, so later parts and cuts still target the plain body.
+FeatureId coat_base(FeatureId body,
+                    const std::map<FeatureId, FeatureId>& coats) {
+  std::set<FeatureId> seen;
+  auto found = coats.find(body);
+  while (found != coats.end()) {
+    if (!seen.insert(body).second) return 0;
+    body = found->second;
+    found = coats.find(body);
+  }
+  return body;
+}
+
+PartDefinition coat_last_order(const PartDefinition& definition) {
+  std::map<FeatureId, FeatureId> coats;
+  for (const auto& feature : definition.features)
+    if (const auto* wool = std::get_if<PartWoolPrimitive>(&feature.operation))
+      coats[feature.id] = wool->body;
+  const auto remap = [&coats](FeatureId body) {
+    return coat_base(body, coats);
+  };
+  std::vector<PartFeature> ordered_features;
+  ordered_features.reserve(definition.features.size());
+  const auto append = [&](const PartFeature& feature, bool coat) {
+    const bool is_coat =
+        std::holds_alternative<PartWoolPrimitive>(feature.operation);
+    if (is_coat != coat) return;
+    PartFeature copy = feature;
+    if (auto* sketch = std::get_if<PartSketch>(&copy.operation)) {
+      if (sketch->support.is_body())
+        sketch->support.support = remap(sketch->support.support);
+    } else if (auto* cut = std::get_if<PartThroughCut>(&copy.operation)) {
+      cut->body = remap(cut->body);
+    } else if (auto* cut = std::get_if<PartBoundedCut>(&copy.operation)) {
+      cut->body = remap(cut->body);
+    } else if (auto* fillet = std::get_if<PartFilletAllEdges>(&copy.operation)) {
+      fillet->body = remap(fillet->body);
+    } else if (auto* fillet = std::get_if<PartFilletEdges>(&copy.operation)) {
+      fillet->body = remap(fillet->body);
+    } else if (auto* box = std::get_if<PartBoxPrimitive>(&copy.operation)) {
+      box->body = remap(box->body);
+    } else if (auto* value = std::get_if<PartEllipsoidPrimitive>(
+                   &copy.operation)) {
+      value->body = remap(value->body);
+    } else if (auto* value = std::get_if<PartCylinderPrimitive>(
+                   &copy.operation)) {
+      value->body = remap(value->body);
+    } else if (auto* value = std::get_if<PartTorusPrimitive>(&copy.operation)) {
+      value->body = remap(value->body);
+    }
+    ordered_features.push_back(std::move(copy));
+  };
+  FeatureId tip = 0;
+  for (const auto& feature : definition.features) {
+    if (std::holds_alternative<PartWoolPrimitive>(feature.operation)) continue;
+    append(feature, false);
+    tip = feature.id;
+  }
+  // Every coat covers the body as it stands after the last solid feature; a
+  // second coat stacks on the first.
+  for (const auto& feature : definition.features) {
+    if (!std::holds_alternative<PartWoolPrimitive>(feature.operation)) continue;
+    PartFeature copy = feature;
+    std::get<PartWoolPrimitive>(copy.operation).body = tip;
+    ordered_features.push_back(std::move(copy));
+    tip = feature.id;
+  }
+  return PartDefinition{std::move(ordered_features)};
+}
+
 PartBuildResult rebuild_part(const PartDefinition& definition) {
   std::set<FeatureId> ids;
   for (const auto& feature : definition.features) {
@@ -342,7 +445,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   std::set<FeatureId> solids;
   PartBuild result;
   std::map<FeatureId, SketchFrame> frames;
-  for (const auto& feature : definition.features) {
+  const PartDefinition ordered = coat_last_order(definition);
+  for (const auto& feature : ordered.features) {
     const auto fail = [&](PartError reason,
                           std::optional<ExtrusionError> detail = std::nullopt) {
       return PartFailure{feature.id, reason, detail};
