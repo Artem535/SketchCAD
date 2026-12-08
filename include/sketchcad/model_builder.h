@@ -76,6 +76,31 @@ struct TraceImageTool {
   std::string sketch;
   double width = 45;
 };
+// Axis-aligned solids added to (or cut from) the current body.
+struct AddBoxTool {
+  std::array<double, 3> center{};
+  std::array<double, 3> half_extents{};
+  bool cut = false;
+};
+struct AddEllipsoidTool {
+  std::array<double, 3> center{};
+  std::array<double, 3> radii{};
+  bool cut = false;
+};
+struct AddCylinderTool {
+  std::array<double, 3> center{};
+  double radius = 0;
+  double height = 0;
+  PrimitiveAxis axis = PrimitiveAxis::kZ;
+  bool cut = false;
+};
+struct AddTorusTool {
+  std::array<double, 3> center{};
+  double major_radius = 0;
+  double minor_radius = 0;
+  PrimitiveAxis axis = PrimitiveAxis::kZ;
+  bool cut = false;
+};
 struct ExtrudeTool {
   std::string sketch;
   std::string name;
@@ -104,7 +129,8 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                AddLineTool, AddPolylineTool, AddSplineTool,
                                TraceImageTool, AddArcTool, ExtrudeTool,
                                CutThroughTool, CutDepthTool, FilletAllTool,
-                               FilletEdgesTool>;
+                               FilletEdgesTool, AddBoxTool, AddEllipsoidTool,
+                               AddCylinderTool, AddTorusTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -114,6 +140,10 @@ enum class ModelToolKind {
   kAddPolyline,
   kAddSpline,
   kTraceImage,
+  kAddBox,
+  kAddEllipsoid,
+  kAddCylinder,
+  kAddTorus,
   kAddArc,
   kExtrude,
   kCutThrough,

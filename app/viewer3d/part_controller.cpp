@@ -642,6 +642,25 @@ QVariantList PartController::features() const {
     } else if (const auto* cut = std::get_if<sketchcad::PartBoundedCut>(&f.operation)) {
       kind = "cut";
       title = tr("Вырез %1 · %2 мм").arg(++cut_number).arg(cut->depth);
+    } else if (const auto* box =
+                   std::get_if<sketchcad::PartBoxPrimitive>(&f.operation)) {
+      kind = "primitive";
+      title = box->cut ? tr("Вырез · параллелепипед")
+                       : tr("Параллелепипед");
+    } else if (const auto* ellipsoid =
+                   std::get_if<sketchcad::PartEllipsoidPrimitive>(
+                       &f.operation)) {
+      kind = "primitive";
+      title = ellipsoid->cut ? tr("Вырез · эллипсоид") : tr("Эллипсоид");
+    } else if (const auto* cylinder =
+                   std::get_if<sketchcad::PartCylinderPrimitive>(
+                       &f.operation)) {
+      kind = "primitive";
+      title = cylinder->cut ? tr("Вырез · цилиндр") : tr("Цилиндр");
+    } else if (const auto* torus =
+                   std::get_if<sketchcad::PartTorusPrimitive>(&f.operation)) {
+      kind = "primitive";
+      title = torus->cut ? tr("Вырез · тор") : tr("Тор");
     } else {
       kind = "cut";
       title = tr("Вырез %1 · насквозь").arg(++cut_number);

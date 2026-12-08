@@ -68,6 +68,50 @@ struct PolylineArgs {
   rfl::Field<"closed", std::optional<bool>> closed;
 };
 
+struct BoxArgs {
+  rfl::Field<"x", double> x;
+  rfl::Field<"y", double> y;
+  rfl::Field<"z", double> z;
+  rfl::Field<"hx", double> hx;
+  rfl::Field<"hy", double> hy;
+  rfl::Field<"hz", double> hz;
+  rfl::Field<"cut", std::optional<bool>> cut;
+};
+struct EllipsoidArgs {
+  rfl::Field<"x", double> x;
+  rfl::Field<"y", double> y;
+  rfl::Field<"z", double> z;
+  rfl::Field<"rx", double> rx;
+  rfl::Field<"ry", double> ry;
+  rfl::Field<"rz", double> rz;
+  rfl::Field<"cut", std::optional<bool>> cut;
+};
+struct CylinderArgs {
+  rfl::Field<"x", double> x;
+  rfl::Field<"y", double> y;
+  rfl::Field<"z", double> z;
+  rfl::Field<"radius", double> radius;
+  rfl::Field<"height", double> height;
+  rfl::Field<"axis", std::optional<std::string>> axis;
+  rfl::Field<"cut", std::optional<bool>> cut;
+};
+struct TorusArgs {
+  rfl::Field<"x", double> x;
+  rfl::Field<"y", double> y;
+  rfl::Field<"z", double> z;
+  rfl::Field<"major_radius", double> major_radius;
+  rfl::Field<"minor_radius", double> minor_radius;
+  rfl::Field<"axis", std::optional<std::string>> axis;
+  rfl::Field<"cut", std::optional<bool>> cut;
+};
+
+std::optional<PrimitiveAxis> parse_axis(const std::string& name) {
+  if (name == "x" || name == "X") return PrimitiveAxis::kX;
+  if (name == "y" || name == "Y") return PrimitiveAxis::kY;
+  if (name == "z" || name == "Z") return PrimitiveAxis::kZ;
+  return std::nullopt;
+}
+
 struct TraceArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"width", std::optional<double>> width;
@@ -317,6 +361,65 @@ ToolParseResult parse_tool_call(std::string_view name,
       return fail("trace width must be a positive length");
     return success(TraceImageTool{args->sketch.get(), width});
   }
+  if (name == "solid_box" || name == "solid_ellipsoid" ||
+      name == "solid_cylinder" || name == "solid_torus") {
+    const auto center_ok = [](double x, double y, double z) {
+      return valid_coordinate(x) && valid_coordinate(y) && valid_coordinate(z);
+    };
+    if (name == "solid_box") {
+      const auto args = read_args<BoxArgs>(arguments_json, error);
+      if (!args) return fail(error);
+      if (!center_ok(args->x.get(), args->y.get(), args->z.get()) ||
+          !valid_length(args->hx.get()) || !valid_length(args->hy.get()) ||
+          !valid_length(args->hz.get()))
+        return fail("invalid box dimensions");
+      return success(AddBoxTool{{args->x.get(), args->y.get(), args->z.get()},
+                                {args->hx.get(), args->hy.get(),
+                                 args->hz.get()},
+                                args->cut.get().value_or(false)});
+    }
+    if (name == "solid_ellipsoid") {
+      const auto args = read_args<EllipsoidArgs>(arguments_json, error);
+      if (!args) return fail(error);
+      if (!center_ok(args->x.get(), args->y.get(), args->z.get()) ||
+          !valid_length(args->rx.get()) || !valid_length(args->ry.get()) ||
+          !valid_length(args->rz.get()))
+        return fail("invalid ellipsoid radii");
+      return success(
+          AddEllipsoidTool{{args->x.get(), args->y.get(), args->z.get()},
+                           {args->rx.get(), args->ry.get(), args->rz.get()},
+                           args->cut.get().value_or(false)});
+    }
+    if (name == "solid_cylinder") {
+      const auto args = read_args<CylinderArgs>(arguments_json, error);
+      if (!args) return fail(error);
+      const auto axis = args->axis.get().has_value()
+                            ? parse_axis(*args->axis.get())
+                            : std::optional<PrimitiveAxis>(PrimitiveAxis::kZ);
+      if (!center_ok(args->x.get(), args->y.get(), args->z.get()) ||
+          !valid_length(args->radius.get()) ||
+          !valid_length(args->height.get()) || !axis)
+        return fail("invalid cylinder parameters");
+      return success(AddCylinderTool{
+          {args->x.get(), args->y.get(), args->z.get()},
+          args->radius.get(), args->height.get(), *axis,
+          args->cut.get().value_or(false)});
+    }
+    const auto args = read_args<TorusArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const auto axis = args->axis.get().has_value()
+                          ? parse_axis(*args->axis.get())
+                          : std::optional<PrimitiveAxis>(PrimitiveAxis::kZ);
+    if (!center_ok(args->x.get(), args->y.get(), args->z.get()) ||
+        !valid_length(args->major_radius.get()) ||
+        !valid_length(args->minor_radius.get()) ||
+        args->minor_radius.get() >= args->major_radius.get() || !axis)
+      return fail("invalid torus parameters");
+    return success(AddTorusTool{
+        {args->x.get(), args->y.get(), args->z.get()},
+        args->major_radius.get(), args->minor_radius.get(), *axis,
+        args->cut.get().value_or(false)});
+  }
   if (name == "sketch_arc") {
     const auto args = read_args<ArcArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -386,6 +489,10 @@ std::vector<ToolDefinition> tool_definitions() {
       {"sketch_polyline", rfl::json::to_schema<PolylineArgs>()},
       {"sketch_spline", rfl::json::to_schema<SplineArgs>()},
       {"sketch_trace", rfl::json::to_schema<TraceArgs>()},
+      {"solid_box", rfl::json::to_schema<BoxArgs>()},
+      {"solid_ellipsoid", rfl::json::to_schema<EllipsoidArgs>()},
+      {"solid_cylinder", rfl::json::to_schema<CylinderArgs>()},
+      {"solid_torus", rfl::json::to_schema<TorusArgs>()},
       {"sketch_arc", rfl::json::to_schema<ArcArgs>()},
       {"feature_extrude", rfl::json::to_schema<ExtrudeArgs>()},
       {"feature_cut_through", rfl::json::to_schema<CutThroughArgs>()},

@@ -86,10 +86,49 @@ struct PartFilletEdges {
   bool operator==(const PartFilletEdges&) const = default;
 };
 
+// Axis-aligned solid primitives. `body` is the current tip; `cut` subtracts
+// the primitive instead of adding it. Coordinates are millimetres, Z is up.
+enum class PrimitiveAxis { kX, kY, kZ };
+
+struct PartBoxPrimitive {
+  FeatureId body = 0;
+  std::array<double, 3> center{};
+  std::array<double, 3> half_extents{};
+  bool cut = false;
+  bool operator==(const PartBoxPrimitive&) const = default;
+};
+struct PartEllipsoidPrimitive {
+  FeatureId body = 0;
+  std::array<double, 3> center{};
+  std::array<double, 3> radii{};
+  bool cut = false;
+  bool operator==(const PartEllipsoidPrimitive&) const = default;
+};
+struct PartCylinderPrimitive {
+  FeatureId body = 0;
+  std::array<double, 3> center{};
+  double radius = 0;
+  double height = 0;
+  PrimitiveAxis axis = PrimitiveAxis::kZ;
+  bool cut = false;
+  bool operator==(const PartCylinderPrimitive&) const = default;
+};
+struct PartTorusPrimitive {
+  FeatureId body = 0;
+  std::array<double, 3> center{};
+  double major_radius = 0;
+  double minor_radius = 0;
+  PrimitiveAxis axis = PrimitiveAxis::kZ;
+  bool cut = false;
+  bool operator==(const PartTorusPrimitive&) const = default;
+};
+
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
-               PartFilletAllEdges, PartFilletEdges>
+               PartFilletAllEdges, PartFilletEdges, PartBoxPrimitive,
+               PartEllipsoidPrimitive, PartCylinderPrimitive,
+               PartTorusPrimitive>
       operation;
   bool operator==(const PartFeature&) const = default;
 };

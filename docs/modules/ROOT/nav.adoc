@@ -55,6 +55,7 @@
 ** xref:solid-edge-fillet.adoc[3D edge fillet and edge selection]
 ** xref:bounded-cut.adoc[Bounded-depth cut and top engraving]
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
+** xref:part-primitives.adoc[Solid primitives and booleans]
 
 * Project files
 ** xref:project-format.adoc[F01: Project format and file commands]

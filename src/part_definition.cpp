@@ -22,6 +22,17 @@ bool valid_part_definition(const PartDefinition& definition) {
     const auto p = analyze_profiles(s);
     return p.ready_for_extrude() && p.faces.size() == 1;
   };
+  const auto finite3 = [](const std::array<double, 3>& value) {
+    return std::isfinite(value[0]) && std::isfinite(value[1]) &&
+           std::isfinite(value[2]);
+  };
+  const auto positive3 = [&](const std::array<double, 3>& value) {
+    return finite3(value) && value[0] > 0 && value[1] > 0 && value[2] > 0;
+  };
+  const auto valid_axis = [](PrimitiveAxis axis) {
+    return axis == PrimitiveAxis::kX || axis == PrimitiveAxis::kY ||
+           axis == PrimitiveAxis::kZ;
+  };
   for (const auto& f : definition.features) {
     if (f.id == 0 || !ids.insert(f.id).second) return false;
     if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
@@ -58,15 +69,45 @@ bool valid_part_definition(const PartDefinition& definition) {
           !valid_extrusion_height(c->depth) || !profile(it->second->sketch))
         return false;
       tip = f.id;
-    } else {
-      const auto& through = std::get<PartThroughCut>(f.operation);
-      const auto it = sketches.find(through.sketch);
-      if (!tip || through.body != tip || it == sketches.end() ||
+    } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {
+      if (!tip || box->body != tip || !finite3(box->center) ||
+          !positive3(box->half_extents))
+        return false;
+      tip = f.id;
+    } else if (const auto* ellipsoid =
+                   std::get_if<PartEllipsoidPrimitive>(&f.operation)) {
+      if (!tip || ellipsoid->body != tip || !finite3(ellipsoid->center) ||
+          !positive3(ellipsoid->radii))
+        return false;
+      tip = f.id;
+    } else if (const auto* cylinder =
+                   std::get_if<PartCylinderPrimitive>(&f.operation)) {
+      if (!tip || cylinder->body != tip || !finite3(cylinder->center) ||
+          !std::isfinite(cylinder->radius) || cylinder->radius <= 0 ||
+          !std::isfinite(cylinder->height) || cylinder->height <= 0 ||
+          !valid_axis(cylinder->axis))
+        return false;
+      tip = f.id;
+    } else if (const auto* torus =
+                   std::get_if<PartTorusPrimitive>(&f.operation)) {
+      if (!tip || torus->body != tip || !finite3(torus->center) ||
+          !std::isfinite(torus->major_radius) || torus->major_radius <= 0 ||
+          !std::isfinite(torus->minor_radius) || torus->minor_radius <= 0 ||
+          torus->minor_radius >= torus->major_radius ||
+          !valid_axis(torus->axis))
+        return false;
+      tip = f.id;
+    } else if (const auto* through =
+                   std::get_if<PartThroughCut>(&f.operation)) {
+      const auto it = sketches.find(through->sketch);
+      if (!tip || through->body != tip || it == sketches.end() ||
           !it->second->support.is_body() ||
-          it->second->support.support != through.body ||
+          it->second->support.support != through->body ||
           !profile(it->second->sketch))
         return false;
       tip = f.id;
+    } else {
+      return false;
     }
   }
   return tip != 0 || definition.features.size() == 1;

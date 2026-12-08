@@ -1,14 +1,20 @@
 #include "sketchcad/part_rebuild.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <NCollection_List.hxx>
@@ -19,7 +25,12 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Dir.hxx>
+#include <gp_GTrsf.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_XYZ.hxx>
 #include <gp_Vec.hxx>
 
 #include <algorithm>
@@ -67,6 +78,92 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   for (double value : result.bounds)
     if (!std::isfinite(value)) return std::nullopt;
   return result;
+}
+
+gp_Dir axis_direction(PrimitiveAxis axis) {
+  switch (axis) {
+    case PrimitiveAxis::kX: return gp_Dir(1, 0, 0);
+    case PrimitiveAxis::kY: return gp_Dir(0, 1, 0);
+    case PrimitiveAxis::kZ: return gp_Dir(0, 0, 1);
+  }
+  return gp_Dir(0, 0, 1);
+}
+
+std::optional<TopoDS_Shape> primitive_shape(const PartBoxPrimitive& box) {
+  const auto& c = box.center;
+  const auto& h = box.half_extents;
+  BRepPrimAPI_MakeBox make(gp_Pnt(c[0] - h[0], c[1] - h[1], c[2] - h[2]),
+                           2 * h[0], 2 * h[1], 2 * h[2]);
+  make.Build();
+  if (!make.IsDone()) return std::nullopt;
+  return make.Shape();
+}
+
+std::optional<TopoDS_Shape> primitive_shape(
+    const PartEllipsoidPrimitive& ellipsoid) {
+  BRepPrimAPI_MakeSphere unit(gp_Pnt(0, 0, 0), 1.0);
+  unit.Build();
+  if (!unit.IsDone()) return std::nullopt;
+  const auto& c = ellipsoid.center;
+  const auto& r = ellipsoid.radii;
+  gp_GTrsf transform;
+  transform.SetVectorialPart(gp_Mat(r[0], 0, 0, 0, r[1], 0, 0, 0, r[2]));
+  transform.SetTranslationPart(gp_XYZ(c[0], c[1], c[2]));
+  BRepBuilderAPI_GTransform scaled(unit.Shape(), transform, true);
+  if (!scaled.IsDone()) return std::nullopt;
+  return scaled.Shape();
+}
+
+std::optional<TopoDS_Shape> primitive_shape(
+    const PartCylinderPrimitive& cylinder) {
+  BRepPrimAPI_MakeCylinder make(
+      gp_Ax2(gp_Pnt(cylinder.center[0], cylinder.center[1],
+                    cylinder.center[2]),
+             axis_direction(cylinder.axis)),
+      cylinder.radius, cylinder.height);
+  make.Build();
+  if (!make.IsDone()) return std::nullopt;
+  return make.Shape();
+}
+
+std::optional<TopoDS_Shape> primitive_shape(const PartTorusPrimitive& torus) {
+  BRepPrimAPI_MakeTorus make(
+      gp_Ax2(gp_Pnt(torus.center[0], torus.center[1], torus.center[2]),
+             axis_direction(torus.axis)),
+      torus.major_radius, torus.minor_radius);
+  make.Build();
+  if (!make.IsDone()) return std::nullopt;
+  return make.Shape();
+}
+
+std::optional<Extrusion> boolean_body(const Extrusion& body,
+                                      const TopoDS_Shape& tool, bool cut) {
+  if (tool.IsNull()) return std::nullopt;
+  TopoDS_Shape shape;
+  if (cut) {
+    BRepAlgoAPI_Cut operation;
+    operation.SetNonDestructive(true);
+    NCollection_List<TopoDS_Shape> arguments, tools;
+    arguments.Append(body.shape);
+    tools.Append(tool);
+    operation.SetArguments(arguments);
+    operation.SetTools(tools);
+    operation.Build();
+    if (!operation.IsDone() || operation.HasErrors()) return std::nullopt;
+    shape = operation.Shape();
+  } else {
+    BRepAlgoAPI_Fuse operation;
+    operation.SetNonDestructive(true);
+    NCollection_List<TopoDS_Shape> arguments, tools;
+    arguments.Append(body.shape);
+    tools.Append(tool);
+    operation.SetArguments(arguments);
+    operation.SetTools(tools);
+    operation.Build();
+    if (!operation.IsDone() || operation.HasErrors()) return std::nullopt;
+    shape = operation.Shape();
+  }
+  return inspect_solid(shape);
 }
 
 // Reuse the exact validated profile builder through a unit prism, then sweep
@@ -291,6 +388,66 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (!candidate || candidate->volume >= result.body.volume)
           return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
+        if (!solids.contains(box->body) || box->body != result.tip)
+          return fail(PartError::kInvalidReference);
+        const auto tool = primitive_shape(*box);
+        if (!tool) return fail(PartError::kKernelFailure);
+        auto combined = boolean_body(result.body, *tool, box->cut);
+        if (!combined) return fail(PartError::kKernelFailure);
+        if (box->cut &&
+            result.body.volume - combined->volume <=
+                std::max(1e-6, result.body.volume * 1e-10))
+          return fail(PartError::kIneffectiveCut);
+        result.body = std::move(*combined);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* ellipsoid =
+                     std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
+        if (!solids.contains(ellipsoid->body) ||
+            ellipsoid->body != result.tip)
+          return fail(PartError::kInvalidReference);
+        const auto tool = primitive_shape(*ellipsoid);
+        if (!tool) return fail(PartError::kKernelFailure);
+        auto combined = boolean_body(result.body, *tool, ellipsoid->cut);
+        if (!combined) return fail(PartError::kKernelFailure);
+        if (ellipsoid->cut &&
+            result.body.volume - combined->volume <=
+                std::max(1e-6, result.body.volume * 1e-10))
+          return fail(PartError::kIneffectiveCut);
+        result.body = std::move(*combined);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* cylinder =
+                     std::get_if<PartCylinderPrimitive>(&feature.operation)) {
+        if (!solids.contains(cylinder->body) || cylinder->body != result.tip)
+          return fail(PartError::kInvalidReference);
+        const auto tool = primitive_shape(*cylinder);
+        if (!tool) return fail(PartError::kKernelFailure);
+        auto combined = boolean_body(result.body, *tool, cylinder->cut);
+        if (!combined) return fail(PartError::kKernelFailure);
+        if (cylinder->cut &&
+            result.body.volume - combined->volume <=
+                std::max(1e-6, result.body.volume * 1e-10))
+          return fail(PartError::kIneffectiveCut);
+        result.body = std::move(*combined);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* torus =
+                     std::get_if<PartTorusPrimitive>(&feature.operation)) {
+        if (!solids.contains(torus->body) || torus->body != result.tip)
+          return fail(PartError::kInvalidReference);
+        const auto tool = primitive_shape(*torus);
+        if (!tool) return fail(PartError::kKernelFailure);
+        auto combined = boolean_body(result.body, *tool, torus->cut);
+        if (!combined) return fail(PartError::kKernelFailure);
+        if (torus->cut &&
+            result.body.volume - combined->volume <=
+                std::max(1e-6, result.body.volume * 1e-10))
+          return fail(PartError::kIneffectiveCut);
+        result.body = std::move(*combined);
         result.tip = feature.id;
         solids.insert(feature.id);
       } else if (const auto* cut = std::get_if<PartBoundedCut>(&feature.operation)) {

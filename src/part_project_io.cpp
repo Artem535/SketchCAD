@@ -18,6 +18,28 @@ std::optional<std::string> dump(yyjson_val* value) {
   if (!bytes) return std::nullopt;
   return std::string(bytes.get());
 }
+std::optional<std::string> number_text(double value) {
+  char buffer[64];
+  const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+  if (result.ec != std::errc{}) return std::nullopt;
+  return std::string(buffer, result.ptr);
+}
+
+PrimitiveAxis axis_from_text(std::string_view text) {
+  if (text == "x") return PrimitiveAxis::kX;
+  if (text == "y") return PrimitiveAxis::kY;
+  return PrimitiveAxis::kZ;
+}
+
+const char* axis_text(PrimitiveAxis axis) {
+  switch (axis) {
+    case PrimitiveAxis::kX: return "x";
+    case PrimitiveAxis::kY: return "y";
+    case PrimitiveAxis::kZ: return "z";
+  }
+  return "z";
+}
+
 bool valid_watermark(const PartDefinition& part, FeatureId next) {
   for (const auto& f : part.features)
     if (next && f.id >= next) return false;
@@ -29,14 +51,14 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   const auto invalid = ProjectError::kInvalidProject;
   // Version 4 stored a bare string support ("0" is global XY, anything else is
   // the semantic top plane). Version 5 stores an explicit support object.
-  // Version 6 adds the all-edge fillet, version 7 selected-edge fillets and
-  // version 8 bounded-depth cuts.
+  // Version 6 adds the all-edge fillet, version 7 selected-edge fillets,
+  // version 8 bounded-depth cuts and version 9 axis-aligned solid primitives.
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
-      version != 8) return invalid;
+      version != 8 && version != 9) return invalid;
   if (!shape(root, {{"format", T::kString}, {"version", T::kInteger},
                     {"units", T::kString}, {"revision", T::kString},
                     {"next_feature_id", T::kString}, {"features", T::kArray}}) ||
@@ -125,7 +147,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!source || !body) return invalid;
       part.features.push_back({*id, PartThroughCut{*source, *body}});
-    } else if (kind == "cut_depth" && version == 8) {
+    } else if (kind == "cut_depth" && version >= 8) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"source", T::kString}, {"body", T::kString},
                      {"depth", T::kNumber}})) return invalid;
@@ -164,6 +186,82 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       records += fillet.edges.size();
       if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
       part.features.push_back({*id, std::move(fillet)});
+    } else if (kind == "box" && version >= 9) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"cut", T::kBoolean},
+                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
+                     {"hx", T::kNumber}, {"hy", T::kNumber},
+                     {"hz", T::kNumber}})) return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      part.features.push_back(
+          {*id, PartBoxPrimitive{*body,
+                                 {yyjson_get_num(yyjson_obj_get(f, "x")),
+                                  yyjson_get_num(yyjson_obj_get(f, "y")),
+                                  yyjson_get_num(yyjson_obj_get(f, "z"))},
+                                 {yyjson_get_num(yyjson_obj_get(f, "hx")),
+                                  yyjson_get_num(yyjson_obj_get(f, "hy")),
+                                  yyjson_get_num(yyjson_obj_get(f, "hz"))},
+                                 yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+    } else if (kind == "ellipsoid" && version >= 9) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"cut", T::kBoolean},
+                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
+                     {"rx", T::kNumber}, {"ry", T::kNumber},
+                     {"rz", T::kNumber}})) return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      part.features.push_back(
+          {*id, PartEllipsoidPrimitive{
+                     *body,
+                     {yyjson_get_num(yyjson_obj_get(f, "x")),
+                      yyjson_get_num(yyjson_obj_get(f, "y")),
+                      yyjson_get_num(yyjson_obj_get(f, "z"))},
+                     {yyjson_get_num(yyjson_obj_get(f, "rx")),
+                      yyjson_get_num(yyjson_obj_get(f, "ry")),
+                      yyjson_get_num(yyjson_obj_get(f, "rz"))},
+                     yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+    } else if (kind == "cylinder" && version >= 9) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"cut", T::kBoolean},
+                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
+                     {"radius", T::kNumber}, {"height", T::kNumber},
+                     {"axis", T::kString}})) return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      const auto axis = text(yyjson_obj_get(f, "axis"));
+      if (axis != "x" && axis != "y" && axis != "z") return invalid;
+      part.features.push_back(
+          {*id, PartCylinderPrimitive{
+                     *body,
+                     {yyjson_get_num(yyjson_obj_get(f, "x")),
+                      yyjson_get_num(yyjson_obj_get(f, "y")),
+                      yyjson_get_num(yyjson_obj_get(f, "z"))},
+                     yyjson_get_num(yyjson_obj_get(f, "radius")),
+                     yyjson_get_num(yyjson_obj_get(f, "height")),
+                     axis_from_text(axis),
+                     yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
+    } else if (kind == "torus" && version >= 9) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"cut", T::kBoolean},
+                     {"x", T::kNumber}, {"y", T::kNumber}, {"z", T::kNumber},
+                     {"major_radius", T::kNumber},
+                     {"minor_radius", T::kNumber},
+                     {"axis", T::kString}})) return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      const auto axis = text(yyjson_obj_get(f, "axis"));
+      if (axis != "x" && axis != "y" && axis != "z") return invalid;
+      part.features.push_back(
+          {*id, PartTorusPrimitive{
+                     *body,
+                     {yyjson_get_num(yyjson_obj_get(f, "x")),
+                      yyjson_get_num(yyjson_obj_get(f, "y")),
+                      yyjson_get_num(yyjson_obj_get(f, "z"))},
+                     yyjson_get_num(yyjson_obj_get(f, "major_radius")),
+                     yyjson_get_num(yyjson_obj_get(f, "minor_radius")),
+                     axis_from_text(axis),
+                     yyjson_get_bool(yyjson_obj_get(f, "cut"))}});
     } else return invalid;
   }
   if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
@@ -204,8 +302,17 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       [](const PartFeature& f) { return std::holds_alternative<PartFilletAllEdges>(f.operation); });
   const bool has_bounded = std::any_of(project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) { return std::holds_alternative<PartBoundedCut>(f.operation); });
+  const bool has_primitive = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartBoxPrimitive>(f.operation) ||
+               std::holds_alternative<PartEllipsoidPrimitive>(f.operation) ||
+               std::holds_alternative<PartCylinderPrimitive>(f.operation) ||
+               std::holds_alternative<PartTorusPrimitive>(f.operation);
+      });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_bounded ? "8" : has_selected ? "7" : has_fillet ? "6" : "5") +
+      std::string(has_primitive ? "9" : has_bounded ? "8" : has_selected ? "7"
+                                     : has_fillet ? "6" : "5") +
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\",\"features\":[";
@@ -269,10 +376,66 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       bytes += "cut_depth\",\"source\":\"" + std::to_string(cut->sketch) +
                "\",\"body\":\"" + std::to_string(cut->body) +
                "\",\"depth\":" + std::string(number, depth.ptr) + "}";
+    } else if (const auto* cut = std::get_if<PartThroughCut>(&f.operation)) {
+      bytes += "through_cut\",\"source\":\"" + std::to_string(cut->sketch) +
+               "\",\"body\":\"" + std::to_string(cut->body) + "\"}";
+    } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {
+      bytes += "box\",\"body\":\"" + std::to_string(box->body) +
+               "\",\"cut\":" + (box->cut ? "true" : "false");
+      const char* fields[] = {"x", "y", "z", "hx", "hy", "hz"};
+      const double values[] = {box->center[0], box->center[1], box->center[2],
+                               box->half_extents[0], box->half_extents[1],
+                               box->half_extents[2]};
+      for (int i = 0; i < 6; ++i) {
+        const auto text = number_text(values[i]);
+        if (!text) return std::nullopt;
+        bytes += ",\"" + std::string(fields[i]) + "\":" + *text;
+      }
+      bytes += "}";
+    } else if (const auto* ellipsoid =
+                   std::get_if<PartEllipsoidPrimitive>(&f.operation)) {
+      bytes += "ellipsoid\",\"body\":\"" +
+               std::to_string(ellipsoid->body) +
+               "\",\"cut\":" + (ellipsoid->cut ? "true" : "false");
+      const char* fields[] = {"x", "y", "z", "rx", "ry", "rz"};
+      const double values[] = {
+          ellipsoid->center[0], ellipsoid->center[1], ellipsoid->center[2],
+          ellipsoid->radii[0], ellipsoid->radii[1], ellipsoid->radii[2]};
+      for (int i = 0; i < 6; ++i) {
+        const auto text = number_text(values[i]);
+        if (!text) return std::nullopt;
+        bytes += ",\"" + std::string(fields[i]) + "\":" + *text;
+      }
+      bytes += "}";
+    } else if (const auto* cylinder =
+                   std::get_if<PartCylinderPrimitive>(&f.operation)) {
+      const auto x = number_text(cylinder->center[0]);
+      const auto y = number_text(cylinder->center[1]);
+      const auto z = number_text(cylinder->center[2]);
+      const auto radius = number_text(cylinder->radius);
+      const auto height = number_text(cylinder->height);
+      if (!x || !y || !z || !radius || !height) return std::nullopt;
+      bytes += "cylinder\",\"body\":\"" +
+               std::to_string(cylinder->body) +
+               "\",\"cut\":" + (cylinder->cut ? "true" : "false") +
+               ",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
+               ",\"radius\":" + *radius + ",\"height\":" + *height +
+               ",\"axis\":\"" + axis_text(cylinder->axis) + "\"}";
+    } else if (const auto* torus =
+                   std::get_if<PartTorusPrimitive>(&f.operation)) {
+      const auto x = number_text(torus->center[0]);
+      const auto y = number_text(torus->center[1]);
+      const auto z = number_text(torus->center[2]);
+      const auto major = number_text(torus->major_radius);
+      const auto minor = number_text(torus->minor_radius);
+      if (!x || !y || !z || !major || !minor) return std::nullopt;
+      bytes += "torus\",\"body\":\"" + std::to_string(torus->body) +
+               "\",\"cut\":" + (torus->cut ? "true" : "false") +
+               ",\"x\":" + *x + ",\"y\":" + *y + ",\"z\":" + *z +
+               ",\"major_radius\":" + *major + ",\"minor_radius\":" +
+               *minor + ",\"axis\":\"" + axis_text(torus->axis) + "\"}";
     } else {
-      const auto& c = std::get<PartThroughCut>(f.operation);
-      bytes += "through_cut\",\"source\":\"" + std::to_string(c.sketch) +
-               "\",\"body\":\"" + std::to_string(c.body) + "\"}";
+      return std::nullopt;
     }
     if (records > kProjectMaxRecords || bytes.size() > kProjectMaxBytes)
       return std::nullopt;

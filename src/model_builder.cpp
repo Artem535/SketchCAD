@@ -73,6 +73,10 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kAddPolyline: return "sketch_polyline";
     case ModelToolKind::kAddSpline: return "sketch_spline";
     case ModelToolKind::kTraceImage: return "sketch_trace";
+    case ModelToolKind::kAddBox: return "solid_box";
+    case ModelToolKind::kAddEllipsoid: return "solid_ellipsoid";
+    case ModelToolKind::kAddCylinder: return "solid_cylinder";
+    case ModelToolKind::kAddTorus: return "solid_torus";
     case ModelToolKind::kAddArc: return "sketch_arc";
     case ModelToolKind::kExtrude: return "feature_extrude";
     case ModelToolKind::kCutThrough: return "feature_cut_through";
@@ -92,6 +96,10 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_polyline", {"sketch", "points", "closed"}},
       {"sketch_spline", {"sketch", "points"}},
       {"sketch_trace", {"sketch"}},
+      {"solid_box", {"x", "y", "z", "hx", "hy", "hz"}},
+      {"solid_ellipsoid", {"x", "y", "z", "rx", "ry", "rz"}},
+      {"solid_cylinder", {"x", "y", "z", "radius", "height"}},
+      {"solid_torus", {"x", "y", "z", "major_radius", "minor_radius"}},
       {"sketch_arc",
        {"sketch", "x", "y", "radius", "start_degrees", "sweep_degrees"}},
       {"feature_extrude", {"sketch", "height"}},
@@ -352,6 +360,82 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (!valid_part_definition(part_))
             return fail("invalid bounded cut order");
           return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, AddBoxTool>) {
+          if (!tip_) return fail("no body for a solid primitive");
+          for (const double value : value.center)
+            if (!valid_coordinate(value)) return fail("invalid center");
+          for (const double value : value.half_extents)
+            if (!valid_length(value)) return fail("invalid box half extents");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("P");
+          part_.features.push_back(
+              {*id, PartBoxPrimitive{tip_, value.center, value.half_extents,
+                                     value.cut}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid box primitive");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, AddEllipsoidTool>) {
+          if (!tip_) return fail("no body for a solid primitive");
+          for (const double value : value.center)
+            if (!valid_coordinate(value)) return fail("invalid center");
+          for (const double value : value.radii)
+            if (!valid_length(value)) return fail("invalid ellipsoid radii");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("P");
+          part_.features.push_back(
+              {*id, PartEllipsoidPrimitive{tip_, value.center, value.radii,
+                                           value.cut}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid ellipsoid primitive");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, AddCylinderTool>) {
+          if (!tip_) return fail("no body for a solid primitive");
+          for (const double value : value.center)
+            if (!valid_coordinate(value)) return fail("invalid center");
+          if (!valid_length(value.radius) || !valid_length(value.height))
+            return fail("invalid cylinder dimensions");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("P");
+          part_.features.push_back(
+              {*id, PartCylinderPrimitive{tip_, value.center, value.radius,
+                                          value.height, value.axis,
+                                          value.cut}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid cylinder primitive");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, AddTorusTool>) {
+          if (!tip_) return fail("no body for a solid primitive");
+          for (const double value : value.center)
+            if (!valid_coordinate(value)) return fail("invalid center");
+          if (!valid_length(value.major_radius) ||
+              !valid_length(value.minor_radius) ||
+              value.minor_radius >= value.major_radius)
+            return fail("invalid torus radii");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("P");
+          part_.features.push_back(
+              {*id, PartTorusPrimitive{tip_, value.center, value.major_radius,
+                                       value.minor_radius, value.axis,
+                                       value.cut}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid torus primitive");
+          return finish(*id, name);
         } else if constexpr (std::is_same_v<T, FilletAllTool>) {
           if (!tip_) return fail("no body for fillet");
           if (!valid_length(value.radius)) return fail("invalid fillet radius");
@@ -452,12 +536,58 @@ ModelObservation observe_model(
       row.kind = "fillet_all";
       row.parameters["radius"] = fillet->radius;
       result.tip = feature.id;
-    } else {
-      const auto& selected = std::get<PartFilletEdges>(feature.operation);
+    } else if (const auto* fillet =
+                   std::get_if<PartFilletEdges>(&feature.operation)) {
       row.kind = "fillet_edges";
-      row.parameters["radius"] = selected.radius;
-      row.parameters["edges"] = double(selected.edges.size());
+      row.parameters["radius"] = fillet->radius;
+      row.parameters["edges"] = double(fillet->edges.size());
       result.tip = feature.id;
+    } else if (const auto* box =
+                   std::get_if<PartBoxPrimitive>(&feature.operation)) {
+      row.kind = "box";
+      row.parameters["x"] = box->center[0];
+      row.parameters["y"] = box->center[1];
+      row.parameters["z"] = box->center[2];
+      row.parameters["hx"] = box->half_extents[0];
+      row.parameters["hy"] = box->half_extents[1];
+      row.parameters["hz"] = box->half_extents[2];
+      row.parameters["cut"] = box->cut ? 1 : 0;
+      result.tip = feature.id;
+    } else if (const auto* ellipsoid =
+                   std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
+      row.kind = "ellipsoid";
+      row.parameters["x"] = ellipsoid->center[0];
+      row.parameters["y"] = ellipsoid->center[1];
+      row.parameters["z"] = ellipsoid->center[2];
+      row.parameters["rx"] = ellipsoid->radii[0];
+      row.parameters["ry"] = ellipsoid->radii[1];
+      row.parameters["rz"] = ellipsoid->radii[2];
+      row.parameters["cut"] = ellipsoid->cut ? 1 : 0;
+      result.tip = feature.id;
+    } else if (const auto* cylinder =
+                   std::get_if<PartCylinderPrimitive>(&feature.operation)) {
+      row.kind = "cylinder";
+      row.parameters["x"] = cylinder->center[0];
+      row.parameters["y"] = cylinder->center[1];
+      row.parameters["z"] = cylinder->center[2];
+      row.parameters["radius"] = cylinder->radius;
+      row.parameters["height"] = cylinder->height;
+      row.parameters["axis"] = double(static_cast<int>(cylinder->axis));
+      row.parameters["cut"] = cylinder->cut ? 1 : 0;
+      result.tip = feature.id;
+    } else if (const auto* torus =
+                   std::get_if<PartTorusPrimitive>(&feature.operation)) {
+      row.kind = "torus";
+      row.parameters["x"] = torus->center[0];
+      row.parameters["y"] = torus->center[1];
+      row.parameters["z"] = torus->center[2];
+      row.parameters["major_radius"] = torus->major_radius;
+      row.parameters["minor_radius"] = torus->minor_radius;
+      row.parameters["axis"] = double(static_cast<int>(torus->axis));
+      row.parameters["cut"] = torus->cut ? 1 : 0;
+      result.tip = feature.id;
+    } else {
+      return result;
     }
     result.features.push_back(std::move(row));
   }
