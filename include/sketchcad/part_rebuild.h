@@ -21,12 +21,22 @@ enum class PartError {
   kKernelFailure,
   kInvalidSolid,
   kIneffectiveCut,
+  kInvalidParameter,
 };
 
 struct PartFailure {
-  FeatureId feature;
-  PartError reason;
+  PartFailure() = default;
+  PartFailure(FeatureId failure_feature, PartError failure_reason,
+              std::optional<ExtrusionError> detail = std::nullopt,
+              std::optional<ParameterFailure> parameter_failure = std::nullopt)
+      : feature(failure_feature),
+        reason(failure_reason),
+        extrusion_error(detail),
+        parameter(parameter_failure) {}
+  FeatureId feature = 0;
+  PartError reason = PartError::kInvalidReference;
   std::optional<ExtrusionError> extrusion_error = std::nullopt;
+  std::optional<ParameterFailure> parameter = std::nullopt;
 };
 
 struct PartBuild {

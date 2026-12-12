@@ -18,6 +18,37 @@ std::optional<std::string> dump(yyjson_val* value) {
   if (!bytes) return std::nullopt;
   return std::string(bytes.get());
 }
+Length read_length(yyjson_val* value) {
+  if (yyjson_is_str(value)) return Length(std::string(text(value)));
+  return Length(yyjson_get_num(value));
+}
+
+bool append_json_string(std::string& out, std::string_view value) {
+  out += '"';
+  for (const unsigned char token : value) {
+    switch (token) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (token < 0x20) {
+          static constexpr char kHex[] = "0123456789abcdef";
+          out += "\\u00";
+          out += kHex[token >> 4];
+          out += kHex[token & 0x0f];
+        } else {
+          out += static_cast<char>(token);
+        }
+    }
+  }
+  out += '"';
+  return true;
+}
+
 std::optional<std::string> number_text(double value) {
   char buffer[64];
   const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
@@ -64,18 +95,27 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   // Version 4 stored a bare string support ("0" is global XY, anything else is
   // the semantic top plane). Version 5 stores an explicit support object.
   // Version 6 adds the all-edge fillet, version 7 selected-edge fillets,
-  // version 8 bounded-depth cuts, version 9 axis-aligned solid primitives and
-  // version 10 primitive rotations.
+  // version 8 bounded-depth cuts, version 9 axis-aligned solid primitives,
+  // version 10 primitive rotations and version 12 named parameters with
+  // expression lengths (version 11 added mirror and pattern).
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
-      version != 8 && version != 9 && version != 10 && version != 11)
+      version != 8 && version != 9 && version != 10 && version != 11 &&
+      version != 12)
     return invalid;
-  if (!shape(root, {{"format", T::kString}, {"version", T::kInteger},
-                    {"units", T::kString}, {"revision", T::kString},
-                    {"next_feature_id", T::kString}, {"features", T::kArray}}) ||
+  const bool named_parameters = version >= 12;
+  if (named_parameters
+          ? !shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                          {"units", T::kString}, {"revision", T::kString},
+                          {"next_feature_id", T::kString},
+                          {"parameters", T::kArray}, {"features", T::kArray}})
+          : !shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                          {"units", T::kString}, {"revision", T::kString},
+                          {"next_feature_id", T::kString},
+                          {"features", T::kArray}}) ||
       text(yyjson_obj_get(root, "units")) != "mm") return invalid;
   const auto revision = decimal(text(yyjson_obj_get(root, "revision")));
   const auto next = decimal(text(yyjson_obj_get(root, "next_feature_id")));
@@ -116,10 +156,23 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
     }
     return std::nullopt;
   };
+  PartDefinition part;
+  if (named_parameters) {
+    yyjson_val* parameters = yyjson_obj_get(root, "parameters");
+    if (yyjson_arr_size(parameters) > kParameterMaxCount) return invalid;
+    std::size_t parameter_index, parameter_count;
+    yyjson_val* parameter;
+    yyjson_arr_foreach(parameters, parameter_index, parameter_count, parameter) {
+      if (!shape(parameter, {{"name", T::kString},
+                             {"expression", T::kString}})) return invalid;
+      part.parameters.push_back(
+          {std::string(text(yyjson_obj_get(parameter, "name"))),
+           std::string(text(yyjson_obj_get(parameter, "expression")))});
+    }
+  }
   auto* features = yyjson_obj_get(root, "features");
   std::size_t records = yyjson_arr_size(features);
   if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
-  PartDefinition part;
   std::size_t i, count;
   yyjson_val* f;
   yyjson_arr_foreach(features, i, count, f) {
@@ -148,12 +201,14 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       if (!sketch || sketch->revision != 0) return invalid;
       part.features.push_back({*id, PartSketch{sketch->sketch, *resolved}});
     } else if (kind == "extrusion") {
+      const Type length_type =
+          named_parameters ? T::kStringOrNumber : T::kNumber;
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"source", T::kString}, {"height", T::kNumber}})) return invalid;
+                     {"source", T::kString}, {"height", length_type}})) return invalid;
       const auto source = decimal(text(yyjson_obj_get(f, "source")));
       if (!source) return invalid;
       part.features.push_back({*id, PartExtrusion{
-          *source, yyjson_get_num(yyjson_obj_get(f, "height"))}});
+          *source, read_length(yyjson_obj_get(f, "height"))}});
     } else if (kind == "through_cut") {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"source", T::kString}, {"body", T::kString}})) return invalid;
@@ -162,14 +217,16 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       if (!source || !body) return invalid;
       part.features.push_back({*id, PartThroughCut{*source, *body}});
     } else if (kind == "cut_depth" && version >= 8) {
+      const Type length_type =
+          named_parameters ? T::kStringOrNumber : T::kNumber;
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"source", T::kString}, {"body", T::kString},
-                     {"depth", T::kNumber}})) return invalid;
+                     {"depth", length_type}})) return invalid;
       const auto source = decimal(text(yyjson_obj_get(f, "source")));
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!source || !body) return invalid;
       part.features.push_back({*id, PartBoundedCut{
-          *source, *body, yyjson_get_num(yyjson_obj_get(f, "depth"))}});
+          *source, *body, read_length(yyjson_obj_get(f, "depth"))}});
     } else if (kind == "fillet_all" && version >= 6) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"body", T::kString}, {"radius", T::kNumber}})) return invalid;
@@ -458,14 +515,41 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     else if (const auto* value = std::get_if<PartWoolPrimitive>(&f.operation))
       has_rotation = has_rotation || rotated(*value);
   }
+  const bool has_parameters = !project.part->parameters.empty();
+  const bool has_expression = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        if (const auto* e = std::get_if<PartExtrusion>(&f.operation))
+          return e->height.is_expression();
+        if (const auto* c = std::get_if<PartBoundedCut>(&f.operation))
+          return c->depth.is_expression();
+        return false;
+      });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_duplicate ? "11" : has_rotation ? "10" : has_primitive ? "9"
+      std::string(has_parameters || has_expression
+                      ? "12"
+                      : has_duplicate ? "11" : has_rotation ? "10" : has_primitive ? "9"
                                                       : has_bounded ? "8"
                                                       : has_selected ? "7"
                                                       : has_fillet ? "6" : "5") +
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
-      std::to_string(project.next_feature_id) + "\",\"features\":[";
+      std::to_string(project.next_feature_id) + "\"";
+  if (has_parameters) {
+    bytes += ",\"parameters\":[";
+    bool first_parameter = true;
+    for (const auto& parameter : project.part->parameters) {
+      if (!first_parameter) bytes += ',';
+      first_parameter = false;
+      bytes += "{\"name\":";
+      if (!append_json_string(bytes, parameter.name)) return std::nullopt;
+      bytes += ",\"expression\":";
+      if (!append_json_string(bytes, parameter.expression)) return std::nullopt;
+      bytes += '}';
+    }
+    bytes += ']';
+  }
+  bytes += ",\"features\":[";
   const bool writes_rotation = has_rotation || has_duplicate;
   const auto append_rotation = [&bytes](const std::array<double, 3>& rotation) {
     bytes += ",\"rotation\":[";
@@ -476,6 +560,14 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       bytes += *text;
     }
     bytes += ']';
+    return true;
+  };
+  const auto append_length = [](std::string& out, const Length& value) {
+    if (value.is_expression())
+      return append_json_string(out, value.expression());
+    const auto number = number_text(value.millimetres());
+    if (!number) return false;
+    out += *number;
     return true;
   };
   bool first = true;
@@ -490,18 +582,10 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (!nested || support.empty()) return std::nullopt;
       bytes += "sketch\",\"support\":" + support + ",\"sketch\":" + *nested + "}";
     } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
-      // Use the existing finite-number encoder, rather than locale-dependent IO.
-      const auto nested = encode_project({
-          std::get<PartSketch>(project.part->features.front().operation).sketch,
-          0, e->height});
-      if (!nested) return std::nullopt;
-      std::unique_ptr<yyjson_doc, decltype(&yyjson_doc_free)> doc(
-          yyjson_read(nested->data(), nested->size(), 0), yyjson_doc_free);
-      const auto height = dump(yyjson_obj_get(
-          yyjson_obj_get(yyjson_doc_get_root(doc.get()), "extrusion"), "height"));
-      if (!height) return std::nullopt;
       bytes += "extrusion\",\"source\":\"" + std::to_string(e->sketch) +
-               "\",\"height\":" + *height + "}";
+               "\",\"height\":";
+      if (!append_length(bytes, e->height)) return std::nullopt;
+      bytes += "}";
     } else if (const auto* fillet = std::get_if<PartFilletAllEdges>(&f.operation)) {
       char number[64];
       const auto result = std::to_chars(number, number + sizeof(number), fillet->radius);
@@ -532,12 +616,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       }
       bytes += "]}";
     } else if (const auto* cut = std::get_if<PartBoundedCut>(&f.operation)) {
-      char number[64];
-      const auto depth = std::to_chars(number, number + sizeof(number), cut->depth);
-      if (depth.ec != std::errc{}) return std::nullopt;
       bytes += "cut_depth\",\"source\":\"" + std::to_string(cut->sketch) +
                "\",\"body\":\"" + std::to_string(cut->body) +
-               "\",\"depth\":" + std::string(number, depth.ptr) + "}";
+               "\",\"depth\":";
+      if (!append_length(bytes, cut->depth)) return std::nullopt;
+      bytes += "}";
     } else if (const auto* cut = std::get_if<PartThroughCut>(&f.operation)) {
       bytes += "through_cut\",\"source\":\"" + std::to_string(cut->sketch) +
                "\",\"body\":\"" + std::to_string(cut->body) + "\"}";

@@ -9,6 +9,58 @@
 #include "sketch_controller.h"
 
 namespace {
+QString parameter_message(const sketchcad::ParameterFailure& failure) {
+  using E = sketchcad::ParameterError;
+  const QString name = QString::fromStdString(failure.name);
+  const QString reference = QString::fromStdString(failure.reference);
+  QString reason;
+  switch (failure.reason) {
+    case E::kInvalidName:
+      reason = QObject::tr("имя должно начинаться с латинской буквы или _ и содержать только буквы, цифры и _");
+      break;
+    case E::kDuplicateName:
+      reason = QObject::tr("параметр с таким именем уже есть");
+      break;
+    case E::kEmptyExpression:
+      reason = QObject::tr("пустое выражение");
+      break;
+    case E::kLimit:
+      reason = QObject::tr("превышен лимит параметров или длины выражения");
+      break;
+    case E::kSyntax:
+      reason = QObject::tr("ошибка в выражении");
+      break;
+    case E::kUnknownName:
+      reason = QObject::tr("неизвестное имя «%1»").arg(reference);
+      break;
+    case E::kCycle:
+      reason = QObject::tr("циклическая ссылка на «%1»").arg(reference);
+      break;
+    case E::kDivisionByZero:
+      reason = QObject::tr("деление на ноль");
+      break;
+    case E::kNotFinite:
+      reason = QObject::tr("результат не является конечным числом");
+      break;
+    case E::kNone:
+      break;
+  }
+  if (name.isEmpty())
+    return QObject::tr("Выражение размера: %1.").arg(reason);
+  return QObject::tr("Параметр «%1»: %2.").arg(name, reason);
+}
+
+std::optional<double> resolved_value(
+    const sketchcad::Length& value,
+    const std::vector<sketchcad::PartParameter>& parameters) {
+  const auto evaluated = sketchcad::evaluate_parameters(parameters);
+  const auto* values = std::get_if<sketchcad::ParameterValues>(&evaluated);
+  if (!values) return std::nullopt;
+  const auto resolved = value.resolve(*values);
+  if (const auto* number = std::get_if<double>(&resolved)) return *number;
+  return std::nullopt;
+}
+
 QString failure(sketchcad::ExtrusionError error) {
   using E = sketchcad::ExtrusionError;
   switch (error) {
@@ -237,6 +289,40 @@ bool PartController::begin_preview() {
   preview_fillet_ = false;
   previewing_ = true;
   input_height_ = document_.extrusion_height().value_or(10);
+  if (const auto part = document_.part_definition()) {
+    candidate_definition_ = *part;
+    const bool has_extrusion = std::any_of(
+        candidate_definition_->features.begin(),
+        candidate_definition_->features.end(),
+        [](const sketchcad::PartFeature& feature) {
+          return std::holds_alternative<sketchcad::PartExtrusion>(
+              feature.operation);
+        });
+    if (!has_extrusion) {
+      if (const auto id = document_.allocate_feature_id()) {
+        candidate_definition_->features.push_back(
+            {*id, sketchcad::PartExtrusion{
+                      candidate_definition_->features.front().id,
+                      input_height_}});
+      } else {
+        previewing_ = false;
+        publish();
+        emit changed();
+        return false;
+      }
+    }
+    error_.clear();
+    candidate_ = build(*candidate_definition_);
+    publish();
+    emit changed();
+    if (!candidate_) {
+      previewing_ = false;
+      publish();
+      emit changed();
+      return false;
+    }
+    return true;
+  }
   if (!preview_height(input_height_)) {
     previewing_ = false;
     publish();
@@ -246,29 +332,45 @@ bool PartController::begin_preview() {
   return true;
 }
 
-bool PartController::preview_height(double height) {
+bool PartController::preview_height(const QVariant& height) {
   if (!previewing_ || document_.revision() != preview_revision_ ||
       document_.gesture_active()) return false;
   if (preview_cut_ || preview_fillet_) return false;
-  input_height_ = height;
+  const auto length = parse_length(height);
+  if (!length) {
+    error_ = tr("Высота должна быть числом или формулой.");
+    emit changed();
+    return false;
+  }
   if (document_.part_definition()) {
     if (!candidate_definition_) candidate_definition_ = *document_.part_definition();
     if (!sketchcad::part_height(*candidate_definition_)) {
       const auto id = document_.allocate_feature_id();
       if (!id) return false;
       candidate_definition_->features.push_back({*id, sketchcad::PartExtrusion{
-          candidate_definition_->features.front().id, height}});
+          candidate_definition_->features.front().id, *length}});
     }
     for (auto& feature : candidate_definition_->features)
       if (auto* e = std::get_if<sketchcad::PartExtrusion>(&feature.operation))
-        e->height = height;
+        e->height = *length;
     error_.clear();
     candidate_ = build(*candidate_definition_);
+    if (candidate_) {
+      const auto resolved = sketchcad::part_height(*candidate_definition_);
+      if (resolved) input_height_ = *resolved;
+    }
     publish();
     emit changed();
     return candidate_.has_value();
   }
-  auto result = sketchcad::extrude(document_.sketch(), height);
+  if (length->is_expression()) {
+    error_ = tr("Выражения доступны в режиме «Деталь» после добавления параметров.");
+    emit changed();
+    return false;
+  }
+  const double value = length->millimetres();
+  input_height_ = value;
+  auto result = sketchcad::extrude(document_.sketch(), value);
   candidate_.reset();
   error_.clear();
   if (auto* solid = std::get_if<sketchcad::Extrusion>(&result)) candidate_ = std::move(*solid);
@@ -370,7 +472,10 @@ std::optional<sketchcad::Extrusion> PartController::build(
   auto result = sketchcad::rebuild_part(definition);
   if (auto* built = std::get_if<sketchcad::PartBuild>(&result)) return built->body;
   const auto& error = std::get<sketchcad::PartFailure>(result);
-  if (error.reason == sketchcad::PartError::kInvalidDepth)
+  if (error.reason == sketchcad::PartError::kInvalidParameter &&
+      error.parameter) {
+    error_ = parameter_message(*error.parameter);
+  } else if (error.reason == sketchcad::PartError::kInvalidDepth)
     error_ = tr("Глубина должна быть больше 0 и меньше толщины тела по выбранной опоре.");
   else if (error.extrusion_error)
     error_ = failure(*error.extrusion_error);
@@ -381,7 +486,16 @@ std::optional<sketchcad::Extrusion> PartController::build(
 }
 
 bool PartController::validate_part(const sketchcad::PartDefinition& definition) {
-  if (!sketchcad::part_height(definition)) return definition.features.size() == 1;
+  if (!sketchcad::valid_part_definition(definition)) {
+    build(definition);
+    if (error_.isEmpty())
+      error_ = tr("Параметры или выражения детали недопустимы.");
+    emit changed();
+    return false;
+  }
+  // A lone sketch (or a lone primitive) has no body to rebuild until the next
+  // preview; the same rule the part workspace always used.
+  if (definition.features.size() == 1) return true;
   const bool ok = build(definition).has_value();
   if (!ok) emit changed();
   return ok;
@@ -518,40 +632,64 @@ bool PartController::begin_cut(const QString& id) {
   return begin_cut_impl(id, std::nullopt);
 }
 
-bool PartController::begin_cut_depth(const QString& id, double depth) {
-  if (!std::isfinite(depth) || depth <= 1e-5 || depth > 1e6) {
-    error_ = tr("Глубина должна быть больше 0,00001 и не больше 1000000 мм.");
+bool PartController::begin_cut_depth(const QString& id, const QVariant& depth) {
+  const auto length = parse_length(depth);
+  if (!length) {
+    error_ = tr("Глубина должна быть числом или формулой.");
     emit changed();
     return false;
+  }
+  if (!length->is_expression()) {
+    const double value = length->millimetres();
+    if (!std::isfinite(value) || value <= 1e-5 || value > 1e6) {
+      error_ = tr("Глубина должна быть больше 0,00001 и не больше 1000000 мм.");
+      emit changed();
+      return false;
+    }
   }
   return begin_cut_impl(id, depth);
 }
 
-bool PartController::preview_cut_depth(double depth) {
+bool PartController::preview_cut_depth(const QVariant& depth) {
   if (!previewing_ || !preview_cut_ || !preview_bounded_cut_ ||
       !candidate_definition_ || document_.revision() != preview_revision_ ||
       document_.gesture_active()) return false;
-  if (!std::isfinite(depth) || depth <= 1e-5 || depth > 1e6) {
-    error_ = tr("Глубина должна быть больше 0,00001 и не больше 1000000 мм.");
+  const auto length = parse_length(depth);
+  if (!length) {
+    error_ = tr("Глубина должна быть числом или формулой.");
     candidate_.reset();
     publish();
     emit changed();
     return false;
   }
+  if (!length->is_expression()) {
+    const double value = length->millimetres();
+    if (!std::isfinite(value) || value <= 1e-5 || value > 1e6) {
+      error_ = tr("Глубина должна быть больше 0,00001 и не больше 1000000 мм.");
+      candidate_.reset();
+      publish();
+      emit changed();
+      return false;
+    }
+  }
   auto& operation = candidate_definition_->features.back().operation;
   auto* cut = std::get_if<sketchcad::PartBoundedCut>(&operation);
   if (!cut) return false;
-  cut->depth = depth;
-  input_cut_depth_ = depth;
+  cut->depth = *length;
   error_.clear();
   candidate_ = build(*candidate_definition_);
+  if (candidate_) {
+    if (const auto resolved =
+            resolved_value(cut->depth, candidate_definition_->parameters))
+      input_cut_depth_ = *resolved;
+  }
   publish();
   emit changed();
   return candidate_.has_value();
 }
 
 bool PartController::begin_cut_impl(const QString& id,
-                                    std::optional<double> depth) {
+                                    std::optional<QVariant> depth) {
   clear_selection_state();
   if (!document_.part_definition()) return false;
   bool valid = false;
@@ -570,8 +708,16 @@ bool PartController::begin_cut_impl(const QString& id,
   const auto feature = document_.allocate_feature_id();
   if (!feature) return false;
   if (depth) {
-    part.features.push_back({*feature, sketchcad::PartBoundedCut{source, tip, *depth}});
-    input_cut_depth_ = *depth;
+    const auto length = parse_length(*depth);
+    if (!length) {
+      error_ = tr("Глубина должна быть числом или формулой.");
+      emit changed();
+      return false;
+    }
+    part.features.push_back(
+        {*feature, sketchcad::PartBoundedCut{source, tip, *length}});
+    if (const auto resolved = resolved_value(*length, part.parameters))
+      input_cut_depth_ = *resolved;
   } else {
     part.features.push_back({*feature, sketchcad::PartThroughCut{source, tip}});
   }
@@ -602,6 +748,87 @@ bool PartController::remove_feature(const QString& id) {
   return true;
 }
 
+std::optional<sketchcad::Length> PartController::parse_length(
+    const QVariant& value) {
+  if (value.metaType().id() == QMetaType::QString)
+    return sketchcad::Length::from_text(value.toString().toStdString());
+  bool ok = false;
+  const double number = value.toDouble(&ok);
+  if (!ok || !std::isfinite(number)) return std::nullopt;
+  return sketchcad::Length(number);
+}
+
+QString PartController::length_text(
+    const sketchcad::Length& value,
+    const sketchcad::ParameterValues& parameters) {
+  const auto resolved = value.resolve(parameters);
+  if (const auto* number = std::get_if<double>(&resolved))
+    return QString::number(*number);
+  if (value.is_expression()) return QString::fromStdString(value.expression());
+  return QString::number(value.millimetres());
+}
+
+QVariantList PartController::parameters() const {
+  QVariantList rows;
+  const auto part = definition();
+  for (const auto& parameter : part.parameters) {
+    rows.push_back(QVariantMap{
+        {"name", QString::fromStdString(parameter.name)},
+        {"expression", QString::fromStdString(parameter.expression)}});
+  }
+  return rows;
+}
+
+bool PartController::set_parameter(const QString& name,
+                                   const QString& expression) {
+  clear_selection_state();
+  const std::string key = name.trimmed().toStdString();
+  if (key.empty()) {
+    error_ = tr("У параметра должно быть имя.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  auto part = definition();
+  if (!document_.part_definition() && !document_.extrusion_height())
+    part.features.resize(1);
+  const auto found =
+      std::find_if(part.parameters.begin(), part.parameters.end(),
+                   [&](const sketchcad::PartParameter& parameter) {
+                     return parameter.name == key;
+                   });
+  if (found == part.parameters.end()) {
+    part.parameters.push_back({key, expression.toStdString()});
+  } else {
+    found->expression = expression.toStdString();
+  }
+  if (!document_.set_part(std::move(part), "Parameter " + key)) return false;
+  clear_selection_state();
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::remove_parameter(const QString& name) {
+  if (!document_.part_definition()) return false;
+  clear_selection_state();
+  auto part = definition();
+  const std::string key = name.toStdString();
+  const auto found =
+      std::find_if(part.parameters.begin(), part.parameters.end(),
+                   [&](const sketchcad::PartParameter& parameter) {
+                     return parameter.name == key;
+                   });
+  if (found == part.parameters.end()) return false;
+  controller_.prepare_file_operation();
+  part.parameters.erase(found);
+  if (!document_.set_part(std::move(part), "Remove parameter " + key))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 QVariantList PartController::features() const {
   QVariantList rows;
   if (!has_extrusion() && !document_.part_definition()) {
@@ -611,6 +838,12 @@ QVariantList PartController::features() const {
     return rows;
   }
   const auto part = definition();
+  const auto evaluated = sketchcad::evaluate_parameters(part.parameters);
+  const sketchcad::ParameterValues no_parameters;
+  const auto& parameter_values =
+      std::holds_alternative<sketchcad::ParameterValues>(evaluated)
+          ? std::get<sketchcad::ParameterValues>(evaluated)
+          : no_parameters;
   int sketch_number = 0, cut_number = 0;
   for (const auto& f : part.features) {
     QString kind, title;
@@ -644,7 +877,8 @@ QVariantList PartController::features() const {
       }
     } else if (const auto* e = std::get_if<sketchcad::PartExtrusion>(&f.operation)) {
       kind = "extrusion";
-      title = tr("Выдавливание · %1 мм").arg(e->height);
+      title = tr("Выдавливание · %1 мм")
+                  .arg(length_text(e->height, parameter_values));
     } else if (const auto* fillet = std::get_if<sketchcad::PartFilletAllEdges>(&f.operation)) {
       kind = "fillet";
       title = tr("Скругление · R%1 мм").arg(fillet->radius);
@@ -655,7 +889,9 @@ QVariantList PartController::features() const {
                   .arg(fillet->edges.size());
     } else if (const auto* cut = std::get_if<sketchcad::PartBoundedCut>(&f.operation)) {
       kind = "cut";
-      title = tr("Вырез %1 · %2 мм").arg(++cut_number).arg(cut->depth);
+      title = tr("Вырез %1 · %2 мм")
+                  .arg(++cut_number)
+                  .arg(length_text(cut->depth, parameter_values));
     } else if (const auto* box =
                    std::get_if<sketchcad::PartBoxPrimitive>(&f.operation)) {
       kind = "primitive";

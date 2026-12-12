@@ -595,3 +595,75 @@ TEST(ProjectIo, VersionFiveRejectsIllegalSupportOrdering) {
       R"j({"id":"2","kind":"extrusion","source":"1","height":16})j");
   EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(extra)));
 }
+
+TEST(ProjectIo, ParameterRoundTripAtVersionTwelve) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, Length{std::string("h*2")}}}},
+      {{"h", "8"}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 16, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":12"), std::string::npos);
+  EXPECT_NE(encoded->find("\"parameters\":[{\"name\":\"h\",\"expression\":\"8\"}]"),
+            std::string::npos);
+  EXPECT_NE(encoded->find("\"height\":\"h*2\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, ParametersWithoutExpressionsStillUseVersionTwelve) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}},
+      {{"unused", "5"}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":12"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, LiteralPartKeepsPreParameterVersionAndNoParameters) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_EQ(encoded->find("\"parameters\""), std::string::npos);
+  EXPECT_EQ(encoded->find("\"version\":12"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, RejectsInvalidParameterJson) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, Length{std::string("h*2")}}}},
+      {{"h", "8"}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 16, part, 3});
+  ASSERT_TRUE(encoded);
+  const std::vector<std::string> bad = {
+      changed(*encoded, "\"name\":\"h\"", "\"name\":\"2h\""),
+      changed(*encoded, "\"name\":\"h\"", "\"name\":\"\""),
+      changed(*encoded, "\"expression\":\"8\"", "\"expression\":\"\""),
+      changed(*encoded, "\"expression\":\"8\"", "\"expression\":\"1/0\""),
+      changed(*encoded, "\"expression\":\"8\"", "\"expression\":8"),
+      changed(*encoded, "\"height\":\"h*2\"", "\"height\":true"),
+      changed(*encoded, "\"parameters\":[", "\"parameters\":{\"h\":8},\"extra\":[")};
+  for (const auto& value : bad)
+    EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(value)))
+        << value;
+}

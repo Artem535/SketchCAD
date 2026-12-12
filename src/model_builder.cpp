@@ -572,6 +572,14 @@ ModelObservation observe_model(
   ModelObservation result;
   result.structurally_valid = valid_part_definition(definition);
   result.geometry = std::move(geometry);
+  const auto parameter_values = evaluate_parameters(definition.parameters);
+  const auto resolved_length = [&](const Length& value) {
+    if (const auto* values = std::get_if<ParameterValues>(&parameter_values)) {
+      const auto resolved = value.resolve(*values);
+      if (const auto* number = std::get_if<double>(&resolved)) return *number;
+    }
+    return value.millimetres();
+  };
   for (const auto& feature : definition.features) {
     FeatureObservation row;
     row.id = feature.id;
@@ -597,7 +605,7 @@ ModelObservation observe_model(
     } else if (const auto* extrusion =
                    std::get_if<PartExtrusion>(&feature.operation)) {
       row.kind = "extrusion";
-      row.parameters["height"] = extrusion->height;
+      row.parameters["height"] = resolved_length(extrusion->height);
       result.tip = feature.id;
     } else if (const auto* cut =
                    std::get_if<PartThroughCut>(&feature.operation)) {
@@ -607,7 +615,7 @@ ModelObservation observe_model(
     } else if (const auto* cut =
                    std::get_if<PartBoundedCut>(&feature.operation)) {
       row.kind = "cut_depth";
-      row.parameters["depth"] = cut->depth;
+      row.parameters["depth"] = resolved_length(cut->depth);
       result.tip = feature.id;
     } else if (const auto* fillet =
                    std::get_if<PartFilletAllEdges>(&feature.operation)) {

@@ -256,8 +256,10 @@ void Document::set_part_validator(
 }
 
 bool Document::validate_part(const PartDefinition& definition) const {
-  return valid_part_definition(definition) &&
-         (!part_validator_ || part_validator_(definition));
+  // Ask the application validator first: it rebuilds the candidate and can
+  // explain a structural failure. The structural check still gates the command.
+  const bool accepted = !part_validator_ || part_validator_(definition);
+  return accepted && valid_part_definition(definition);
 }
 
 void Document::sync_active() {

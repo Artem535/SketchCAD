@@ -494,10 +494,14 @@ PartDefinition coat_last_order(const PartDefinition& definition) {
     ordered_features.push_back(std::move(copy));
     tip = feature.id;
   }
-  return PartDefinition{std::move(ordered_features)};
+  return PartDefinition{std::move(ordered_features), definition.parameters};
 }
 
 PartBuildResult rebuild_part(const PartDefinition& definition) {
+  const auto evaluated_parameters = evaluate_parameters(definition.parameters);
+  if (const auto* failed = std::get_if<ParameterFailure>(&evaluated_parameters))
+    return PartFailure{0, PartError::kInvalidParameter, std::nullopt, *failed};
+  const auto& parameter_values = std::get<ParameterValues>(evaluated_parameters);
   std::set<FeatureId> ids;
   for (const auto& feature : definition.features) {
     if (feature.id == 0 || !ids.insert(feature.id).second)
@@ -541,7 +545,12 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (source == sketches.end()) return fail(PartError::kInvalidReference);
         if (result.tip != 0 || source->second->support.is_body())
           return fail(PartError::kUnsupportedSequence);
-        auto candidate = extrude(source->second->sketch, extrusion->height);
+        const auto height = extrusion->height.resolve(parameter_values);
+        if (const auto* failed = std::get_if<ParameterFailure>(&height))
+          return PartFailure{feature.id, PartError::kInvalidParameter,
+                             std::nullopt, *failed};
+        auto candidate =
+            extrude(source->second->sketch, std::get<double>(height));
         if (const auto* error = std::get_if<ExtrusionError>(&candidate))
           return fail(PartError::kInvalidSketch, *error);
         auto placed = place_extrusion(std::get<Extrusion>(std::move(candidate)),
@@ -731,18 +740,22 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kUnsupportedSequence);
         const auto& frame = frames.at(cut->sketch);
         const auto& bounds = result.body.bounds;
+        const auto resolved_depth = cut->depth.resolve(parameter_values);
+        if (const auto* failed = std::get_if<ParameterFailure>(&resolved_depth))
+          return PartFailure{feature.id, PartError::kInvalidParameter,
+                             std::nullopt, *failed};
+        const double depth = std::get<double>(resolved_depth);
         const double extent =
             std::abs(frame.normal[0]) * (bounds[3] - bounds[0]) +
             std::abs(frame.normal[1]) * (bounds[4] - bounds[1]) +
             std::abs(frame.normal[2]) * (bounds[5] - bounds[2]);
-        if (!std::isfinite(cut->depth) || cut->depth <= 0 ||
-            !std::isfinite(extent) || cut->depth >= extent - 1e-6)
+        if (!std::isfinite(depth) || depth <= 0 ||
+            !std::isfinite(extent) || depth >= extent - 1e-6)
           return fail(PartError::kInvalidDepth);
         const auto unit = extrude(source->second->sketch, 1);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);
-        const auto tool = bounded_tool(std::get<Extrusion>(unit), frame,
-                                       cut->depth);
+        const auto tool = bounded_tool(std::get<Extrusion>(unit), frame, depth);
         if (tool.IsNull()) return fail(PartError::kKernelFailure);
         BRepAlgoAPI_Cut operation;
         operation.SetNonDestructive(true);

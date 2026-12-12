@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QVariant>
 #include <QVariantList>
 
 #include "sketchcad/document.h"
@@ -21,6 +22,7 @@ class PartController : public QObject {
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(QString active_sketch READ active_sketch NOTIFY changed)
   Q_PROPERTY(QVariantList features READ features NOTIFY changed)
+  Q_PROPERTY(QVariantList parameters READ parameters NOTIFY changed)
   Q_PROPERTY(QString preview_kind READ preview_kind NOTIFY changed)
   Q_PROPERTY(int selected_edge_count READ selected_edge_count NOTIFY changed)
   Q_PROPERTY(QVariantList selected_edges READ selected_edges NOTIFY changed)
@@ -38,6 +40,7 @@ class PartController : public QObject {
   QString error() const { return error_; }
   QString active_sketch() const { return QString::number(document_.active_sketch()); }
   QVariantList features() const;
+  QVariantList parameters() const;
   QString preview_kind() const {
     if (preview_ai_) return "ai";
     if (preview_fillet_) return "fillet";
@@ -52,8 +55,10 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_body_sketch(const QString& face);
   Q_INVOKABLE bool edit_sketch(const QString& id);
   Q_INVOKABLE bool begin_cut(const QString& id);
-  Q_INVOKABLE bool begin_cut_depth(const QString& id, double depth);
-  Q_INVOKABLE bool preview_cut_depth(double depth);
+  Q_INVOKABLE bool begin_cut_depth(const QString& id, const QVariant& depth);
+  Q_INVOKABLE bool preview_cut_depth(const QVariant& depth);
+  Q_INVOKABLE bool set_parameter(const QString& name, const QString& expression);
+  Q_INVOKABLE bool remove_parameter(const QString& name);
   Q_INVOKABLE bool remove_feature(const QString& id);
   Q_INVOKABLE bool begin_preview();
   Q_INVOKABLE bool begin_fillet(double radius);
@@ -65,7 +70,7 @@ class PartController : public QObject {
   bool begin_ai_preview(const sketchcad::PartDefinition& definition,
                         std::string label = "AI build");
   Q_INVOKABLE bool preview_fillet(double radius);
-  Q_INVOKABLE bool preview_height(double height);
+  Q_INVOKABLE bool preview_height(const QVariant& height);
   Q_INVOKABLE bool confirm();
   Q_INVOKABLE void cancel();
   Q_INVOKABLE bool remove();
@@ -78,7 +83,10 @@ class PartController : public QObject {
   bool validate_part(const sketchcad::PartDefinition&);
   std::optional<sketchcad::Extrusion> build(const sketchcad::PartDefinition&);
   sketchcad::PartDefinition definition() const;
-  bool begin_cut_impl(const QString& id, std::optional<double> depth);
+  bool begin_cut_impl(const QString& id, std::optional<QVariant> depth);
+  static std::optional<sketchcad::Length> parse_length(const QVariant& value);
+  static QString length_text(const sketchcad::Length& value,
+                             const sketchcad::ParameterValues& parameters);
   static std::optional<sketchcad::EdgeReference> parse_edge_reference(
       const QVariantList& values);
   void clear_selection_state();

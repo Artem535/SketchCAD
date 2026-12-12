@@ -2,10 +2,12 @@
 
 #include <array>
 #include <cstdint>
+#include <utility>
 #include <optional>
 #include <variant>
 #include <vector>
 
+#include "sketchcad/parameters.h"
 #include "sketchcad/sketch.h"
 #include "sketchcad/sketch_frame.h"
 
@@ -53,7 +55,7 @@ struct PartSketch {
 
 struct PartExtrusion {
   FeatureId sketch;
-  double height;
+  Length height;
   bool operator==(const PartExtrusion&) const = default;
 };
 
@@ -67,7 +69,7 @@ struct PartThroughCut {
 struct PartBoundedCut {
   FeatureId sketch;
   FeatureId body;
-  double depth;
+  Length depth;
   bool operator==(const PartBoundedCut&) const = default;
 };;
 
@@ -175,7 +177,13 @@ struct PartFeature {
 // Value definition only: no kernel objects, UI state or independent history.
 // Caller owns ID allocation and must retain IDs across parameter edits.
 struct PartDefinition {
+  PartDefinition() = default;
+  PartDefinition(std::vector<PartFeature> feature_list,
+                 std::vector<PartParameter> parameter_list = {})
+      : features(std::move(feature_list)),
+        parameters(std::move(parameter_list)) {}
   std::vector<PartFeature> features;
+  std::vector<PartParameter> parameters;
   bool operator==(const PartDefinition&) const = default;
 };
 

@@ -398,6 +398,97 @@ Rectangle {
     }
 
         Rectangle {
+            objectName: "parametersPanel"
+            visible: !part.previewing
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            implicitHeight: parametersColumn.implicitHeight + 24
+            radius: 8
+            color: pane.dark ? "#1e2d38" : "#f3f7fa"
+            border.color: pane.lineC
+            ColumnLayout {
+                id: parametersColumn
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                spacing: 8
+                Label {
+                    text: qsTr("Параметры")
+                    color: pane.inkC
+                    font.pixelSize: 16
+                    font.weight: Font.Medium
+                }
+                Label {
+                    visible: parameterRows.count === 0
+                    text: qsTr("Именованные значения в мм. Пример: h = 8, высота = h*2.")
+                    color: pane.mutedC
+                    font.pixelSize: 12
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    id: parameterRows
+                    model: part.parameters
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Label {
+                            text: modelData.name + " ="
+                            color: pane.inkC
+                            Layout.preferredWidth: 56
+                            elide: Text.ElideRight
+                        }
+                        TextField {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: modelData.expression
+                            inputMethodHints: Qt.ImhNoPredictiveText
+                            selectByMouse: true
+                            onEditingFinished: part.set_parameter(modelData.name, text)
+                        }
+                        Button {
+                            implicitWidth: 40
+                            implicitHeight: 36
+                            text: "✕"
+                            onClicked: part.remove_parameter(modelData.name)
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    TextField {
+                        id: newParameterName
+                        objectName: "newParameterName"
+                        Layout.preferredWidth: 72
+                        placeholderText: qsTr("имя")
+                        inputMethodHints: Qt.ImhNoPredictiveText
+                    }
+                    TextField {
+                        id: newParameterExpression
+                        objectName: "newParameterExpression"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        placeholderText: qsTr("выражение, мм")
+                        inputMethodHints: Qt.ImhNoPredictiveText
+                    }
+                    Button {
+                        objectName: "addParameter"
+                        implicitWidth: 40
+                        implicitHeight: 36
+                        text: "+"
+                        onClicked: {
+                            if (part.set_parameter(newParameterName.text, newParameterExpression.text)) {
+                                newParameterName.text = ""
+                                newParameterExpression.text = ""
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
             objectName: "constructionActions"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -526,13 +617,10 @@ Rectangle {
                 visible: part.previewing && part.preview_kind === "cut_depth"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                inputMethodHints: Qt.ImhNoPredictiveText
                 selectByMouse: true
                 text: "1"
-                onTextEdited: {
-                    const value = Number(text.replace(",", "."))
-                    if (!Number.isNaN(value)) part.preview_cut_depth(value)
-                }
+                onTextEdited: part.preview_cut_depth(text)
                 onAccepted: confirmCutDepth.clicked()
             }
             Label {
@@ -552,13 +640,10 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: "10"
-                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    inputMethodHints: Qt.ImhNoPredictiveText
                     selectByMouse: true
                     color: pane.inkC
-                    onTextEdited: {
-                        const value = Number(text.replace(",", "."))
-                        if (!Number.isNaN(value)) part.preview_height(value)
-                    }
+                    onTextEdited: part.preview_height(text)
                     onAccepted: part.previewing && part.can_confirm ? confirmExtrusion.clicked()
                                                                     : changeHeight.clicked()
                 }

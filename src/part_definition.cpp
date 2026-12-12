@@ -12,6 +12,17 @@
 namespace sketchcad {
 bool valid_part_definition(const PartDefinition& definition) {
   if (definition.features.empty()) return false;
+  const auto evaluated = evaluate_parameters(definition.parameters);
+  if (!std::holds_alternative<ParameterValues>(evaluated)) return false;
+  const auto& parameter_values = std::get<ParameterValues>(evaluated);
+  const auto resolved = [&](const Length& value) {
+    const auto result = value.resolve(parameter_values);
+    if (const auto* number = std::get_if<double>(&result)) return *number;
+    return 0.0;
+  };
+  const auto resolvable = [&](const Length& value) {
+    return std::holds_alternative<double>(value.resolve(parameter_values));
+  };
   std::set<FeatureId> ids;
   std::map<FeatureId, const PartSketch*> sketches;
   FeatureId tip = 0;
@@ -68,7 +79,8 @@ bool valid_part_definition(const PartDefinition& definition) {
       const auto it = sketches.find(e->sketch);
       if (first || tip || it == sketches.end() || it->second->support.is_body() ||
           e->sketch != definition.features.front().id ||
-          !valid_extrusion_height(e->height) || !profile(it->second->sketch))
+          !resolvable(e->height) || !valid_extrusion_height(resolved(e->height)) ||
+          !profile(it->second->sketch))
         return false;
       tip = f.id;
       tip_duplicable = false;
@@ -92,7 +104,8 @@ bool valid_part_definition(const PartDefinition& definition) {
       const auto it = sketches.find(c->sketch);
       if (!tip || c->body != tip || it == sketches.end() ||
           !it->second->support.is_body() || it->second->support.support != c->body ||
-          !valid_extrusion_height(c->depth) || !profile(it->second->sketch))
+          !resolvable(c->depth) || !valid_extrusion_height(resolved(c->depth)) ||
+          !profile(it->second->sketch))
         return false;
       tip = f.id;
       tip_duplicable = false;
@@ -193,8 +206,16 @@ bool valid_part_definition(const PartDefinition& definition) {
 }
 
 std::optional<double> part_height(const PartDefinition& definition) {
-  for (const auto& f : definition.features)
-    if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) return e->height;
+  const auto evaluated = evaluate_parameters(definition.parameters);
+  if (!std::holds_alternative<ParameterValues>(evaluated)) return std::nullopt;
+  const auto& parameter_values = std::get<ParameterValues>(evaluated);
+  for (const auto& f : definition.features) {
+    if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
+      const auto height = e->height.resolve(parameter_values);
+      if (const auto* number = std::get_if<double>(&height)) return *number;
+      return std::nullopt;
+    }
+  }
   return std::nullopt;
 }
 }  // namespace sketchcad

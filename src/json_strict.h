@@ -54,7 +54,8 @@ enum class Type {
   kInteger,
   kObject,
   kArray,
-  kNullableObject
+  kNullableObject,
+  kStringOrNumber
 };
 using Field = std::pair<std::string_view, Type>;
 inline bool shape(yyjson_val* v, std::initializer_list<Field> fields) {
@@ -84,6 +85,11 @@ inline bool shape(yyjson_val* v, std::initializer_list<Field> fields) {
         break;
       case Type::kNullableObject:
         if (!yyjson_is_null(value) && !yyjson_is_obj(value)) return false;
+        break;
+      case Type::kStringOrNumber:
+        if (!yyjson_is_str(value) &&
+            (!yyjson_is_num(value) || !std::isfinite(yyjson_get_num(value))))
+          return false;
         break;
     }
   }

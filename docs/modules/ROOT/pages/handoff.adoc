@@ -100,6 +100,17 @@ few-shot примеров с выборкой по тегам запроса и 
 Контракт:
 xref:sketch-splines.adoc[].
 
+12 декабря добавлены именованные параметры и формулы (#107): ядро
+`parameters.h`/`parameters.cpp` вычисляет таблицу без Qt и OCCT (ссылки вперёд,
+циклы, деление на ноль, неконечные значения, лимиты), `PartExtrusion.height` и
+`PartBoundedCut.depth` хранят `Length` (литерал или выражение), формат проекта
+v12 пишется только при наличии параметров/выражений, в режиме «Деталь» есть
+блок «Параметры» и выражения в полях высоты и глубины. Контракт:
+xref:part-parameters.adoc[]. Проверки: Release+Qt+OCCT 465/465
+(`build/param-ctest.log`), core-only 389/389 (`build/param-core-ctest.log`),
+Debug/Werror сборка (`build/param-werror-build.log`); это desktop, не Android.
+Остальные поля операций и размеры эскиза пока принимают только литералы.
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),

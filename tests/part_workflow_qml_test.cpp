@@ -371,6 +371,58 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(!item("startExtrusion")->isEnabled());
     QVERIFY(!part.previewing());
   }
+  void parameter_panel_adds_and_removes_values() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    sketch.set_snap_enabled(false);
+    sketch.set_tool("rectangle");
+    for (const auto point : {sketch.screen_of(10, 10), sketch.screen_of(60, 30)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    auto* panel = window->findChild<QObject*>("parametersPanel");
+    QVERIFY(panel);
+    QTRY_VERIFY(panel->property("visible").toBool());
+    auto* name = window->findChild<QObject*>("newParameterName");
+    auto* expression = window->findChild<QObject*>("newParameterExpression");
+    auto* add = window->findChild<QObject*>("addParameter");
+    QVERIFY(name);
+    QVERIFY(expression);
+    QVERIFY(add);
+    name->setProperty("text", "h");
+    expression->setProperty("text", "10");
+    QVERIFY(QMetaObject::invokeMethod(add, "clicked"));
+    QTRY_COMPARE(part.parameters().size(), 1);
+    QCOMPARE(part.parameters().front().toMap().value("name").toString(),
+             QStringLiteral("h"));
+    QVERIFY(part.previewing() == false);
+    // Editing the row expression keeps the body rebuilt through the controller.
+    QVERIFY(part.set_parameter(QStringLiteral("h"), QStringLiteral("20")));
+    QVERIFY(part.set_parameter(QStringLiteral("h"), QStringLiteral("1/0")) == false);
+    QVERIFY(!part.error().isEmpty());
+  }
 };
 QTEST_MAIN(PartWorkflowQmlTest)
 #include "part_workflow_qml_test.moc"

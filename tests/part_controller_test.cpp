@@ -49,6 +49,27 @@ class PartControllerTest : public QObject {
     QVERIFY(reopened_part.add_top_sketch());
     QVERIFY(reopened_part.active_sketch().toULongLong() > consumed);
   }
+  void parameters_rebuild_part_and_reject_invalid_edits() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    QVERIFY(part.set_parameter(QStringLiteral("h"), QStringLiteral("10")));
+    QCOMPARE(part.parameters().size(), 1);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(QStringLiteral("h*2")));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
+    QVERIFY(part.set_parameter(QStringLiteral("h"), QStringLiteral("5")));
+    QVERIFY(std::abs(part.volume() - 1000 * 10) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
+    QVERIFY(!part.set_parameter(QStringLiteral("h"), QStringLiteral("1/0")));
+    QVERIFY(!part.error().isEmpty());
+    QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
+    QVERIFY(!part.remove_parameter(QStringLiteral("h")));
+  }
   void chain_cut_history_save_and_reopen() {
     SketchController sketch;
     PartController part(sketch);

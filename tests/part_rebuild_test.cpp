@@ -432,6 +432,52 @@ TEST(PartRebuild, BoundedTopCutRemovesExactVolumeAndTracksResize) {
   }
 }
 
+TEST(PartRebuild, ParameterDrivenHeightRebuildsAndRollsBack) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, Length{std::string("h*2")}}}},
+      {{"h", "8"}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 60 * 40 * 16, 1e-4);
+  auto& height = part.parameters.front();
+  height.expression = "10";
+  ASSERT_FALSE(model.update(part));
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 60 * 40 * 20, 1e-4);
+  const auto* last_good = model.snapshot();
+  height.expression = "missing";
+  const auto failure = model.update(part);
+  ASSERT_TRUE(failure);
+  EXPECT_EQ(failure->reason, PartError::kInvalidParameter);
+  ASSERT_TRUE(failure->parameter);
+  EXPECT_EQ(failure->parameter->reason, ParameterError::kUnknownName);
+  EXPECT_EQ(model.snapshot(), last_good);
+}
+
+TEST(PartRebuild, ParameterDrivenPocketDepthRebuildsAndRejectsInvalidDepth) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 16}},
+       {3, PartSketch{circle(), SketchSupport::body(2, BodyFace::kTop)}},
+       {4, PartBoundedCut{3, 2, Length{std::string("d")}}}},
+      {{"d", "2"}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  const double base = 60 * 40 * 16;
+  const double pocket = 36 * std::numbers::pi_v<double>;
+  EXPECT_NEAR(model.snapshot()->build.body.volume, base - pocket * 2, 1e-4);
+  auto& depth = part.parameters.front();
+  depth.expression = "3";
+  ASSERT_FALSE(model.update(part));
+  EXPECT_NEAR(model.snapshot()->build.body.volume, base - pocket * 3, 1e-4);
+  depth.expression = "-1";
+  const auto failure = model.update(part);
+  ASSERT_TRUE(failure);
+  EXPECT_EQ(failure->reason, PartError::kInvalidDepth);
+}
+
 TEST(PartRebuild, BoundedSidePocketUsesInwardSupportNormal) {
   PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
                        {2, PartExtrusion{1, 16}},
