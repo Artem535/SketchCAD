@@ -1,5 +1,6 @@
 #include "sketchcad/sketch.h"
 
+#include "sketchcad/parameters.h"
 #include "sketchcad/spline.h"
 
 #include <algorithm>
@@ -663,12 +664,14 @@ bool Sketch::circle_to_arc(EntityId id, double start, double sweep) {
                          circle->construction};
   return true;
 }
-bool Sketch::set_dimension(EntityId id, double value) {
+bool Sketch::set_dimension(EntityId id, double value, std::string expression) {
   auto it = constraints_.find(id);
   if (it == constraints_.end() || !is_dimension(it->second.kind) ||
-      it->second.reference || !valid_dimension(it->second, value))
+      it->second.reference || !valid_dimension(it->second, value) ||
+      expression.size() > kParameterMaxExpressionLength)
     return false;
   it->second.value = value;
+  it->second.expression = std::move(expression);
   return true;
 }
 bool Sketch::set_dimension_placement(

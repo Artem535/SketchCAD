@@ -11,6 +11,8 @@
 
 #include "project_file.h"
 #include "project_session.h"
+#include "sketchcad/constraint.h"
+#include "sketchcad/solver.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
 
@@ -69,6 +71,75 @@ class PartControllerTest : public QObject {
     QVERIFY(!part.error().isEmpty());
     QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
     QVERIFY(!part.remove_parameter(QStringLiteral("h")));
+  }
+  void parameter_drives_a_sketch_dimension() {
+    SketchController sketch;
+    PartController part(sketch);
+    sketch.set_auto_dimensions(false);
+    rectangle(sketch);
+    const auto& drawn = sketch.document().sketch();
+    std::vector<sketchcad::EntityId> lines;
+    for (const auto& [id, entity] : drawn.entities())
+      if (std::holds_alternative<sketchcad::SketchLine>(entity))
+        lines.push_back(id);
+    QCOMPARE(lines.size(), std::size_t(4));
+    QVERIFY(sketch.document().execute(
+        "Constrain", [&](sketchcad::Sketch& s) {
+          const auto position = [&](sketchcad::EntityId point) {
+            return std::get<sketchcad::SketchPoint>(s.entities().at(point))
+                .position;
+          };
+          for (const auto id : lines) {
+            const auto& line =
+                std::get<sketchcad::SketchLine>(s.entities().at(id));
+            const auto start = position(line.start);
+            const auto end = position(line.end);
+            const auto kind = std::abs(start.y - end.y) < 1e-9
+                                  ? sketchcad::ConstraintKind::kHorizontal
+                                  : sketchcad::ConstraintKind::kVertical;
+            if (!s.add_constraint(kind, id, 0)) return false;
+          }
+          return true;
+        }));
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(10));
+    QVERIFY(part.confirm());
+    sketchcad::EntityId width_line = 0;
+    sketchcad::EntityId side_line = 0;
+    for (const auto id : lines) {
+      const auto& line = std::get<sketchcad::SketchLine>(
+          sketch.document().sketch().entities().at(id));
+      const auto& start = std::get<sketchcad::SketchPoint>(
+          sketch.document().sketch().entities().at(line.start)).position;
+      const auto& end = std::get<sketchcad::SketchPoint>(
+          sketch.document().sketch().entities().at(line.end)).position;
+      if (std::abs(start.y - end.y) < 1e-9 && !width_line) width_line = id;
+      if (std::abs(start.x - end.x) < 1e-9 && !side_line) side_line = id;
+    }
+    QVERIFY(width_line);
+    QVERIFY(side_line);
+    const auto width_dimension =
+        sketch.add_dimension(QStringLiteral("length"), width_line, 0);
+    QVERIFY(width_dimension != 0);
+    QVERIFY(sketch.add_dimension(QStringLiteral("length"), side_line, 0) != 0);
+    QVERIFY(part.set_parameter(QStringLiteral("w"), QStringLiteral("50")));
+    QVERIFY(sketch.set_dimension_expression(width_dimension,
+                                            QStringLiteral("w")));
+    QVERIFY(std::abs(part.volume() - 50 * 20 * 10) < 1e-4);
+    QVERIFY(part.set_parameter(QStringLiteral("w"), QStringLiteral("120")));
+    QVERIFY(std::abs(part.volume() - 120 * 20 * 10) < 1e-4);
+    const auto width = sketchcad::measure(sketch.document().sketch(),
+                                          sketchcad::ConstraintKind::kLength,
+                                          width_line);
+    QVERIFY(width);
+    QVERIFY(std::abs(*width - 120) < 1e-6);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - 50 * 20 * 10) < 1e-4);
+    QVERIFY(sketch.set_dimension(width_dimension, 70));
+    QVERIFY(
+        sketch.document().sketch().constraint(width_dimension)->expression.empty());
+    QVERIFY(part.set_parameter(QStringLiteral("w"), QStringLiteral("10")));
+    QVERIFY(std::abs(part.volume() - 70 * 20 * 10) < 1e-4);
   }
   void chain_cut_history_save_and_reopen() {
     SketchController sketch;

@@ -57,6 +57,8 @@ class SketchController : public QObject {
   Q_PROPERTY(QString fillet_step READ fillet_step NOTIFY changed)
   Q_PROPERTY(QVariantMap chamfer_handle READ chamfer_handle NOTIFY changed)
   Q_PROPERTY(QString message READ message NOTIFY changed)
+  // True in part mode, where sketch dimensions may reference part parameters.
+  Q_PROPERTY(bool formula_available READ formula_available NOTIFY changed)
   Q_PROPERTY(double scale READ scale NOTIFY changed)
   // Reference image underlay (tracing aid, not part of the document).
   Q_PROPERTY(QString reference_image READ reference_image NOTIFY
@@ -125,6 +127,7 @@ class SketchController : public QObject {
   explicit SketchController(QObject* parent = nullptr);
 
   const sketchcad::Document& document() const { return document_; }
+  sketchcad::Document& document() { return document_; }
   const sketchcad::ProfileAnalysis& profile_analysis() const {
     return profile_analysis_;
   }
@@ -165,6 +168,9 @@ class SketchController : public QObject {
   QVariantMap chamfer_handle() const;
   // Translation key of the last rejected action, empty when none.
   QString message() const { return message_; }
+  bool formula_available() const {
+    return document_.part_definition().has_value();
+  }
   double scale() const { return view_.scale(); }
   QString reference_image() const { return reference_image_; }
   bool has_reference() const { return !reference_image_.isEmpty(); }
@@ -237,6 +243,10 @@ class SketchController : public QObject {
                                        qulonglong second = 0);
   // Angles in degrees. False with a message key when rejected.
   Q_INVOKABLE bool set_dimension(qulonglong id, double value);
+  // Binds a driving dimension to a part-parameter formula (degrees for an
+  // angle). An empty formula keeps the current value and clears the binding.
+  Q_INVOKABLE bool set_dimension_expression(qulonglong id,
+                                            const QString& expression);
   // Creates the constraint or dimension `key` on the selection; 0 when it is
   // not applicable (message invalid_action) or rejected.
   Q_INVOKABLE qulonglong apply(const QString& key);

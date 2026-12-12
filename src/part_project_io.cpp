@@ -190,7 +190,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       auto* nested = yyjson_obj_get(f, "sketch");
       auto* nested_version = yyjson_obj_get(nested, "version");
       if (!yyjson_is_uint(nested_version) || yyjson_get_uint(nested_version) < 1 ||
-          yyjson_get_uint(nested_version) > 2) return invalid;
+          yyjson_get_uint(nested_version) > 4) return invalid;
       records += yyjson_arr_size(yyjson_obj_get(nested, "entities")) +
                  yyjson_arr_size(yyjson_obj_get(nested, "constraints"));
       if (records > kProjectMaxRecords) return ProjectError::kTooLarge;

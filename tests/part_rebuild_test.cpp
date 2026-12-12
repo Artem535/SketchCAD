@@ -1,5 +1,7 @@
 #include "sketchcad/part_rebuild.h"
 
+#include "sketchcad/dimension_parameters.h"
+
 #include <gtest/gtest.h>
 
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -492,6 +494,50 @@ TEST(PartRebuild, BoundedSidePocketUsesInwardSupportNormal) {
   EXPECT_EQ(classifier.State(), TopAbs_OUT);
   classifier.Perform(gp_Pnt(54, 20, 8), 1e-7);
   EXPECT_EQ(classifier.State(), TopAbs_IN);
+}
+
+
+TEST(PartRebuild, WidthDimensionFromParameterRebuildsVolume) {
+  Sketch sketch;
+  const auto polyline = sketch.create_rectangle({0, 0}, 60, 40);
+  ASSERT_TRUE(polyline);
+  ASSERT_TRUE(sketch.add_constraint(ConstraintKind::kHorizontal,
+                                    polyline->lines[0]));
+  ASSERT_TRUE(sketch.add_constraint(ConstraintKind::kVertical,
+                                    polyline->lines[1]));
+  ASSERT_TRUE(sketch.add_constraint(ConstraintKind::kHorizontal,
+                                    polyline->lines[2]));
+  ASSERT_TRUE(sketch.add_constraint(ConstraintKind::kVertical,
+                                    polyline->lines[3]));
+  const auto line = polyline->lines[0];
+  const auto width = measure(sketch, ConstraintKind::kLength, line);
+  ASSERT_TRUE(width);
+  const auto dimension = sketch.add_dimension(
+      ConstraintKind::kLength, line, 0, *width);
+  ASSERT_TRUE(dimension);
+  const auto height = measure(sketch, ConstraintKind::kLength,
+                              polyline->lines[1]);
+  ASSERT_TRUE(height);
+  const auto height_dimension = sketch.add_dimension(
+      ConstraintKind::kLength, polyline->lines[1], 0, *height);
+  ASSERT_TRUE(height_dimension);
+  ASSERT_TRUE(sketch.set_dimension(*dimension, *width, std::string("w")));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10}}},
+      {{"w", "60"}}};
+  auto resolved = resolve_part_dimensions(part);
+  ASSERT_TRUE(std::holds_alternative<PartDefinition>(resolved));
+  const auto first = rebuild_part(std::get<PartDefinition>(resolved));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(first));
+  EXPECT_NEAR(std::get<PartBuild>(first).body.volume, 60 * 40 * 10, 1e-4);
+
+  part.parameters.front().expression = "80";
+  resolved = resolve_part_dimensions(part);
+  ASSERT_TRUE(std::holds_alternative<PartDefinition>(resolved));
+  const auto second = rebuild_part(std::get<PartDefinition>(resolved));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(second));
+  EXPECT_NEAR(std::get<PartBuild>(second).body.volume, 80 * 40 * 10, 1e-4);
 }
 
 }  // namespace

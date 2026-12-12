@@ -59,6 +59,7 @@
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 ** xref:part-primitives.adoc[Solid primitives and booleans]
 ** xref:part-parameters.adoc[Named parameters and formulas]
+** xref:dimension-parameters.adoc[Parameter-driven sketch dimensions]
 ** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]
 
 * Project files

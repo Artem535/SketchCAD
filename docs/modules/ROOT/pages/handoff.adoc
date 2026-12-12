@@ -109,7 +109,17 @@ v12 пишется только при наличии параметров/вы�
 xref:part-parameters.adoc[]. Проверки: Release+Qt+OCCT 465/465
 (`build/param-ctest.log`), core-only 389/389 (`build/param-core-ctest.log`),
 Debug/Werror сборка (`build/param-werror-build.log`); это desktop, не Android.
-Остальные поля операций и размеры эскиза пока принимают только литералы.
+Остальные поля операций пока принимают только литералы.
+
+12 декабря добавлены формулы в ведущих размерах эскиза (#108): `Constraint`
+получает `expression`, `Sketch::set_dimension` принимает формулу и очищает её
+при числовом вводе, `resolve_part_dimensions` пересчитывает формулы и
+перерешает затронутые эскизы при смене параметра, формат эскиза v4 хранит
+`expression`, в редакторе размера появилось поле «Формула». Контракт:
+xref:dimension-parameters.adoc[]. Проверки: Release+Qt+OCCT 473/473
+(`build/dim-param-ctest.log`), core-only 396/396
+(`build/dim-param-core-ctest.log`), Debug/Werror
+(`build/dim-param-werror.log`); это desktop, не Android.
 
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace sketchcad {
 using EntityId = std::uint64_t;
@@ -69,6 +70,10 @@ struct Constraint {
   std::optional<DimensionPlacement> placement;
   // Reference dimension (U10): shown, never solved.
   bool reference = false;
+  // Driving dimension formula over part parameters (R10-PARAM); empty means
+  // the stored `value` is literal. `value` always holds the last resolved
+  // number so the solver and diagnostics stay numeric.
+  std::string expression;
   bool operator==(const Constraint&) const = default;
 };
 }  // namespace sketchcad

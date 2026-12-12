@@ -667,3 +667,75 @@ TEST(ProjectIo, RejectsInvalidParameterJson) {
     EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(value)))
         << value;
 }
+
+TEST(ProjectIo, SketchDimensionExpressionRoundTripsAtVersionFour) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  EntityId line = 0;
+  for (const auto& [id, entity] : sketch.entities())
+    if (std::holds_alternative<SketchLine>(entity) && !line) line = id;
+  ASSERT_NE(line, 0u);
+  const auto width = measure(sketch, ConstraintKind::kLength, line);
+  ASSERT_TRUE(width);
+  const auto dimension =
+      sketch.add_dimension(ConstraintKind::kLength, line, 0, *width);
+  ASSERT_TRUE(dimension);
+  ASSERT_TRUE(sketch.set_dimension(*dimension, *width, std::string("w")));
+  const auto encoded = encode_project(ProjectData{sketch, 0});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":4"), std::string::npos);
+  EXPECT_NE(encoded->find("\"expression\":\"w\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& restored = std::get<ProjectData>(decoded).sketch;
+  ASSERT_TRUE(restored.constraint(*dimension));
+  EXPECT_EQ(restored.constraint(*dimension)->expression, "w");
+}
+
+TEST(ProjectIo, PartDimensionExpressionRoundTripsAtVersionTwelve) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  EntityId line = 0;
+  for (const auto& [id, entity] : sketch.entities())
+    if (std::holds_alternative<SketchLine>(entity) && !line) line = id;
+  ASSERT_NE(line, 0u);
+  const auto width = measure(sketch, ConstraintKind::kLength, line);
+  ASSERT_TRUE(width);
+  const auto dimension =
+      sketch.add_dimension(ConstraintKind::kLength, line, 0, *width);
+  ASSERT_TRUE(dimension);
+  ASSERT_TRUE(sketch.set_dimension(*dimension, *width, std::string("w")));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}},
+                      {{"w", "20"}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":12"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, RejectsStaleDimensionExpressionValue) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  EntityId line = 0;
+  for (const auto& [id, entity] : sketch.entities())
+    if (std::holds_alternative<SketchLine>(entity) && !line) line = id;
+  ASSERT_NE(line, 0u);
+  const auto width = measure(sketch, ConstraintKind::kLength, line);
+  ASSERT_TRUE(width);
+  const auto dimension =
+      sketch.add_dimension(ConstraintKind::kLength, line, 0, *width);
+  ASSERT_TRUE(dimension);
+  ASSERT_TRUE(sketch.set_dimension(*dimension, *width, std::string("w")));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}},
+                      {{"w", "20"}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 3});
+  ASSERT_TRUE(encoded);
+  const auto stale = changed(*encoded, "\"value\":20", "\"value\":10");
+  EXPECT_NE(stale, *encoded);
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(stale)));
+}

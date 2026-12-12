@@ -423,6 +423,70 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(part.set_parameter(QStringLiteral("h"), QStringLiteral("1/0")) == false);
     QVERIFY(!part.error().isEmpty());
   }
+  void dimension_formula_editor_binds_parameter() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    sketch.set_auto_dimensions(false);
+    sketch.set_snap_enabled(false);
+    sketch.set_tool("rectangle");
+    for (const auto point : {sketch.screen_of(10, 10), sketch.screen_of(60, 30)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(10));
+    QVERIFY(part.confirm());
+    sketchcad::EntityId line = 0;
+    for (const auto& [id, entity] : sketch.document().sketch().entities())
+      if (std::holds_alternative<sketchcad::SketchLine>(entity) && !line)
+        line = id;
+    QVERIFY(line);
+    const auto dimension =
+        sketch.add_dimension(QStringLiteral("length"), line, 0);
+    QVERIFY(dimension != 0);
+    QVERIFY(part.set_parameter(QStringLiteral("w"), QStringLiteral("50")));
+    auto* editor = window->findChild<QObject*>("dimensionEditorPopup");
+    QVERIFY(editor);
+    QVERIFY(QMetaObject::invokeMethod(
+        editor, "edit", Q_ARG(QVariant, QVariant::fromValue<qulonglong>(dimension))));
+    QTRY_VERIFY(editor->property("visible").toBool());
+    auto* formula = window->findChild<QObject*>("dimensionFormula");
+    QVERIFY(formula);
+    QVERIFY(formula->property("visible").toBool());
+    QVERIFY(formula->property("text").toString().isEmpty());
+    editor->setProperty("expression", QStringLiteral("w"));
+    QVERIFY(QMetaObject::invokeMethod(editor, "accept"));
+    QTRY_VERIFY(!editor->property("visible").toBool());
+    const auto constraint = sketch.document().sketch().constraint(dimension);
+    QVERIFY(constraint);
+    QCOMPARE(QString::fromStdString(constraint->expression), QStringLiteral("w"));
+    QVERIFY(part.set_parameter(QStringLiteral("w"), QStringLiteral("120")));
+    const auto width = sketchcad::measure(sketch.document().sketch(),
+                                          sketchcad::ConstraintKind::kLength,
+                                          line);
+    QVERIFY(width);
+    QVERIFY(std::abs(*width - 120) < 1e-6);
+  }
 };
 QTEST_MAIN(PartWorkflowQmlTest)
 #include "part_workflow_qml_test.moc"

@@ -246,6 +246,8 @@ ApplicationWindow {
         case "degenerate": return qsTr("Ограничение схлопывает геометрию — изменение отменено")
         case "invalid_action": return qsTr("Ограничение не подходит к выбранным объектам")
         case "invalid_dimension": return qsTr("Размер не подходит к выбранным объектам")
+        case "invalid_expression": return qsTr("Формула недопустима: проверьте имена параметров и синтаксис")
+        case "expression_needs_part": return qsTr("Формулы размеров доступны в режиме «Деталь» с параметрами")
         case "merge_nothing": return qsTr("Нет вершин ближе заданного допуска")
         case "merge_collapsed": return qsTr("Есть короткое ребро. Для его удаления включите «Схлопывать короткие рёбра» или уменьшите допуск.")
         case "fillet_pick_line": return qsTr("Выберите другой отрезок")
@@ -959,6 +961,7 @@ ApplicationWindow {
 
     DimensionEditor {
         id: editor
+        objectName: "dimensionEditorPopup"
         controller: sketch
         theme: theme
         helpPopup: helpPopup

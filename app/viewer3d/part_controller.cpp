@@ -5,6 +5,8 @@
 #include <optional>
 #include <utility>
 
+#include "sketchcad/dimension_parameters.h"
+
 #include "cad_view.h"
 #include "sketch_controller.h"
 
@@ -48,6 +50,19 @@ QString parameter_message(const sketchcad::ParameterFailure& failure) {
   if (name.isEmpty())
     return QObject::tr("Выражение размера: %1.").arg(reason);
   return QObject::tr("Параметр «%1»: %2.").arg(name, reason);
+}
+
+QString dimension_failure_message(
+    const sketchcad::DimensionParameterFailure& failure) {
+  if (failure.parameter.reason != sketchcad::ParameterError::kNone)
+    return parameter_message(failure.parameter);
+  if (failure.invalid_value)
+    return QObject::tr("Формула даёт недопустимое значение размера.");
+  if (failure.solve_failed)
+    return QObject::tr(
+        "После изменения параметров размеры эскиза не удаётся выполнить. "
+        "Проверьте размеры и связи.");
+  return QObject::tr("Не удалось применить формулы размеров.");
 }
 
 std::optional<double> resolved_value(
@@ -802,7 +817,17 @@ bool PartController::set_parameter(const QString& name,
   } else {
     found->expression = expression.toStdString();
   }
-  if (!document_.set_part(std::move(part), "Parameter " + key)) return false;
+  const auto resolved = sketchcad::resolve_part_dimensions(part);
+  if (const auto* failure =
+          std::get_if<sketchcad::DimensionParameterFailure>(&resolved)) {
+    error_ = dimension_failure_message(*failure);
+    emit changed();
+    return false;
+  }
+  if (!document_.set_part(
+          std::get<sketchcad::PartDefinition>(std::move(resolved)),
+          "Parameter " + key))
+    return false;
   clear_selection_state();
   revision_seen_.reset();
   notify_document();

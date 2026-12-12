@@ -3,12 +3,14 @@
 #include "sketchcad/spline.h"
 
 #include "sketchcad/dimension_layout.h"
+#include "sketchcad/parameters.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
 #include <utility>
+#include <variant>
 
 using sketchcad::Entity;
 using sketchcad::EntityId;
@@ -744,6 +746,7 @@ QVariantList SketchController::dimensions() const {
           {"value", angle ? c.value / kDegree : c.value},
           {"placed", c.placement.has_value()},
           {"reference", c.reference},
+          {"expression", QString::fromStdString(c.expression)},
       });
     }
   }
@@ -777,6 +780,56 @@ qulonglong SketchController::add_dimension(const QString& name,
   refresh_scene();
   emit changed();
   return ok ? *id : 0;
+}
+
+bool SketchController::set_dimension_expression(qulonglong id,
+                                                const QString& expression) {
+  const auto c = document_.sketch().constraint(id);
+  bool ok = false;
+  if (!c || !sketchcad::is_dimension(c->kind) || c->reference) {
+    message_ = QStringLiteral("invalid_dimension");
+  } else if (!formula_available()) {
+    message_ = QStringLiteral("expression_needs_part");
+  } else {
+    const auto text = expression.trimmed().toStdString();
+    Sketch probe = document_.sketch();
+    if (text.empty()) {
+      ok = document_.execute("Dimension formula", [&](Sketch& s) {
+        return s.set_dimension(id, c->value);
+      });
+      message_ = ok ? QString() : status_message(last_status_);
+      highlight_rejected(ok, probe);
+    } else {
+      const auto part = document_.part_definition();
+      const auto evaluated = sketchcad::evaluate_parameters(part->parameters);
+      const auto* values =
+          std::get_if<sketchcad::ParameterValues>(&evaluated);
+      std::variant<double, sketchcad::ParameterFailure> resolved =
+          sketchcad::ParameterFailure{sketchcad::ParameterError::kUnknownName,
+                                      {}, {}};
+      if (values) resolved = sketchcad::evaluate_expression(text, *values);
+      if (!values || !std::holds_alternative<double>(resolved)) {
+        message_ = QStringLiteral("invalid_expression");
+      } else {
+        const double value = std::get<double>(resolved);
+        const double stored =
+            c->kind == sketchcad::ConstraintKind::kAngle ? value * kDegree
+                                                         : value;
+        if (!probe.set_dimension(id, stored, text)) {
+          message_ = QStringLiteral("invalid_value");
+        } else {
+          ok = document_.execute("Dimension formula", [&](Sketch& s) {
+            return s.set_dimension(id, stored, text);
+          });
+          message_ = ok ? QString() : status_message(last_status_);
+          highlight_rejected(ok, probe);
+        }
+      }
+    }
+  }
+  refresh_scene();
+  emit changed();
+  return ok;
 }
 
 bool SketchController::set_dimension(qulonglong id, double value) {

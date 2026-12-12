@@ -1,9 +1,12 @@
 #include "sketchcad/part_definition.h"
 
+#include "sketchcad/dimension_parameters.h"
+
 #include <algorithm>
-#include <map>
-#include <set>
 #include <cmath>
+#include <map>
+#include <numbers>
+#include <set>
 
 #include "sketchcad/part_feature.h"
 #include "sketchcad/sketch_profile.h"
@@ -22,6 +25,24 @@ bool valid_part_definition(const PartDefinition& definition) {
   };
   const auto resolvable = [&](const Length& value) {
     return std::holds_alternative<double>(value.resolve(parameter_values));
+  };
+  const auto expressions_ok = [&](const PartSketch& part_sketch) {
+    for (const auto& [id, constraint] : part_sketch.sketch.constraints()) {
+      if (constraint.expression.empty()) continue;
+      if (!is_dimension(constraint.kind) || constraint.reference) return false;
+      if (constraint.expression.size() > kParameterMaxExpressionLength)
+        return false;
+      const auto evaluated_expression =
+          evaluate_expression(constraint.expression, parameter_values);
+      const auto* number = std::get_if<double>(&evaluated_expression);
+      if (!number || !std::isfinite(*number)) return false;
+      const bool angle = constraint.kind == ConstraintKind::kAngle;
+      const double expected =
+          angle ? *number * std::numbers::pi_v<double> / 180.0 : *number;
+      const double tolerance = angle ? kAngleTolerance : kLengthTolerance;
+      if (std::abs(expected - constraint.value) > tolerance) return false;
+    }
+    return true;
   };
   std::set<FeatureId> ids;
   std::map<FeatureId, const PartSketch*> sketches;
@@ -73,6 +94,7 @@ bool valid_part_definition(const PartDefinition& definition) {
         if (s->support.is_plane() && tip) return false;
       }
       if (check_constraints(s->sketch).status != SolveStatus::kSolved) return false;
+      if (!expressions_ok(*s)) return false;
       sketches.emplace(f.id, s);
       tip_duplicable = false;
     } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
@@ -203,6 +225,41 @@ bool valid_part_definition(const PartDefinition& definition) {
     first = false;
   }
   return tip != 0 || definition.features.size() == 1;
+}
+
+DimensionResolution resolve_part_dimensions(const PartDefinition& definition) {
+  const auto evaluated = evaluate_parameters(definition.parameters);
+  if (const auto* failure = std::get_if<ParameterFailure>(&evaluated))
+    return DimensionParameterFailure{0, 0, *failure};
+  const auto& parameter_values = std::get<ParameterValues>(evaluated);
+  PartDefinition result = definition;
+  for (auto& feature : result.features) {
+    auto* part_sketch = std::get_if<PartSketch>(&feature.operation);
+    if (!part_sketch) continue;
+    bool changed = false;
+    for (const auto& [id, constraint] : part_sketch->sketch.constraints()) {
+      if (constraint.expression.empty() ||
+          !is_dimension(constraint.kind) || constraint.reference)
+        continue;
+      const auto resolved =
+          evaluate_expression(constraint.expression, parameter_values);
+      if (const auto* failure = std::get_if<ParameterFailure>(&resolved))
+        return DimensionParameterFailure{feature.id, id, *failure};
+      double value = std::get<double>(resolved);
+      if (constraint.kind == ConstraintKind::kAngle)
+        value *= std::numbers::pi_v<double> / 180.0;
+      if (constraint.value == value) continue;
+      if (!part_sketch->sketch.set_dimension(id, value, constraint.expression))
+        return DimensionParameterFailure{feature.id, id, {}, true};
+      changed = true;
+    }
+    if (!changed) continue;
+    const auto solved = solve(part_sketch->sketch);
+    if (solved.status != SolveStatus::kSolved)
+      return DimensionParameterFailure{feature.id, 0, {}, false, true,
+                                       solved.status};
+  }
+  return result;
 }
 
 std::optional<double> part_height(const PartDefinition& definition) {

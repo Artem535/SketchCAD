@@ -4,7 +4,12 @@
 
 #include <cmath>
 #include <string>
+#include <variant>
 #include <vector>
+
+#include "sketchcad/dimension_parameters.h"
+#include "sketchcad/part_definition.h"
+#include "sketchcad/solver.h"
 
 namespace sketchcad {
 namespace {
@@ -129,6 +134,109 @@ TEST(Parameters, LengthKeepsLiteralOrExpression) {
   ASSERT_TRUE(std::holds_alternative<ParameterFailure>(empty));
   EXPECT_EQ(std::get<ParameterFailure>(empty).reason,
             ParameterError::kEmptyExpression);
+}
+
+
+struct DimensionedRectangle {
+  Sketch sketch;
+  EntityId line = 0;
+  EntityId dimension = 0;
+  double width = 0;
+};
+
+DimensionedRectangle dimensioned_rectangle(double width, double height) {
+  DimensionedRectangle result;
+  const auto polyline = result.sketch.create_rectangle({0, 0}, width, height);
+  EXPECT_TRUE(polyline);
+  if (!polyline) return result;
+  EXPECT_TRUE(result.sketch.add_constraint(ConstraintKind::kHorizontal,
+                                           polyline->lines[0]));
+  EXPECT_TRUE(result.sketch.add_constraint(ConstraintKind::kVertical,
+                                           polyline->lines[1]));
+  EXPECT_TRUE(result.sketch.add_constraint(ConstraintKind::kHorizontal,
+                                           polyline->lines[2]));
+  EXPECT_TRUE(result.sketch.add_constraint(ConstraintKind::kVertical,
+                                           polyline->lines[3]));
+  result.line = polyline->lines[0];
+  const auto measured = measure(result.sketch, ConstraintKind::kLength,
+                                result.line);
+  EXPECT_TRUE(measured);
+  result.width = measured.value_or(0);
+  const auto id = result.sketch.add_dimension(
+      ConstraintKind::kLength, result.line, 0, result.width);
+  EXPECT_TRUE(id);
+  result.dimension = id.value_or(0);
+  return result;
+}
+
+TEST(Parameters, DimensionExpressionFollowsParameterAndSolves) {
+  auto rectangle = dimensioned_rectangle(60, 40);
+  ASSERT_NE(rectangle.dimension, 0);
+  ASSERT_TRUE(rectangle.sketch.set_dimension(
+      rectangle.dimension, rectangle.width, std::string("w")));
+  PartDefinition part{
+      {{1, PartSketch{rectangle.sketch, SketchSupport::plane(SketchPlane::kXy)}}},
+      {{"w", "60"}}};
+  auto resolved = resolve_part_dimensions(part);
+  ASSERT_TRUE(std::holds_alternative<PartDefinition>(resolved));
+  const auto& first = std::get<PartDefinition>(resolved);
+  EXPECT_DOUBLE_EQ(*measure(std::get<PartSketch>(first.features[0].operation).sketch,
+                            ConstraintKind::kLength, rectangle.line),
+                   60);
+
+  part.parameters.front().expression = "80";
+  resolved = resolve_part_dimensions(part);
+  ASSERT_TRUE(std::holds_alternative<PartDefinition>(resolved));
+  const auto& second = std::get<PartDefinition>(resolved);
+  const auto& sketch = std::get<PartSketch>(second.features[0].operation).sketch;
+  EXPECT_NEAR(*measure(sketch, ConstraintKind::kLength, rectangle.line), 80,
+              1e-6);
+  EXPECT_EQ(check_constraints(sketch).status, SolveStatus::kSolved);
+}
+
+TEST(Parameters, NumericDimensionEditClearsExpression) {
+  auto rectangle = dimensioned_rectangle(60, 40);
+  ASSERT_NE(rectangle.dimension, 0);
+  ASSERT_TRUE(rectangle.sketch.set_dimension(
+      rectangle.dimension, rectangle.width, std::string("w")));
+  ASSERT_EQ(rectangle.sketch.constraint(rectangle.dimension)->expression, "w");
+  ASSERT_TRUE(rectangle.sketch.set_dimension(rectangle.dimension, 50));
+  EXPECT_TRUE(rectangle.sketch.constraint(rectangle.dimension)->expression.empty());
+}
+
+TEST(Parameters, RejectsInvalidDimensionValuesAndFormulas) {
+  auto rectangle = dimensioned_rectangle(60, 40);
+  ASSERT_NE(rectangle.dimension, 0);
+  ASSERT_TRUE(rectangle.sketch.set_dimension(
+      rectangle.dimension, rectangle.width, std::string("w")));
+  PartDefinition part{
+      {{1, PartSketch{rectangle.sketch, SketchSupport::plane(SketchPlane::kXy)}}},
+      {{"w", "-5"}}};
+  auto resolved = resolve_part_dimensions(part);
+  ASSERT_TRUE(std::holds_alternative<DimensionParameterFailure>(resolved));
+  const auto& negative = std::get<DimensionParameterFailure>(resolved);
+  EXPECT_EQ(negative.constraint, rectangle.dimension);
+  EXPECT_TRUE(negative.invalid_value);
+
+  part.parameters.front().expression = "missing";
+  resolved = resolve_part_dimensions(part);
+  ASSERT_TRUE(std::holds_alternative<DimensionParameterFailure>(resolved));
+  EXPECT_EQ(std::get<DimensionParameterFailure>(resolved).parameter.reason,
+            ParameterError::kUnknownName);
+}
+
+TEST(Parameters, ValidDefinitionRejectsStaleDimensionValue) {
+  auto rectangle = dimensioned_rectangle(60, 40);
+  ASSERT_NE(rectangle.dimension, 0);
+  ASSERT_TRUE(rectangle.sketch.set_dimension(
+      rectangle.dimension, rectangle.width, std::string("w")));
+  PartDefinition part{
+      {{1, PartSketch{rectangle.sketch, SketchSupport::plane(SketchPlane::kXy)}}},
+      {{"w", "60"}}};
+  EXPECT_TRUE(valid_part_definition(part));
+  std::get<PartSketch>(part.features[0].operation)
+      .sketch.set_dimension(rectangle.dimension, 55, std::string("w"));
+  EXPECT_FALSE(valid_part_definition(part));
 }
 
 }  // namespace

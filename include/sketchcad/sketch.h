@@ -127,7 +127,10 @@ class Sketch {
                                         EntityId second, double value,
                                         bool reference = false);
   // Changes a dimension's value without solving.
-  bool set_dimension(EntityId id, double value);
+  // Sets the driving value; a non-empty expression binds it to part
+  // parameters. A plain numeric edit passes no expression and clears it.
+  bool set_dimension(EntityId id, double value,
+                     std::string expression = {});
   // Moves a dimension (U09); nullopt returns it to automatic placement.
   bool set_dimension_placement(EntityId id,
                                std::optional<DimensionPlacement> placement);

@@ -16,6 +16,8 @@ Popup {
     // Dynamic input (U08): the drawing field instead of a dimension.
     property string field: ""
     property string buffer: ""
+    // Formula over part parameters (R10-PARAM); empty means a literal value.
+    property string expression: ""
     property bool fresh: true
     property string error: ""
 
@@ -49,6 +51,7 @@ Popup {
             field = ""
             kind = list[i].kind
             buffer = format(list[i].value)
+            expression = list[i].expression || ""
             fresh = true
             error = ""
             open()
@@ -62,6 +65,7 @@ Popup {
         field = name
         kind = name === "radius" ? "radius" : name === "distance" ? "distance" : "length"
         dimensionId = 0
+        expression = ""
         error = ""
         if (typed !== undefined && typed !== "") {
             buffer = ""
@@ -87,6 +91,7 @@ Popup {
 
     function press(key) {
         if (fresh) buffer = ""
+        expression = ""
         fresh = false
         error = ""
         if (key === "back") buffer = buffer.slice(0, -1)
@@ -95,6 +100,11 @@ Popup {
     }
 
     function accept() {
+        if (dimensionId !== 0 && field === "" && expression.trim() !== "") {
+            if (controller.set_dimension_expression(dimensionId, expression)) close()
+            else error = describe(controller.message)
+            return
+        }
         const value = Number(buffer)
         if (buffer === "" || !isFinite(value)) {
             error = describe("invalid_value")
@@ -169,6 +179,20 @@ Popup {
                 font.pixelSize: 18
                 color: editor.theme.muted
             }
+        }
+        TextField {
+            id: formula
+            objectName: "dimensionFormula"
+            visible: editor.dimensionId !== 0 && editor.field === ""
+                     && editor.controller.formula_available
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            placeholderText: qsTr("Формула, напр. w/2 — пусто для числа")
+            text: editor.expression
+            inputMethodHints: Qt.ImhNoPredictiveText
+            selectByMouse: true
+            onTextEdited: editor.expression = text
         }
         Label {
             objectName: "dimensionError"
