@@ -121,6 +121,15 @@ xref:dimension-parameters.adoc[]. Проверки: Release+Qt+OCCT 473/473
 (`build/dim-param-core-ctest.log`), Debug/Werror
 (`build/dim-param-werror.log`); это desktop, не Android.
 
+12 декабря AI-сборщик получил `set_parameter` и формулы в
+`feature_extrude.height`/`feature_cut_depth.depth` (#109): оба поля принимают
+число или строку, таблица параметров входит в observation, схема инструментов
+описывает `number|string`, промпт и few-shot банк дополнены примером. Контракт:
+xref:ai-parameters.adoc[]. Проверки: Release+Qt+OCCT 477/477
+(`build/ai-param-ctest.log`), core-only 398/398
+(`build/ai-param-core-ctest.log`), Debug/Werror
+(`build/ai-param-werror.log`); это desktop, не Android.
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),

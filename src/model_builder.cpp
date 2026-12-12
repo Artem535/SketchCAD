@@ -70,6 +70,33 @@ SketchSupportRef SketchSupportRef::body_face(std::string body_name,
   return reference;
 }
 
+std::string parameter_error_text(const ParameterFailure& failure) {
+  const std::string name = failure.name.empty() ? "?" : failure.name;
+  switch (failure.reason) {
+    case ParameterError::kInvalidName:
+      return "parameter " + name + ": invalid name";
+    case ParameterError::kDuplicateName:
+      return "parameter " + name + ": duplicate name";
+    case ParameterError::kEmptyExpression:
+      return "parameter " + name + ": empty expression";
+    case ParameterError::kLimit:
+      return "parameter " + name + ": limit exceeded";
+    case ParameterError::kSyntax:
+      return "parameter " + name + ": syntax error";
+    case ParameterError::kUnknownName:
+      return "parameter " + name + ": unknown name " + failure.reference;
+    case ParameterError::kCycle:
+      return "parameter " + name + ": cycle through " + failure.reference;
+    case ParameterError::kDivisionByZero:
+      return "parameter " + name + ": division by zero";
+    case ParameterError::kNotFinite:
+      return "parameter " + name + ": result is not finite";
+    case ParameterError::kNone:
+      break;
+  }
+  return "parameter " + name + ": invalid";
+}
+
 std::string_view model_tool_name(ModelToolKind kind) {
   switch (kind) {
     case ModelToolKind::kCreateSketch: return "sketch_create";
@@ -92,6 +119,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kCutDepth: return "feature_cut_depth";
     case ModelToolKind::kFilletAll: return "feature_fillet_all";
     case ModelToolKind::kFilletEdges: return "feature_fillet_edges";
+    case ModelToolKind::kSetParameter: return "set_parameter";
   }
   return {};
 }
@@ -115,6 +143,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"feature_cut_depth", {"sketch", "depth"}},
       {"feature_fillet_all", {"radius"}},
       {"feature_fillet_edges", {"radius", "edges"}},
+      {"set_parameter", {"name", "expression"}},
   };
 }
 
@@ -320,7 +349,15 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (!valid_part_definition(part_)) return fail("invalid profile");
           return finish(names_.at(value.sketch), value.sketch);
         } else if constexpr (std::is_same_v<T, ExtrudeTool>) {
-          if (!valid_length(value.height)) return fail("invalid height");
+          const auto evaluated = evaluate_parameters(part_.parameters);
+          if (const auto* failure = std::get_if<ParameterFailure>(&evaluated))
+            return fail(parameter_error_text(*failure));
+          const auto resolved =
+              value.height.resolve(std::get<ParameterValues>(evaluated));
+          if (const auto* failure = std::get_if<ParameterFailure>(&resolved))
+            return fail(parameter_error_text(*failure));
+          if (!valid_length(std::get<double>(resolved)))
+            return fail("height must be a positive length");
           if (!sketch_named(value.sketch)) return fail("unknown sketch");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
@@ -353,7 +390,15 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           return finish(*id, name);
         } else if constexpr (std::is_same_v<T, CutDepthTool>) {
           if (!tip_) return fail("no body for cut");
-          if (!valid_length(value.depth)) return fail("invalid depth");
+          const auto evaluated = evaluate_parameters(part_.parameters);
+          if (const auto* failure = std::get_if<ParameterFailure>(&evaluated))
+            return fail(parameter_error_text(*failure));
+          const auto resolved =
+              value.depth.resolve(std::get<ParameterValues>(evaluated));
+          if (const auto* failure = std::get_if<ParameterFailure>(&resolved))
+            return fail(parameter_error_text(*failure));
+          if (!valid_length(std::get<double>(resolved)))
+            return fail("depth must be a positive length");
           if (!sketch_named(value.sketch)) return fail("unknown sketch");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
@@ -368,6 +413,24 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (!valid_part_definition(part_))
             return fail("invalid bounded cut order");
           return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, SetParameterTool>) {
+          PartDefinition candidate = part_;
+          const auto found = std::find_if(
+              candidate.parameters.begin(), candidate.parameters.end(),
+              [&](const PartParameter& parameter) {
+                return parameter.name == value.name;
+              });
+          if (found == candidate.parameters.end())
+            candidate.parameters.push_back({value.name, value.expression});
+          else
+            found->expression = value.expression;
+          const auto evaluated = evaluate_parameters(candidate.parameters);
+          if (const auto* failure = std::get_if<ParameterFailure>(&evaluated))
+            return fail(parameter_error_text(*failure));
+          if (!candidate.features.empty() && !valid_part_definition(candidate))
+            return fail("parameter makes the part invalid");
+          part_ = std::move(candidate);
+          return ToolResult{true, {}, "parameter " + value.name, std::nullopt};
         } else if constexpr (std::is_same_v<T, AddBoxTool>) {
           if (!tip_ && value.cut) return fail("cut needs a body");
           for (const double value : value.center)
@@ -571,6 +634,8 @@ ModelObservation observe_model(
     std::optional<GeometryObservation> geometry) {
   ModelObservation result;
   result.structurally_valid = valid_part_definition(definition);
+  for (const auto& parameter : definition.parameters)
+    result.parameters[parameter.name] = parameter.expression;
   result.geometry = std::move(geometry);
   const auto parameter_values = evaluate_parameters(definition.parameters);
   const auto resolved_length = [&](const Length& value) {

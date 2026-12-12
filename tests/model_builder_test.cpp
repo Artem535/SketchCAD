@@ -147,6 +147,27 @@ TEST(ModelBuilder, SelectedEdgeToolAddsFeature) {
       session.definition().features.back().operation));
 }
 
+
+TEST(ModelBuilder, ObservationReportsTheParameterTable) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(SetParameterTool{"w", "60"}).ok);
+  ASSERT_TRUE(
+      session
+          .apply(CreateSketchTool{"S1", SketchSupportRef::plane(SketchPlane::kXy)})
+          .ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -30, -20, 60, 40}).ok);
+  ASSERT_TRUE(
+      session
+          .apply(ExtrudeTool{"S1", "B1", Length(std::string("w/2"))})
+          .ok);
+  const auto observation = session.observe();
+  ASSERT_EQ(observation.parameters.size(), std::size_t(1));
+  EXPECT_EQ(observation.parameters.at("w"), "60");
+  ASSERT_FALSE(observation.features.empty());
+  const auto& extrusion = observation.features.back();
+  EXPECT_NEAR(extrusion.parameters.at("height"), 30, 1e-9);
+}
+
 TEST(ModelBuilder, AcceptanceChecksGeometryAndFeatures) {
   const auto session = make_plate_with_hole();
   const GeometryObservation geometry{

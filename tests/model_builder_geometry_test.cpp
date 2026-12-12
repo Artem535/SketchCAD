@@ -107,6 +107,53 @@ TEST(ModelBuilderGeometry, PlateWithHoleBuildsExactVolumeAndCommitsOnce) {
   EXPECT_FALSE(document.part_definition());
 }
 
+
+TEST(ModelBuilderGeometry, ParametricPlateFollowsItsParameter) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(SetParameterTool{"h", "8"}).ok);
+  ASSERT_TRUE(
+      session
+          .apply(CreateSketchTool{"S1", SketchSupportRef::plane(SketchPlane::kXy)})
+          .ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -30, -20, 60, 40}).ok);
+  ASSERT_TRUE(session
+                  .apply(ExtrudeTool{"S1", "B1",
+                                     Length(std::string("h*2"))})
+                  .ok);
+  const auto first = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(first));
+  EXPECT_NEAR(std::get<PartBuild>(first).body.volume, 60 * 40 * 16, 1e-4);
+
+  ASSERT_TRUE(session.apply(SetParameterTool{"h", "10"}).ok);
+  const auto second = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(second));
+  EXPECT_NEAR(std::get<PartBuild>(second).body.volume, 60 * 40 * 20, 1e-4);
+
+  const auto before = session.definition();
+  EXPECT_FALSE(session.apply(SetParameterTool{"h", "missing+1"}).ok);
+  EXPECT_EQ(session.definition(), before);
+}
+
+TEST(ModelBuilderGeometry, FormulaHeightNeedsTheParameterFirst) {
+  ModelSession session;
+  ASSERT_TRUE(
+      session
+          .apply(CreateSketchTool{"S1", SketchSupportRef::plane(SketchPlane::kXy)})
+          .ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -30, -20, 60, 40}).ok);
+  const auto before = session.definition();
+  EXPECT_FALSE(session
+                   .apply(ExtrudeTool{"S1", "B1",
+                                      Length(std::string("h*2"))})
+                   .ok);
+  EXPECT_EQ(session.definition(), before);
+  ASSERT_TRUE(session.apply(SetParameterTool{"h", "8"}).ok);
+  EXPECT_TRUE(session
+                  .apply(ExtrudeTool{"S1", "B1",
+                                     Length(std::string("h*2"))})
+                  .ok);
+}
+
 TEST(ModelBuilderGeometry, RoundedCubeWithSideHoleBuildsOneBody) {
   const auto session = make_cube_with_side_hole_and_engraving();
   const auto built = rebuild_part(session.definition());

@@ -126,7 +126,7 @@ struct PatternTool {
 struct ExtrudeTool {
   std::string sketch;
   std::string name;
-  double height = 0;
+  Length height;
 };
 struct CutThroughTool {
   std::string sketch;
@@ -135,7 +135,13 @@ struct CutThroughTool {
 struct CutDepthTool {
   std::string sketch;
   std::string name;
-  double depth = 0;
+  Length depth;
+};
+// Adds or replaces one named part parameter. The session validates the table
+// before applying, so a reference must already exist as a separate parameter.
+struct SetParameterTool {
+  std::string name;
+  std::string expression;
 };
 struct FilletAllTool {
   std::string name;
@@ -153,7 +159,7 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                CutThroughTool, CutDepthTool, FilletAllTool,
                                FilletEdgesTool, AddBoxTool, AddEllipsoidTool,
                                AddCylinderTool, AddTorusTool, AddWoolTool,
-                               MirrorTool, PatternTool>;
+                               MirrorTool, PatternTool, SetParameterTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -175,7 +181,8 @@ enum class ModelToolKind {
   kCutThrough,
   kCutDepth,
   kFilletAll,
-  kFilletEdges
+  kFilletEdges,
+  kSetParameter
 };
 
 std::string_view model_tool_name(ModelToolKind kind);
@@ -220,6 +227,7 @@ struct GeometryObservation {
 };
 
 struct ModelObservation {
+  std::map<std::string, std::string> parameters;
   std::vector<FeatureObservation> features;
   std::vector<SketchObservation> sketches;
   std::optional<FeatureId> tip;

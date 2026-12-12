@@ -181,9 +181,12 @@ struct PatternArgs {
   rfl::Field<"step_y", std::optional<double>> step_y;
 };
 
+// A tool length is either a literal number or a formula over part parameters.
+using LengthArg = std::variant<double, std::string>;
+
 struct ExtrudeArgs {
   rfl::Field<"sketch", std::string> sketch;
-  rfl::Field<"height", double> height;
+  rfl::Field<"height", LengthArg> height;
   rfl::Field<"name", std::optional<std::string>> name;
 };
 
@@ -194,8 +197,13 @@ struct CutThroughArgs {
 
 struct CutDepthArgs {
   rfl::Field<"sketch", std::string> sketch;
-  rfl::Field<"depth", double> depth;
+  rfl::Field<"depth", LengthArg> depth;
   rfl::Field<"name", std::optional<std::string>> name;
+};
+
+struct SetParameterArgs {
+  rfl::Field<"name", std::string> name;
+  rfl::Field<"expression", std::string> expression;
 };
 
 struct FilletAllArgs {
@@ -237,6 +245,7 @@ struct WireGeometry {
 };
 
 struct WireObservation {
+  std::map<std::string, std::string> parameters;
   bool structurally_valid;
   std::vector<WireFeature> features;
   std::vector<WireSketch> sketches;
@@ -268,6 +277,19 @@ std::optional<T> read_args(std::string_view json, std::string& error) {
     return std::nullopt;
   }
   return std::move(*parsed);
+}
+
+std::optional<Length> parse_length_arg(const LengthArg& value) {
+  if (const auto* number = std::get_if<double>(&value)) {
+    if (!valid_length(*number)) return std::nullopt;
+    return Length(*number);
+  }
+  const auto& text = std::get<std::string>(value);
+  if (text.empty() || text.size() > kParameterMaxExpressionLength)
+    return std::nullopt;
+  const auto parsed = Length::from_text(text);
+  if (parsed.is_expression() && parsed.expression().empty()) return std::nullopt;
+  return parsed;
 }
 
 std::string lower(std::string value) {
@@ -310,6 +332,7 @@ bool valid_edge(const EdgeArray& edge) {
 
 WireObservation to_wire(const ModelObservation& observation) {
   WireObservation wire;
+  wire.parameters = observation.parameters;
   wire.structurally_valid = observation.structurally_valid;
   for (const auto& feature : observation.features) {
     wire.features.push_back({feature.id, feature.name, feature.kind,
@@ -619,10 +642,11 @@ ToolParseResult parse_tool_call(std::string_view name,
   if (name == "feature_extrude") {
     const auto args = read_args<ExtrudeArgs>(arguments_json, error);
     if (!args) return fail(error);
-    if (!valid_length(args->height.get()))
-      return fail("height must be a positive length");
+    const auto height = parse_length_arg(args->height.get());
+    if (!height)
+      return fail("height must be a positive length or a parameter formula");
     return success(ExtrudeTool{args->sketch.get(), args->name.get().value_or(""),
-                               args->height.get()});
+                               *height});
   }
   if (name == "feature_cut_through") {
     const auto args = read_args<CutThroughArgs>(arguments_json, error);
@@ -633,10 +657,16 @@ ToolParseResult parse_tool_call(std::string_view name,
   if (name == "feature_cut_depth") {
     const auto args = read_args<CutDepthArgs>(arguments_json, error);
     if (!args) return fail(error);
-    if (!valid_length(args->depth.get()))
-      return fail("depth must be a positive length");
+    const auto depth = parse_length_arg(args->depth.get());
+    if (!depth)
+      return fail("depth must be a positive length or a parameter formula");
     return success(CutDepthTool{args->sketch.get(), args->name.get().value_or(""),
-                                args->depth.get()});
+                                *depth});
+  }
+  if (name == "set_parameter") {
+    const auto args = read_args<SetParameterArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    return success(SetParameterTool{args->name.get(), args->expression.get()});
   }
   if (name == "feature_fillet_all") {
     const auto args = read_args<FilletAllArgs>(arguments_json, error);
@@ -681,6 +711,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"feature_cut_depth", rfl::json::to_schema<CutDepthArgs>()},
       {"feature_fillet_all", rfl::json::to_schema<FilletAllArgs>()},
       {"feature_fillet_edges", rfl::json::to_schema<FilletEdgesArgs>()},
+      {"set_parameter", rfl::json::to_schema<SetParameterArgs>()},
   };
 }
 

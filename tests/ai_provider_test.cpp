@@ -84,7 +84,7 @@ TEST(AiProvider, SchemaJsonContainsAllTools) {
                            "sketch_line", "sketch_polyline", "sketch_arc",
                            "feature_extrude", "feature_cut_through",
                            "feature_cut_depth", "feature_fillet_all",
-                           "feature_fillet_edges"})
+                           "feature_fillet_edges", "set_parameter"})
     EXPECT_NE(schema.find(name), std::string::npos) << name;
   EXPECT_NE(schema.find("\"required\""), std::string::npos);
 }
@@ -162,7 +162,7 @@ TEST(AiProvider, ParsesEveryToolCall) {
   const auto* extrusion = std::get_if<ExtrudeTool>(&*extrude.tool);
   ASSERT_TRUE(extrusion);
   EXPECT_EQ(extrusion->name, "B1");
-  EXPECT_DOUBLE_EQ(extrusion->height, 10);
+  EXPECT_DOUBLE_EQ(extrusion->height.millimetres(), 10);
 
   auto anonymous = parse_tool_call("feature_extrude",
                                    R"({"sketch":"S1","height":10})");
@@ -179,7 +179,7 @@ TEST(AiProvider, ParsesEveryToolCall) {
   ASSERT_TRUE(depth.ok) << depth.error;
   const auto* bounded = std::get_if<CutDepthTool>(&*depth.tool);
   ASSERT_TRUE(bounded);
-  EXPECT_DOUBLE_EQ(bounded->depth, 2);
+  EXPECT_DOUBLE_EQ(bounded->depth.millimetres(), 2);
 
   auto fillet_all =
       parse_tool_call("feature_fillet_all", R"({"radius":2,"name":"F1"})");
@@ -196,12 +196,47 @@ TEST(AiProvider, ParsesEveryToolCall) {
   EXPECT_DOUBLE_EQ(selected->edges.front()[5], 1);
 }
 
+
+TEST(AiProvider, ParsesSetParameterAndFormulaLengths) {
+  auto parameter =
+      parse_tool_call("set_parameter", R"({"name":"h","expression":"8"})");
+  ASSERT_TRUE(parameter.ok) << parameter.error;
+  const auto* set = std::get_if<SetParameterTool>(&*parameter.tool);
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->name, "h");
+  EXPECT_EQ(set->expression, "8");
+
+  auto formula = parse_tool_call(
+      "feature_extrude", R"({"sketch":"S1","height":"h*2"})");
+  ASSERT_TRUE(formula.ok) << formula.error;
+  const auto* extrude = std::get_if<ExtrudeTool>(&*formula.tool);
+  ASSERT_TRUE(extrude);
+  EXPECT_TRUE(extrude->height.is_expression());
+  EXPECT_EQ(extrude->height.expression(), "h*2");
+
+  auto literal =
+      parse_tool_call("feature_extrude", R"({"sketch":"S1","height":16})");
+  ASSERT_TRUE(literal.ok) << literal.error;
+  EXPECT_FALSE(std::get<ExtrudeTool>(*literal.tool).height.is_expression());
+
+  auto depth = parse_tool_call(
+      "feature_cut_depth", R"({"sketch":"S2","depth":"h/2"})");
+  ASSERT_TRUE(depth.ok) << depth.error;
+  EXPECT_TRUE(std::get<CutDepthTool>(*depth.tool).depth.is_expression());
+
+  const auto schema = tool_schema_json();
+  EXPECT_NE(schema.find("\"set_parameter\""), std::string::npos);
+}
+
 TEST(AiProvider, RejectsMalformedCalls) {
   for (const auto& [name, json] : std::vector<std::pair<std::string, std::string>>{
            {"unknown", R"({})"},
            {"feature_extrude", R"({)"},
            {"feature_extrude", R"({"height":10})"},
-           {"feature_extrude", R"({"sketch":"S1","height":"10"})"},
+           {"feature_extrude", R"({"sketch":"S1","height":""})"},
+           {"feature_extrude", R"({"sketch":"S1","height":"   "})"},
+           {"set_parameter", R"({"name":1,"expression":"2"})"},
+           {"set_parameter", R"({"name":"h"})"},
            {"sketch_rectangle",
             R"({"sketch":"S1","x":0,"y":0,"width":-1,"height":4})"},
            {"sketch_line", R"({"sketch":"S1","x1":1,"y1":1,"x2":1,"y2":1})"},
