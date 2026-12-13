@@ -64,6 +64,7 @@ class PartController : public QObject {
   // Exports the last successfully built body; false with `error` otherwise.
   Q_INVOKABLE bool export_stl(const QString& path);
   Q_INVOKABLE bool export_step(const QString& path);
+  Q_INVOKABLE bool export_3mf(const QString& path);
   // Replaces the current part with one body from an OpenSCAD-subset script
   // (ADR-0006); the script is stored in the part definition.
   Q_INVOKABLE bool import_script_body(const QString& script, int solid);
@@ -96,7 +97,8 @@ class PartController : public QObject {
   bool validate(const sketchcad::Sketch&, std::optional<double>);
   bool validate_part(const sketchcad::PartDefinition&);
   std::optional<sketchcad::Extrusion> build(const sketchcad::PartDefinition&);
-  bool export_shape(const QString& path, bool step);
+  enum class ExportFormat { kStl, kStep, kThreeMf };
+  bool export_shape(const QString& path, ExportFormat format);
   sketchcad::PartDefinition definition() const;
   bool begin_cut_impl(const QString& id, std::optional<QVariant> depth);
   static std::optional<sketchcad::Length> parse_length(const QVariant& value);

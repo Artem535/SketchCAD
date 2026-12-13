@@ -976,11 +976,19 @@ bool PartController::import_script_all(const QString& script, int solids) {
   return true;
 }
 
-bool PartController::export_stl(const QString& path) { return export_shape(path, false); }
+bool PartController::export_stl(const QString& path) {
+  return export_shape(path, ExportFormat::kStl);
+}
 
-bool PartController::export_step(const QString& path) { return export_shape(path, true); }
+bool PartController::export_step(const QString& path) {
+  return export_shape(path, ExportFormat::kStep);
+}
 
-bool PartController::export_shape(const QString& path, bool step) {
+bool PartController::export_3mf(const QString& path) {
+  return export_shape(path, ExportFormat::kThreeMf);
+}
+
+bool PartController::export_shape(const QString& path, ExportFormat format) {
   if (!committed_ || committed_->shape.IsNull()) {
     error_ = tr("Сначала постройте тело детали.");
     emit changed();
@@ -994,10 +1002,23 @@ bool PartController::export_shape(const QString& path, bool step) {
     emit changed();
     return false;
   }
-  const bool ok = step ? sketchcad::write_step(committed_->shape, local.toStdString())
-                       : sketchcad::write_stl(committed_->shape, local.toStdString());
+  bool ok = false;
+  const char* name = "STL";
+  switch (format) {
+    case ExportFormat::kStl:
+      ok = sketchcad::write_stl(committed_->shape, local.toStdString());
+      break;
+    case ExportFormat::kStep:
+      ok = sketchcad::write_step(committed_->shape, local.toStdString());
+      name = "STEP";
+      break;
+    case ExportFormat::kThreeMf:
+      ok = sketchcad::write_3mf(committed_->shape, local.toStdString());
+      name = "3MF";
+      break;
+  }
   if (!ok) {
-    error_ = tr("Не удалось записать %1: %2").arg(step ? "STEP" : "STL", local);
+    error_ = tr("Не удалось записать %1: %2").arg(name, local);
     emit changed();
     return false;
   }

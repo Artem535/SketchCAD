@@ -16,4 +16,7 @@ bool write_stl(const TopoDS_Shape& shape, const std::string& path);
 // STEP via STEPControl_Writer, millimetres, AP214IS.
 bool write_step(const TopoDS_Shape& shape, const std::string& path);
 
+// 3MF (ZIP + Core 2015/02) with one millimetre mesh for the whole shape.
+bool write_3mf(const TopoDS_Shape& shape, const std::string& path);
+
 }  // namespace sketchcad

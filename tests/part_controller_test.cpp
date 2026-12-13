@@ -158,6 +158,15 @@ class PartControllerTest : public QObject {
     QVERIFY(step_file.open(QIODevice::ReadOnly));
     QCOMPARE(step_file.readLine().trimmed(), QByteArray("ISO-10303-21;"));
     step_file.close();
+    const QString mf = dir.filePath("layout.3mf");
+    QVERIFY(part.export_3mf(mf));
+    QFile mf_file(mf);
+    QVERIFY(mf_file.open(QIODevice::ReadOnly));
+    const QByteArray mf_bytes = mf_file.readAll();
+    mf_file.close();
+    QVERIFY(mf_bytes.startsWith("PK"));
+    QVERIFY(mf_bytes.contains("3D/3dmodel.model"));
+    QVERIFY(mf_bytes.contains("unit=\"millimeter\""));
     QVERIFY(sketch.undo());
     QVERIFY(!sketch.document().part_definition());
     QVERIFY(!part.import_script_all(script, 0));

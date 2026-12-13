@@ -364,6 +364,13 @@ Rectangle {
                 Layout.minimumWidth: 0
                 onClicked: stepSave.open()
             }
+            Button {
+                objectName: "export3mf"
+                text: qsTr("3MF…")
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                onClicked: mfSave.open()
+            }
         }
         Label {
             objectName: "edgeSelectedHint"
@@ -1090,6 +1097,14 @@ Rectangle {
         defaultSuffix: "step"
         nameFilters: [qsTr("STEP (*.step *.stp)")]
         onAccepted: part.export_step(selectedFile.toString())
+    }
+    FileDialog {
+        id: mfSave
+        title: qsTr("Сохранить 3MF")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "3mf"
+        nameFilters: [qsTr("3MF (*.3mf)")]
+        onAccepted: part.export_3mf(selectedFile.toString())
     }
 
     function exitToSketch(cancelPreview) {

@@ -8,7 +8,7 @@ set(SKETCHCAD_OCCT_COMPONENTS FoundationClasses ModelingData ModelingAlgorithms)
  # in, so link the archive directly.
  find_library(TKDESTEP_LIBRARY NAMES TKDESTEP HINTS ${OpenCASCADE_LIBRARY_DIR} NO_DEFAULT_PATH)
  find_library(TKXSBASE_LIBRARY NAMES TKXSBase HINTS ${OpenCASCADE_LIBRARY_DIR} NO_DEFAULT_PATH)
- add_library(sketchcad_modeling extrusion.cpp part_rebuild.cpp script_build.cpp)
+ add_library(sketchcad_modeling extrusion.cpp part_rebuild.cpp script_build.cpp three_mf.cpp)
  target_include_directories(sketchcad_modeling PUBLIC ${PROJECT_SOURCE_DIR}/include)
  target_include_directories(sketchcad_modeling SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
  if(TKDESTEP_LIBRARY AND TKXSBASE_LIBRARY)

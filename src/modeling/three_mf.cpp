@@ -1,0 +1,211 @@
+#include "sketchcad/shape_export.h"
+
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRep_Tool.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace sketchcad {
+namespace {
+
+struct ZipEntry {
+  std::string name;
+  std::string data;
+  std::uint32_t crc = 0;
+  std::uint32_t size = 0;
+  std::uint32_t offset = 0;
+};
+
+std::uint32_t crc32(const std::string& data) {
+  static std::array<std::uint32_t, 256> table = [] {
+    std::array<std::uint32_t, 256> values{};
+    for (std::uint32_t index = 0; index < 256; ++index) {
+      std::uint32_t value = index;
+      for (int bit = 0; bit < 8; ++bit)
+        value = (value & 1u) ? (value >> 1) ^ 0xEDB88320u : value >> 1;
+      values[index] = value;
+    }
+    return values;
+  }();
+  std::uint32_t value = 0xFFFFFFFFu;
+  for (const unsigned char byte : data)
+    value = table[(value ^ byte) & 0xFFu] ^ (value >> 8);
+  return value ^ 0xFFFFFFFFu;
+}
+
+void put16(std::ofstream& file, std::uint32_t value) {
+  const std::uint16_t low = static_cast<std::uint16_t>(value & 0xFFFFu);
+  file.write(reinterpret_cast<const char*>(&low), sizeof(low));
+}
+
+void put32(std::ofstream& file, std::uint32_t value) {
+  file.write(reinterpret_cast<const char*>(&value), sizeof(value));
+}
+
+std::string model_xml(const TopoDS_Shape& shape) {
+  BRepMesh_IncrementalMesh mesh(shape, 0.1, false, 0.3, true);
+  if (!mesh.IsDone()) return {};
+  std::ostringstream xml;
+  xml.imbue(std::locale::classic());
+  xml << std::fixed << std::setprecision(6);
+  xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+         "<model unit=\"millimeter\" xml:lang=\"en-US\" "
+         "xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n"
+         " <resources>\n  <object id=\"1\" type=\"model\">\n   <mesh>\n"
+         "    <vertices>\n";
+  std::vector<std::array<double, 3>> vertices;
+  std::vector<std::array<int, 3>> triangles;
+  for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More();
+       explorer.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(explorer.Current());
+    TopLoc_Location location;
+    const Handle(Poly_Triangulation)& triangulation =
+        BRep_Tool::Triangulation(face, location);
+    if (triangulation.IsNull()) continue;
+    const gp_Trsf& transform = location.Transformation();
+    const bool reversed = face.Orientation() == TopAbs_REVERSED;
+    const int base = static_cast<int>(vertices.size());
+    for (int index = 1; index <= triangulation->NbNodes(); ++index) {
+      const gp_Pnt point = triangulation->Node(index).Transformed(transform);
+      vertices.push_back({point.X(), point.Y(), point.Z()});
+      xml << "     <vertex x=\"" << point.X() << "\" y=\"" << point.Y()
+          << "\" z=\"" << point.Z() << "\"/>\n";
+    }
+    for (int index = 1; index <= triangulation->NbTriangles(); ++index) {
+      int first = 0, second = 0, third = 0;
+      triangulation->Triangle(index).Get(first, second, third);
+      if (reversed) std::swap(second, third);
+      triangles.push_back({base + first - 1, base + second - 1, base + third - 1});
+    }
+  }
+  if (triangles.empty()) return {};
+  xml << "    </vertices>\n    <triangles>\n";
+  for (const auto& triangle : triangles)
+    xml << "     <triangle v1=\"" << triangle[0] << "\" v2=\"" << triangle[1]
+        << "\" v3=\"" << triangle[2] << "\"/>\n";
+  xml << "    </triangles>\n   </mesh>\n  </object>\n </resources>\n"
+         " <build><item objectid=\"1\"/></build>\n</model>\n";
+  return xml.str();
+}
+
+const char kContentTypes[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/"
+    "content-types\">\n"
+    " <Default Extension=\"rels\" ContentType=\"application/"
+    "vnd.openxmlformats-package.relationships+xml\"/>\n"
+    " <Default Extension=\"model\" ContentType=\"application/"
+    "vnd.ms-package.3dmanufacturing-3dmodel+xml\"/>\n"
+    "</Types>\n";
+
+const char kRelationships[] =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/"
+    "relationships\">\n"
+    " <Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://"
+    "schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>\n"
+    "</Relationships>\n";
+
+bool write_archive(const std::string& path, std::vector<ZipEntry>& entries) {
+  const std::string temporary = path + ".tmp";
+  std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+  if (!file) return false;
+  std::uint32_t offset = 0;
+  for (auto& entry : entries) {
+    entry.crc = crc32(entry.data);
+    entry.size = static_cast<std::uint32_t>(entry.data.size());
+    entry.offset = offset;
+    put32(file, 0x04034b50u);
+    put16(file, 20);
+    put16(file, 0);
+    put16(file, 0);
+    put16(file, 0);
+    put16(file, 0x21);
+    put32(file, entry.crc);
+    put32(file, entry.size);
+    put32(file, entry.size);
+    put16(file, static_cast<std::uint32_t>(entry.name.size()));
+    put16(file, 0);
+    file.write(entry.name.data(), static_cast<std::streamsize>(entry.name.size()));
+    file.write(entry.data.data(), static_cast<std::streamsize>(entry.data.size()));
+    offset += 30u + static_cast<std::uint32_t>(entry.name.size()) +
+              entry.size;
+    if (!file) break;
+  }
+  const std::uint32_t directory_offset = offset;
+  for (const auto& entry : entries) {
+    put32(file, 0x02014b50u);
+    put16(file, 20);
+    put16(file, 20);
+    put16(file, 0);
+    put16(file, 0);
+    put16(file, 0);
+    put16(file, 0x21);
+    put32(file, entry.crc);
+    put32(file, entry.size);
+    put32(file, entry.size);
+    put16(file, static_cast<std::uint32_t>(entry.name.size()));
+    put16(file, 0);
+    put16(file, 0);
+    put16(file, 0);
+    put16(file, 0);
+    put32(file, 0);
+    put32(file, entry.offset);
+    file.write(entry.name.data(), static_cast<std::streamsize>(entry.name.size()));
+    offset += 46u + static_cast<std::uint32_t>(entry.name.size());
+  }
+  const std::uint32_t directory_size = offset - directory_offset;
+  put32(file, 0x06054b50u);
+  put16(file, 0);
+  put16(file, 0);
+  put16(file, static_cast<std::uint32_t>(entries.size()));
+  put16(file, static_cast<std::uint32_t>(entries.size()));
+  put32(file, directory_size);
+  put32(file, directory_offset);
+  put16(file, 0);
+  file.close();
+  if (!file) {
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    return false;
+  }
+  std::error_code error;
+  std::filesystem::rename(temporary, path, error);
+  if (error) {
+    std::filesystem::remove(temporary, error);
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+bool write_3mf(const TopoDS_Shape& shape, const std::string& path) {
+  if (shape.IsNull() || path.empty()) return false;
+  const std::string model = model_xml(shape);
+  if (model.empty()) return false;
+  std::vector<ZipEntry> entries{
+      {"[Content_Types].xml", kContentTypes},
+      {"_rels/.rels", kRelationships},
+      {"3D/3dmodel.model", model},
+  };
+  return write_archive(path, entries);
+}
+
+}  // namespace sketchcad

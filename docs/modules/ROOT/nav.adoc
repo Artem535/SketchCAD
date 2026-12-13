@@ -68,6 +68,8 @@
 ** xref:script-import.adoc[Import a script body into the workspace]
 ** xref:multi-body.adoc[Multi-body parts]
 ** xref:body-selection.adoc[Body selection for operations]
+** xref:part-export.adoc[Export the part to STL and STEP]
+** xref:part-3mf.adoc[Export the part to 3MF]
 ** xref:workspace-plan.adoc[Workspace, planes and multi-body plan]
 ** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]
 

@@ -409,6 +409,9 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(export_step);
     QVERIFY(export_stl->property("visible").toBool());
     QVERIFY(export_step->property("visible").toBool());
+    auto* export_mf = window->findChild<QObject*>("export3mf");
+    QVERIFY(export_mf);
+    QVERIFY(export_mf->property("visible").toBool());
     auto* pick_plane = window->findChild<QObject*>("pickPlane");
     QVERIFY(pick_plane);
     QVERIFY(pick_plane->property("visible").toBool());

@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <BRepGProp.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <GProp_GProps.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
@@ -272,6 +273,43 @@ TEST(ScriptBuild, CenterCylinderStraddlesTheOrigin) {
   EXPECT_NEAR(result.bounds[2], -5.0, 1e-4);
   EXPECT_NEAR(result.bounds[5], 5.0, 1e-4);
   EXPECT_NEAR(result.volume, std::numbers::pi_v<double> * 25.0 * 10.0, 1e-1);
+}
+
+
+TEST(ScriptBuild, WritesA3mfArchiveWithAMillimetreMesh) {
+  BRepPrimAPI_MakeBox box(10.0, 10.0, 10.0);
+  const auto path = std::filesystem::temp_directory_path() /
+                    ("sketchcad-cube-" +
+                     std::to_string(std::chrono::steady_clock::now()
+                                        .time_since_epoch()
+                                        .count()) +
+                     ".3mf");
+  ASSERT_TRUE(write_3mf(box.Shape(), path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  file.close();
+  std::error_code ignored;
+  std::filesystem::remove(path, ignored);
+  ASSERT_GE(bytes.size(), 4u);
+  EXPECT_EQ(bytes.substr(0, 2), "PK");
+  EXPECT_NE(bytes.find("3D/3dmodel.model"), std::string::npos);
+  EXPECT_NE(bytes.find("unit=\"millimeter\""), std::string::npos);
+  std::size_t triangles = 0;
+  for (std::size_t at = bytes.find("<triangle ");
+       at != std::string::npos;
+       at = bytes.find("<triangle ", at + 1))
+    ++triangles;
+  EXPECT_GE(triangles, 12u);
+}
+
+TEST(ScriptBuild, RejectsA3mfExportWithoutTriangles) {
+  const TopoDS_Shape empty;
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-empty.3mf";
+  EXPECT_FALSE(write_3mf(empty, path.string()));
+  EXPECT_FALSE(std::filesystem::exists(path));
 }
 
 }  // namespace
