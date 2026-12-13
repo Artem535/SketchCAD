@@ -10,6 +10,7 @@
 
 #include "sketchcad/dimension_parameters.h"
 #include "sketchcad/sketch_import.h"
+#include "sketchcad/sketch_text.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/shape_export.h"
 
@@ -727,6 +728,48 @@ bool PartController::set_clearance(double millimetres) {
   if (!sketchcad::valid_part_definition(part)) return false;
   controller_.prepare_file_operation();
   if (!document_.set_part(std::move(part), "Set cut clearance")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::add_text(const QString& text, double height,
+                              double depth) {
+  clear_selection_state();
+  if (!document_.part_definition() || !(height > 0) || !(depth > 0))
+    return false;
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  for (const auto& feature : part.features)
+    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+      tip = feature.id;
+  if (!tip) return false;
+  auto contours = sketchcad::make_text_sketch(text.toStdString(), height);
+  if (!contours) {
+    error_ = tr("Не удалось построить текст.");
+    emit changed();
+    return false;
+  }
+  const auto sketch_id = document_.allocate_feature_id();
+  if (!sketch_id) return false;
+  const auto cut_id = document_.allocate_feature_id();
+  if (!cut_id) return false;
+  part.features.push_back(
+      {*sketch_id, sketchcad::PartSketch{std::move(*contours),
+                                         sketchcad::SketchSupport::body(
+                                             tip, sketchcad::BodyFace::kTop)}});
+  part.features.push_back(
+      {*cut_id, sketchcad::PartBoundedCut{*sketch_id, tip,
+                                          sketchcad::Length(depth)}});
+  if (!sketchcad::valid_part_definition(part) ||
+      std::holds_alternative<sketchcad::PartFailure>(
+          sketchcad::rebuild_part(part))) {
+    error_ = tr("Текст не вырезается: уменьшите высоту или глубину.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Text deboss")) return false;
   revision_seen_.reset();
   notify_document();
   return true;

@@ -1,5 +1,7 @@
 #include "sketchcad/model_builder.h"
 
+#include "sketchcad/sketch_text.h"
+
 #include "sketchcad/sketch_import.h"
 
 #include <fstream>
@@ -137,6 +139,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kSketchPattern: return "sketch_pattern";
     case ModelToolKind::kSetClearance: return "set_clearance";
     case ModelToolKind::kSketchImport: return "sketch_import";
+    case ModelToolKind::kText: return "feature_text";
   }
   return {};
 }
@@ -167,6 +170,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_pattern", {"sketch", "count_x", "step_x", "count_y", "step_y"}},
       {"set_clearance", {"millimetres"}},
       {"sketch_import", {"sketch", "path"}},
+      {"feature_text", {"text", "height", "depth"}},
   };
 }
 
@@ -247,7 +251,29 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
   return std::visit(
       [&](const auto& value) -> ToolResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, SketchImportTool>) {
+        if constexpr (std::is_same_v<T, TextTool>) {
+          if (value.text.empty() || !(value.height > 0) ||
+              !(value.depth > 0) || tip_ == 0)
+            return fail("invalid text parameters");
+          auto text_sketch = make_text_sketch(value.text, value.height);
+          if (!text_sketch) return fail("text produced no contours");
+          const auto sketch_id = allocate();
+          if (!sketch_id) return fail("feature id exhausted");
+          const auto cut_id = allocate();
+          if (!cut_id) return fail("feature id exhausted");
+          names_["T" + std::to_string(*sketch_id)] = *sketch_id;
+          names_by_id_[*sketch_id] = "T" + std::to_string(*sketch_id);
+          names_["Text" + std::to_string(*cut_id)] = *cut_id;
+          names_by_id_[*cut_id] = "Text" + std::to_string(*cut_id);
+          part_.features.push_back(
+              {*sketch_id, PartSketch{std::move(*text_sketch),
+                                      SketchSupport::body(tip_,
+                                                          BodyFace::kTop)}});
+          part_.features.push_back(
+              {*cut_id, PartBoundedCut{*sketch_id, tip_, Length(value.depth)}});
+          tip_ = *cut_id;
+          return finish(*cut_id, "Text" + std::to_string(*cut_id));
+        } else if constexpr (std::is_same_v<T, SketchImportTool>) {
           auto* sketch = sketch_named(value.sketch);
           const auto id = find(value.sketch);
           if (!sketch || !id) return fail("unknown sketch");

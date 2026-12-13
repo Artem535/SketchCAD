@@ -215,6 +215,12 @@ struct ScriptImportArgs {
   rfl::Field<"count", std::optional<int>> count;
 };
 
+struct TextArgs {
+  rfl::Field<"text", std::string> text;
+  rfl::Field<"height", double> height;
+  rfl::Field<"depth", double> depth;
+};
+
 struct SketchImportArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"path", std::string> path;
@@ -722,6 +728,15 @@ ToolParseResult parse_tool_call(std::string_view name,
       return fail(failure->message);
     return success(ScriptReviseTool{script, solid});
   }
+  if (name == "feature_text") {
+    const auto args = read_args<TextArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (args->text.get().empty() || !(args->height.get() > 0) ||
+        !(args->depth.get() > 0))
+      return fail("invalid text parameters");
+    return success(TextTool{args->text.get(), args->height.get(),
+                            args->depth.get()});
+  }
   if (name == "sketch_import") {
     const auto args = read_args<SketchImportArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -833,6 +848,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"sketch_pattern", rfl::json::to_schema<SketchPatternArgs>()},
       {"set_clearance", rfl::json::to_schema<SetClearanceArgs>()},
       {"sketch_import", rfl::json::to_schema<SketchImportArgs>()},
+      {"feature_text", rfl::json::to_schema<TextArgs>()},
       {"script_import", rfl::json::to_schema<ScriptImportArgs>()},
       {"script_revise", rfl::json::to_schema<ScriptImportArgs>()},
   };

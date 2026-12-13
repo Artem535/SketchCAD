@@ -9,7 +9,7 @@ add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model
             src/sketch_tool.cpp src/sketch_tool_chamfer.cpp src/sketch_view.cpp src/constraint_solver.cpp
             src/constraint_diagnostics.cpp src/drag.cpp
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
-            src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp)
+            src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp)
 target_include_directories(sketchcad_core PUBLIC include)
 target_link_libraries(sketchcad_core PRIVATE Ceres::ceres reflectcpp::reflectcpp)
 enable_testing()
@@ -23,7 +23,7 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})

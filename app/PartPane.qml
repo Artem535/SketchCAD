@@ -310,6 +310,14 @@ Rectangle {
                 onClicked: patternDialog.open()
             }
             PartToolButton {
+                objectName: "addText"
+                iconName: "script"
+                visible: part.volume > 0
+                text: qsTr("Текст")
+                Layout.preferredWidth: 64
+                onClicked: textDialog.open()
+            }
+            PartToolButton {
                 objectName: "importContour"
                 iconName: "script"
                 visible: pane.selectedConstruction === "sketch"
@@ -1141,6 +1149,44 @@ Rectangle {
     }
 
 
+
+    Dialog {
+        id: textDialog
+        objectName: "textDialog"
+        title: qsTr("Текст на детали")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: qsTr("Блочный deboss на верхней грани"); color: pane.mutedC }
+            TextField { id: textValue; objectName: "textValue"; text: "PASTA" }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                Label { text: qsTr("Высота") }
+                TextField { id: textHeight; objectName: "textHeight"; text: "12" }
+                Label { text: qsTr("Глубина") }
+                TextField { id: textDepth; objectName: "textDepth"; text: "1" }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "textAdd"
+                    text: qsTr("Вырезать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const height = Number(textHeight.text)
+                        const depth = Number(textDepth.text)
+                        if (!Number.isFinite(height) || !Number.isFinite(depth)) return
+                        if (part.add_text(textValue.text, height, depth))
+                            textDialog.close()
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: textDialog.close() }
+            }
+        }
+    }
 
     FileDialog {
         id: contourOpen

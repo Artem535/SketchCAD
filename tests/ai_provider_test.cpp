@@ -812,5 +812,23 @@ TEST(AiProvider, ParsesAndAppliesClearance) {
 
 
 
+
+TEST(AiProvider, ParsesAndAppliesBlockText) {
+  auto parsed = parse_tool_call(
+      "feature_text", R"({"text":"PASTA","height":8,"depth":1})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* text = std::get_if<TextTool>(&*parsed.tool);
+  ASSERT_TRUE(text);
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 40, 20}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "", Length(10)}).ok);
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  EXPECT_EQ(session.definition().features.size(), std::size_t(4));
+  EXPECT_TRUE(sketchcad::valid_part_definition(session.definition()));
+}
+
 }  // namespace
 }  // namespace sketchcad

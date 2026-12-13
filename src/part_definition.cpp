@@ -131,6 +131,10 @@ bool valid_part_definition(const PartDefinition& definition) {
     const auto p = analyze_profiles(s);
     return p.ready_for_extrude() && p.faces.size() == 1;
   };
+  // Cuts may use several disjoint text/logo profiles; the kernel fuses them.
+  const auto profiles_ready = [](const Sketch& s) {
+    return analyze_profiles(s).ready_for_extrude();
+  };
   const auto finite3 = [](const std::array<double, 3>& value) {
     return std::isfinite(value[0]) && std::isfinite(value[1]) &&
            std::isfinite(value[2]);
@@ -237,7 +241,7 @@ bool valid_part_definition(const PartDefinition& definition) {
            it->second->support.support != c->body) ||
           !resolvable(c->depth) ||
           !valid_extrusion_height(resolved(c->depth)) ||
-          !profile(it->second->sketch))
+          !profiles_ready(it->second->sketch))
         return false;
       tips.erase(c->body);
       tips.insert(f.id);
