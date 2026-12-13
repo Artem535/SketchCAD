@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <string>
 
@@ -22,6 +23,16 @@ class HttpTransport {
       const std::string& url,
       const std::map<std::string, std::string>& headers,
       const std::string& body) = 0;
+  // Streaming variant: on_data receives raw chunks as they arrive. The default
+  // falls back to post(), so fake transports stay simple.
+  virtual HttpResponse post_with_stream(
+      const std::string& url,
+      const std::map<std::string, std::string>& headers,
+      const std::string& body,
+      const std::function<void(const std::string&)>& on_data) {
+    (void)on_data;
+    return post(url, headers, body);
+  }
 };
 
 struct OpenAiCompatibleConfig {

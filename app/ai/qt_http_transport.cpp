@@ -14,6 +14,14 @@ sketchcad::HttpResponse QtHttpTransport::post(
     const std::string& url,
     const std::map<std::string, std::string>& headers,
     const std::string& body) {
+  return post_with_stream(url, headers, body, {});
+}
+
+sketchcad::HttpResponse QtHttpTransport::post_with_stream(
+    const std::string& url,
+    const std::map<std::string, std::string>& headers,
+    const std::string& body,
+    const std::function<void(const std::string&)>& on_data) {
   QNetworkRequest request(QUrl(QString::fromStdString(url)));
   for (const auto& [name, value] : headers)
     request.setRawHeader(QByteArray::fromStdString(name),
@@ -23,13 +31,24 @@ sketchcad::HttpResponse QtHttpTransport::post(
   QEventLoop loop;
   QTimer timer;
   timer.setSingleShot(true);
+  QByteArray collected;
+  const auto consume = [&] {
+    const QByteArray chunk = reply->readAll();
+    if (chunk.isEmpty()) return;
+    collected += chunk;
+    if (on_data)
+      on_data(std::string(chunk.constData(), static_cast<std::size_t>(chunk.size())));
+  };
   QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
   QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
   // Streaming keeps the connection alive; any chunk restarts the idle timer.
-  QObject::connect(reply, &QNetworkReply::readyRead, &timer,
-                   [&timer, this] { timer.start(timeout_ms_); });
+  QObject::connect(reply, &QNetworkReply::readyRead, &timer, [&] {
+    timer.start(timeout_ms_);
+    consume();
+  });
   timer.start(timeout_ms_);
   loop.exec();
+  consume();
 
   sketchcad::HttpResponse response;
   if (!reply->isFinished()) {
@@ -38,7 +57,7 @@ sketchcad::HttpResponse QtHttpTransport::post(
   }
   response.status =
       reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-  response.body = reply->readAll().toStdString();
+  response.body = collected.toStdString();
   if (reply->error() != QNetworkReply::NoError && response.status == 0 &&
       response.error.empty())
     response.error = reply->errorString().toStdString();

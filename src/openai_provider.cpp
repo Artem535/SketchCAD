@@ -109,6 +109,27 @@ struct StreamChunk {
   rfl::Field<"error", std::optional<ApiErrorBody>> error;
 };
 
+void emit_stream_line(std::string_view line,
+                      const ProviderStreamCallback& callback) {
+  if (!callback) return;
+  if (line.rfind("data:", 0) != 0) return;
+  std::string payload(line.substr(5));
+  while (!payload.empty() && payload.front() == ' ') payload.erase(0, 1);
+  if (payload.empty() || payload == "[DONE]") return;
+  const auto parsed = rfl::json::read<StreamChunk>(payload);
+  if (!parsed || !parsed->choices.get()) return;
+  for (const auto& choice : *parsed->choices.get()) {
+    if (!choice.delta.get()) continue;
+    const auto& delta = *choice.delta.get();
+    ProviderStreamEvent event;
+    if (delta.content.get()) event.content = *delta.content.get();
+    if (delta.reasoning_content.get())
+      event.reasoning = *delta.reasoning_content.get();
+    if (!event.content.empty() || !event.reasoning.empty())
+      callback(event);
+  }
+}
+
 ProviderResponse parse_stream_body(const std::string& body) {
   struct AccumulatedCall {
     std::string id;
@@ -482,12 +503,36 @@ ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& reque
                              reasoning_effort};
   const auto encoded = rfl::json::write(body);
 
-  const HttpResponse response = transport_.post(
-      endpoint(config_.base_url),
-      {{"Authorization", "Bearer " + config_.api_key},
-       {"Content-Type", "application/json"},
-       {"Accept", "application/json"}},
-      encoded);
+  std::string stream_buffer;
+  const auto& stream_callback = request.stream_callback;
+  const auto on_stream = [&stream_buffer, &stream_callback](
+                             const std::string& chunk) {
+    stream_buffer += chunk;
+    std::size_t start = 0;
+    while (true) {
+      const auto end = stream_buffer.find('\n', start);
+      if (end == std::string::npos) break;
+      std::string line = stream_buffer.substr(start, end - start);
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      emit_stream_line(line, stream_callback);
+      start = end + 1;
+    }
+    if (start > 0) stream_buffer.erase(0, start);
+  };
+  const HttpResponse response =
+      (config_.stream && request.stream_callback)
+          ? transport_.post_with_stream(
+                endpoint(config_.base_url),
+                {{"Authorization", "Bearer " + config_.api_key},
+                 {"Content-Type", "application/json"},
+                 {"Accept", "text/event-stream"}},
+                encoded, on_stream)
+          : transport_.post(
+                endpoint(config_.base_url),
+                {{"Authorization", "Bearer " + config_.api_key},
+                 {"Content-Type", "application/json"},
+                 {"Accept", "application/json"}},
+                encoded);
   if (!response.error.empty()) {
     result.error = response.error;
     return result;

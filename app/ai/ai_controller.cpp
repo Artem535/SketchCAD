@@ -150,6 +150,12 @@ void AiWorker::run(const QString& goal, const QString& image_path,
     return render_part_snapshot(session.definition());
   });
   agent.set_visual_validation(true);
+  agent.set_token_callback([this, generation](std::string content,
+                                              std::string reasoning) {
+    if (content.empty() && reasoning.empty()) return;
+    emit token(generation, QString::fromStdString(content),
+               QString::fromStdString(reasoning));
+  });
   std::string prompt;
   for (const auto& feature : context.features) {
     if (const auto* script = std::get_if<sketchcad::PartScriptBody>(
@@ -190,6 +196,8 @@ AiController::AiController(PartController& part, QObject* parent)
   connect(worker_, &AiWorker::finished, this, &AiController::finished,
           Qt::QueuedConnection);
   connect(worker_, &AiWorker::progress, this, &AiController::progress,
+          Qt::QueuedConnection);
+  connect(worker_, &AiWorker::token, this, &AiController::token,
           Qt::QueuedConnection);
   connect(worker_, &AiWorker::preview, this, &AiController::preview,
           Qt::QueuedConnection);
@@ -233,6 +241,7 @@ void AiController::run(const QString& goal, const QString& image_path) {
   has_result_ = false;
   live_preview_ = false;
   result_ = {};
+  streaming_text_.clear();
   steps_.clear();
   error_.clear();
   status_ = QStringLiteral("Строю модель…");
@@ -264,6 +273,17 @@ void AiController::progress(quint64 generation, const QString& line) {
   steps_ << line;
   if (!status_.isEmpty())
     status_ = line;
+  emit changed();
+}
+
+void AiController::token(quint64 generation, const QString& content,
+                         const QString& reasoning) {
+  if (generation != generation_) return;
+  if (!reasoning.isEmpty()) {
+    if (streaming_text_.isEmpty()) streaming_text_ += QStringLiteral("[reasoning]\n");
+    streaming_text_ += reasoning;
+  }
+  streaming_text_ += content;
   emit changed();
 }
 
@@ -310,6 +330,7 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
   conversation_.append(
       QVariantMap{{"role", QStringLiteral("assistant")}, {"text", reply}});
   live_preview_ = false;
+  streaming_text_.clear();
   emit changed();
 }
 
@@ -355,6 +376,7 @@ void AiController::cancel() {
     running_ = false;
   }
   live_preview_ = false;
+  streaming_text_.clear();
   status_ = QStringLiteral("Отменено");
   error_.clear();
   emit changed();

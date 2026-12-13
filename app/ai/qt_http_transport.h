@@ -14,6 +14,11 @@ class QtHttpTransport final : public sketchcad::HttpTransport {
       const std::string& url,
       const std::map<std::string, std::string>& headers,
       const std::string& body) override;
+  sketchcad::HttpResponse post_with_stream(
+      const std::string& url,
+      const std::map<std::string, std::string>& headers,
+      const std::string& body,
+      const std::function<void(const std::string&)>& on_data) override;
 
  private:
   QNetworkAccessManager manager_;

@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <optional>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +30,12 @@ struct ProviderMessage {
   std::string tool_call_id;
 };
 
+struct ProviderStreamEvent {
+  std::string content;
+  std::string reasoning;
+};
+using ProviderStreamCallback = std::function<void(const ProviderStreamEvent&)>;
+
 struct ProviderRequest {
   ProviderRequest(std::string request_goal, std::string observation,
                   std::string schema, std::vector<std::string> request_feedback,
@@ -46,6 +53,8 @@ struct ProviderRequest {
   std::vector<std::string> feedback;
   std::vector<ProviderMessage> history;
   std::vector<std::string> images;
+  // Called for each streamed delta while the request is in flight.
+  ProviderStreamCallback stream_callback;
 };
 
 struct ProviderResponse {
@@ -124,6 +133,11 @@ class AiModelAgent {
   void set_visual_validation(bool enabled) {
     visual_validation_ = enabled;
   }
+  using TokenCallback = std::function<void(std::string content,
+                                           std::string reasoning)>;
+  void set_token_callback(TokenCallback callback) {
+    token_callback_ = std::move(callback);
+  }
   AgentResult run(std::string goal, int max_steps = 16,
                   std::vector<std::string> images = {});
 
@@ -134,6 +148,7 @@ class AiModelAgent {
   AgentProgress progress_;
   SnapshotProvider snapshot_provider_;
   bool visual_validation_ = false;
+  TokenCallback token_callback_;
   std::optional<GeometryObservation> geometry_;
 };
 

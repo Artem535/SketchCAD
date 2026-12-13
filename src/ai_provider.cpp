@@ -815,6 +815,11 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
     ProviderRequest request{goal, observation_json(session_.observe(geometry_)),
                             tool_schema_json(), feedback, history,
                             std::move(request_images)};
+    if (token_callback_) {
+      request.stream_callback = [this](const ProviderStreamEvent& event) {
+        token_callback_(event.content, event.reasoning);
+      };
+    }
     auto response = provider_.complete(request);
     ++result.steps;
     result.text = response.text;

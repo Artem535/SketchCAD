@@ -885,7 +885,12 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 120
-
+                Connections {
+                    target: typeof ai !== "undefined" ? ai : null
+                    function onStreamingTextChanged() {
+                        aiConversation.positionViewAtEnd()
+                    }
+                }
                 ListView {
                     id: aiConversation
                     objectName: "aiConversation"
@@ -894,6 +899,14 @@ Rectangle {
                     spacing: 8
                     model: typeof ai !== "undefined" ? ai.conversation : []
                     onCountChanged: positionViewAtEnd()
+                    footer: Label {
+                        width: ListView.view.width
+                        visible: typeof ai !== "undefined" && ai.streamingText.length > 0
+                        text: typeof ai !== "undefined" ? ai.streamingText : ""
+                        color: pane.mutedC
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
                     delegate: Rectangle {
                         width: Math.min(ListView.view.width * 0.88,
                                         Math.max(80, messageText.implicitWidth + 24))

@@ -36,6 +36,7 @@ class AiWorker : public QObject {
  signals:
   void finished(quint64 generation, AiBuildResult result);
   void progress(quint64 generation, QString line);
+  void token(quint64 generation, QString content, QString reasoning);
   void preview(quint64 generation, AiBuildResult result);
 };
 
@@ -50,6 +51,7 @@ class AiController : public QObject {
   Q_PROPERTY(QVariantList features READ features NOTIFY changed)
   Q_PROPERTY(QStringList steps READ steps NOTIFY changed)
   Q_PROPERTY(QVariantList conversation READ conversation NOTIFY changed)
+  Q_PROPERTY(QString streamingText READ streamingText NOTIFY changed)
 
  public:
   explicit AiController(PartController& part, QObject* parent = nullptr);
@@ -64,6 +66,7 @@ class AiController : public QObject {
   QVariantList features() const;
   QStringList steps() const { return steps_; }
   QVariantList conversation() const { return conversation_; }
+  QString streamingText() const { return streaming_text_; }
 
   Q_INVOKABLE void run(const QString& goal,
                        const QString& image_path = QString{});
@@ -79,6 +82,8 @@ class AiController : public QObject {
  private:
   void finished(quint64 generation, AiBuildResult result);
   void progress(quint64 generation, const QString& line);
+  void token(quint64 generation, const QString& content,
+             const QString& reasoning);
   void preview(quint64 generation, AiBuildResult result);
 
   PartController& part_;
@@ -93,4 +98,5 @@ class AiController : public QObject {
   QString status_;
   QString error_;
   QVariantList conversation_;
+  QString streaming_text_;
 };
