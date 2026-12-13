@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <locale>
 #include <string>
 #include <utility>
@@ -533,6 +534,63 @@ TEST(AiProvider, AgentImportsAScriptAndCutsIt) {
   EXPECT_EQ(checks, 4);
   EXPECT_NE(provider.requests.front().tool_schema_json.find("script_import"),
             std::string::npos);
+}
+
+
+TEST(AiProvider, ParsesScriptImportAllBodies) {
+  const auto parsed = parse_tool_call(
+      "script_import",
+      R"({"script":"cube([10,10,10]); translate([20,0,0]) cube([5,5,5]);","all":true,"count":2})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* tool = std::get_if<ScriptImportTool>(&*parsed.tool);
+  ASSERT_TRUE(tool);
+  EXPECT_TRUE(tool->all);
+  EXPECT_EQ(tool->count, 2);
+}
+
+TEST(AiProvider, ScriptImportAllRequiresCount) {
+  EXPECT_FALSE(parse_tool_call(
+                   "script_import",
+                   R"({"script":"cube([10,10,10]);","all":true})")
+                   .ok);
+  EXPECT_FALSE(parse_tool_call(
+                   "script_import",
+                   R"({"script":"cube([10,10,10]);","all":true,"count":0})")
+                   .ok);
+}
+
+
+TEST(AiProvider, AgentImportsTheWholePrintedLayout) {
+  ProviderResponse response;
+  response.done = true;
+  response.text = "layout complete";
+  response.calls = {
+      {"script_import",
+       R"({"script":"cube([10,10,10]); translate([20,0,0]) cube([5,5,5]);","all":true,"count":2})"},
+  };
+  ScriptedProvider provider({response});
+  ModelSession session;
+  int checks = 0;
+  const auto validator = [&](const PartDefinition& part) -> GeometryCheck {
+    ++checks;
+    const auto bodies = std::count_if(
+        part.features.begin(), part.features.end(), [](const PartFeature& f) {
+          return std::holds_alternative<PartScriptBody>(f.operation);
+        });
+    return GeometryCheck{true, {}, GeometryObservation{
+                                    1125.0, {0, 0, 0, 25, 10, 10},
+                                    int(bodies)}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  const auto result = agent.run("printed speaker enclosure", 2);
+  ASSERT_TRUE(result.ok) << result.text;
+  const auto& definition = session.definition();
+  ASSERT_EQ(definition.features.size(), std::size_t(2));
+  EXPECT_TRUE(std::holds_alternative<PartScriptBody>(
+      definition.features[0].operation));
+  EXPECT_TRUE(std::holds_alternative<PartScriptBody>(
+      definition.features[1].operation));
+  EXPECT_EQ(checks, 1);
 }
 
 }  // namespace

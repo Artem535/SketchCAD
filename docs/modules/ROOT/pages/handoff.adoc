@@ -200,6 +200,9 @@ Debug/Werror (`build/body-werror.log`).
 13 декабря AI-агенту добавлен инструмент `script_import` (#122): скрипт
 подмножества как базовое тело, только первым вызовом, `PartScriptBody`,
 JSON-схема и правило в системном промпте; наблюдение `kind = "script"`.
+Затем добавлен импорт всей раскладки (`all=true,count=N`), few-shot пример
+`printed enclosure` и playbook для печатных корпусов; fake-агент и реальный
+скрипт корпуса v3 (6 тел, 4.104 л) проходят `ModelSession` + `rebuild_part`.
 Проверки: 527/527 (`build/ai-script-ctest.log`), core-only 411/411
 (`build/ai-script-core-ctest.log`), Debug/Werror (`build/ai-script-werror.log`).
 

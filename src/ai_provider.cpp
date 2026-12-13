@@ -211,6 +211,8 @@ struct SetParameterArgs {
 struct ScriptImportArgs {
   rfl::Field<"script", std::string> script;
   rfl::Field<"solid", std::optional<int>> solid;
+  rfl::Field<"all", std::optional<bool>> all;
+  rfl::Field<"count", std::optional<int>> count;
 };
 
 struct FilletAllArgs {
@@ -676,7 +678,17 @@ ToolParseResult parse_tool_call(std::string_view name,
     const auto& script = args->script.get();
     if (script.empty() || script.size() > kScriptMaxBytes)
       return fail("script is empty or larger than 256 KiB");
+    const bool all = args->all.get().value_or(false);
     const int solid = args->solid.get().value_or(0);
+    if (all) {
+      const int count = args->count.get().value_or(0);
+      if (count < 1 || count > 64)
+        return fail("script count must be between 1 and 64");
+      const auto parsed = parse_script(script);
+      if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
+        return fail(failure->message);
+      return success(ScriptImportTool{script, 0, true, count});
+    }
     if (solid < 0) return fail("script solid index must be non-negative");
     const auto parsed = parse_script(script);
     if (const auto* failure = std::get_if<ScriptFailure>(&parsed))

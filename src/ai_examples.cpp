@@ -124,6 +124,11 @@ const std::vector<AiExample>& ai_examples() {
          R"({"shape":"ellipsoid","x":0,"y":11,"z":19,"rx":3,"ry":2.5,"rz":3})"},
         {"solid_primitive",
          R"({"shape":"wool","x":0,"y":0,"z":20,"rx":13,"ry":12,"rz":13,"bump_radius":2.0,"rings":6,"segments":9})"}}},
+      {"printed enclosure",
+       "printed speaker enclosure split for a 220 mm bed, with internal flanges, insert holes and a port",
+       {"speaker", "колонк", "корпус", "enclosure", "динамик", "baffle", "баффл",
+        "port", "порт", "печат", "printed", "flange", "футорк"},
+       {{"script_import", R"json({"script": "w=160; h=120; d=200; wall=6; fl=8; ft=10; ins=4.2;\nmodule section() {\n difference() {\n  union() {\n   difference() {\n    cube([w, h, d/2]);\n    translate([wall, wall, wall]) cube([w-2*wall, h-2*wall, d/2-wall+1]);\n   }\n   translate([wall, wall, d/2-ft]) difference() {\n    cube([w-2*wall, h-2*wall, ft]);\n    translate([fl, fl, -1]) cube([w-2*wall-2*fl, h-2*wall-2*fl, ft+2]);\n   }\n  }\n  for (x=[wall+5, w-wall-5]) for (y=[wall+5, h-wall-5])\n   translate([x, y, d/2-ft]) cylinder(h=ft+1, d=ins);\n }\n}\nmodule baffle() {\n difference() {\n  cube([w, w, wall]);\n  translate([w/2, w/2, -1]) cylinder(h=wall+2, d=90);\n }\n}\nmodule port() {\n difference() {\n  cylinder(h=60, d=30);\n  translate([0, 0, -1]) cylinder(h=62, d=26);\n }\n}\nsection(); translate([w+20, 0, 0]) section(); translate([2*(w+20), 0, 0]) baffle(); translate([3*(w+20), 0, 0]) port();\n", "all": true, "count": 4})json"}}},
   };
   return examples;
 }

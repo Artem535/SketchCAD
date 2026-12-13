@@ -209,21 +209,34 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             return fail("script_import must be the first tool call");
           if (value.script.empty() || value.script.size() > kScriptMaxBytes)
             return fail("script is empty or too large");
-          if (value.solid < 0) return fail("solid index must be non-negative");
+          if (value.all) {
+            if (value.count < 1 || value.count > 64)
+              return fail("script count must be between 1 and 64");
+          } else if (value.solid < 0) {
+            return fail("solid index must be non-negative");
+          }
           const auto parsed = parse_script(value.script);
           if (const auto* error = std::get_if<ScriptFailure>(&parsed))
             return fail(error->message);
-          const auto id = allocate();
-          if (!id) return fail("feature id exhausted");
-          const auto name = auto_name("S");
-          part_.features.push_back(
-              {*id, PartScriptBody{value.script, value.solid}});
-          names_[name] = *id;
-          names_by_id_[*id] = name;
-          tip_ = *id;
+          const int solids = value.all ? value.count : 1;
+          FeatureId last_id = 0;
+          std::string last_name;
+          for (int index = 0; index < solids; ++index) {
+            const auto id = allocate();
+            if (!id) return fail("feature id exhausted");
+            const auto name = auto_name("S");
+            part_.features.push_back(
+                {*id, PartScriptBody{value.script,
+                                     value.all ? index : value.solid}});
+            names_[name] = *id;
+            names_by_id_[*id] = name;
+            tip_ = *id;
+            last_id = *id;
+            last_name = name;
+          }
           if (!valid_part_definition(part_))
             return fail("invalid script body");
-          return finish(*id, name);
+          return finish(last_id, last_name);
         } else if constexpr (std::is_same_v<T, CreateSketchTool>) {
           if (!available(value.name)) return fail("duplicate or empty sketch name");
           SketchSupport support;

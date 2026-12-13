@@ -148,6 +148,11 @@ struct SetParameterTool {
 struct ScriptImportTool {
   std::string script;
   int solid = 0;
+  // Import every solid from a print-layout script in one call. `count` is the
+  // number of top-level solids the script produces; the kernel validator
+  // rejects a mismatch.
+  bool all = false;
+  int count = 0;
 };
 struct FilletAllTool {
   std::string name;

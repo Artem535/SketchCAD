@@ -287,5 +287,29 @@ TEST(ModelBuilder, ScriptImportRejectsInvalidScript) {
   EXPECT_TRUE(session.definition().features.empty());
 }
 
+
+TEST(ModelBuilder, ScriptImportAllCreatesANamedLayout) {
+  ModelSession session;
+  const auto result = session.apply(ScriptImportTool{
+      "cube([10,10,10]);\ntranslate([20,0,0]) cube([5,5,5]);", 0, true, 2});
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.name, "S2");
+  const auto& definition = session.definition();
+  ASSERT_EQ(definition.features.size(), std::size_t(2));
+  const auto* first =
+      std::get_if<PartScriptBody>(&definition.features[0].operation);
+  const auto* second =
+      std::get_if<PartScriptBody>(&definition.features[1].operation);
+  ASSERT_TRUE(first);
+  ASSERT_TRUE(second);
+  EXPECT_EQ(first->solid, 0);
+  EXPECT_EQ(second->solid, 1);
+  const auto observation = session.observe();
+  ASSERT_EQ(observation.features.size(), std::size_t(2));
+  EXPECT_EQ(observation.features[0].name, "S1");
+  EXPECT_EQ(observation.features[1].name, "S2");
+  EXPECT_EQ(observation.features[1].kind, "script");
+}
+
 }  // namespace
 }  // namespace sketchcad
