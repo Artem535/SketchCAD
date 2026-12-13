@@ -178,6 +178,17 @@ bool valid_part_definition(const PartDefinition& definition) {
         return false;
       if (!expressions_ok(*s)) return false;
       sketches.emplace(f.id, s);
+    } else if (const auto* helix =
+                   std::get_if<PartHelixSweep>(&f.operation)) {
+      const auto positive = [](double value) {
+        return std::isfinite(value) && value > 0;
+      };
+      if (!positive(helix->radius) || !positive(helix->pitch) ||
+          !positive(helix->height) || !positive(helix->width) ||
+          !positive(helix->thickness))
+        return false;
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
       if (script->solid < 0) return false;
       if (!std::holds_alternative<ScriptProgram>(parse_script(script->script)))

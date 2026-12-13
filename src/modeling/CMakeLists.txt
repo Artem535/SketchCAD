@@ -17,7 +17,7 @@ endif()
 target_link_libraries(sketchcad_modeling PUBLIC sketchcad_core
    ${TKDESTEP_LIBRARY} ${TKXSBASE_LIBRARY}
    TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO
-   TKBool TKFillet TKMesh TKShHealing)
+   TKBool TKFillet TKOffset TKMesh TKShHealing)
  add_executable(extrusion_test ${PROJECT_SOURCE_DIR}/tests/extrusion_test.cpp)
  target_link_libraries(extrusion_test PRIVATE sketchcad_modeling GTest::gtest_main)
  gtest_discover_tests(extrusion_test)

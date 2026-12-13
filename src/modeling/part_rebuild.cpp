@@ -10,6 +10,18 @@
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepOffsetAPI_MakePipe.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <GeomAPI_PointsToBSpline.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <NCollection_Array1.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Ax3.hxx>
 #include <BRepGProp.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -84,6 +96,69 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   for (double value : result.bounds)
     if (!std::isfinite(value)) return std::nullopt;
   return result;
+}
+
+std::optional<Extrusion> build_helix(const PartHelixSweep& helix) {
+  if (!(helix.radius > 0) || !(helix.pitch > 0) || !(helix.height > 0) ||
+      !(helix.width > 0) || !(helix.thickness > 0))
+    return std::nullopt;
+  const double turns = helix.height / helix.pitch;
+  const int segments =
+      std::max(32, static_cast<int>(std::ceil(turns * 48.0)) + 1);
+  NCollection_Array1<gp_Pnt> points(1, segments);
+  const double sign = helix.right_handed ? 1.0 : -1.0;
+  for (int index = 0; index < segments; ++index) {
+    const double t = turns * static_cast<double>(index) /
+                     static_cast<double>(segments - 1);
+    const double angle = 2.0 * std::numbers::pi * t;
+    points.SetValue(index + 1,
+                    gp_Pnt(helix.radius * std::cos(angle),
+                           helix.radius * std::sin(angle),
+                           sign * helix.pitch * t));
+  }
+  GeomAPI_PointsToBSpline fitter(points);
+  if (!fitter.IsDone()) return std::nullopt;
+  Handle(Geom_BSplineCurve) curve = fitter.Curve();
+  if (curve.IsNull()) return std::nullopt;
+  gp_Pnt start;
+  gp_Vec tangent;
+  curve->D1(0.0, start, tangent);
+  if (tangent.SquareMagnitude() <= 1e-12) return std::nullopt;
+  tangent.Normalize();
+  BRepBuilderAPI_MakeEdge edge(curve);
+  if (!edge.IsDone()) return std::nullopt;
+  BRepBuilderAPI_MakeWire spine(edge.Edge());
+  if (!spine.IsDone()) return std::nullopt;
+  BRepBuilderAPI_MakePolygon polygon;
+  const double half_width = helix.width / 2.0;
+  const double half_thickness = helix.thickness / 2.0;
+  polygon.Add(gp_Pnt(-half_width, -half_thickness, 0.0));
+  polygon.Add(gp_Pnt(half_width, -half_thickness, 0.0));
+  polygon.Add(gp_Pnt(half_width, half_thickness, 0.0));
+  polygon.Add(gp_Pnt(-half_width, half_thickness, 0.0));
+  polygon.Close();
+  const gp_Ax2 profile_axes(start, tangent);
+  const gp_Dir axis_x = profile_axes.XDirection();
+  const gp_Dir axis_y = profile_axes.YDirection();
+  const gp_Dir axis_z = profile_axes.Direction();
+  gp_Trsf placement;
+  placement.SetValues(axis_x.X(), axis_y.X(), axis_z.X(), start.X(),
+                      axis_x.Y(), axis_y.Y(), axis_z.Y(), start.Y(),
+                      axis_x.Z(), axis_y.Z(), axis_z.Z(), start.Z());
+  BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
+  if (!face.IsDone()) return std::nullopt;
+  BRepBuilderAPI_Transform transform(face.Face(), placement, true);
+  if (!transform.IsDone()) return std::nullopt;
+  BRepOffsetAPI_MakePipe pipe(spine.Wire(), transform.Shape());
+  pipe.Build();
+  if (!pipe.IsDone() || pipe.Shape().IsNull()) return std::nullopt;
+  TopoDS_Shape swept = pipe.Shape();
+  if (swept.ShapeType() == TopAbs_SHELL) {
+    BRepBuilderAPI_MakeSolid solid(TopoDS::Shell(swept));
+    if (!solid.IsDone()) return std::nullopt;
+    swept = solid.Solid();
+  }
+  return inspect_solid(swept);
 }
 
 constexpr double kDegreesToRadians = std::numbers::pi / 180.0;
@@ -530,7 +605,13 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
       result.tip = feature.id;
     };
     try {
-      if (const auto* script = std::get_if<PartScriptBody>(&feature.operation)) {
+      if (const auto* helix = std::get_if<PartHelixSweep>(&feature.operation)) {
+        auto candidate = build_helix(*helix);
+        if (!candidate) return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        result.tip = feature.id;
+        bodies[feature.id] = result.body;
+      } else if (const auto* script = std::get_if<PartScriptBody>(&feature.operation)) {
         auto cached = script_models.find(script->script);
         if (cached == script_models.end()) {
           const auto parsed = sketchcad::parse_script(script->script);

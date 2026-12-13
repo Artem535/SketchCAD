@@ -180,13 +180,25 @@ struct PartScriptBody {
   bool operator==(const PartScriptBody&) const = default;
 };
 
+// Rectangular ribbon swept along a helix; a standalone base body (fusilli,
+// springs, handles).
+struct PartHelixSweep {
+  double radius = 0;     // centreline radius
+  double pitch = 0;      // axial distance per turn
+  double height = 0;     // total axial height
+  double width = 0;      // profile extent along the local binormal
+  double thickness = 0;  // profile extent along the local normal
+  bool right_handed = true;
+  bool operator==(const PartHelixSweep&) const = default;
+};
+
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
                PartFilletAllEdges, PartFilletEdges, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
-               PartScriptBody>
+               PartScriptBody, PartHelixSweep>
       operation;
   bool operator==(const PartFeature&) const = default;
 };

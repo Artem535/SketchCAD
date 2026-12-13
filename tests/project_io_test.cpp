@@ -786,3 +786,16 @@ TEST(ProjectIo, MultiBodyScriptRoundTripsAtVersionFifteen) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, HelixRoundTripsAtVersionSixteen) {
+  PartDefinition part{{{1, PartHelixSweep{10.0, 12.0, 60.0, 8.0, 3.0,
+                                         false}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 60, part, 2});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":16"), std::string::npos);
+  EXPECT_NE(encoded->find("\"kind\":\"helix\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

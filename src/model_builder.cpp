@@ -126,6 +126,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kSetParameter: return "set_parameter";
     case ModelToolKind::kScriptImport: return "script_import";
     case ModelToolKind::kScriptRevise: return "script_revise";
+    case ModelToolKind::kHelix: return "solid_helix";
   }
   return {};
 }
@@ -152,6 +153,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"set_parameter", {"name", "expression"}},
       {"script_import", {"script"}},
       {"script_revise", {"script"}},
+      {"solid_helix", {"radius", "pitch", "height", "width", "thickness"}},
   };
 }
 
@@ -232,7 +234,28 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
   return std::visit(
       [&](const auto& value) -> ToolResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, ScriptImportTool>) {
+        if constexpr (std::is_same_v<T, HelixTool>) {
+          if (!part_.features.empty())
+            return fail("solid_helix must start an empty part");
+          const auto positive = [](double value) {
+            return std::isfinite(value) && value > 0;
+          };
+          if (!positive(value.radius) || !positive(value.pitch) ||
+              !positive(value.height) || !positive(value.width) ||
+              !positive(value.thickness))
+            return fail("helix dimensions must be positive");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("H");
+          part_.features.push_back(
+              {*id, PartHelixSweep{value.radius, value.pitch, value.height,
+                                   value.width, value.thickness,
+                                   value.right_handed}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, ScriptImportTool>) {
           if (touched_)
             return fail("script_import must be the first tool call");
           if (value.all) {

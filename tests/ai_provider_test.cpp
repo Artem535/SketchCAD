@@ -736,5 +736,24 @@ TEST(AiProvider, AgentValidatesWithASnapshot) {
   EXPECT_NE(result.notes.find("DONE"), std::string::npos);
 }
 
+
+TEST(AiProvider, ParsesAndAppliesHelixTool) {
+  auto parsed = parse_tool_call(
+      "solid_helix",
+      R"({"radius":10,"pitch":12,"height":60,"width":8,"thickness":3,"right_handed":false})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* helix = std::get_if<HelixTool>(&*parsed.tool);
+  ASSERT_TRUE(helix);
+  EXPECT_DOUBLE_EQ(helix->radius, 10.0);
+  EXPECT_DOUBLE_EQ(helix->thickness, 3.0);
+  EXPECT_FALSE(helix->right_handed);
+  ModelSession session;
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  ASSERT_EQ(session.definition().features.size(), std::size_t(1));
+  EXPECT_TRUE(std::holds_alternative<PartHelixSweep>(
+      session.definition().features.front().operation));
+}
+
 }  // namespace
 }  // namespace sketchcad

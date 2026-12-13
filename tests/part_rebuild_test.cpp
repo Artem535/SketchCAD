@@ -764,5 +764,22 @@ TEST(PartRebuild, EraseFeatureRemovesTransitiveDependents) {
   EXPECT_EQ(missing, part);
 }
 
+
+TEST(PartRebuild, HelixSweepBuildsAVisibleBody) {
+  PartDefinition part{{{1, PartHelixSweep{10.0, 12.0, 60.0, 8.0, 3.0, true}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& body = std::get<PartBuild>(result).body;
+  const double turns = 60.0 / 12.0;
+  const double length =
+      turns * std::sqrt(std::pow(2.0 * std::numbers::pi * 10.0, 2.0) +
+                        12.0 * 12.0);
+  EXPECT_NEAR(body.volume, 8.0 * 3.0 * length, length);
+  EXPECT_NEAR(body.bounds[2], -4.0, 0.6);
+  EXPECT_NEAR(body.bounds[5], 64.0, 0.6);
+  EXPECT_LE(body.bounds[3] - body.bounds[0], 29.0);
+}
+
 }  // namespace
 }  // namespace sketchcad

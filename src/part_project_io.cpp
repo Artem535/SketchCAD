@@ -112,15 +112,17 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   // version 8 bounded-depth cuts, version 9 axis-aligned solid primitives,
   // version 10 primitive rotations, version 12 named parameters with
   // expression lengths (version 11 added mirror and pattern), version 13
-  // fixed world-plane sketch supports, version 14 script-base bodies and
-  // version 15 multi-body parts (more than one script body).
+  // fixed world-plane sketch supports, version 14 script-base bodies,
+  // version 15 multi-body parts (more than one script body) and version 16
+  // helix sweeps.
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
       version != 8 && version != 9 && version != 10 && version != 11 &&
-      version != 12 && version != 13 && version != 14 && version != 15)
+      version != 12 && version != 13 && version != 14 && version != 15 &&
+      version != 16)
     return invalid;
   const bool named_parameters = version >= 12;
   if (named_parameters
@@ -469,6 +471,22 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_num(yyjson_obj_get(f, "minor_radius")),
                      axis_from_text(axis),
                      yyjson_get_bool(yyjson_obj_get(f, "cut")), rotation}});
+    } else if (kind == "helix" && version >= 16) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"radius", T::kNumber}, {"pitch", T::kNumber},
+                     {"height", T::kNumber}, {"width", T::kNumber},
+                     {"thickness", T::kNumber},
+                     {"right_handed", T::kBoolean}}))
+        return invalid;
+      part.features.push_back(
+          {*id, PartHelixSweep{
+                     yyjson_get_num(yyjson_obj_get(f, "radius")),
+                     yyjson_get_num(yyjson_obj_get(f, "pitch")),
+                     yyjson_get_num(yyjson_obj_get(f, "height")),
+                     yyjson_get_num(yyjson_obj_get(f, "width")),
+                     yyjson_get_num(yyjson_obj_get(f, "thickness")),
+                     yyjson_get_bool(
+                         yyjson_obj_get(f, "right_handed"))}});
     } else if (kind == "script_body" && version >= 14) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"script", T::kString}, {"solid", T::kInteger}}))
@@ -585,6 +603,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_helix = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartHelixSweep>(f.operation);
+      });
   const bool has_fixed_plane = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -602,7 +625,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(multi_body
+      std::string(has_helix
+                      ? "16"
+                      : multi_body
                       ? "15"
                       : has_script_body
                       ? "14"
@@ -618,7 +643,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
   if (has_parameters || has_expression || has_fixed_plane ||
-      has_script_body) {
+      has_script_body || has_helix) {
     bytes += ",\"parameters\":[";
     bool first_parameter = true;
     for (const auto& parameter : project.part->parameters) {
@@ -804,6 +829,19 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (writes_rotation && !append_rotation(torus->rotation))
         return std::nullopt;
       bytes += "}";
+    } else if (const auto* helix = std::get_if<PartHelixSweep>(&f.operation)) {
+      const auto radius = number_text(helix->radius);
+      const auto pitch = number_text(helix->pitch);
+      const auto height = number_text(helix->height);
+      const auto width = number_text(helix->width);
+      const auto thickness = number_text(helix->thickness);
+      if (!radius || !pitch || !height || !width || !thickness)
+        return std::nullopt;
+      bytes += "helix\",\"radius\":" + *radius + ",\"pitch\":" + *pitch +
+               ",\"height\":" + *height + ",\"width\":" + *width +
+               ",\"thickness\":" + *thickness +
+               ",\"right_handed\":" +
+               (helix->right_handed ? "true" : "false") + "}";
     } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
       bytes += "script_body\",\"solid\":" + std::to_string(script->solid) +
                ",\"script\":";

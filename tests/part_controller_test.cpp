@@ -142,6 +142,15 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.undo());
   }
 
+
+  void adds_helix_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.add_helix(10, 12, 60, 8, 3, true));
+    QVERIFY(part.volume() > 7000.0);
+    QVERIFY(part.volume() < 8500.0);
+    QVERIFY(!part.add_helix(0, 12, 60, 8, 3, true));
+  }
   void removes_a_middle_feature_with_dependents() {
     SketchController sketch;
     PartController part(sketch);

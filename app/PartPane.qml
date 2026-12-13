@@ -301,8 +301,15 @@ Rectangle {
                     text: qsTr("Удалить")
                     onClicked: part.remove()
                 }
+            PartToolButton {
+                objectName: "addHelix"
+                iconName: "select"
+                text: qsTr("Спираль")
+                Layout.preferredWidth: 64
+                onClicked: helixDialog.open()
             }
         }
+    }
     }
 
     Rectangle {
@@ -1094,6 +1101,56 @@ Rectangle {
                 onClicked: {
                     ai.apply()
                     pane.aiOpen = false
+                }
+            }
+        }
+    }
+
+
+    Dialog {
+        id: helixDialog
+        objectName: "helixDialog"
+        title: qsTr("Витая спираль")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: qsTr("Радиус, шаг, высота, ширина, толщина"); color: pane.mutedC }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                Label { text: qsTr("Радиус") }
+                TextField { id: helixRadius; objectName: "helixRadius"; text: "10" }
+                Label { text: qsTr("Шаг") }
+                TextField { id: helixPitch; objectName: "helixPitch"; text: "12" }
+                Label { text: qsTr("Высота") }
+                TextField { id: helixHeight; objectName: "helixHeight"; text: "60" }
+                Label { text: qsTr("Ширина") }
+                TextField { id: helixWidth; objectName: "helixWidth"; text: "8" }
+                Label { text: qsTr("Толщина") }
+                TextField { id: helixThickness; objectName: "helixThickness"; text: "3" }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "helixAdd"
+                    text: qsTr("Добавить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const values = [helixRadius, helixPitch, helixHeight,
+                                        helixWidth, helixThickness].map(
+                            field => Number(field.text))
+                        if (values.some(value => !Number.isFinite(value) || value <= 0))
+                            return
+                        if (part.add_helix(values[0], values[1], values[2],
+                                           values[3], values[4], true))
+                            helixDialog.close()
+                    }
+                }
+                Button {
+                    text: qsTr("Отмена")
+                    onClicked: helixDialog.close()
                 }
             }
         }

@@ -143,6 +143,15 @@ struct SetParameterTool {
   std::string name;
   std::string expression;
 };
+struct HelixTool {
+  double radius = 0;
+  double pitch = 0;
+  double height = 0;
+  double width = 0;
+  double thickness = 0;
+  bool right_handed = true;
+};
+
 // Imports an OpenSCAD-subset script as the base body (ADR-0006). The session
 // accepts it only as the first tool call, so an AI build stays one body.
 struct ScriptImportTool {
@@ -181,7 +190,7 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                FilletEdgesTool, AddBoxTool, AddEllipsoidTool,
                                AddCylinderTool, AddTorusTool, AddWoolTool,
                                MirrorTool, PatternTool, SetParameterTool,
-                               ScriptImportTool, ScriptReviseTool>;
+                               ScriptImportTool, ScriptReviseTool, HelixTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -206,7 +215,8 @@ enum class ModelToolKind {
   kFilletEdges,
   kSetParameter,
   kScriptImport,
-  kScriptRevise
+  kScriptRevise,
+  kHelix
 };
 
 std::string_view model_tool_name(ModelToolKind kind);

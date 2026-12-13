@@ -215,6 +215,15 @@ struct ScriptImportArgs {
   rfl::Field<"count", std::optional<int>> count;
 };
 
+struct HelixArgs {
+  rfl::Field<"radius", double> radius;
+  rfl::Field<"pitch", double> pitch;
+  rfl::Field<"height", double> height;
+  rfl::Field<"width", double> width;
+  rfl::Field<"thickness", double> thickness;
+  rfl::Field<"right_handed", std::optional<bool>> right_handed;
+};;
+
 struct FilletAllArgs {
   rfl::Field<"radius", double> radius;
   rfl::Field<"name", std::optional<std::string>> name;
@@ -695,6 +704,21 @@ ToolParseResult parse_tool_call(std::string_view name,
       return fail(failure->message);
     return success(ScriptReviseTool{script, solid});
   }
+  if (name == "solid_helix") {
+    const auto args = read_args<HelixArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const auto positive = [](double value) {
+      return std::isfinite(value) && value > 0;
+    };
+    if (!positive(args->radius.get()) || !positive(args->pitch.get()) ||
+        !positive(args->height.get()) || !positive(args->width.get()) ||
+        !positive(args->thickness.get()))
+      return fail("helix dimensions must be positive");
+    return success(HelixTool{
+        args->radius.get(), args->pitch.get(), args->height.get(),
+        args->width.get(), args->thickness.get(),
+        args->right_handed.get().value_or(true)});
+  }
   if (name == "script_import") {
     const auto args = read_args<ScriptImportArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -767,6 +791,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"feature_fillet_all", rfl::json::to_schema<FilletAllArgs>()},
       {"feature_fillet_edges", rfl::json::to_schema<FilletEdgesArgs>()},
       {"set_parameter", rfl::json::to_schema<SetParameterArgs>()},
+      {"solid_helix", rfl::json::to_schema<HelixArgs>()},
       {"script_import", rfl::json::to_schema<ScriptImportArgs>()},
       {"script_revise", rfl::json::to_schema<ScriptImportArgs>()},
   };
@@ -923,7 +948,8 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
       bool script_step = false;
       for (const auto& call : response.calls)
         script_step = script_step || call.name == "script_import" ||
-                      call.name == "script_revise";
+                      call.name == "script_revise" ||
+                      call.name == "solid_helix";
       if (script_step) {
         feedback.clear();
         feedback.push_back(

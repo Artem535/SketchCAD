@@ -211,6 +211,11 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря добавлен helix/sweep (#126): `PartHelixSweep`, OCCT
+`BRepOffsetAPI_MakePipe`, формат v16, кнопка «Спираль» с параметрами,
+AI tool `solid_helix`. Проверки: 548/548, core 411/411, Werror.
+Дальше по плану fidget-toy-tools: sketch pattern (#127).
+
 14 декабря зафиксирован план до профессионального CAD
 (`professional-cad-roadmap.adoc`) и выполнена P0.1: dependency-aware удаление
 любой фичи с транзитивными зависимостями, один Undo, отказ при опустошении

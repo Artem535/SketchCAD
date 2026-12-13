@@ -700,6 +700,36 @@ bool PartController::add_body_sketch(const QString& face,
   return true;
 }
 
+bool PartController::add_helix(double radius, double pitch, double height,
+                               double width, double thickness,
+                               bool right_handed) {
+  clear_selection_state();
+  auto part = document_.part_definition().value_or(
+      sketchcad::PartDefinition{});
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartHelixSweep{radius, pitch, height, width,
+                                      thickness, right_handed}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Некорректные параметры спирали.");
+    emit changed();
+    return false;
+  }
+  if (std::holds_alternative<sketchcad::PartFailure>(
+          sketchcad::rebuild_part(part))) {
+    error_ = tr("Спираль не строится: проверьте радиус, шаг и профиль.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Helix sweep")) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  return true;
+}
+
 bool PartController::edit_sketch(const QString& id) {
   clear_selection_state();
   bool valid = false;
