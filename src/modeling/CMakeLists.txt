@@ -36,6 +36,11 @@ target_link_libraries(sketchcad_modeling PUBLIC sketchcad_core
  add_executable(script_build_test ${PROJECT_SOURCE_DIR}/tests/script_build_test.cpp)
  target_link_libraries(script_build_test PRIVATE sketchcad_modeling GTest::gtest_main)
  gtest_discover_tests(script_build_test)
+add_executable(ai_hidden_eval_test ${PROJECT_SOURCE_DIR}/tests/ai_hidden_eval_test.cpp)
+target_link_libraries(ai_hidden_eval_test PRIVATE sketchcad_modeling GTest::gtest_main)
+target_compile_definitions(ai_hidden_eval_test PRIVATE
+  SKETCHCAD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+gtest_discover_tests(ai_hidden_eval_test)
 if(SKETCHCAD_BUILD_3D_SPIKE)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "The experimental viewer currently requires Linux/X11 GLX")

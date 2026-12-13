@@ -145,8 +145,17 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   agent.set_snapshot_provider([&session]() {
     return render_part_snapshot(session.definition());
   });
-  std::string prompt = conversation.toStdString();
-  if (!prompt.empty()) prompt += "\n\n";
+  std::string prompt;
+  for (const auto& feature : context.features) {
+    if (const auto* script = std::get_if<sketchcad::PartScriptBody>(
+            &feature.operation)) {
+      prompt += "Current part script (revise this, do not lose unrelated "
+                "details):\n" + script->script + "\n\n";
+      break;
+    }
+  }
+  prompt += conversation.toStdString();
+  if (!prompt.empty() && prompt.back() != '\n') prompt += "\n\n";
   prompt += "Current request:\n" + goal.toStdString();
   const auto outcome = agent.run(std::move(prompt), kMaxAgentSteps,
                                  std::move(images));
