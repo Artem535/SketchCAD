@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -175,6 +176,41 @@ TEST(HiddenEval, ClearanceChangesCutVolume) {
   const auto after = rebuild_part(session.definition());
   ASSERT_TRUE(std::holds_alternative<PartBuild>(after));
   EXPECT_LT(std::get<PartBuild>(after).body.volume, volume);
+}
+
+}  // namespace
+}  // namespace sketchcad
+
+namespace sketchcad {
+namespace {
+
+TEST(HiddenEval, HelixToolBuildsASolid) {
+  ModelSession session;
+  const auto applied = session.apply(HelixTool{10, 12, 60, 8, 3, true});
+  ASSERT_TRUE(applied.ok) << applied.error;
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
+  const auto& body = std::get<PartBuild>(built).body;
+  EXPECT_GT(body.volume, 7000.0);
+  EXPECT_NEAR(body.bounds[5] - body.bounds[2], 68.0, 1.0);
+}
+
+TEST(HiddenEval, ImportToolAppendsContoursToASketch) {
+  const auto path = std::filesystem::temp_directory_path() / "fidget-eval.dxf";
+  std::ofstream file(path);
+  file << "0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n10\n10\n20\n0\n40\n5\n"
+          "0\nENDSEC\n0\nEOF\n";
+  file.close();
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 40, 20}).ok);
+  ASSERT_TRUE(session.apply(
+      SketchImportTool{"S1", path.string(), "dxf"}).ok);
+  const auto* sketch =
+      std::get_if<PartSketch>(&session.definition().features.front().operation);
+  ASSERT_TRUE(sketch);
+  EXPECT_GE(sketch->sketch.entities().size(), std::size_t(6));
 }
 
 }  // namespace

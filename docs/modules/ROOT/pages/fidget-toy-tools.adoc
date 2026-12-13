@@ -73,7 +73,8 @@ STL-набор `<stem>-N.stl`. Выбор цвета пользователем 
 == T7. AI и eval
 
 Реализован hidden eval: схемы всех fidget-инструментов, fake-провайдер
-для cube+text, pattern 2×2 и clearance, проверка реального rebuild.
+для cube+text, helix, import, pattern 2×2 и clearance, проверка
+реального rebuild.
 Staged validation — уже в агенте; живой LLM-прогон требует ключа.
 
 == Порядок
