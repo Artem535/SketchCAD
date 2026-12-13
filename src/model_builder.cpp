@@ -269,8 +269,12 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
               {*sketch_id, PartSketch{std::move(*text_sketch),
                                       SketchSupport::body(tip_,
                                                           BodyFace::kTop)}});
-          part_.features.push_back(
-              {*cut_id, PartBoundedCut{*sketch_id, tip_, Length(value.depth)}});
+          if (value.raised)
+            part_.features.push_back(
+                {*cut_id, PartEmboss{*sketch_id, tip_, Length(value.depth)}});
+          else
+            part_.features.push_back(
+                {*cut_id, PartBoundedCut{*sketch_id, tip_, Length(value.depth)}});
           tip_ = *cut_id;
           return finish(*cut_id, "Text" + std::to_string(*cut_id));
         } else if constexpr (std::is_same_v<T, SketchImportTool>) {

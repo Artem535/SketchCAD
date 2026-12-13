@@ -419,6 +419,24 @@ TopoDS_Shape through_tool(const Extrusion& unit, const SketchFrame& frame,
   return transform.Shape();
 }
 
+TopoDS_Shape emboss_tool(const Extrusion& unit, const SketchFrame& frame,
+                        double height) {
+  if (!std::isfinite(height) || height <= 0) return {};
+  const TopoDS_Face profile = lower_profile(unit);
+  if (profile.IsNull()) return {};
+  BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, height), true);
+  if (!prism.IsDone()) return {};
+  // Local +Z points outward along the face normal, so the text sits on the
+  // surface instead of sinking into it.
+  gp_Trsf placement;
+  placement.SetValues(frame.u[0], frame.v[0], frame.normal[0], frame.origin[0],
+                      frame.u[1], frame.v[1], frame.normal[1], frame.origin[1],
+                      frame.u[2], frame.v[2], frame.normal[2], frame.origin[2]);
+  BRepBuilderAPI_Transform transform(prism.Shape(), placement, true);
+  if (!transform.IsDone()) return {};
+  return transform.Shape();
+}
+
 TopoDS_Shape bounded_tool(const Extrusion& unit, const SketchFrame& frame,
                           double depth) {
   if (!std::isfinite(depth) || depth <= 0) return {};
@@ -906,6 +924,45 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*candidate);
         commit_body(cut->body);
+      } else if (const auto* emboss =
+                     std::get_if<PartEmboss>(&feature.operation)) {
+        const auto source = sketches.find(emboss->sketch);
+        auto* target = target_body(emboss->body);
+        if (source == sketches.end() || !target)
+          return fail(PartError::kInvalidReference);
+        result.body = *target;
+        if (!source->second->support.is_body() ||
+            source->second->support.support != emboss->body)
+          return fail(PartError::kUnsupportedSequence);
+        const auto resolved = emboss->height.resolve(parameter_values);
+        if (const auto* failed = std::get_if<ParameterFailure>(&resolved))
+          return PartFailure{feature.id, PartError::kInvalidParameter,
+                             std::nullopt, *failed};
+        const double height = std::get<double>(resolved);
+        if (!std::isfinite(height) || height <= 0)
+          return fail(PartError::kInvalidDepth);
+        const auto unit = extrude(source->second->sketch, height, true);
+        if (const auto* error = std::get_if<ExtrusionError>(&unit))
+          return fail(PartError::kInvalidSketch, *error);
+        const auto tool =
+            emboss_tool(std::get<Extrusion>(unit), frames.at(emboss->sketch),
+                        height);
+        if (tool.IsNull()) return fail(PartError::kKernelFailure);
+        BRepAlgoAPI_Fuse operation;
+        operation.SetNonDestructive(true);
+        NCollection_List<TopoDS_Shape> arguments, tools;
+        arguments.Append(result.body.shape);
+        tools.Append(tool);
+        operation.SetArguments(arguments);
+        operation.SetTools(tools);
+        operation.Build();
+        if (!operation.IsDone() || operation.HasErrors())
+          return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume <= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        commit_body(emboss->body);
       } else {
         const auto& through = std::get<PartThroughCut>(feature.operation);
         const auto source = sketches.find(through.sketch);

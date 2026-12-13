@@ -122,7 +122,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
-      version != 16 && version != 17)
+      version != 16 && version != 17 && version != 18)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -500,6 +500,18 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_num(yyjson_obj_get(f, "thickness")),
                      yyjson_get_bool(
                          yyjson_obj_get(f, "right_handed"))}});
+    } else if (kind == "emboss" && version >= 18) {
+      const Type length_type =
+          named_parameters ? T::kStringOrNumber : T::kNumber;
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"sketch", T::kString}, {"body", T::kString},
+                     {"height", length_type}}))
+        return invalid;
+      const auto sketch = decimal(text(yyjson_obj_get(f, "sketch")));
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!sketch || !body) return invalid;
+      part.features.push_back({*id, PartEmboss{
+          *sketch, *body, read_length(yyjson_obj_get(f, "height"))}});
     } else if (kind == "script_body" && version >= 14) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"script", T::kString}, {"solid", T::kInteger}}))
@@ -622,6 +634,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_emboss = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartEmboss>(f.operation);
+      });
   const bool has_clearance = project.part->clearance != 0;
   const bool has_helix = std::any_of(
       project.part->features.begin(), project.part->features.end(),
@@ -645,7 +662,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_clearance
+      std::string(has_emboss
+                      ? "18"
+                      : has_clearance
                       ? "17"
                       : has_helix
                       ? "16"
@@ -664,7 +683,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
-  if (has_clearance) {
+  if (has_clearance || has_emboss) {
     const auto clearance = number_text(project.part->clearance);
     if (!clearance) return std::nullopt;
     bytes += ",\"clearance\":" + *clearance;
@@ -869,6 +888,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                ",\"thickness\":" + *thickness +
                ",\"right_handed\":" +
                (helix->right_handed ? "true" : "false") + "}";
+    } else if (const auto* emboss = std::get_if<PartEmboss>(&f.operation)) {
+      bytes += "emboss\",\"sketch\":\"" + std::to_string(emboss->sketch) +
+               "\",\"body\":\"" + std::to_string(emboss->body) +
+               "\",\"height\":";
+      if (!append_length(bytes, emboss->height)) return std::nullopt;
+      bytes += "}";
     } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
       bytes += "script_body\",\"solid\":" + std::to_string(script->solid) +
                ",\"script\":";

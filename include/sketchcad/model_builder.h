@@ -147,6 +147,7 @@ struct TextTool {
   std::string text;
   double height = 0;
   double depth = 0;
+  bool raised = false;
 };
 
 struct SketchImportTool {

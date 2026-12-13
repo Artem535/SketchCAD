@@ -26,6 +26,10 @@ void collect_references(const PartFeature& feature,
                  std::get_if<PartBoundedCut>(&feature.operation)) {
     references.push_back(cut->sketch);
     references.push_back(cut->body);
+  } else if (const auto* emboss =
+                 std::get_if<PartEmboss>(&feature.operation)) {
+    references.push_back(emboss->sketch);
+    references.push_back(emboss->body);
   } else if (const auto* cut =
                  std::get_if<PartThroughCut>(&feature.operation)) {
     references.push_back(cut->sketch);
@@ -244,6 +248,18 @@ bool valid_part_definition(const PartDefinition& definition) {
           !profiles_ready(it->second->sketch))
         return false;
       tips.erase(c->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* emboss = std::get_if<PartEmboss>(&f.operation)) {
+      const auto it = sketches.find(emboss->sketch);
+      if (!tips.contains(emboss->body) || it == sketches.end() ||
+          !it->second->support.is_body() ||
+          it->second->support.support != emboss->body ||
+          !resolvable(emboss->height) ||
+          !valid_extrusion_height(resolved(emboss->height)) ||
+          !profiles_ready(it->second->sketch))
+        return false;
+      tips.erase(emboss->body);
       tips.insert(f.id);
       duplicable[f.id] = false;
     } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {

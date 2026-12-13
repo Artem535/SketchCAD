@@ -219,6 +219,7 @@ struct TextArgs {
   rfl::Field<"text", std::string> text;
   rfl::Field<"height", double> height;
   rfl::Field<"depth", double> depth;
+  rfl::Field<"raised", std::optional<bool>> raised;
 };
 
 struct SketchImportArgs {
@@ -735,7 +736,8 @@ ToolParseResult parse_tool_call(std::string_view name,
         !(args->depth.get() > 0))
       return fail("invalid text parameters");
     return success(TextTool{args->text.get(), args->height.get(),
-                            args->depth.get()});
+                            args->depth.get(),
+                            args->raised.get().value_or(false)});
   }
   if (name == "sketch_import") {
     const auto args = read_args<SketchImportArgs>(arguments_json, error);

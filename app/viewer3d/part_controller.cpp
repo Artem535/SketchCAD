@@ -738,7 +738,7 @@ bool PartController::set_clearance(double millimetres) {
 }
 
 bool PartController::add_text(const QString& text, double height,
-                              double depth) {
+                              double depth, bool raised) {
   clear_selection_state();
   if (!document_.part_definition() || !(height > 0) || !(depth > 0))
     return false;
@@ -762,9 +762,14 @@ bool PartController::add_text(const QString& text, double height,
       {*sketch_id, sketchcad::PartSketch{std::move(*contours),
                                          sketchcad::SketchSupport::body(
                                              tip, sketchcad::BodyFace::kTop)}});
-  part.features.push_back(
-      {*cut_id, sketchcad::PartBoundedCut{*sketch_id, tip,
-                                          sketchcad::Length(depth)}});
+  if (raised)
+    part.features.push_back(
+        {*cut_id, sketchcad::PartEmboss{*sketch_id, tip,
+                                        sketchcad::Length(depth)}});
+  else
+    part.features.push_back(
+        {*cut_id, sketchcad::PartBoundedCut{*sketch_id, tip,
+                                            sketchcad::Length(depth)}});
   if (!sketchcad::valid_part_definition(part) ||
       std::holds_alternative<sketchcad::PartFailure>(
           sketchcad::rebuild_part(part))) {

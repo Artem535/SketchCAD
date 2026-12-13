@@ -830,5 +830,16 @@ TEST(AiProvider, ParsesAndAppliesBlockText) {
   EXPECT_TRUE(sketchcad::valid_part_definition(session.definition()));
 }
 
+
+TEST(AiProvider, ParsesRaisedTextFlag) {
+  auto parsed = parse_tool_call(
+      "feature_text",
+      R"({"text":"PASTA","height":8,"depth":1,"raised":true})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* text = std::get_if<TextTool>(&*parsed.tool);
+  ASSERT_TRUE(text);
+  EXPECT_TRUE(text->raised);
+}
+
 }  // namespace
 }  // namespace sketchcad

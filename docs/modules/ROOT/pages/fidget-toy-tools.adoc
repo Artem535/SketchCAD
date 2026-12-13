@@ -17,7 +17,7 @@ https://github.com/Artem535/SketchCAD/issues/126[#126].
 |Helix/sweep |профиль по спирали: fusilli, пружины, ручки |готово (#126)
 |Sketch pattern |линейный массив профилей: сетка отверстий |готово (#127)
 |SVG/DXF import |контуры логотипов, отверстий, надписей |готово (#129)
-|Text/emboss |текст в эскиз и утопленная надпись |готово (#130)
+|Text/emboss |текст: deboss и raised emboss |готово (#130, #134)
 |Clearance/fit |параметр зазора для посадок паста-отверстие |готово (#128)
 |Multi-part export |корпус + пасты, цветной 3MF и STL-набор |готово (#132)
 |AI tools |tool-call, промпт и eval на каждый инструмент |базовый eval готов (#133)
@@ -56,7 +56,7 @@ circle, rect; масштаб, flip Y; импорт в выбранный эск�
 
 Реализовано: детерминированный блочный 5×7 шрифт в core, эскиз из
 прямоугольников, deboss на верхней грани, ручной диалог и AI
-`feature_text`. Raised emboss — следующий инкремент.
+`feature_text` с `raised`; raised emboss добавлен (#134).
 
 == T5. Clearance/fit
 

@@ -211,6 +211,9 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря добавлен raised emboss (#134): PartEmboss, фьюз текста
+наружу, галочка «Выступающая», AI raised. Проверки 576/576, Werror.
+
 14 декабря добавлен hidden eval fidget-инструментов (#133): схемы,
 cube+text, helix, import, pattern, clearance через реальный rebuild.
 Проверки 573/573,

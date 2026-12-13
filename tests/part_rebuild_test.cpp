@@ -1,5 +1,6 @@
 #include "sketchcad/part_rebuild.h"
 #include "sketchcad/model_builder.h"
+#include "sketchcad/sketch_text.h"
 
 #include "sketchcad/dimension_parameters.h"
 
@@ -796,6 +797,20 @@ TEST(PartRebuild, ClearanceEnlargesCircularCuts) {
               expected * 0.01);
   part.clearance = -1;
   EXPECT_FALSE(valid_part_definition(part));
+}
+
+TEST(PartRebuild, RaisedTextEmbossAddsVolume) {
+  auto text = make_text_sketch("P", 4);
+  ASSERT_TRUE(text);
+  PartDefinition part{{{1, PartScriptBody{"cube([40, 20, 10]);", 0}},
+                       {2, PartSketch{std::move(*text),
+                                      SketchSupport::body(1, BodyFace::kTop)}},
+                       {3, PartEmboss{2, 1, 1.0}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  EXPECT_GT(std::get<PartBuild>(result).body.volume, 40.0 * 20.0 * 10.0);
+  EXPECT_GT(std::get<PartBuild>(result).body.bounds[5], 10.0);
 }
 }  // namespace
 }  // namespace sketchcad

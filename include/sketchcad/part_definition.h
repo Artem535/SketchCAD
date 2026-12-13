@@ -81,6 +81,13 @@ struct PartBoundedCut {
   bool operator==(const PartBoundedCut&) const = default;
 };;
 
+struct PartEmboss {
+  FeatureId sketch;
+  FeatureId body;
+  Length height;
+  bool operator==(const PartEmboss&) const = default;
+};
+
 struct PartFilletAllEdges {
   FeatureId body;
   double radius;
@@ -195,7 +202,7 @@ struct PartHelixSweep {
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
-               PartFilletAllEdges, PartFilletEdges, PartBoxPrimitive,
+               PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
                PartScriptBody, PartHelixSweep>

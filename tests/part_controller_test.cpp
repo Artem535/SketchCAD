@@ -169,6 +169,16 @@ class PartControllerTest : public QObject {
     QVERIFY(QFileInfo::exists(dir.filePath("parts-2.stl")));
   }
 
+  void raises_text_above_a_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([40, 40, 20]);"), 0));
+    const auto before = part.volume();
+    QVERIFY2(part.add_text(QStringLiteral("P"), 8, 1, true),
+             qPrintable(part.property("error").toString()));
+    QVERIFY(part.volume() > before);
+  }
+
   void sets_clearance_with_validation() {
     SketchController sketch;
     PartController part(sketch);

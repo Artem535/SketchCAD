@@ -812,3 +812,19 @@ TEST(ProjectIo, ClearanceRoundTripsAtVersionSeventeen) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, EmbossRoundTripsAtVersionEighteen) {
+  Sketch text;
+  ASSERT_TRUE(text.create_rectangle({0, 0}, 5, 5));
+  PartDefinition part{{{1, PartScriptBody{"cube([20, 20, 10]);", 0}},
+                       {2, PartSketch{text, SketchSupport::body(1, BodyFace::kTop)}},
+                       {3, PartEmboss{2, 1, 1.0}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 10, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":18"), std::string::npos);
+  EXPECT_NE(encoded->find("\"kind\":\"emboss\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
