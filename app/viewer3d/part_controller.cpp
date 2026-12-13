@@ -858,12 +858,22 @@ bool PartController::begin_cut_impl(const QString& id,
 bool PartController::remove_feature(const QString& id) {
   clear_selection_state();
   if (!document_.part_definition()) return false;
+  bool valid = false;
+  const auto feature = id.toULongLong(&valid);
+  if (!valid) return false;
   auto part = definition();
-  if (QString::number(part.features.back().id) != id || part.features.size() <= 2)
+  if (!sketchcad::erase_feature(part, feature)) {
+    error_ = tr("Построение не найдено.");
+    emit changed();
     return false;
+  }
+  if (part.features.empty() || !sketchcad::valid_part_definition(part)) {
+    error_ = tr("Нельзя удалить последнюю цепочку детали.");
+    emit changed();
+    return false;
+  }
   controller_.prepare_file_operation();
-  part.features.pop_back();
-  if (!document_.set_part(std::move(part), "Remove terminal feature")) return false;
+  if (!document_.set_part(std::move(part), "Remove feature")) return false;
   revision_seen_.reset();
   notify_document();
   return true;

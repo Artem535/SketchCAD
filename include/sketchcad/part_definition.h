@@ -206,6 +206,12 @@ struct PartDefinition {
 
 // Structural checks only; the optional kernel validates exact solids.
 bool valid_part_definition(const PartDefinition& definition);
+
+// Removes a feature and every feature that transitively references it
+// (sketch supports, extrusion sources, cut/fillet bodies, mirror/pattern
+// sources). Returns false when the id is absent. The caller decides whether an
+// empty result is acceptable.
+bool erase_feature(PartDefinition& definition, FeatureId id);
 std::optional<double> part_height(const PartDefinition& definition);
 
 }  // namespace sketchcad

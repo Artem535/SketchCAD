@@ -141,6 +141,34 @@ class PartControllerTest : public QObject {
     QVERIFY(!part.error().isEmpty());
     QVERIFY(sketch.undo());
   }
+
+  void removes_a_middle_feature_with_dependents() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20, 20, 20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-5, -5), sketch.screen_of(5, 5)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto top = part.active_sketch();
+    QVERIFY(part.begin_cut_depth(top, 5));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < 8000.0);
+    QString sketch_id;
+    for (const auto& row : part.features()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == "sketch")
+        sketch_id = map.value("id").toString();
+    }
+    QVERIFY(!sketch_id.isEmpty());
+    QVERIFY(part.remove_feature(sketch_id));
+    QVERIFY(std::abs(part.volume() - 8000.0) < 1e-3);
+    QVERIFY(sketch.undo());
+    QVERIFY(part.volume() < 8000.0);
+  }
   void imports_the_whole_script_layout() {
     SketchController sketch;
     PartController part(sketch);

@@ -742,5 +742,27 @@ TEST(PartRebuild, AiScriptImportBuildsAValidBody) {
   EXPECT_NEAR(std::get<PartBuild>(cut).body.volume, 4000.0 - 50.0, 1e-2);
 }
 
+
+TEST(PartRebuild, EraseFeatureRemovesTransitiveDependents) {
+  const auto part = drilled_part();
+  auto only_cut = part;
+  ASSERT_TRUE(erase_feature(only_cut, 4));
+  EXPECT_EQ(only_cut.features.size(), std::size_t(3));
+  EXPECT_TRUE(valid_part_definition(only_cut));
+
+  auto with_base = part;
+  ASSERT_TRUE(erase_feature(with_base, 2));
+  ASSERT_EQ(with_base.features.size(), std::size_t(1));
+  EXPECT_EQ(with_base.features.front().id, 1u);
+
+  auto base = part;
+  ASSERT_TRUE(erase_feature(base, 1));
+  EXPECT_TRUE(base.features.empty());
+
+  auto missing = part;
+  EXPECT_FALSE(erase_feature(missing, 99));
+  EXPECT_EQ(missing, part);
+}
+
 }  // namespace
 }  // namespace sketchcad

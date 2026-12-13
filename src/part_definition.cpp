@@ -14,6 +14,83 @@
 #include "sketchcad/solver.h"
 
 namespace sketchcad {
+namespace {
+void collect_references(const PartFeature& feature,
+                        std::vector<FeatureId>& references) {
+  if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
+    if (sketch->support.is_body()) references.push_back(sketch->support.support);
+  } else if (const auto* extrusion =
+                 std::get_if<PartExtrusion>(&feature.operation)) {
+    references.push_back(extrusion->sketch);
+  } else if (const auto* cut =
+                 std::get_if<PartBoundedCut>(&feature.operation)) {
+    references.push_back(cut->sketch);
+    references.push_back(cut->body);
+  } else if (const auto* cut =
+                 std::get_if<PartThroughCut>(&feature.operation)) {
+    references.push_back(cut->sketch);
+    references.push_back(cut->body);
+  } else if (const auto* fillet =
+                 std::get_if<PartFilletAllEdges>(&feature.operation)) {
+    references.push_back(fillet->body);
+  } else if (const auto* fillet =
+                 std::get_if<PartFilletEdges>(&feature.operation)) {
+    references.push_back(fillet->body);
+  } else if (const auto* box =
+                 std::get_if<PartBoxPrimitive>(&feature.operation)) {
+    if (box->body != 0) references.push_back(box->body);
+  } else if (const auto* ellipsoid =
+                 std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
+    if (ellipsoid->body != 0) references.push_back(ellipsoid->body);
+  } else if (const auto* cylinder =
+                 std::get_if<PartCylinderPrimitive>(&feature.operation)) {
+    if (cylinder->body != 0) references.push_back(cylinder->body);
+  } else if (const auto* torus =
+                 std::get_if<PartTorusPrimitive>(&feature.operation)) {
+    if (torus->body != 0) references.push_back(torus->body);
+  } else if (const auto* wool =
+                 std::get_if<PartWoolPrimitive>(&feature.operation)) {
+    references.push_back(wool->body);
+  } else if (const auto* mirror = std::get_if<PartMirror>(&feature.operation)) {
+    references.push_back(mirror->body);
+  } else if (const auto* pattern =
+                 std::get_if<PartPattern>(&feature.operation)) {
+    references.push_back(pattern->body);
+  }
+}
+}  // namespace
+
+bool erase_feature(PartDefinition& definition, FeatureId id) {
+  const bool present = std::any_of(
+      definition.features.begin(), definition.features.end(),
+      [id](const PartFeature& feature) { return feature.id == id; });
+  if (!present) return false;
+  std::set<FeatureId> removed{id};
+  bool changed = true;
+  while (changed) {
+    changed = false;
+    for (const auto& feature : definition.features) {
+      if (removed.contains(feature.id)) continue;
+      std::vector<FeatureId> references;
+      collect_references(feature, references);
+      for (const FeatureId reference : references) {
+        if (removed.contains(reference)) {
+          removed.insert(feature.id);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  definition.features.erase(
+      std::remove_if(definition.features.begin(), definition.features.end(),
+                     [&removed](const PartFeature& feature) {
+                       return removed.contains(feature.id);
+                     }),
+      definition.features.end());
+  return true;
+}
+
 bool valid_part_definition(const PartDefinition& definition) {
   if (definition.features.empty()) return false;
   const auto evaluated = evaluate_parameters(definition.parameters);
