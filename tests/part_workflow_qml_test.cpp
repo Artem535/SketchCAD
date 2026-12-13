@@ -415,6 +415,9 @@ class PartWorkflowQmlTest : public QObject {
     auto* pick_plane = window->findChild<QObject*>("pickPlane");
     QVERIFY(pick_plane);
     QVERIFY(pick_plane->property("visible").toBool());
+    auto* part_script = window->findChild<QObject*>("openScriptPart");
+    QVERIFY(part_script);
+    QVERIFY(part_script->property("visible").toBool());
     auto* panel = window->findChild<QObject*>("parametersPanel");
     QVERIFY(panel);
     QTRY_VERIFY(panel->property("visible").toBool());

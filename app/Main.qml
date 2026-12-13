@@ -718,7 +718,12 @@ ApplicationWindow {
         source: "PartPane.qml"
         // One theme for the whole shell; the pane must not pick the system
         // scheme on its own (it diverged from the user's in-app choice).
-        onLoaded: item.theme = theme
+        onLoaded: {
+            item.theme = theme
+            item.scriptRequested.connect(function() {
+                if (scriptLoader.item) scriptLoader.item.open()
+            })
+        }
     }
 
     Button {

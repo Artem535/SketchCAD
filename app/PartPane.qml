@@ -26,6 +26,7 @@ Rectangle {
     // Arbitrary-plane pick mode: the next tap resolves a planar face.
     property bool pickingPlane: false
     property string planeHint: ""
+    signal scriptRequested()
     property var theme: null
     Timer {
         id: edgeHintTimer
@@ -46,6 +47,8 @@ Rectangle {
     readonly property color surfaceC: theme ? theme.surface : "#ffffff"
     readonly property color lineC: theme ? theme.line : "#d6dfe8"
     readonly property color errC: theme ? theme.err : "#b3261e"
+    readonly property color primaryC: theme ? theme.primary : "#1668c0"
+    readonly property color onPrimaryC: theme ? theme.onPrimary : "#ffffff"
     anchors.fill: parent
     color: !part.has_extrusion && !part.previewing ? "transparent"
                                                   : dark ? "#0e131a" : "#dfe7ee"
@@ -186,6 +189,14 @@ Rectangle {
                 text: qsTr("AI")
                 Layout.preferredWidth: 64
                 onClicked: pane.aiOpen = !pane.aiOpen
+            }
+            PartToolButton {
+                objectName: "openScriptPart"
+                iconName: "script"
+                visible: true
+                text: qsTr("Скрипт")
+                Layout.preferredWidth: 64
+                onClicked: pane.scriptRequested()
             }
             PartToolButton {
                 objectName: "startExtrusion"
@@ -867,26 +878,31 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                 }
-                TextArea {
-                    id: aiGoal
-                    objectName: "aiGoal"
+                ScrollView {
+                    id: aiGoalScroll
+                    objectName: "aiGoalScroll"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.preferredWidth: 0
                     Layout.minimumHeight: 120
-                    Layout.preferredHeight: Math.min(260,
-                                                    Math.max(120,
-                                                             contentHeight + 24))
-                    wrapMode: TextEdit.Wrap
-                    placeholderText: qsTr("Например: пластина 60×40×16 с отверстием Ø12 по центру")
-                    text: qsTr("Пластина 60×40×16 мм с центральным отверстием Ø12 насквозь")
-                    Keys.onPressed: (event) => {
-                        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
-                            const path = ai.clipboard_image_path()
-                            if (path.length > 0) {
-                                pane.aiImagePath = path
-                                pane.aiImageHint = ""
-                                event.accepted = true
+                    Layout.preferredHeight: 200
+                    Layout.maximumHeight: 260
+                    clip: true
+                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                    TextArea {
+                        id: aiGoal
+                        objectName: "aiGoal"
+                        width: aiGoalScroll.availableWidth
+                        wrapMode: TextEdit.Wrap
+                        placeholderText: qsTr("Например: пластина 60×40×16 с отверстием Ø12 по центру")
+                        text: qsTr("Пластина 60×40×16 мм с центральным отверстием Ø12 насквозь")
+                        Keys.onPressed: (event) => {
+                            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
+                                const path = ai.clipboard_image_path()
+                                if (path.length > 0) {
+                                    pane.aiImagePath = path
+                                    pane.aiImageHint = ""
+                                    event.accepted = true
+                                }
                             }
                         }
                     }
@@ -959,10 +975,21 @@ Rectangle {
                     Button {
                         objectName: "aiRun"
                         text: qsTr("Собрать")
-                        highlighted: true
                         enabled: typeof ai !== "undefined" && !ai.running
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        background: Rectangle {
+                            radius: 12
+                            color: parent.enabled ? pane.primaryC : pane.surfaceC
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: pane.onPrimaryC
+                            font.pixelSize: 15
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
                         onClicked: ai.run(aiGoal.text, pane.aiImagePath)
                     }
                     Button {

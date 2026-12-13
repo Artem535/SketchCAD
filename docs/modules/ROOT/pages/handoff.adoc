@@ -197,6 +197,11 @@ Debug/Werror (`build/multi-werror.log`).
 (`build/body-ctest.log`), core-only 411/411 (`build/body-core-ctest.log`),
 Debug/Werror (`build/body-werror.log`).
 
+13 декабря кнопка «Скрипт» добавлена в левый рельс Part-режима (#120), а
+поле цели AI-панели ограничено по высоте и прокручивается; «Собрать» снова
+видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
+(`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
+
 13 декабря в скрипт-подмножество добавлены строковые литералы и `color(...)`
 (#119): цвет — прозрачный модификатор, геометрия не меняется; speaker-скрипт с
 `color(...)` строится. Проверки: 518/518 (`build/color-ctest.log`), core-only
