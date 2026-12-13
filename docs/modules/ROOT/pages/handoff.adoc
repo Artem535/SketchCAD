@@ -197,6 +197,12 @@ Debug/Werror (`build/multi-werror.log`).
 (`build/body-ctest.log`), core-only 411/411 (`build/body-core-ctest.log`),
 Debug/Werror (`build/body-werror.log`).
 
+13 декабря fixed-вырез направлен на выбранное тело (#117): `select_body`,
+`begin_cut` берёт выбранный tip для fixed-эскиза или последний, если выбора
+нет; скетч на грани по-прежнему режет своё тело. Проверки: 513/513
+(`build/fixedcut-ctest.log`), core-only 411/411
+(`build/fixedcut-core-ctest.log`), Debug/Werror (`build/fixedcut-werror.log`).
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),

@@ -87,6 +87,8 @@ class PartController : public QObject {
   Q_INVOKABLE void cancel();
   Q_INVOKABLE bool remove();
   Q_INVOKABLE void attach_view(QObject* view);
+  // Target body for a fixed-plane cut; cleared when the document changes.
+  Q_INVOKABLE void select_body(const QString& id);
   void reset();
  signals:
   void changed();
@@ -125,4 +127,5 @@ class PartController : public QObject {
   double input_cut_depth_ = 1;
   std::optional<sketchcad::PartDefinition> candidate_definition_;
   std::vector<sketchcad::EdgeReference> selected_edges_;
+  std::optional<sketchcad::FeatureId> selected_body_;
 };

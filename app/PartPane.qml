@@ -444,7 +444,10 @@ Rectangle {
                           : parent.down ? (pane.dark ? "#293b49" : "#e7eef5") : "transparent"
                 }
                 enabled: !part.previewing
-                onClicked: pane.selectedId = modelData.id
+                onClicked: {
+                    pane.selectedId = modelData.id
+                    if (modelData.kind !== "sketch") part.select_body(modelData.id)
+                }
             }
         }
     }

@@ -72,6 +72,49 @@ class PartControllerTest : public QObject {
     QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
     QVERIFY(!part.remove_parameter(QStringLiteral("h")));
   }
+  void fixed_plane_cut_targets_the_selected_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString script = QStringLiteral(
+        "cube([10, 10, 10]);\ntranslate([20, 0, 0]) cube([5, 5, 5]);\n");
+    QVERIFY(part.import_script_all(script, 2));
+    const auto rows = part.features();
+    QCOMPARE(rows.size(), 2);
+    const QString first_body = rows[0].toMap().value("id").toString();
+    part.select_body(first_body);
+    QVERIFY(part.add_fixed_plane_sketch(
+        QVariantList{5.0, 5.0, 10.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0}));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-2, -2), sketch.screen_of(2, 2)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto top = part.active_sketch();
+    QVERIFY(part.begin_cut_depth(top, 2));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - (968.0 + 125.0)) < 1e-2);
+  }
+  void fixed_plane_cut_defaults_to_the_last_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString script = QStringLiteral(
+        "cube([10, 10, 10]);\ntranslate([20, 0, 0]) cube([5, 5, 5]);\n");
+    QVERIFY(part.import_script_all(script, 2));
+    QVERIFY(part.add_fixed_plane_sketch(
+        QVariantList{22.5, 2.5, 5.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0}));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-1, -1), sketch.screen_of(1, 1)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto top = part.active_sketch();
+    QVERIFY(part.begin_cut_depth(top, 1));
+    QVERIFY(part.confirm());
+    // The 2D grid snaps the 2x2 sketch to a 4x4 pocket: body 2 loses 16 mm3.
+    QVERIFY(std::abs(part.volume() - (1000.0 + 109.0)) < 1e-2);
+  }
   void cuts_a_selected_body_in_a_multi_body_part() {
     SketchController sketch;
     PartController part(sketch);

@@ -231,6 +231,23 @@ void PartController::clear_selection_state() {
   selected_edges_.clear();
 }
 
+void PartController::select_body(const QString& id) {
+  bool valid = false;
+  const auto value = id.toULongLong(&valid);
+  if (!valid) {
+    selected_body_.reset();
+    return;
+  }
+  const auto part = definition();
+  for (const auto& feature : part.features)
+    if (feature.id == value &&
+        !std::holds_alternative<sketchcad::PartSketch>(feature.operation)) {
+      selected_body_ = value;
+      return;
+    }
+  selected_body_.reset();
+}
+
 bool PartController::begin_selected_fillet() {
   if (selected_edges_.empty()) {
     error_ = tr("Сначала выберите хотя бы одно ребро в окне детали.");
@@ -782,6 +799,7 @@ bool PartController::begin_cut_impl(const QString& id,
   bool valid = false;
   const auto source = id.toULongLong(&valid);
   if (!valid) return false;
+  const auto requested_body = selected_body_;
   controller_.prepare_file_operation();
   auto part = definition();
   sketchcad::FeatureId tip = 0;
@@ -797,9 +815,11 @@ bool PartController::begin_cut_impl(const QString& id,
     } else tip = feature.id;
   }
   if (!found) return false;
-  // A body-supported sketch cuts its own body; a fixed plane cuts the last
-  // body unless a body is selected explicitly (body-selection.adoc).
-  const auto cut_body = sketch_body ? sketch_body : tip;
+  // A body-supported sketch cuts its own body; a fixed plane cuts the
+  // explicitly selected body, or the last body when none is selected.
+  const auto cut_body = sketch_body
+                            ? sketch_body
+                            : (requested_body ? *requested_body : tip);
   if (!cut_body) return false;
   const auto feature = document_.allocate_feature_id();
   if (!feature) return false;
