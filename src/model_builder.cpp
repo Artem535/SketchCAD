@@ -1,5 +1,7 @@
 #include "sketchcad/model_builder.h"
 
+#include "sketchcad/script_model.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -120,6 +122,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kFilletAll: return "feature_fillet_all";
     case ModelToolKind::kFilletEdges: return "feature_fillet_edges";
     case ModelToolKind::kSetParameter: return "set_parameter";
+    case ModelToolKind::kScriptImport: return "script_import";
   }
   return {};
 }
@@ -144,6 +147,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"feature_fillet_all", {"radius"}},
       {"feature_fillet_edges", {"radius", "edges"}},
       {"set_parameter", {"name", "expression"}},
+      {"script_import", {"script"}},
   };
 }
 
@@ -200,7 +204,27 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
   return std::visit(
       [&](const auto& value) -> ToolResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, CreateSketchTool>) {
+        if constexpr (std::is_same_v<T, ScriptImportTool>) {
+          if (!part_.features.empty() || tip_ != 0)
+            return fail("script_import must be the first tool call");
+          if (value.script.empty() || value.script.size() > kScriptMaxBytes)
+            return fail("script is empty or too large");
+          if (value.solid < 0) return fail("solid index must be non-negative");
+          const auto parsed = parse_script(value.script);
+          if (const auto* error = std::get_if<ScriptFailure>(&parsed))
+            return fail(error->message);
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("S");
+          part_.features.push_back(
+              {*id, PartScriptBody{value.script, value.solid}});
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          if (!valid_part_definition(part_))
+            return fail("invalid script body");
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, CreateSketchTool>) {
           if (!available(value.name)) return fail("duplicate or empty sketch name");
           SketchSupport support;
           if (value.support.kind == SketchSupportRef::Kind::kPlane) {
@@ -692,6 +716,13 @@ ModelObservation observe_model(
       row.kind = "fillet_edges";
       row.parameters["radius"] = fillet->radius;
       row.parameters["edges"] = double(fillet->edges.size());
+      result.tip = feature.id;
+    } else if (const auto* script =
+                   std::get_if<PartScriptBody>(&feature.operation)) {
+      row.kind = "script";
+      row.parameters["solid"] = script->solid;
+      row.parameters["script_bytes"] =
+          static_cast<double>(script->script.size());
       result.tip = feature.id;
     } else if (const auto* box =
                    std::get_if<PartBoxPrimitive>(&feature.operation)) {

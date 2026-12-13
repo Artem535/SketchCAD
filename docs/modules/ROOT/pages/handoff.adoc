@@ -197,6 +197,12 @@ Debug/Werror (`build/multi-werror.log`).
 (`build/body-ctest.log`), core-only 411/411 (`build/body-core-ctest.log`),
 Debug/Werror (`build/body-werror.log`).
 
+13 декабря AI-агенту добавлен инструмент `script_import` (#122): скрипт
+подмножества как базовое тело, только первым вызовом, `PartScriptBody`,
+JSON-схема и правило в системном промпте; наблюдение `kind = "script"`.
+Проверки: 527/527 (`build/ai-script-ctest.log`), core-only 411/411
+(`build/ai-script-core-ctest.log`), Debug/Werror (`build/ai-script-werror.log`).
+
 13 декабря кнопка «Скрипт» добавлена в левый рельс Part-режима (#120), а
 поле цели AI-панели ограничено по высоте и прокручивается; «Собрать» снова
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411

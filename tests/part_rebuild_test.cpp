@@ -1,4 +1,5 @@
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/model_builder.h"
 
 #include "sketchcad/dimension_parameters.h"
 
@@ -720,6 +721,25 @@ TEST(PartRebuild, MultiBodyAllowsCuttingAnEarlierChain) {
   EXPECT_EQ(build.body_ids[1], 4u);
   EXPECT_NEAR(build.bodies[0].volume, 4000.0, 1e-3);
   EXPECT_NEAR(build.bodies[1].volume, 1000.0 - 200.0, 1e-3);
+}
+
+
+TEST(PartRebuild, AiScriptImportBuildsAValidBody) {
+  ModelSession session;
+  ASSERT_TRUE(
+      session.apply(ScriptImportTool{"cube([20, 20, 10]);", 0}).ok);
+  const auto result = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  EXPECT_NEAR(build.body.volume, 4000.0, 1e-6);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S2", SketchSupportRef::body_face("S1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S2", 0, 0, 5, 5}).ok);
+  ASSERT_TRUE(session.apply(CutDepthTool{"S2", "C1", 2}).ok);
+  const auto cut = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(cut));
+  EXPECT_NEAR(std::get<PartBuild>(cut).body.volume, 4000.0 - 50.0, 1e-2);
 }
 
 }  // namespace

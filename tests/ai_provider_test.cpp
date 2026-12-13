@@ -462,5 +462,78 @@ TEST(AiProvider, AgentStopsAtStepLimit) {
   EXPECT_EQ(session.definition().features.size(), 3u);
 }
 
+
+TEST(AiProvider, SchemaJsonContainsScriptImport) {
+  const std::string schema = tool_schema_json();
+  EXPECT_NE(schema.find("\"script_import\""), std::string::npos);
+}
+
+TEST(AiProvider, ParsesScriptImport) {
+  const auto parsed = parse_tool_call(
+      "script_import",
+      R"({"script":"cube([10, 10, 10]);","solid":1})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* tool = std::get_if<ScriptImportTool>(&*parsed.tool);
+  ASSERT_TRUE(tool);
+  EXPECT_EQ(tool->script, "cube([10, 10, 10]);");
+  EXPECT_EQ(tool->solid, 1);
+}
+
+TEST(AiProvider, ScriptImportDefaultsToTheFirstSolid) {
+  const auto parsed =
+      parse_tool_call("script_import", R"({"script":"cube([10,10,10]);"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* tool = std::get_if<ScriptImportTool>(&*parsed.tool);
+  ASSERT_TRUE(tool);
+  EXPECT_EQ(tool->solid, 0);
+}
+
+TEST(AiProvider, RejectsInvalidScriptImports) {
+  EXPECT_FALSE(parse_tool_call("script_import", R"({"script":""})").ok);
+  EXPECT_FALSE(parse_tool_call(
+                   "script_import", R"({"script":"cube([1,2,3);"})")
+                   .ok);
+  EXPECT_FALSE(parse_tool_call(
+                   "script_import",
+                   R"({"script":"cube([1,2,3]);","solid":-1})")
+                   .ok);
+}
+
+
+TEST(AiProvider, AgentImportsAScriptAndCutsIt) {
+  ProviderResponse response;
+  response.done = true;
+  response.text = "script enclosure";
+  response.calls = {
+      {"script_import", R"({"script":"cube([20, 20, 10]);","solid":0})"},
+      {"sketch_create_on_body",
+       R"({"name":"S2","body":"S1","face":"top"})"},
+      {"sketch_rectangle",
+       R"({"sketch":"S2","x":0,"y":0,"width":5,"height":5})"},
+      {"feature_cut_depth",
+       R"({"sketch":"S2","depth":2,"name":"C1"})"},
+  };
+  ScriptedProvider provider({response});
+  ModelSession session;
+  int checks = 0;
+  const auto validator = [&](const PartDefinition&) {
+    ++checks;
+    return GeometryCheck{true, {}, GeometryObservation{
+                                    1000.0, {0, 0, 0, 20, 20, 10}, 1}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  const auto result = agent.run("script enclosure", 4);
+  ASSERT_TRUE(result.ok) << result.text;
+  const auto& definition = session.definition();
+  ASSERT_EQ(definition.features.size(), std::size_t(3));
+  EXPECT_TRUE(std::holds_alternative<PartScriptBody>(
+      definition.features.front().operation));
+  EXPECT_TRUE(std::holds_alternative<PartBoundedCut>(
+      definition.features.back().operation));
+  EXPECT_EQ(checks, 4);
+  EXPECT_NE(provider.requests.front().tool_schema_json.find("script_import"),
+            std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad

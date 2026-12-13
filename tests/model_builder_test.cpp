@@ -249,5 +249,43 @@ TEST(ModelBuilder, CommitIsOneUndoAndIdempotent) {
   EXPECT_FALSE(empty.commit(other, "empty"));
 }
 
+
+TEST(ModelBuilder, ScriptImportStartsThePart) {
+  ModelSession session;
+  const auto result = session.apply(ScriptImportTool{"cube([10, 10, 10]);", 0});
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_EQ(result.name, "S1");
+  const auto& definition = session.definition();
+  ASSERT_EQ(definition.features.size(), std::size_t(1));
+  const auto* script =
+      std::get_if<PartScriptBody>(&definition.features.front().operation);
+  ASSERT_TRUE(script);
+  EXPECT_EQ(script->script, "cube([10, 10, 10]);");
+  EXPECT_EQ(script->solid, 0);
+  const auto observation = session.observe();
+  ASSERT_EQ(observation.features.size(), std::size_t(1));
+  EXPECT_EQ(observation.features.front().kind, "script");
+  EXPECT_EQ(observation.features.front().name, "S1");
+  EXPECT_EQ(observation.features.front().parameters.at("solid"), 0.0);
+}
+
+TEST(ModelBuilder, ScriptImportMustBeTheFirstTool) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  const auto rejected =
+      session.apply(ScriptImportTool{"cube([10, 10, 10]);", 0});
+  EXPECT_FALSE(rejected.ok);
+  EXPECT_EQ(session.definition().features.size(), std::size_t(1));
+}
+
+TEST(ModelBuilder, ScriptImportRejectsInvalidScript) {
+  ModelSession session;
+  const auto rejected =
+      session.apply(ScriptImportTool{"cube([1, 2, 3);", 0});
+  EXPECT_FALSE(rejected.ok);
+  EXPECT_TRUE(session.definition().features.empty());
+}
+
 }  // namespace
 }  // namespace sketchcad
