@@ -10,6 +10,12 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Builder.hxx>
+#ifdef SKETCHCAD_HAS_STEP
+#include <IFSelect_ReturnStatus.hxx>
+#include <Interface_Static.hxx>
+#include <STEPControl_StepModelType.hxx>
+#include <STEPControl_Writer.hxx>
+#endif
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -286,6 +292,35 @@ bool write_stl(const TopoDS_Shape& shape, const std::string& path) {
     return false;
   }
   return true;
+}
+
+bool write_step(const TopoDS_Shape& shape, const std::string& path) {
+#ifndef SKETCHCAD_HAS_STEP
+  (void)shape;
+  (void)path;
+  return false;
+#else
+  if (shape.IsNull() || path.empty()) return false;
+  const std::string temporary = path + ".tmp";
+  Interface_Static::SetCVal("write.step.unit", "MM");
+  Interface_Static::SetCVal("write.step.schema", "AP214IS");
+  STEPControl_Writer writer;
+  if (writer.Transfer(shape, STEPControl_AsIs) != IFSelect_RetDone)
+    return false;
+  if (writer.Write(temporary.c_str()) != IFSelect_RetDone) {
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    return false;
+  }
+  std::error_code error;
+  std::filesystem::rename(temporary, path, error);
+  if (error) {
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    return false;
+  }
+  return true;
+#endif
 }
 
 }  // namespace sketchcad

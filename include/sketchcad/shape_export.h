@@ -1,0 +1,19 @@
+#pragma once
+
+#include <string>
+
+#include <TopoDS_Shape.hxx>
+
+namespace sketchcad {
+
+// Shape export helpers shared by the script dialog and the part workspace.
+// Both write a temporary file next to the target and rename it, so a failed
+// write never truncates an existing file.
+
+// Binary STL with BRepMesh tessellation (0.1 mm linear, 0.3 rad angular).
+bool write_stl(const TopoDS_Shape& shape, const std::string& path);
+
+// STEP via STEPControl_Writer, millimetres, AP214IS.
+bool write_step(const TopoDS_Shape& shape, const std::string& path);
+
+}  // namespace sketchcad

@@ -8,6 +8,7 @@
 #include <TopoDS_Shape.hxx>
 
 #include "sketchcad/script_model.h"
+#include "sketchcad/shape_export.h"
 
 namespace sketchcad {
 
@@ -23,9 +24,5 @@ struct ScriptBuild {
 using ScriptBuildResult = std::variant<ScriptBuild, ScriptFailure>;
 
 ScriptBuildResult build_script_model(const ScriptProgram& program);
-
-// Binary STL via StlAPI_Writer; writes a temporary file and renames it so a
-// failed write never truncates an existing file.
-bool write_stl(const TopoDS_Shape& shape, const std::string& path);
 
 }  // namespace sketchcad

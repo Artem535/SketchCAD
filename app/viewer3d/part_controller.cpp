@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "sketchcad/dimension_parameters.h"
+#include "sketchcad/shape_export.h"
 
 #include "cad_view.h"
 #include "sketch_controller.h"
@@ -792,6 +793,36 @@ QVariantList PartController::parameters() const {
         {"expression", QString::fromStdString(parameter.expression)}});
   }
   return rows;
+}
+
+bool PartController::export_stl(const QString& path) { return export_shape(path, false); }
+
+bool PartController::export_step(const QString& path) { return export_shape(path, true); }
+
+bool PartController::export_shape(const QString& path, bool step) {
+  if (!committed_ || committed_->shape.IsNull()) {
+    error_ = tr("Сначала постройте тело детали.");
+    emit changed();
+    return false;
+  }
+  QString local = path;
+  const QUrl url(path);
+  if (url.isLocalFile()) local = url.toLocalFile();
+  if (local.isEmpty()) {
+    error_ = tr("Не указан путь для экспорта.");
+    emit changed();
+    return false;
+  }
+  const bool ok = step ? sketchcad::write_step(committed_->shape, local.toStdString())
+                       : sketchcad::write_stl(committed_->shape, local.toStdString());
+  if (!ok) {
+    error_ = tr("Не удалось записать %1: %2").arg(step ? "STEP" : "STL", local);
+    emit changed();
+    return false;
+  }
+  error_.clear();
+  emit changed();
+  return true;
 }
 
 bool PartController::set_parameter(const QString& name,

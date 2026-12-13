@@ -58,6 +58,9 @@ class PartController : public QObject {
   Q_INVOKABLE bool begin_cut_depth(const QString& id, const QVariant& depth);
   Q_INVOKABLE bool preview_cut_depth(const QVariant& depth);
   Q_INVOKABLE bool set_parameter(const QString& name, const QString& expression);
+  // Exports the last successfully built body; false with `error` otherwise.
+  Q_INVOKABLE bool export_stl(const QString& path);
+  Q_INVOKABLE bool export_step(const QString& path);
   Q_INVOKABLE bool remove_parameter(const QString& name);
   Q_INVOKABLE bool remove_feature(const QString& id);
   Q_INVOKABLE bool begin_preview();
@@ -82,6 +85,7 @@ class PartController : public QObject {
   bool validate(const sketchcad::Sketch&, std::optional<double>);
   bool validate_part(const sketchcad::PartDefinition&);
   std::optional<sketchcad::Extrusion> build(const sketchcad::PartDefinition&);
+  bool export_shape(const QString& path, bool step);
   sketchcad::PartDefinition definition() const;
   bool begin_cut_impl(const QString& id, std::optional<QVariant> depth);
   static std::optional<sketchcad::Length> parse_length(const QVariant& value);

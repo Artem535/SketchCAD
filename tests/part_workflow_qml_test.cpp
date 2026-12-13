@@ -403,6 +403,12 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
     QVERIFY(part.begin_preview());
     QVERIFY(part.confirm());
+    auto* export_stl = window->findChild<QObject*>("exportStl");
+    auto* export_step = window->findChild<QObject*>("exportStep");
+    QVERIFY(export_stl);
+    QVERIFY(export_step);
+    QVERIFY(export_stl->property("visible").toBool());
+    QVERIFY(export_step->property("visible").toBool());
     auto* panel = window->findChild<QObject*>("parametersPanel");
     QVERIFY(panel);
     QTRY_VERIFY(panel->property("visible").toBool());

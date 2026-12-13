@@ -156,6 +156,15 @@ xref:ai-parameters.adoc[]. Проверки: Release+Qt+OCCT 477/477
 (`build/script2-ctest.log`), core-only 407/407
 (`build/script2-core-ctest.log`), Debug/Werror (`build/script2-werror.log`).
 
+13 декабря добавлен экспорт детали из рабочей области (#113): STL и STEP
+(`shape_export.h`, `TKDESTEP`/`STEPControl_Writer`, единицы MM, AP214IS;
+компонент DataExchange в vcpkg не объявлен, библиотека линкуется напрямую,
+при её отсутствии STL работает, STEP возвращает ошибку). Кнопки «STL…» и
+«STEP…» в правой панели Part-режима. Контракт: xref:part-export.adoc[].
+Проверки: 498/498 (`build/export-ctest.log`), core-only 407/407
+(`build/export-core-ctest.log`), Debug/Werror (`build/export-werror.log`).
+План следующих фаз: xref:workspace-plan.adoc[].
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),

@@ -323,6 +323,26 @@ Rectangle {
             wrapMode: Text.WordWrap
             Layout.maximumWidth: 420
         }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            visible: !part.previewing && part.volume > 0
+            spacing: 6
+            Button {
+                objectName: "exportStl"
+                text: qsTr("STL…")
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                onClicked: stlSave.open()
+            }
+            Button {
+                objectName: "exportStep"
+                text: qsTr("STEP…")
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                onClicked: stepSave.open()
+            }
+        }
         Label {
             objectName: "edgeSelectedHint"
             visible: !part.previewing && part.has_extrusion && part.selected_edge_count === 0
@@ -1018,6 +1038,23 @@ Rectangle {
                 }
             }
         }
+    }
+
+    FileDialog {
+        id: stlSave
+        title: qsTr("Сохранить STL")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "stl"
+        nameFilters: [qsTr("STL (*.stl)")]
+        onAccepted: part.export_stl(selectedFile.toString())
+    }
+    FileDialog {
+        id: stepSave
+        title: qsTr("Сохранить STEP")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "step"
+        nameFilters: [qsTr("STEP (*.step *.stp)")]
+        onAccepted: part.export_step(selectedFile.toString())
     }
 
     function exitToSketch(cancelPreview) {

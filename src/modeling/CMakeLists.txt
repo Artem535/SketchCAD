@@ -3,11 +3,21 @@ set(SKETCHCAD_OCCT_COMPONENTS FoundationClasses ModelingData ModelingAlgorithms)
   list(APPEND SKETCHCAD_OCCT_COMPONENTS Visualization)
  endif()
  find_package(OpenCASCADE 8.0.0 EXACT REQUIRED COMPONENTS ${SKETCHCAD_OCCT_COMPONENTS})
+ # STEP export lives in TKDESTEP (DataExchange). The vcpkg package ships the
+ # library but not the OCAF targets that the DataExchange component would pull
+ # in, so link the archive directly.
+ find_library(TKDESTEP_LIBRARY NAMES TKDESTEP HINTS ${OpenCASCADE_LIBRARY_DIR} NO_DEFAULT_PATH)
+ find_library(TKXSBASE_LIBRARY NAMES TKXSBase HINTS ${OpenCASCADE_LIBRARY_DIR} NO_DEFAULT_PATH)
  add_library(sketchcad_modeling extrusion.cpp part_rebuild.cpp script_build.cpp)
  target_include_directories(sketchcad_modeling PUBLIC ${PROJECT_SOURCE_DIR}/include)
  target_include_directories(sketchcad_modeling SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
- target_link_libraries(sketchcad_modeling PUBLIC sketchcad_core TKernel TKMath TKG2d TKG3d
-   TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool TKFillet TKMesh)
+ if(TKDESTEP_LIBRARY AND TKXSBASE_LIBRARY)
+  target_compile_definitions(sketchcad_modeling PRIVATE SKETCHCAD_HAS_STEP=1)
+endif()
+target_link_libraries(sketchcad_modeling PUBLIC sketchcad_core
+   ${TKDESTEP_LIBRARY} ${TKXSBASE_LIBRARY}
+   TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO
+   TKBool TKFillet TKMesh TKShHealing)
  add_executable(extrusion_test ${PROJECT_SOURCE_DIR}/tests/extrusion_test.cpp)
  target_link_libraries(extrusion_test PRIVATE sketchcad_modeling GTest::gtest_main)
  gtest_discover_tests(extrusion_test)

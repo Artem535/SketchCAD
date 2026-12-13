@@ -72,6 +72,43 @@ class PartControllerTest : public QObject {
     QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
     QVERIFY(!part.remove_parameter(QStringLiteral("h")));
   }
+  void exports_the_built_body_to_stl_and_step() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(10));
+    QVERIFY(part.confirm());
+    QTemporaryDir dir;
+    const QString stl = dir.filePath("part.stl");
+    QVERIFY(part.export_stl(stl));
+    QFileInfo stl_file(stl);
+    QVERIFY(stl_file.exists());
+    QVERIFY(stl_file.size() > 84);
+    QFile binary(stl);
+    QVERIFY(binary.open(QIODevice::ReadOnly));
+    QVERIFY(binary.seek(80));
+    quint32 triangles = 0;
+    QCOMPARE(binary.read(reinterpret_cast<char*>(&triangles),
+                         sizeof(triangles)),
+             qint64(sizeof(triangles)));
+    QVERIFY(triangles > 0);
+    QCOMPARE(stl_file.size(), qint64(84) + qint64(triangles) * 50);
+    binary.close();
+
+    const QString step = dir.filePath("part.step");
+    QVERIFY(part.export_step(step));
+    QFile text(step);
+    QVERIFY(text.open(QIODevice::ReadOnly));
+    QCOMPARE(text.readLine().trimmed(), QByteArray("ISO-10303-21;"));
+    text.close();
+
+    SketchController empty;
+    PartController no_body(empty);
+    QVERIFY(!no_body.export_stl(dir.filePath("missing.stl")));
+    QVERIFY(!no_body.error().isEmpty());
+    QVERIFY(!no_body.export_step(dir.filePath("missing.step")));
+  }
   void parameter_drives_a_sketch_dimension() {
     SketchController sketch;
     PartController part(sketch);
