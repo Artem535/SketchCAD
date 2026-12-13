@@ -497,6 +497,11 @@ double PartController::volume() const {
   return body ? body->volume : 0;
 }
 
+double PartController::clearance() const {
+  const auto part = document_.part_definition();
+  return part ? part->clearance : 0;
+}
+
 void PartController::attach_view(QObject* view) {
   view_ = qobject_cast<CadView*>(view);
   publish();
@@ -698,6 +703,21 @@ bool PartController::add_body_sketch(const QString& face,
   revision_seen_.reset();
   notify_document();
   controller_.fit();
+  return true;
+}
+
+bool PartController::set_clearance(double millimetres) {
+  clear_selection_state();
+  if (!std::isfinite(millimetres) || millimetres < 0 || millimetres > 100)
+    return false;
+  if (!document_.part_definition()) return false;
+  auto part = definition();
+  part.clearance = millimetres;
+  if (!sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Set cut clearance")) return false;
+  revision_seen_.reset();
+  notify_document();
   return true;
 }
 

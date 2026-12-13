@@ -781,5 +781,21 @@ TEST(PartRebuild, HelixSweepBuildsAVisibleBody) {
   EXPECT_LE(body.bounds[3] - body.bounds[0], 29.0);
 }
 
+
+TEST(PartRebuild, ClearanceEnlargesCircularCuts) {
+  auto part = drilled_part();
+  const auto before = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(before));
+  const double base_volume = std::get<PartBuild>(before).body.volume;
+  part.clearance = 0.5;
+  const auto after = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(after));
+  const double expected =
+      std::numbers::pi * (std::pow(6.5, 2) - std::pow(6.0, 2)) * 16.0;
+  EXPECT_NEAR(base_volume - std::get<PartBuild>(after).body.volume, expected,
+              expected * 0.01);
+  part.clearance = -1;
+  EXPECT_FALSE(valid_part_definition(part));
+}
 }  // namespace
 }  // namespace sketchcad

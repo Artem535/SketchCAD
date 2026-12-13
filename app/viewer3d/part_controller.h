@@ -19,6 +19,7 @@ class PartController : public QObject {
   Q_PROPERTY(bool can_confirm READ can_confirm NOTIFY changed)
   Q_PROPERTY(double height READ height NOTIFY changed)
   Q_PROPERTY(double volume READ volume NOTIFY changed)
+  Q_PROPERTY(double clearance READ clearance NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(QString active_sketch READ active_sketch NOTIFY changed)
   Q_PROPERTY(QVariantList features READ features NOTIFY changed)
@@ -37,6 +38,7 @@ class PartController : public QObject {
   bool can_confirm() const;
   double height() const { return input_height_; }
   double volume() const;
+  double clearance() const;
   QString error() const { return error_; }
   QString active_sketch() const { return QString::number(document_.active_sketch()); }
   QVariantList features() const;
@@ -57,6 +59,7 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_helix(double radius, double pitch, double height,
                              double width, double thickness,
                              bool right_handed = true);
+  Q_INVOKABLE bool set_clearance(double millimetres);
   Q_INVOKABLE bool pattern_sketch(const QString& id, int count_x,
                                   double step_x, int count_y, double step_y);
   // Creates a sketch on a world plane reported by CadView::face_picked.

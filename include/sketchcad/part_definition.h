@@ -208,11 +208,15 @@ struct PartFeature {
 struct PartDefinition {
   PartDefinition() = default;
   PartDefinition(std::vector<PartFeature> feature_list,
-                 std::vector<PartParameter> parameter_list = {})
+                 std::vector<PartParameter> parameter_list = {},
+                 double clearance_value = 0)
       : features(std::move(feature_list)),
-        parameters(std::move(parameter_list)) {}
+        parameters(std::move(parameter_list)),
+        clearance(clearance_value) {}
   std::vector<PartFeature> features;
   std::vector<PartParameter> parameters;
+  // Global radial clearance for circular cuts (mm); 0 disables it.
+  double clearance = 0;
   bool operator==(const PartDefinition&) const = default;
 };
 

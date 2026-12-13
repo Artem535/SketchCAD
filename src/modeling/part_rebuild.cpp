@@ -148,6 +148,18 @@ std::optional<Extrusion> build_helix(const PartHelixSweep& helix) {
   return inspect_solid(loft.Shape());
 }
 
+Sketch cleared_sketch(const Sketch& source, double clearance) {
+  if (!(clearance > 0)) return source;
+  Sketch result = source;
+  for (const auto& [id, entity] : source.entities()) {
+    const auto* circle = std::get_if<SketchCircle>(&entity);
+    if (!circle) continue;
+    if (!result.update_circle(id, circle->center, circle->radius + clearance))
+      return source;
+  }
+  return result;
+}
+
 constexpr double kDegreesToRadians = std::numbers::pi / 180.0;
 
 bool has_rotation(const std::array<double, 3>& rotation) {
@@ -870,7 +882,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (!std::isfinite(depth) || depth <= 0 ||
             !std::isfinite(extent) || depth >= extent - 1e-6)
           return fail(PartError::kInvalidDepth);
-        const auto unit = extrude(source->second->sketch, 1);
+        const auto unit = extrude(
+            cleared_sketch(source->second->sketch, definition.clearance), 1);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);
         const auto tool = bounded_tool(std::get<Extrusion>(unit), frame, depth);
@@ -904,7 +917,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             (source->second->support.is_body() &&
              source->second->support.support != through.body))
           return fail(PartError::kUnsupportedSequence);
-        const auto unit = extrude(source->second->sketch, 1);
+        const auto unit = extrude(
+            cleared_sketch(source->second->sketch, definition.clearance), 1);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);
         const auto tool = through_tool(std::get<Extrusion>(unit),

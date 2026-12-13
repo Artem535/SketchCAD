@@ -711,6 +711,24 @@ Rectangle {
                 onTextEdited: part.preview_cut_depth(text)
                 onAccepted: confirmCutDepth.clicked()
             }
+            RowLayout {
+                visible: part.volume > 0 && !part.previewing
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Зазор, мм")
+                    color: pane.mutedC
+                    Layout.fillWidth: true
+                }
+                TextField {
+                    id: clearanceInput
+                    objectName: "clearanceInput"
+                    Layout.preferredWidth: 96
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                    text: String(part.clearance)
+                    onEditingFinished: part.set_clearance(Number(text))
+                }
+            }
             Label {
                 visible: part.previewing && part.preview_kind === "extrusion"
                 text: qsTr("Высота, мм")

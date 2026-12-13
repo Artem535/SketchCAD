@@ -143,6 +143,10 @@ struct SetParameterTool {
   std::string name;
   std::string expression;
 };
+struct SetClearanceTool {
+  double millimetres = 0;
+};
+
 struct SketchPatternTool {
   std::string sketch;
   int count_x = 1;
@@ -199,7 +203,7 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                AddCylinderTool, AddTorusTool, AddWoolTool,
                                MirrorTool, PatternTool, SetParameterTool,
                                ScriptImportTool, ScriptReviseTool, HelixTool,
-                               SketchPatternTool>;
+                               SketchPatternTool, SetClearanceTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -226,7 +230,8 @@ enum class ModelToolKind {
   kScriptImport,
   kScriptRevise,
   kHelix,
-  kSketchPattern
+  kSketchPattern,
+  kSetClearance
 };
 
 std::string_view model_tool_name(ModelToolKind kind);

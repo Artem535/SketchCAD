@@ -215,6 +215,10 @@ struct ScriptImportArgs {
   rfl::Field<"count", std::optional<int>> count;
 };
 
+struct SetClearanceArgs {
+  rfl::Field<"millimetres", double> millimetres;
+};
+
 struct SketchPatternArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"count_x", int> count_x;
@@ -712,6 +716,11 @@ ToolParseResult parse_tool_call(std::string_view name,
       return fail(failure->message);
     return success(ScriptReviseTool{script, solid});
   }
+  if (name == "set_clearance") {
+    const auto args = read_args<SetClearanceArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    return success(SetClearanceTool{args->millimetres.get()});
+  }
   if (name == "sketch_pattern") {
     const auto args = read_args<SketchPatternArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -810,6 +819,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"set_parameter", rfl::json::to_schema<SetParameterArgs>()},
       {"solid_helix", rfl::json::to_schema<HelixArgs>()},
       {"sketch_pattern", rfl::json::to_schema<SketchPatternArgs>()},
+      {"set_clearance", rfl::json::to_schema<SetClearanceArgs>()},
       {"script_import", rfl::json::to_schema<ScriptImportArgs>()},
       {"script_revise", rfl::json::to_schema<ScriptImportArgs>()},
   };

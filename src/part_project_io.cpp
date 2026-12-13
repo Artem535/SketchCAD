@@ -122,19 +122,32 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
-      version != 16)
+      version != 16 && version != 17)
     return invalid;
   const bool named_parameters = version >= 12;
-  if (named_parameters
-          ? !shape(root, {{"format", T::kString}, {"version", T::kInteger},
-                          {"units", T::kString}, {"revision", T::kString},
-                          {"next_feature_id", T::kString},
-                          {"parameters", T::kArray}, {"features", T::kArray}})
-          : !shape(root, {{"format", T::kString}, {"version", T::kInteger},
-                          {"units", T::kString}, {"revision", T::kString},
-                          {"next_feature_id", T::kString},
-                          {"features", T::kArray}}) ||
-      text(yyjson_obj_get(root, "units")) != "mm") return invalid;
+  const bool clearance_field = version >= 17;
+  bool root_shape = false;
+  if (clearance_field) {
+    root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                              {"units", T::kString}, {"revision", T::kString},
+                              {"next_feature_id", T::kString},
+                              {"parameters", T::kArray},
+                              {"features", T::kArray},
+                              {"clearance", T::kNumber}});
+  } else if (named_parameters) {
+    root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                              {"units", T::kString}, {"revision", T::kString},
+                              {"next_feature_id", T::kString},
+                              {"parameters", T::kArray},
+                              {"features", T::kArray}});
+  } else {
+    root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                              {"units", T::kString}, {"revision", T::kString},
+                              {"next_feature_id", T::kString},
+                              {"features", T::kArray}});
+  }
+  if (!root_shape || text(yyjson_obj_get(root, "units")) != "mm")
+    return invalid;
   const auto revision = decimal(text(yyjson_obj_get(root, "revision")));
   const auto next = decimal(text(yyjson_obj_get(root, "next_feature_id")));
   if (!revision || *revision == UINT64_MAX || !next) return invalid;
@@ -503,6 +516,12 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                                static_cast<int>(yyjson_get_int(solid_value))}});
     } else return invalid;
   }
+  if (version >= 17) {
+    yyjson_val* clearance = yyjson_obj_get(root, "clearance");
+    if (!yyjson_is_num(clearance) || !std::isfinite(yyjson_get_num(clearance)))
+      return invalid;
+    part.clearance = yyjson_get_num(clearance);
+  }
   if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
   Sketch base;
   if (const auto* first_sketch =
@@ -603,6 +622,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_clearance = project.part->clearance != 0;
   const bool has_helix = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -625,7 +645,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_helix
+      std::string(has_clearance
+                      ? "17"
+                      : has_helix
                       ? "16"
                       : multi_body
                       ? "15"
@@ -642,8 +664,13 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
+  if (has_clearance) {
+    const auto clearance = number_text(project.part->clearance);
+    if (!clearance) return std::nullopt;
+    bytes += ",\"clearance\":" + *clearance;
+  }
   if (has_parameters || has_expression || has_fixed_plane ||
-      has_script_body || has_helix) {
+      has_script_body || has_helix || has_clearance) {
     bytes += ",\"parameters\":[";
     bool first_parameter = true;
     for (const auto& parameter : project.part->parameters) {

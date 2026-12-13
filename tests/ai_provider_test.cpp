@@ -780,3 +780,22 @@ TEST(AiProvider, ParsesAndAppliesSketchPattern) {
 
 }  // namespace
 }  // namespace sketchcad
+
+namespace sketchcad {
+namespace {
+TEST(AiProvider, ParsesAndAppliesClearance) {
+  auto parsed = parse_tool_call("set_clearance", R"({"millimetres":0.4})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* clearance = std::get_if<SetClearanceTool>(&*parsed.tool);
+  ASSERT_TRUE(clearance);
+  EXPECT_DOUBLE_EQ(clearance->millimetres, 0.4);
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 20, 20}).ok);
+  ASSERT_TRUE(session.apply(*parsed.tool).ok);
+  EXPECT_DOUBLE_EQ(session.definition().clearance, 0.4);
+}
+
+}  // namespace
+}  // namespace sketchcad

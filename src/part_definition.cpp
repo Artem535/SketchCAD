@@ -92,6 +92,9 @@ bool erase_feature(PartDefinition& definition, FeatureId id) {
 }
 
 bool valid_part_definition(const PartDefinition& definition) {
+  if (!std::isfinite(definition.clearance) || definition.clearance < 0 ||
+      definition.clearance > 100)
+    return false;
   if (definition.features.empty()) return false;
   const auto evaluated = evaluate_parameters(definition.parameters);
   if (!std::holds_alternative<ParameterValues>(evaluated)) return false;

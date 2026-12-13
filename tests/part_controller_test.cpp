@@ -144,6 +144,16 @@ class PartControllerTest : public QObject {
 
 
 
+  void sets_clearance_with_validation() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.add_helix(10, 12, 60, 8, 3, true));
+    QVERIFY(part.set_clearance(0.4));
+    QCOMPARE(part.clearance(), 0.4);
+    QVERIFY(!part.set_clearance(-1));
+    QCOMPARE(part.clearance(), 0.4);
+  }
+
   void patterns_a_body_sketch() {
     SketchController sketch;
     PartController part(sketch);
