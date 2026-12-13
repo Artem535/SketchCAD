@@ -622,5 +622,79 @@ TEST(AiProvider, AgentFollowsABriefAndImportsADifferentEnclosure) {
             std::string::npos);
 }
 
+
+TEST(AiProvider, ParsesScriptRevise) {
+  const auto parsed = parse_tool_call(
+      "script_revise",
+      R"({"script":"cube([20,20,20]);","all":true,"count":1})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* tool = std::get_if<ScriptReviseTool>(&*parsed.tool);
+  ASSERT_TRUE(tool);
+  EXPECT_TRUE(tool->all);
+  EXPECT_EQ(tool->count, 1);
+}
+
+TEST(AiProvider, AgentRevisesASeededScript) {
+  ModelSession seed;
+  ASSERT_TRUE(seed.apply(ScriptImportTool{"cube([10,10,10]);", 0}).ok);
+  ModelSession chat;
+  chat.seed(seed.definition());
+  ProviderResponse response;
+  response.done = true;
+  response.text = "DESIGN BRIEF: enlarge the cube to 20 mm";
+  response.calls = {
+      {"script_revise",
+       R"({"script":"cube([20,20,20]);","all":true,"count":1})"},
+  };
+  ScriptedProvider provider({response});
+  const auto validator = [](const PartDefinition&) -> GeometryCheck {
+    return GeometryCheck{true, {}, GeometryObservation{
+                                    8000.0, {0, 0, 0, 20, 20, 20}, 1}};
+  };
+  AiModelAgent agent(provider, chat, validator);
+  const auto result = agent.run("make it 20 mm", 2);
+  ASSERT_TRUE(result.ok) << result.text;
+  const auto& definition = chat.definition();
+  ASSERT_EQ(definition.features.size(), std::size_t(1));
+  const auto* script =
+      std::get_if<PartScriptBody>(&definition.features.front().operation);
+  ASSERT_TRUE(script);
+  EXPECT_EQ(script->script, "cube([20,20,20]);");
+}
+
+
+TEST(AiProvider, TwoTurnChatReplacesTheScript) {
+  ProviderResponse first;
+  first.done = true;
+  first.text = "created";
+  first.calls = {
+      {"script_import",
+       R"({"script":"cube([10,10,10]);","all":true,"count":1})"},
+  };
+  ProviderResponse second;
+  second.done = true;
+  second.text = "moved the terminal to the centre";
+  second.calls = {
+      {"script_revise",
+       R"({"script":"cube([20,20,20]);","all":true,"count":1})"},
+  };
+  ScriptedProvider provider({first, second});
+  ModelSession chat;
+  const auto validator = [](const PartDefinition&) -> GeometryCheck {
+    return GeometryCheck{true, {}, GeometryObservation{
+                                    1000.0, {0, 0, 0, 20, 20, 20}, 1}};
+  };
+  AiModelAgent agent(provider, chat, validator);
+  ASSERT_TRUE(agent.run("make a 10 mm cube", 2).ok);
+  ASSERT_EQ(chat.definition().features.size(), std::size_t(1));
+  const auto revised = agent.run("make it 20 mm", 2);
+  ASSERT_TRUE(revised.ok) << revised.text;
+  const auto* script = std::get_if<PartScriptBody>(
+      &chat.definition().features.front().operation);
+  ASSERT_TRUE(script);
+  EXPECT_EQ(script->script, "cube([20,20,20]);");
+  EXPECT_EQ(provider.requests.size(), 2u);
+}
+
 }  // namespace
 }  // namespace sketchcad

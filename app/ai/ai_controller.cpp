@@ -56,7 +56,9 @@ sketchcad::GeometryCheck check_geometry(
 }  // namespace
 
 void AiWorker::run(const QString& goal, const QString& image_path,
-                   quint64 generation) {
+                   quint64 generation,
+                   const sketchcad::PartDefinition& context,
+                   const QString& conversation) {
   AiBuildResult result;
   const auto key = load_ai_key();
   if (key.isEmpty()) {
@@ -110,6 +112,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       default_ai_base_url().toStdString()};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   sketchcad::ModelSession session;
+  if (!context.features.empty()) session.seed(context);
   if (!trace_path.isEmpty()) {
     session.set_trace_provider([trace_path](double width) {
       return trace_reference_image(trace_path, width);
@@ -142,7 +145,10 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   agent.set_snapshot_provider([&session]() {
     return render_part_snapshot(session.definition());
   });
-  const auto outcome = agent.run(goal.toStdString(), kMaxAgentSteps,
+  std::string prompt = conversation.toStdString();
+  if (!prompt.empty()) prompt += "\n\n";
+  prompt += "Current request:\n" + goal.toStdString();
+  const auto outcome = agent.run(std::move(prompt), kMaxAgentSteps,
                                  std::move(images));
   result.ok = outcome.ok;
   result.done = outcome.done;
@@ -162,6 +168,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
 AiController::AiController(PartController& part, QObject* parent)
     : QObject(parent), part_(part) {
   qRegisterMetaType<AiBuildResult>("AiBuildResult");
+  qRegisterMetaType<sketchcad::PartDefinition>("sketchcad::PartDefinition");
   worker_ = new AiWorker();
   worker_->moveToThread(&thread_);
   connect(&thread_, &QThread::finished, worker_, &QObject::deleteLater);
@@ -199,6 +206,7 @@ QVariantList AiController::features() const {
 
 void AiController::run(const QString& goal, const QString& image_path) {
   if (running_ || goal.trimmed().isEmpty()) return;
+  if (previewing()) part_.cancel();
   if (load_ai_key().isEmpty()) {
     error_ = QStringLiteral(
         "AI key is not configured. Set AI_API_KEY or a local key file.");
@@ -213,12 +221,26 @@ void AiController::run(const QString& goal, const QString& image_path) {
   steps_.clear();
   error_.clear();
   status_ = QStringLiteral("Строю модель…");
+  QString transcript;
+  for (const auto& message : conversation_) {
+    const auto row = message.toMap();
+    transcript += QStringLiteral("%1: %2\n")
+                      .arg(row.value("role").toString(),
+                           row.value("text").toString());
+  }
+  conversation_.append(
+      QVariantMap{{"role", QStringLiteral("user")}, {"text", goal}});
+  const auto context = part_.has_extrusion()
+                           ? part_.current_definition()
+                           : sketchcad::PartDefinition{};
   const auto generation = ++generation_;
   emit changed();
   QMetaObject::invokeMethod(worker_, "run", Qt::QueuedConnection,
                             Q_ARG(QString, goal),
                             Q_ARG(QString, image_path),
-                            Q_ARG(quint64, generation));
+                            Q_ARG(quint64, generation),
+                            Q_ARG(sketchcad::PartDefinition, context),
+                            Q_ARG(QString, transcript));
 }
 
 void AiController::progress(quint64 generation, const QString& line) {
@@ -249,6 +271,9 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
     if (error_.isEmpty()) error_ = QStringLiteral("AI build failed");
     qWarning().noquote() << "AI build failed:" << error_;
     status_ = QStringLiteral("Сборка не удалась");
+    conversation_.append(
+        QVariantMap{{"role", QStringLiteral("assistant")},
+                    {"text", QStringLiteral("Ошибка: ") + error_}});
     emit changed();
     return;
   }
@@ -259,6 +284,11 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
     error_ = part_.error();
     status_ = QStringLiteral("Не удалось показать предпросмотр");
   }
+  const QString reply = result_.text.trimmed().isEmpty()
+                            ? status_
+                            : result_.text;
+  conversation_.append(
+      QVariantMap{{"role", QStringLiteral("assistant")}, {"text", reply}});
   live_preview_ = false;
   emit changed();
 }
@@ -288,6 +318,13 @@ void AiController::apply() {
   } else {
     error_ = part_.error();
   }
+  emit changed();
+}
+
+void AiController::clear_conversation() {
+  if (running_) return;
+  conversation_.clear();
+  steps_.clear();
   emit changed();
 }
 

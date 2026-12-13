@@ -22,12 +22,15 @@ struct AiBuildResult {
   sketchcad::ModelObservation observation;
 };
 Q_DECLARE_METATYPE(AiBuildResult)
+Q_DECLARE_METATYPE(sketchcad::PartDefinition)
 
 class AiWorker : public QObject {
   Q_OBJECT
  public:
   Q_INVOKABLE void run(const QString& goal, const QString& image_path,
-                       quint64 generation);
+                       quint64 generation,
+                       const sketchcad::PartDefinition& context,
+                       const QString& conversation);
 
  signals:
   void finished(quint64 generation, AiBuildResult result);
@@ -45,6 +48,7 @@ class AiController : public QObject {
   Q_PROPERTY(QString text READ text NOTIFY changed)
   Q_PROPERTY(QVariantList features READ features NOTIFY changed)
   Q_PROPERTY(QStringList steps READ steps NOTIFY changed)
+  Q_PROPERTY(QVariantList conversation READ conversation NOTIFY changed)
 
  public:
   explicit AiController(PartController& part, QObject* parent = nullptr);
@@ -58,6 +62,7 @@ class AiController : public QObject {
   QString text() const { return has_result_ ? result_.text : QString{}; }
   QVariantList features() const;
   QStringList steps() const { return steps_; }
+  QVariantList conversation() const { return conversation_; }
 
   Q_INVOKABLE void run(const QString& goal,
                        const QString& image_path = QString{});
@@ -65,6 +70,7 @@ class AiController : public QObject {
   Q_INVOKABLE QString clipboard_image_path() const;
   Q_INVOKABLE void apply();
   Q_INVOKABLE void cancel();
+  Q_INVOKABLE void clear_conversation();
 
  signals:
   void changed();
@@ -85,4 +91,5 @@ class AiController : public QObject {
   QStringList steps_;
   QString status_;
   QString error_;
+  QVariantList conversation_;
 };

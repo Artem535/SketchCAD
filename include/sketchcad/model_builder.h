@@ -154,6 +154,16 @@ struct ScriptImportTool {
   bool all = false;
   int count = 0;
 };
+
+// Replaces the whole part with a revised script. Used by chat follow-ups on an
+// existing script-based part; the old feature chain is discarded, so changes
+// stay consistent with one source of truth.
+struct ScriptReviseTool {
+  std::string script;
+  int solid = 0;
+  bool all = false;
+  int count = 0;
+};
 struct FilletAllTool {
   std::string name;
   double radius = 0;
@@ -171,7 +181,7 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                FilletEdgesTool, AddBoxTool, AddEllipsoidTool,
                                AddCylinderTool, AddTorusTool, AddWoolTool,
                                MirrorTool, PatternTool, SetParameterTool,
-                               ScriptImportTool>;
+                               ScriptImportTool, ScriptReviseTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -195,7 +205,8 @@ enum class ModelToolKind {
   kFilletAll,
   kFilletEdges,
   kSetParameter,
-  kScriptImport
+  kScriptImport,
+  kScriptRevise
 };
 
 std::string_view model_tool_name(ModelToolKind kind);
@@ -286,6 +297,9 @@ class ModelSession {
   const PartDefinition& definition() const { return part_; }
   const std::map<std::string, FeatureId>& names() const { return names_; }
   std::optional<FeatureId> find(const std::string& name) const;
+  // Starts from an existing part (chat follow-up). Names are synthetic; the
+  // caller should rely on the observation, not on old symbolic names.
+  void seed(const PartDefinition& definition);
   ModelObservation observe(
       std::optional<GeometryObservation> geometry = std::nullopt) const;
   bool commit(Document& document, std::string label) const;

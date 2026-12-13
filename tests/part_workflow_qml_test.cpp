@@ -104,6 +104,9 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(window->grabWindow().save(
         QCoreApplication::applicationDirPath() + "/ai_dock.png"));
     QVERIFY(item("aiGoal"));
+    QVERIFY(item("aiConversation"));
+    QVERIFY(item("aiNewChat"));
+    QVERIFY(ai.conversation().isEmpty());
     QVERIFY(item("aiRun"));
     QVERIFY(item("aiRun")->isEnabled());
     QVERIFY(item("aiPickImage"));

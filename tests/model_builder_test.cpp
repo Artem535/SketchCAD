@@ -311,5 +311,29 @@ TEST(ModelBuilder, ScriptImportAllCreatesANamedLayout) {
   EXPECT_EQ(observation.features[1].kind, "script");
 }
 
+
+TEST(ModelBuilder, SeedAndReviseReplacesThePart) {
+  ModelSession first;
+  ASSERT_TRUE(first.apply(ScriptImportTool{"cube([10,10,10]);", 0}).ok);
+  ModelSession chat;
+  chat.seed(first.definition());
+  const auto revised = chat.apply(ScriptReviseTool{"cube([20,20,20]);", 0});
+  ASSERT_TRUE(revised.ok) << revised.error;
+  const auto& definition = chat.definition();
+  ASSERT_EQ(definition.features.size(), std::size_t(1));
+  const auto* script =
+      std::get_if<PartScriptBody>(&definition.features.front().operation);
+  ASSERT_TRUE(script);
+  EXPECT_EQ(script->script, "cube([20,20,20]);");
+  EXPECT_EQ(chat.observe().features.front().kind, "script");
+}
+
+TEST(ModelBuilder, ReviseNeedsAnExistingPart) {
+  ModelSession session;
+  const auto rejected = session.apply(ScriptReviseTool{"cube([20,20,20]);", 0});
+  EXPECT_FALSE(rejected.ok);
+  EXPECT_TRUE(session.definition().features.empty());
+}
+
 }  // namespace
 }  // namespace sketchcad

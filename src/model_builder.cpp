@@ -1,5 +1,7 @@
 #include "sketchcad/model_builder.h"
 
+#include <algorithm>
+
 #include "sketchcad/script_model.h"
 
 #include <algorithm>
@@ -123,6 +125,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kFilletEdges: return "feature_fillet_edges";
     case ModelToolKind::kSetParameter: return "set_parameter";
     case ModelToolKind::kScriptImport: return "script_import";
+    case ModelToolKind::kScriptRevise: return "script_revise";
   }
   return {};
 }
@@ -148,6 +151,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"feature_fillet_edges", {"radius", "edges"}},
       {"set_parameter", {"name", "expression"}},
       {"script_import", {"script"}},
+      {"script_revise", {"script"}},
   };
 }
 
@@ -175,6 +179,26 @@ PartSketch* ModelSession::sketch_named(const std::string& name) {
     if (feature.id == found->second)
       return std::get_if<PartSketch>(&feature.operation);
   return nullptr;
+}
+
+void ModelSession::seed(const PartDefinition& definition) {
+  part_ = definition;
+  names_.clear();
+  names_by_id_.clear();
+  next_id_ = 1;
+  tip_ = 0;
+  for (const auto& feature : part_.features) {
+    if (feature.id == std::numeric_limits<FeatureId>::max()) {
+      next_id_ = 0;
+    } else if (next_id_ != 0 && feature.id >= next_id_) {
+      next_id_ = feature.id + 1;
+    }
+    if (!std::holds_alternative<PartSketch>(feature.operation))
+      tip_ = feature.id;
+    const auto name = "F" + std::to_string(feature.id);
+    names_[name] = feature.id;
+    names_by_id_[feature.id] = name;
+  }
 }
 
 std::optional<FeatureId> ModelSession::find(const std::string& name) const {
@@ -236,6 +260,42 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           }
           if (!valid_part_definition(part_))
             return fail("invalid script body");
+          return finish(last_id, last_name);
+        } else if constexpr (std::is_same_v<T, ScriptReviseTool>) {
+          if (part_.features.empty())
+            return fail("script_revise needs an existing part");
+          if (value.all) {
+            if (value.count < 1 || value.count > 64)
+              return fail("script count must be between 1 and 64");
+          } else if (value.solid < 0) {
+            return fail("solid index must be non-negative");
+          }
+          const auto parsed = parse_script(value.script);
+          if (const auto* error = std::get_if<ScriptFailure>(&parsed))
+            return fail(error->message);
+          const int solids = value.all ? value.count : 1;
+          PartDefinition candidate;
+          candidate.parameters = part_.parameters;
+          names_.clear();
+          names_by_id_.clear();
+          FeatureId last_id = 0;
+          std::string last_name;
+          for (int index = 0; index < solids; ++index) {
+            const auto id = allocate();
+            if (!id) return fail("feature id exhausted");
+            const auto name = auto_name("S");
+            candidate.features.push_back(
+                {*id, PartScriptBody{value.script,
+                                     value.all ? index : value.solid}});
+            names_[name] = *id;
+            names_by_id_[*id] = name;
+            last_id = *id;
+            last_name = name;
+          }
+          if (!valid_part_definition(candidate))
+            return fail("invalid script body");
+          part_ = std::move(candidate);
+          tip_ = last_id;
           return finish(last_id, last_name);
         } else if constexpr (std::is_same_v<T, CreateSketchTool>) {
           if (!available(value.name)) return fail("duplicate or empty sketch name");

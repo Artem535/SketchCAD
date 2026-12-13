@@ -90,6 +90,8 @@ class PartController : public QObject {
   Q_INVOKABLE void attach_view(QObject* view);
   // Target body for a fixed-plane cut; cleared when the document changes.
   Q_INVOKABLE void select_body(const QString& id);
+  // Current part (or the implicit 2D extrusion) for AI chat context.
+  sketchcad::PartDefinition current_definition() const;
   void reset();
  signals:
   void changed();

@@ -550,6 +550,10 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
   return ok;
 }
 
+sketchcad::PartDefinition PartController::current_definition() const {
+  return definition();
+}
+
 sketchcad::PartDefinition PartController::definition() const {
   if (document_.part_definition()) return *document_.part_definition();
   return {{{1, sketchcad::PartSketch{document_.base_sketch(),

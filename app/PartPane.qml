@@ -865,6 +865,13 @@ Rectangle {
                         elide: Text.ElideRight
                     }
                     Button {
+                        objectName: "aiNewChat"
+                        text: qsTr("Новый")
+                        Layout.minimumWidth: 0
+                        visible: typeof ai !== "undefined"
+                        onClicked: ai.clear_conversation()
+                    }
+                    Button {
                         objectName: "aiClose"
                         text: qsTr("Закрыть")
                         Layout.minimumWidth: 0
@@ -877,6 +884,33 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
+                }
+                ListView {
+                    id: aiConversation
+                    objectName: "aiConversation"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 180
+                    clip: true
+                    spacing: 8
+                    model: typeof ai !== "undefined" ? ai.conversation : []
+                    delegate: Column {
+                        width: ListView.view.width
+                        spacing: 2
+                        Label {
+                            text: modelData.role === "user" ? qsTr("Вы")
+                                                             : qsTr("AI")
+                            color: pane.mutedC
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+                        Label {
+                            text: modelData.text
+                            color: pane.inkC
+                            font.pixelSize: 13
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                        }
+                    }
                 }
                 ScrollView {
                     id: aiGoalScroll
@@ -893,7 +927,7 @@ Rectangle {
                         objectName: "aiGoal"
                         width: aiGoalScroll.availableWidth
                         wrapMode: TextEdit.Wrap
-                        placeholderText: qsTr("Например: пластина 60×40×16 с отверстием Ø12 по центру")
+                        placeholderText: qsTr("Следующее сообщение: что изменить или что построить")
                         text: qsTr("Пластина 60×40×16 мм с центральным отверстием Ø12 насквозь")
                         Keys.onPressed: (event) => {
                             if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
@@ -974,7 +1008,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Button {
                         objectName: "aiRun"
-                        text: qsTr("Собрать")
+                        text: qsTr("Отправить")
                         enabled: typeof ai !== "undefined" && !ai.running
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
@@ -1089,13 +1123,6 @@ Rectangle {
                             wrapMode: Text.WordWrap
                         }
                     }
-                }
-                Label {
-                    visible: typeof ai !== "undefined" && ai.text.length > 0
-                    text: typeof ai !== "undefined" ? ai.text : ""
-                    color: pane.mutedC
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
                 }
                 Label {
                     text: qsTr("Применение — один шаг Undo. Отмена возвращает прежнюю деталь.")

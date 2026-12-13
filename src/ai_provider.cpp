@@ -672,6 +672,29 @@ ToolParseResult parse_tool_call(std::string_view name,
     return success(CutDepthTool{args->sketch.get(), args->name.get().value_or(""),
                                 *depth});
   }
+  if (name == "script_revise") {
+    const auto args = read_args<ScriptImportArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const auto& script = args->script.get();
+    if (script.empty() || script.size() > kScriptMaxBytes)
+      return fail("script is empty or larger than 256 KiB");
+    const bool all = args->all.get().value_or(false);
+    const int solid = args->solid.get().value_or(0);
+    if (all) {
+      const int count = args->count.get().value_or(0);
+      if (count < 1 || count > 64)
+        return fail("script count must be between 1 and 64");
+      const auto parsed = parse_script(script);
+      if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
+        return fail(failure->message);
+      return success(ScriptReviseTool{script, 0, true, count});
+    }
+    if (solid < 0) return fail("script solid index must be non-negative");
+    const auto parsed = parse_script(script);
+    if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
+      return fail(failure->message);
+    return success(ScriptReviseTool{script, solid});
+  }
   if (name == "script_import") {
     const auto args = read_args<ScriptImportArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -745,6 +768,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"feature_fillet_edges", rfl::json::to_schema<FilletEdgesArgs>()},
       {"set_parameter", rfl::json::to_schema<SetParameterArgs>()},
       {"script_import", rfl::json::to_schema<ScriptImportArgs>()},
+      {"script_revise", rfl::json::to_schema<ScriptImportArgs>()},
   };
 }
 
