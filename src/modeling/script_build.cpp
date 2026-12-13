@@ -95,8 +95,9 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
     case ScriptNode::Kind::kCylinder: {
       if (!(node.height > 0) || !(node.radius > 0))
         return failure("cylinder dimensions must be positive");
+      const double base = node.centered ? -node.height / 2 : 0;
       return TopoDS_Shape(BRepPrimAPI_MakeCylinder(
-          gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ()), node.radius, node.height));
+          gp_Ax2(gp_Pnt(0, 0, base), gp::DZ()), node.radius, node.height));
     }
     case ScriptNode::Kind::kTranslate: {
       if (node.children.empty()) return failure("translate has no child");

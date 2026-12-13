@@ -132,8 +132,13 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
       tokens.push_back({TokenKind::kNumber, value, {}, line});
       continue;
     }
-    if (identifier_start(token)) {
+    if (identifier_start(token) || token == '$') {
       const std::size_t begin = position;
+      if (token == '$') {
+        ++position;
+        if (position >= code.size() || !identifier_char(code[position]))
+          return failure("expected a name after '$'");
+      }
       ++position;
       while (position < code.size() && identifier_char(code[position]))
         ++position;
@@ -256,12 +261,70 @@ class Parser {
     }
     if (token.kind == TokenKind::kIdentifier) {
       if (token.text == "module") return module_declaration();
+      if (token.text == "for") return for_loop(environment, out, depth);
       if (peek(1).kind == TokenKind::kAssign) return assignment(environment);
       if (peek(1).kind == TokenKind::kLParen)
         return call(environment, out, depth);
       return fail("unexpected identifier '" + token.text + "'");
     }
     return fail("unexpected token");
+  }
+
+  bool for_loop(Environment& environment, std::vector<ScriptNode>& out,
+                int depth) {
+    const int line = peek().line;
+    if (depth + 1 > kScriptMaxDepth)
+      return fail_at(line, "loop nesting is too deep");
+    ++position_;
+    if (!at(TokenKind::kLParen)) return fail_at(line, "for needs '('");
+    ++position_;
+    if (!at(TokenKind::kIdentifier)) return fail_at(line, "for needs a name");
+    const std::string name = peek().text;
+    ++position_;
+    if (!at(TokenKind::kAssign)) return fail_at(line, "for needs '='");
+    ++position_;
+    std::vector<double> values;
+    if (!parse_for_values(environment, values)) return false;
+    if (!at(TokenKind::kRParen)) return fail_at(line, "for needs ')'");
+    ++position_;
+    if (values.empty()) return fail_at(line, "for needs a non-empty list");
+    if (values.size() > kScriptMaxLoopValues)
+      return fail_at(line, "for list is too long");
+    const std::size_t child_begin = position_;
+    std::size_t child_end = child_begin;
+    for (std::size_t index = 0; index < values.size(); ++index) {
+      position_ = child_begin;
+      Environment scope = environment;
+      scope[name] = values[index];
+      if (at(TokenKind::kLBrace)) {
+        if (!block_nodes(scope, out, depth + 1)) return false;
+      } else {
+        if (!statement(scope, out, depth + 1)) return false;
+      }
+      if (index == 0) child_end = position_;
+    }
+    position_ = child_end;
+    return true;
+  }
+
+  bool parse_for_values(Environment& environment,
+                        std::vector<double>& values) {
+    if (!at(TokenKind::kLBracket))
+      return fail("for needs [value, ...]");
+    ++position_;
+    if (at(TokenKind::kRBracket))
+      return fail("for needs a non-empty list");
+    while (true) {
+      double value = 0;
+      if (!parse_expression(environment, value)) return false;
+      values.push_back(value);
+      if (!at(TokenKind::kComma)) break;
+      ++position_;
+    }
+    if (!at(TokenKind::kRBracket))
+      return fail("for list needs ']'");
+    ++position_;
+    return true;
   }
 
   bool module_declaration() {
@@ -380,6 +443,24 @@ class Parser {
     }
     if (name == "cylinder") {
       if (!child.empty()) return fail_at(line, "cylinder takes no child");
+      bool centered = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name == "h" || argument.name == "d" ||
+            argument.name == "r")
+          continue;
+        if (argument.name == "center") {
+          double value = 0;
+          if (!as_scalar(argument.value, value))
+            return fail_at(line, "'center' must be a number");
+          centered = value != 0;
+          continue;
+        }
+        if (argument.name.empty())
+          return fail_at(line, "cylinder needs named arguments");
+        return fail_at(line, "unknown cylinder argument '" + argument.name +
+                                 "'");
+      }
       const double height = named_scalar(arguments, "h", line);
       if (failed()) return false;
       const bool has_diameter = named_present(arguments, "d");
@@ -395,6 +476,7 @@ class Parser {
       node.kind = ScriptNode::Kind::kCylinder;
       node.height = height;
       node.radius = has_diameter ? extent / 2 : extent;
+      node.centered = centered;
       return append(out, std::move(node));
     }
     if (name == "rotate") {
@@ -589,6 +671,14 @@ class Parser {
     if (at(TokenKind::kIdentifier)) {
       const std::string name = peek().text;
       ++position_;
+      if (name == "true") {
+        out = 1;
+        return true;
+      }
+      if (name == "false") {
+        out = 0;
+        return true;
+      }
       const auto found = environment.find(name);
       if (found == environment.end())
         return fail("unknown variable '" + name + "'");

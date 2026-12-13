@@ -35,9 +35,11 @@ struct ScriptNode {
   Kind kind = Kind::kUnion;
   // kBox: full extents, corner at the origin.
   ScriptVector size;
-  // kCylinder: base centre at the origin along +Z.
+  // kCylinder: base centre at the origin along +Z; `centered` shifts it by
+  // -height/2 so the axis midpoint is the origin (OpenSCAD center=true).
   double height = 0;
   double radius = 0;
+  bool centered = false;
   // kTranslate.
   ScriptVector offset;
   // kRotate: intrinsic XYZ degrees, applied around the origin.
@@ -54,6 +56,7 @@ inline constexpr std::size_t kScriptMaxTokens = 100000;
 inline constexpr std::size_t kScriptMaxModules = 64;
 inline constexpr std::size_t kScriptMaxNodes = 10000;
 inline constexpr int kScriptMaxDepth = 32;
+inline constexpr std::size_t kScriptMaxLoopValues = 256;
 
 std::variant<ScriptProgram, ScriptFailure> parse_script(std::string_view code);
 

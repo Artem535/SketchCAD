@@ -160,5 +160,99 @@ TEST(ScriptModel, EnforcesLimits) {
   EXPECT_TRUE(std::holds_alternative<ScriptFailure>(parse_script(too_long)));
 }
 
+
+constexpr const char* kEnclosureScript = R"scad(
+wall = 12;
+outer_w = 210;
+sec_h = 150;
+inner_w = outer_w - 2*wall;
+insert_d = 5.6;
+insert_h = 10;
+
+module section2() {
+    difference() {
+        cube([outer_w, sec_h, outer_w]);
+        translate([wall, 0, wall]) cube([inner_w, sec_h - wall, inner_w]);
+        translate([wall + 30, sec_h - wall/2, wall + 30])
+            rotate([90, 0, 0])
+            cylinder(h = wall + 2, d = 37, center = true, $fn = 64);
+        translate([outer_w - wall - 30, sec_h - wall/2, outer_w - wall - 30])
+            rotate([90, 0, 0])
+            cylinder(h = wall + 2, d = 12, center = true, $fn = 32);
+        for(x = [25, outer_w - 25]) {
+            for(z = [25, outer_w - 25]) {
+                translate([x, 0, z])
+                    rotate([-90, 0, 0])
+                    cylinder(h = insert_h, d = insert_d, $fn = 32);
+            }
+        }
+    }
+}
+
+module section1() {
+    difference() {
+        cube([outer_w, sec_h, outer_w]);
+        translate([wall, -1, wall]) cube([inner_w, sec_h + 2, inner_w]);
+        for(x = [25, outer_w - 25]) {
+            for(z = [25, outer_w - 25]) {
+                translate([x, sec_h, z])
+                    rotate([-90, 0, 0])
+                    cylinder(h = insert_h, d = insert_d, $fn = 32);
+            }
+        }
+        for(x = [15, outer_w - 15]) {
+            for(z = [15, outer_w - 15]) {
+                translate([x, 0, z])
+                    rotate([-90, 0, 0])
+                    cylinder(h = insert_h, d = insert_d, $fn = 32);
+            }
+        }
+    }
+}
+
+module baffle() {
+    difference() {
+        cube([outer_w, wall, outer_w]);
+        translate([outer_w/2, -1, outer_w/2])
+            cylinder(h = wall + 2, d = 147, $fn = 128);
+        for(x = [15, outer_w - 15]) {
+            for(z = [15, outer_w - 15]) {
+                translate([x, -1, z]) cylinder(h = wall + 2, d = 4.5, $fn = 32);
+            }
+        }
+    }
+}
+
+section2();
+translate([0, 160, 0]) section1();
+translate([0, 330, 0]) baffle();
+)scad";
+
+TEST(ScriptModel, ParsesForLoopsCylinderCenterAndDollarArguments) {
+  const auto parsed = parse_script(kEnclosureScript);
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
+    FAIL() << failure->line << ": " << failure->message;
+  EXPECT_EQ(std::get<ScriptProgram>(parsed).roots.size(), std::size_t(3));
+
+  const auto loop = parse_script(R"(
+for (x = [1, 3]) {
+    translate([x, 0, 0]) cylinder(h = 2, d = 4, center = true, $fn = 8);
+}
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(loop));
+  const auto& roots = std::get<ScriptProgram>(loop).roots;
+  ASSERT_EQ(roots.size(), std::size_t(2));
+  EXPECT_EQ(roots[0].kind, ScriptNode::Kind::kTranslate);
+  EXPECT_EQ(roots[0].offset, (ScriptVector{1, 0, 0}));
+  EXPECT_EQ(roots[1].offset, (ScriptVector{3, 0, 0}));
+}
+
+TEST(ScriptModel, RejectsUnknownCylinderArgumentsAndRanges) {
+  EXPECT_EQ(failure_of("cylinder(h=1, d=2, foo=3);").line, 1);
+  const auto range = failure_of("for (x = [0:2]) cube([1,1,1]);");
+  EXPECT_NE(range.message.find("line"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad

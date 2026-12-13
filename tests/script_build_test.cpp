@@ -2,6 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <BRepGProp.hxx>
+#include <GProp_GProps.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -165,6 +170,108 @@ TEST(ScriptBuild, WritesBinaryStlWithTriangles) {
   file.close();
   std::error_code ignored;
   std::filesystem::remove(path, ignored);
+}
+
+
+constexpr const char* kEnclosureScript = R"scad(
+wall = 12;
+outer_w = 210;
+sec_h = 150;
+inner_w = outer_w - 2*wall;
+insert_d = 5.6;
+insert_h = 10;
+
+module section2() {
+    difference() {
+        cube([outer_w, sec_h, outer_w]);
+        translate([wall, 0, wall]) cube([inner_w, sec_h - wall, inner_w]);
+        translate([wall + 30, sec_h - wall/2, wall + 30])
+            rotate([90, 0, 0])
+            cylinder(h = wall + 2, d = 37, center = true, $fn = 64);
+        translate([outer_w - wall - 30, sec_h - wall/2, outer_w - wall - 30])
+            rotate([90, 0, 0])
+            cylinder(h = wall + 2, d = 12, center = true, $fn = 32);
+        for(x = [25, outer_w - 25]) {
+            for(z = [25, outer_w - 25]) {
+                translate([x, 0, z])
+                    rotate([-90, 0, 0])
+                    cylinder(h = insert_h, d = insert_d, $fn = 32);
+            }
+        }
+    }
+}
+
+module section1() {
+    difference() {
+        cube([outer_w, sec_h, outer_w]);
+        translate([wall, -1, wall]) cube([inner_w, sec_h + 2, inner_w]);
+        for(x = [25, outer_w - 25]) {
+            for(z = [25, outer_w - 25]) {
+                translate([x, sec_h, z])
+                    rotate([-90, 0, 0])
+                    cylinder(h = insert_h, d = insert_d, $fn = 32);
+            }
+        }
+        for(x = [15, outer_w - 15]) {
+            for(z = [15, outer_w - 15]) {
+                translate([x, 0, z])
+                    rotate([-90, 0, 0])
+                    cylinder(h = insert_h, d = insert_d, $fn = 32);
+            }
+        }
+    }
+}
+
+module baffle() {
+    difference() {
+        cube([outer_w, wall, outer_w]);
+        translate([outer_w/2, -1, outer_w/2])
+            cylinder(h = wall + 2, d = 147, $fn = 128);
+        for(x = [15, outer_w - 15]) {
+            for(z = [15, outer_w - 15]) {
+                translate([x, -1, z]) cylinder(h = wall + 2, d = 4.5, $fn = 32);
+            }
+        }
+    }
+}
+
+section2();
+translate([0, 160, 0]) section1();
+translate([0, 330, 0]) baffle();
+)scad";
+
+TEST(ScriptBuild, EnclosureParametersForLoopsAndCenterCylinders) {
+  const auto result = build(kEnclosureScript);
+  ASSERT_EQ(result.solids.size(), std::size_t(3));
+  const double pi = std::numbers::pi_v<double>;
+  const double inner = 186.0;
+  // The front is open, so the M4 insert holes on the front face cut empty
+  // space; the baffle cylinder is Z-axis in the source, so it cuts a notch.
+  const double section2 = 210.0 * 150.0 * 210.0 - inner * 138.0 * inner -
+                          pi * (18.5 * 18.5 * 12.0 + 6.0 * 6.0 * 12.0);
+  const double section1 = 210.0 * 150.0 * 210.0 - inner * 150.0 * inner;
+  const auto volume_of = [](const TopoDS_Shape& solid) {
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(solid, properties);
+    return properties.Mass();
+  };
+  EXPECT_NEAR(volume_of(result.solids[0]), section2, 5.0);
+  EXPECT_NEAR(volume_of(result.solids[1]), section1, 5.0);
+  EXPECT_GT(volume_of(result.solids[2]), 500000.0);
+  EXPECT_LT(volume_of(result.solids[2]), 510000.0);
+  EXPECT_NEAR(result.volume, section2 + section1 + volume_of(result.solids[2]),
+              1e-3);
+  EXPECT_NEAR(result.bounds[3] - result.bounds[0], 210.0, 1e-4);
+  EXPECT_NEAR(result.bounds[4] - result.bounds[1], 342.0, 1e-4);
+  EXPECT_NEAR(result.bounds[5] - result.bounds[2], 210.0, 1e-4);
+}
+
+TEST(ScriptBuild, CenterCylinderStraddlesTheOrigin) {
+  const auto result = build("cylinder(h = 10, d = 10, center = true);");
+  ASSERT_EQ(result.solids.size(), std::size_t(1));
+  EXPECT_NEAR(result.bounds[2], -5.0, 1e-4);
+  EXPECT_NEAR(result.bounds[5], 5.0, 1e-4);
+  EXPECT_NEAR(result.volume, std::numbers::pi_v<double> * 25.0 * 10.0, 1e-1);
 }
 
 }  // namespace
