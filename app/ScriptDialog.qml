@@ -11,6 +11,7 @@ Dialog {
     objectName: "scriptDialog"
     required property var controller
     required property var appTheme
+    required property var appWindow
 
     modal: true
     parent: Overlay.overlay
@@ -135,6 +136,50 @@ Dialog {
                 text: qsTr("Закрыть")
                 onClicked: dialog.close()
             }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Label {
+                text: qsTr("Тело")
+                color: dialog.appTheme.muted
+                font.pixelSize: 13
+            }
+            ComboBox {
+                id: solidChoice
+                objectName: "scriptSolid"
+                Layout.preferredWidth: 140
+                enabled: dialog.controller.built
+                model: {
+                    var rows = []
+                    for (var i = 0; i < dialog.controller.solids; ++i)
+                        rows.push(qsTr("Тело %1").arg(i + 1))
+                    return rows
+                }
+                currentIndex: 0
+                onModelChanged: currentIndex = 0
+            }
+            Button {
+                objectName: "importScriptBody"
+                text: qsTr("В рабочую область")
+                enabled: dialog.controller.built
+                onClicked: {
+                    if (part.import_script_body(codeArea.text, solidChoice.currentIndex)) {
+                        dialog.close()
+                        if (dialog.appWindow) dialog.appWindow.enterPartMode()
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true }
+        }
+        Label {
+            objectName: "importError"
+            text: typeof part !== "undefined" ? part.error : ""
+            visible: text !== ""
+            color: dialog.appTheme.err
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
         }
     }
 

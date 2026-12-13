@@ -63,6 +63,9 @@ class PartController : public QObject {
   // Exports the last successfully built body; false with `error` otherwise.
   Q_INVOKABLE bool export_stl(const QString& path);
   Q_INVOKABLE bool export_step(const QString& path);
+  // Replaces the current part with one body from an OpenSCAD-subset script
+  // (ADR-0006); the script is stored in the part definition.
+  Q_INVOKABLE bool import_script_body(const QString& script, int solid);
   Q_INVOKABLE bool remove_parameter(const QString& name);
   Q_INVOKABLE bool remove_feature(const QString& id);
   Q_INVOKABLE bool begin_preview();

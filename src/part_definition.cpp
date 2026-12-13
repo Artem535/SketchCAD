@@ -9,6 +9,7 @@
 #include <set>
 
 #include "sketchcad/part_feature.h"
+#include "sketchcad/script_model.h"
 #include "sketchcad/sketch_profile.h"
 #include "sketchcad/solver.h"
 
@@ -102,6 +103,12 @@ bool valid_part_definition(const PartDefinition& definition) {
       if (check_constraints(s->sketch).status != SolveStatus::kSolved) return false;
       if (!expressions_ok(*s)) return false;
       sketches.emplace(f.id, s);
+      tip_duplicable = false;
+    } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
+      if (!first || script->solid < 0) return false;
+      if (!std::holds_alternative<ScriptProgram>(parse_script(script->script)))
+        return false;
+      tip = f.id;
       tip_duplicable = false;
     } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
       const auto it = sketches.find(e->sketch);

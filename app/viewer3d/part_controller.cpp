@@ -139,14 +139,15 @@ void PartController::refresh() {
   revision_seen_ = document_.revision();
   committed_.reset();
   error_.clear();
+  if (document_.part_definition()) {
+    if (const auto height = document_.extrusion_height()) input_height_ = *height;
+    committed_ = build(*document_.part_definition());
+    publish();
+    emit changed();
+    return;
+  }
   if (const auto height = document_.extrusion_height()) {
     input_height_ = *height;
-    if (document_.part_definition()) {
-      committed_ = build(*document_.part_definition());
-      publish();
-      emit changed();
-      return;
-    }
     auto result = sketchcad::extrude(document_.sketch(), *height);
     if (auto* solid = std::get_if<sketchcad::Extrusion>(&result)) committed_ = std::move(*solid);
     else error_ = failure(std::get<sketchcad::ExtrusionError>(result));
@@ -488,7 +489,11 @@ std::optional<sketchcad::Extrusion> PartController::build(
   auto result = sketchcad::rebuild_part(definition);
   if (auto* built = std::get_if<sketchcad::PartBuild>(&result)) return built->body;
   const auto& error = std::get<sketchcad::PartFailure>(result);
-  if (error.reason == sketchcad::PartError::kInvalidParameter &&
+  if (error.reason == sketchcad::PartError::kInvalidScript &&
+      error.script_error) {
+    error_ = tr("Скрипт: %1").arg(QString::fromStdString(
+                  error.script_error->message));
+  } else if (error.reason == sketchcad::PartError::kInvalidParameter &&
       error.parameter) {
     error_ = parameter_message(*error.parameter);
   } else if (error.reason == sketchcad::PartError::kInvalidDepth)
@@ -836,6 +841,45 @@ QVariantList PartController::parameters() const {
         {"expression", QString::fromStdString(parameter.expression)}});
   }
   return rows;
+}
+
+bool PartController::import_script_body(const QString& script, int solid) {
+  const std::string text = script.toStdString();
+  if (text.empty() || text.size() > sketchcad::kScriptMaxBytes) {
+    error_ = tr("Скрипт пуст или больше 256 КиБ.");
+    emit changed();
+    return false;
+  }
+  if (solid < 0) {
+    error_ = tr("Не выбрано тело скрипта.");
+    emit changed();
+    return false;
+  }
+  const auto parsed = sketchcad::parse_script(text);
+  if (const auto* failure = std::get_if<sketchcad::ScriptFailure>(&parsed)) {
+    error_ = tr("Скрипт: %1").arg(
+        QString::fromStdString(failure->message));
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  const auto id = document_.allocate_feature_id();
+  if (!id) {
+    error_ = tr("Не удалось выделить идентификатор построения.");
+    emit changed();
+    return false;
+  }
+  sketchcad::PartDefinition candidate;
+  candidate.features.push_back(
+      {*id, sketchcad::PartScriptBody{text, solid}});
+  if (!build(candidate)) return false;
+  if (!document_.set_part(std::move(candidate), "Import script body"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  return true;
 }
 
 bool PartController::export_stl(const QString& path) { return export_shape(path, false); }

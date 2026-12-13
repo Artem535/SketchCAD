@@ -739,3 +739,36 @@ TEST(ProjectIo, RejectsStaleDimensionExpressionValue) {
   EXPECT_NE(stale, *encoded);
   EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(stale)));
 }
+
+TEST(ProjectIo, FixedPlaneSupportRoundTripsAtVersionThirteen) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({-10, -10}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::fixed_plane(
+                                    FixedPlane{{0, 0, 20},
+                                               {0, 0, 1},
+                                               {1, 0, 0}})}},
+       {2, PartExtrusion{1, 10}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 36, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":13"), std::string::npos);
+  EXPECT_NE(encoded->find("\"kind\":\"fixed\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, ScriptBodyRoundTripsAtVersionFourteen) {
+  const std::string script = "cube([10, 10, 10]); // \"quoted\"\n";
+  PartDefinition part{{{4, PartScriptBody{script, 0}}}};
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 5});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":14"), std::string::npos);
+  EXPECT_NE(encoded->find("\"kind\":\"script_body\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

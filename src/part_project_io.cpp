@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "json_strict.h"
+#include "sketchcad/script_model.h"
 
 namespace sketchcad {
 namespace {
@@ -110,15 +111,15 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   // Version 6 adds the all-edge fillet, version 7 selected-edge fillets,
   // version 8 bounded-depth cuts, version 9 axis-aligned solid primitives,
   // version 10 primitive rotations, version 12 named parameters with
-  // expression lengths (version 11 added mirror and pattern) and version 13
-  // fixed world-plane sketch supports.
+  // expression lengths (version 11 added mirror and pattern), version 13
+  // fixed world-plane sketch supports and version 14 script-base bodies.
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
       version != 8 && version != 9 && version != 10 && version != 11 &&
-      version != 12 && version != 13)
+      version != 12 && version != 13 && version != 14)
     return invalid;
   const bool named_parameters = version >= 12;
   if (named_parameters
@@ -467,6 +468,20 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_num(yyjson_obj_get(f, "minor_radius")),
                      axis_from_text(axis),
                      yyjson_get_bool(yyjson_obj_get(f, "cut")), rotation}});
+    } else if (kind == "script_body" && version >= 14) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"script", T::kString}, {"solid", T::kInteger}}))
+        return invalid;
+      auto* script_value = yyjson_obj_get(f, "script");
+      const std::string script_text = std::string(text(script_value));
+      if (script_text.empty() || script_text.size() > kScriptMaxBytes)
+        return invalid;
+      const auto solid_value = yyjson_obj_get(f, "solid");
+      if (!yyjson_is_int(solid_value) || yyjson_get_int(solid_value) < 0)
+        return invalid;
+      part.features.push_back(
+          {*id, PartScriptBody{script_text,
+                               static_cast<int>(yyjson_get_int(solid_value))}});
     } else return invalid;
   }
   if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
@@ -564,6 +579,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     else if (const auto* value = std::get_if<PartWoolPrimitive>(&f.operation))
       has_rotation = has_rotation || rotated(*value);
   }
+  const bool has_script_body = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartScriptBody>(f.operation);
+      });
   const bool has_fixed_plane = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -581,7 +601,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_fixed_plane
+      std::string(has_script_body
+                      ? "14"
+                      : has_fixed_plane
                       ? "13"
                       : has_parameters || has_expression
                       ? "12"
@@ -592,7 +614,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
-  if (has_parameters) {
+  if (has_parameters || has_expression || has_fixed_plane ||
+      has_script_body) {
     bytes += ",\"parameters\":[";
     bool first_parameter = true;
     for (const auto& parameter : project.part->parameters) {
@@ -778,6 +801,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (writes_rotation && !append_rotation(torus->rotation))
         return std::nullopt;
       bytes += "}";
+    } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
+      bytes += "script_body\",\"solid\":" + std::to_string(script->solid) +
+               ",\"script\":";
+      if (!append_json_string(bytes, script->script)) return std::nullopt;
+      bytes += "}";
+      ++records;
     } else {
       return std::nullopt;
     }

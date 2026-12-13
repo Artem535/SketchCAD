@@ -19,8 +19,10 @@ std::optional<Sketch> Document::apply(const Edit& edit) const {
   if (part_) {
     auto candidate = *part_;
     for (auto& f : candidate.features)
-      if (f.id == active_sketch_)
-        std::get<PartSketch>(f.operation).sketch = working;
+      if (f.id == active_sketch_) {
+        if (auto* sketch = std::get_if<PartSketch>(&f.operation))
+          sketch->sketch = working;
+      }
     if (!validate_part(candidate)) return std::nullopt;
   } else if (!validate_model(working, extrusion_height_)) return std::nullopt;
   return working;
@@ -34,7 +36,13 @@ bool Document::replace(Sketch initial, std::uint64_t revision, bool saved,
     if (!validate_part(*part)) return false;
     for (const auto& f : part->features)
       if (next_feature_id && f.id >= next_feature_id) return false;
-    initial = std::get<PartSketch>(part->features.front().operation).sketch;
+    initial = Sketch{};
+    for (const auto& f : part->features) {
+      if (const auto* sketch = std::get_if<PartSketch>(&f.operation)) {
+        initial = sketch->sketch;
+        break;
+      }
+    }
     height = part_height(*part);
   }
   if (gesture_active() || revision == std::numeric_limits<std::uint64_t>::max() ||
@@ -47,7 +55,16 @@ bool Document::replace(Sketch initial, std::uint64_t revision, bool saved,
   position_ = 0;
   extrusion_height_ = height;
   part_ = std::move(part);
-  active_sketch_ = part_ ? part_->features.front().id : 1;
+  active_sketch_ = 1;
+  if (part_) {
+    active_sketch_ = 0;
+    for (const auto& f : part_->features) {
+      if (std::holds_alternative<PartSketch>(f.operation)) {
+        active_sketch_ = f.id;
+        break;
+      }
+    }
+  }
   next_feature_id_ = next_feature_id;
   allocations_.clear();
   sync_active();
@@ -246,8 +263,12 @@ void Document::restore(std::size_t position) {
 }
 
 const Sketch& Document::base_sketch() const {
-  return part_ ? std::get<PartSketch>(part_->features.front().operation).sketch
-               : live_;
+  if (part_) {
+    for (const auto& f : part_->features)
+      if (const auto* sketch = std::get_if<PartSketch>(&f.operation))
+        return sketch->sketch;
+  }
+  return live_;
 }
 
 void Document::set_part_validator(
@@ -263,11 +284,14 @@ bool Document::validate_part(const PartDefinition& definition) const {
 }
 
 void Document::sync_active() {
+  if (active_sketch_ == 0) return;
   allocations_[active_sketch_] = live_;
   if (!part_) return;
   for (auto& f : part_->features)
-    if (f.id == active_sketch_)
-      std::get<PartSketch>(f.operation).sketch = live_;
+    if (f.id == active_sketch_) {
+      if (auto* sketch = std::get_if<PartSketch>(&f.operation))
+        sketch->sketch = live_;
+    }
 }
 
 PartDefinition Document::with_watermarks(PartDefinition definition) const {
@@ -282,16 +306,24 @@ PartDefinition Document::with_watermarks(PartDefinition definition) const {
 }
 
 void Document::install_active(FeatureId preferred) {
-  active_sketch_ = part_->features.front().id;
+  active_sketch_ = 0;
+  for (const auto& f : part_->features)
+    if (std::holds_alternative<PartSketch>(f.operation)) {
+      active_sketch_ = f.id;
+      break;
+    }
   for (const auto& f : part_->features)
     if (f.id == preferred && std::holds_alternative<PartSketch>(f.operation))
       active_sketch_ = preferred;
+  bool installed = false;
   for (const auto& f : part_->features)
-    if (f.id == active_sketch_) {
+    if (f.id == active_sketch_ && std::holds_alternative<PartSketch>(f.operation)) {
       Sketch selected = std::get<PartSketch>(f.operation).sketch;
       live_.swap(selected);  // Entity IDs are local to each sketch.
+      installed = true;
       break;
     }
+  if (!installed) live_ = Sketch{};
   sync_active();
 }
 

@@ -8,6 +8,7 @@
 
 #include "sketchcad/extrusion.h"
 #include "sketchcad/part_definition.h"
+#include "sketchcad/script_model.h"
 
 namespace sketchcad {
 
@@ -22,21 +23,25 @@ enum class PartError {
   kInvalidSolid,
   kIneffectiveCut,
   kInvalidParameter,
+  kInvalidScript,
 };
 
 struct PartFailure {
   PartFailure() = default;
   PartFailure(FeatureId failure_feature, PartError failure_reason,
               std::optional<ExtrusionError> detail = std::nullopt,
-              std::optional<ParameterFailure> parameter_failure = std::nullopt)
+              std::optional<ParameterFailure> parameter_failure = std::nullopt,
+              std::optional<ScriptFailure> script = std::nullopt)
       : feature(failure_feature),
         reason(failure_reason),
         extrusion_error(detail),
-        parameter(parameter_failure) {}
+        parameter(parameter_failure),
+        script_error(script) {}
   FeatureId feature = 0;
   PartError reason = PartError::kInvalidReference;
   std::optional<ExtrusionError> extrusion_error = std::nullopt;
   std::optional<ParameterFailure> parameter = std::nullopt;
+  std::optional<ScriptFailure> script_error = std::nullopt;
 };
 
 struct PartBuild {

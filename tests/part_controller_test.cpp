@@ -72,6 +72,24 @@ class PartControllerTest : public QObject {
     QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
     QVERIFY(!part.remove_parameter(QStringLiteral("h")));
   }
+  void imports_a_script_body_into_the_workspace() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - 10000.0) < 1e-3);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([10, 10, 10]);"), 0));
+    QVERIFY(std::abs(part.volume() - 1000.0) < 1e-3);
+    QVERIFY(part.has_body());
+    QVERIFY(sketch.undo());
+    QVERIFY(!sketch.document().part_definition());
+    QVERIFY(std::abs(part.volume() - 10000.0) < 1e-3);
+    QVERIFY(!part.import_script_body(QStringLiteral("cube([10, 10, 10]);"), 2));
+    QVERIFY(!part.error().isEmpty());
+    QVERIFY(!part.import_script_body(QStringLiteral("cube([1, 2, 3);"), 0));
+    QVERIFY(part.error().contains(QStringLiteral("Скрипт")));
+  }
   void fixed_plane_sketch_cuts_the_body() {
     SketchController sketch;
     PartController part(sketch);

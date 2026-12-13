@@ -974,6 +974,7 @@ ApplicationWindow {
         sourceComponent: ScriptDialog {
             controller: script
             appTheme: theme
+            appWindow: window
         }
     }
 

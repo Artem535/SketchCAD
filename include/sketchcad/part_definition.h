@@ -172,12 +172,21 @@ struct PartPattern {
   bool operator==(const PartPattern&) const = default;
 };
 
+// Base body produced by the OpenSCAD-subset interpreter (ADR-0006). Only the
+// first feature of a chain may be a script body.
+struct PartScriptBody {
+  std::string script;
+  int solid = 0;  // zero-based index among the script solids.
+  bool operator==(const PartScriptBody&) const = default;
+};
+
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
                PartFilletAllEdges, PartFilletEdges, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
-               PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern>
+               PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
+               PartScriptBody>
       operation;
   bool operator==(const PartFeature&) const = default;
 };

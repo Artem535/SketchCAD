@@ -607,5 +607,55 @@ TEST(PartRebuild, FixedPlaneExtrusionAfterABodyIsRejected) {
   EXPECT_FALSE(valid_part_definition(part));
 }
 
+
+TEST(PartRebuild, ScriptBodyBecomesTheBaseBody) {
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.volume, 1000.0, 1e-6);
+  EXPECT_NEAR(body.bounds[3], 10.0, 1e-6);
+}
+
+TEST(PartRebuild, ScriptBodySelectsTheRequestedSolid) {
+  const std::string script =
+      "cube([10, 10, 10]);\ntranslate([20, 0, 0]) cube([5, 5, 5]);\n";
+  PartDefinition first{{{1, PartScriptBody{script, 0}}}};
+  const auto first_result = rebuild_part(first);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(first_result));
+  EXPECT_NEAR(std::get<PartBuild>(first_result).body.volume, 1000.0, 1e-6);
+  PartDefinition second{{{1, PartScriptBody{script, 1}}}};
+  const auto second_result = rebuild_part(second);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(second_result));
+  EXPECT_NEAR(std::get<PartBuild>(second_result).body.volume, 125.0, 1e-6);
+  PartDefinition missing{{{1, PartScriptBody{script, 2}}}};
+  const auto missing_result = rebuild_part(missing);
+  ASSERT_TRUE(std::holds_alternative<PartFailure>(missing_result));
+  EXPECT_EQ(std::get<PartFailure>(missing_result).reason,
+            PartError::kInvalidScript);
+}
+
+TEST(PartRebuild, ScriptBodyThenBoundedCut) {
+  Sketch pocket;
+  ASSERT_TRUE(pocket.create_rectangle({-5, -5}, 10, 10));
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([20, 20, 10]);", 0}},
+       {2, PartSketch{pocket, SketchSupport::body(1, BodyFace::kTop)}},
+       {3, PartBoundedCut{2, 1, 2}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume, 4000.0 - 200.0, 1e-3);
+}
+
+TEST(PartRebuild, ScriptBodyMustBeFirst) {
+  PartDefinition part{
+      {{1, PartBoxPrimitive{0, {5, 5, 5}, {5, 5, 5}}},
+       {2, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
 }  // namespace
 }  // namespace sketchcad

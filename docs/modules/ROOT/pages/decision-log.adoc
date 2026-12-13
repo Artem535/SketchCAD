@@ -15,6 +15,7 @@
 |Q25–Q29 |Direct APK/Linux packages/Windows installer; Google Play optional; RU/EN; opt-in diagnostics/update checks; ARM64 Android/x86-64 desktop; 0.1 = 2D Sketcher.
 |Q30–Q35 |Конкретный набор 0.1, три платформы, macros later; contributions agreement; release gates/compatibility; Antora Vision/Scopes/Roadmap/Decision Log.
 |Q36–Q40 |Priority details -> assemblies -> drawings -> direct; право relicensing через contributor agreement; DOF/conflict в 0.1; DXF geometry only; документы до реализации.
+|Q41 |ADR-0006: скрипт-импорт хранится как базовая фича `script_body` и перестраивается детерминированным интерпретатором подмножества; один импорт — одно тело; B-rep не хранится; multi-body — отдельная фаза.
 |===
 
 == Изменение решений

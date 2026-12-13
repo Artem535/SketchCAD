@@ -1,5 +1,7 @@
 #include "sketchcad/part_rebuild.h"
 
+#include "sketchcad/script_rebuild.h"
+
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAdaptor_Curve.hxx>
@@ -518,7 +520,28 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
       return PartFailure{feature.id, reason, detail};
     };
     try {
-      if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
+      if (const auto* script = std::get_if<PartScriptBody>(&feature.operation)) {
+        if (result.tip != 0) return fail(PartError::kUnsupportedSequence);
+        const auto parsed = sketchcad::parse_script(script->script);
+        if (const auto* error = std::get_if<ScriptFailure>(&parsed))
+          return PartFailure{feature.id, PartError::kInvalidScript,
+                             std::nullopt, std::nullopt, *error};
+        const auto built = sketchcad::build_script_model(
+            std::get<ScriptProgram>(parsed));
+        if (const auto* error = std::get_if<ScriptFailure>(&built))
+          return PartFailure{feature.id, PartError::kInvalidScript,
+                             std::nullopt, std::nullopt, *error};
+        const auto& build = std::get<ScriptBuild>(built);
+        if (script->solid < 0 ||
+            static_cast<std::size_t>(script->solid) >= build.solids.size())
+          return fail(PartError::kInvalidScript);
+        auto candidate = inspect_solid(
+            build.solids[static_cast<std::size_t>(script->solid)]);
+        if (!candidate) return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        result.tip = feature.id;
+        solids.insert(feature.id);
+      } else if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
         std::optional<SketchFrame> frame;
         if (sketch->support.is_body()) {
           if (!solids.contains(sketch->support.support))

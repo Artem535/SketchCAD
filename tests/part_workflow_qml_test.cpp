@@ -545,6 +545,12 @@ difference() {
     auto* status = window->findChild<QObject*>("scriptStatus");
     QVERIFY(status);
     QVERIFY(!status->property("text").toString().isEmpty());
+    auto* import = window->findChild<QObject*>("importScriptBody");
+    QVERIFY(import);
+    QVERIFY(import->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
+    QTRY_VERIFY(part.has_body());
+    QVERIFY(std::abs(part.volume() - 875.0) < 1e-3);
   }
 };
 QTEST_MAIN(PartWorkflowQmlTest)
