@@ -839,298 +839,248 @@ Rectangle {
         border.color: pane.lineC
         z: 4
 
-        Flickable {
+        ColumnLayout {
             anchors.fill: parent
             anchors.margins: 16
-            clip: true
-            contentWidth: width
-            contentHeight: aiColumn.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
+            spacing: 8
 
-            ColumnLayout {
-                id: aiColumn
-                width: parent.width
-                Layout.minimumWidth: 0
-                spacing: 10
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label {
-                        text: qsTr("AI-построение детали")
-                        color: pane.inkC
-                        font.pixelSize: 20
-                        font.weight: Font.Medium
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        elide: Text.ElideRight
-                    }
-                    Button {
-                        objectName: "aiNewChat"
-                        text: qsTr("Новый")
-                        Layout.minimumWidth: 0
-                        visible: typeof ai !== "undefined"
-                        onClicked: ai.clear_conversation()
-                    }
-                    Button {
-                        objectName: "aiClose"
-                        text: qsTr("Закрыть")
-                        Layout.minimumWidth: 0
-                        onClicked: pane.aiOpen = false
-                    }
-                }
+            RowLayout {
+                Layout.fillWidth: true
                 Label {
-                    text: qsTr("Опишите деталь. Модель построит её инструментами SketchCAD и покажет предпросмотр.")
-                    color: pane.mutedC
-                    wrapMode: Text.WordWrap
+                    text: qsTr("AI-построение детали")
+                    color: pane.inkC
+                    font.pixelSize: 20
+                    font.weight: Font.Medium
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                 }
+                Button {
+                    objectName: "aiNewChat"
+                    text: qsTr("Новый")
+                    Layout.minimumWidth: 0
+                    visible: typeof ai !== "undefined"
+                    onClicked: {
+                        ai.clear_conversation()
+                        aiGoal.text = ""
+                    }
+                }
+                Button {
+                    objectName: "aiClose"
+                    text: qsTr("Закрыть")
+                    Layout.minimumWidth: 0
+                    onClicked: pane.aiOpen = false
+                }
+            }
+
+            Label {
+                text: qsTr("Опишите деталь или изменение. Модель покажет предпросмотр до применения.")
+                color: pane.mutedC
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+            }
+
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 120
+
                 ListView {
                     id: aiConversation
                     objectName: "aiConversation"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 180
+                    anchors.fill: parent
                     clip: true
                     spacing: 8
                     model: typeof ai !== "undefined" ? ai.conversation : []
-                    delegate: Column {
-                        width: ListView.view.width
-                        spacing: 2
+                    onCountChanged: positionViewAtEnd()
+                    delegate: Rectangle {
+                        width: Math.min(ListView.view.width * 0.88,
+                                        Math.max(80, messageText.implicitWidth + 24))
+                        height: messageText.implicitHeight + 16
+                        x: modelData.role === "user" ? ListView.view.width - width : 0
+                        radius: 12
+                        color: modelData.role === "user" ? pane.primaryC
+                                                            : pane.surfaceC
+                        border.color: modelData.role === "user" ? pane.primaryC
+                                                                : pane.lineC
                         Label {
-                            text: modelData.role === "user" ? qsTr("Вы")
-                                                             : qsTr("AI")
-                            color: pane.mutedC
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
-                        }
-                        Label {
+                            id: messageText
+                            anchors.centerIn: parent
+                            width: parent.width - 20
                             text: modelData.text
-                            color: pane.inkC
-                            font.pixelSize: 13
-                            width: parent.width
+                            color: modelData.role === "user" ? pane.onPrimaryC
+                                                             : pane.inkC
                             wrapMode: Text.WordWrap
+                            font.pixelSize: 13
                         }
                     }
                 }
-                ScrollView {
-                    id: aiGoalScroll
-                    objectName: "aiGoalScroll"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.minimumHeight: 120
-                    Layout.preferredHeight: 200
-                    Layout.maximumHeight: 260
-                    clip: true
-                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
-                    TextArea {
-                        id: aiGoal
-                        objectName: "aiGoal"
-                        width: aiGoalScroll.availableWidth
-                        wrapMode: TextEdit.Wrap
-                        placeholderText: qsTr("Следующее сообщение: что изменить или что построить")
-                        text: qsTr("Пластина 60×40×16 мм с центральным отверстием Ø12 насквозь")
-                        Keys.onPressed: (event) => {
-                            if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
-                                const path = ai.clipboard_image_path()
-                                if (path.length > 0) {
-                                    pane.aiImagePath = path
-                                    pane.aiImageHint = ""
-                                    event.accepted = true
-                                }
-                            }
-                        }
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Button {
-                        objectName: "aiPickImage"
-                        text: qsTr("Изображение")
-                        enabled: typeof ai !== "undefined" && !ai.running
-                        onClicked: aiImageDialog.open()
-                    }
-                    Button {
-                        objectName: "aiPasteImage"
-                        text: qsTr("Вставить")
-                        enabled: typeof ai !== "undefined" && !ai.running
-                        onClicked: {
-                            const path = ai.clipboard_image_path()
-                            if (path.length > 0) {
-                                pane.aiImagePath = path
-                                pane.aiImageHint = ""
-                            } else {
-                                pane.aiImageHint = qsTr("В буфере нет изображения")
-                            }
-                        }
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: pane.aiImagePath.length > 0
-                    Label {
-                        objectName: "aiImageName"
-                        text: pane.aiImagePath.substring(pane.aiImagePath.lastIndexOf("/") + 1)
-                        color: pane.mutedC
-                        elide: Text.ElideMiddle
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                    }
-                    Button {
-                        objectName: "aiClearImage"
-                        text: qsTr("Убрать")
-                        onClicked: {
-                            pane.aiImagePath = ""
-                            pane.aiImageHint = ""
-                        }
-                    }
-                }
+
                 Label {
-                    objectName: "aiImageHint"
-                    visible: pane.aiImageHint.length > 0
-                    text: pane.aiImageHint
+                    visible: aiConversation.count === 0
+                    anchors.centerIn: parent
+                    width: parent.width - 24
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Начните диалог: опишите деталь или попросите изменить текущую.")
                     color: pane.mutedC
-                    font.pixelSize: 12
                     wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
                 }
-                Image {
-                    objectName: "aiImagePreview"
+            }
+
+            Label {
+                objectName: "aiStatus"
+                visible: typeof ai !== "undefined" && ai.status.length > 0
+                text: typeof ai !== "undefined" ? ai.status : ""
+                color: pane.mutedC
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+            }
+            Label {
+                objectName: "aiError"
+                visible: typeof ai !== "undefined" && ai.error.length > 0
+                text: typeof ai !== "undefined" ? ai.error : ""
+                color: pane.errC
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+            }
+            Label {
+                objectName: "aiImageHint"
+                visible: pane.aiImageHint.length > 0
+                text: pane.aiImageHint
+                color: pane.mutedC
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Button {
+                    objectName: "aiPickImage"
+                    text: qsTr("Изображение")
+                    enabled: typeof ai !== "undefined" && !ai.running
+                    onClicked: aiImageDialog.open()
+                }
+                Button {
+                    objectName: "aiPasteImage"
+                    text: qsTr("Вставить")
+                    enabled: typeof ai !== "undefined" && !ai.running
+                    onClicked: {
+                        const path = ai.clipboard_image_path()
+                        if (path.length > 0) {
+                            pane.aiImagePath = path
+                            pane.aiImageHint = ""
+                        } else {
+                            pane.aiImageHint = qsTr("В буфере нет изображения")
+                        }
+                    }
+                }
+                Label {
+                    objectName: "aiImageName"
                     visible: pane.aiImagePath.length > 0
-                    source: pane.aiImagePath
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredHeight: 96
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Button {
-                        objectName: "aiRun"
-                        text: qsTr("Отправить")
-                        enabled: typeof ai !== "undefined" && !ai.running
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        background: Rectangle {
-                            radius: 12
-                            color: parent.enabled ? pane.primaryC : pane.surfaceC
-                        }
-                        contentItem: Text {
-                            text: parent.text
-                            color: pane.onPrimaryC
-                            font.pixelSize: 15
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
-                        onClicked: ai.run(aiGoal.text, pane.aiImagePath)
-                    }
-                    Button {
-                        objectName: "aiClearPreview"
-                        text: qsTr("Отменить")
-                        visible: typeof ai !== "undefined" && (ai.running || ai.previewing)
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        onClicked: {
-                            ai.cancel()
-                            pane.aiOpen = false
-                        }
-                    }
-                }
-                Label {
-                    objectName: "aiStatus"
-                    visible: typeof ai !== "undefined" && ai.status.length > 0
-                    text: typeof ai !== "undefined" ? ai.status : ""
-                    color: pane.inkC
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                }
-                Label {
-                    objectName: "aiError"
-                    visible: typeof ai !== "undefined" && ai.error.length > 0
-                    text: typeof ai !== "undefined" ? ai.error : ""
-                    color: pane.errC
-                    wrapMode: Text.WordWrap
+                    text: pane.aiImagePath.substring(pane.aiImagePath.lastIndexOf("/") + 1)
+                    color: pane.mutedC
+                    elide: Text.ElideMiddle
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                 }
                 Button {
-                    objectName: "aiApply"
-                    text: qsTr("Применить")
-                    visible: typeof ai !== "undefined" && ai.previewing && !ai.running
-                    enabled: typeof ai !== "undefined" && ai.can_apply
+                    objectName: "aiClearImage"
+                    visible: pane.aiImagePath.length > 0
+                    text: qsTr("Убрать")
+                    onClicked: {
+                        pane.aiImagePath = ""
+                        pane.aiImageHint = ""
+                    }
+                }
+            }
+
+            ScrollView {
+                id: aiGoalScroll
+                objectName: "aiGoalScroll"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: 84
+                Layout.maximumHeight: 140
+                clip: true
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                TextArea {
+                    id: aiGoal
+                    objectName: "aiGoal"
+                    width: aiGoalScroll.availableWidth
+                    wrapMode: TextEdit.Wrap
+                    text: ""
+                    placeholderText: qsTr("Сообщение: что построить или что изменить")
+                    Keys.onPressed: (event) => {
+                        if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
+                            const path = ai.clipboard_image_path()
+                            if (path.length > 0) {
+                                pane.aiImagePath = path
+                                pane.aiImageHint = ""
+                                event.accepted = true
+                            }
+                        }
+                        if ((event.modifiers & Qt.ControlModifier) &&
+                            (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                            pane.sendAiMessage()
+                            event.accepted = true
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "aiRun"
+                    text: qsTr("Отправить")
+                    enabled: typeof ai !== "undefined" && !ai.running
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    background: Rectangle {
+                        radius: 12
+                        color: parent.enabled ? pane.primaryC : pane.surfaceC
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: pane.onPrimaryC
+                        font.pixelSize: 15
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                    onClicked: pane.sendAiMessage()
+                }
+                Button {
+                    objectName: "aiClearPreview"
+                    text: qsTr("Отменить")
+                    visible: typeof ai !== "undefined" && (ai.running || ai.previewing)
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     onClicked: {
-                        ai.apply()
+                        ai.cancel()
                         pane.aiOpen = false
                     }
                 }
-                Label {
-                    visible: typeof ai !== "undefined" && (ai.previewing || ai.running)
-                    text: typeof ai !== "undefined" && ai.running
-                          ? qsTr("3D-модель обновляется по ходу сборки.")
-                          : qsTr("Модель показана в 3D. Применение — один Undo.")
-                    color: pane.mutedC
-                    font.pixelSize: 12
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                }
-                Label {
-                    text: qsTr("Шаги модели")
-                    color: pane.mutedC
-                    font.pixelSize: 13
-                    visible: typeof ai !== "undefined" && !ai.running && ai.steps.length > 0
-                }
-                Column {
-                    visible: typeof ai !== "undefined" && !ai.running && ai.steps.length > 0
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: 2
-                    Repeater {
-                        model: typeof ai !== "undefined" ? ai.steps : []
-                        delegate: Label {
-                            required property string modelData
-                            width: parent.width
-                            text: modelData
-                            color: pane.mutedC
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-                }
-                Label {
-                    text: qsTr("Построения")
-                    color: pane.mutedC
-                    font.pixelSize: 13
-                    visible: typeof ai !== "undefined" && ai.features.length > 0
-                }
-                Column {
-                    visible: typeof ai !== "undefined" && ai.features.length > 0
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: 2
-                    Repeater {
-                        model: typeof ai !== "undefined" ? ai.features : []
-                        delegate: Label {
-                            required property var modelData
-                            width: parent.width
-                            text: qsTr("▱ %1 · %2").arg(modelData.kind).arg(modelData.name)
-                            color: pane.inkC
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-                }
-                Label {
-                    text: qsTr("Применение — один шаг Undo. Отмена возвращает прежнюю деталь.")
-                    color: pane.mutedC
-                    font.pixelSize: 12
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
+            }
+
+            Button {
+                objectName: "aiApply"
+                text: qsTr("Применить")
+                visible: typeof ai !== "undefined" && ai.previewing && !ai.running
+                enabled: typeof ai !== "undefined" && ai.can_apply
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                onClicked: {
+                    ai.apply()
+                    pane.aiOpen = false
                 }
             }
         }
@@ -1159,6 +1109,18 @@ Rectangle {
         defaultSuffix: "3mf"
         nameFilters: [qsTr("3MF (*.3mf)")]
         onAccepted: part.export_3mf(selectedFile.toString())
+    }
+
+    function sendAiMessage() {
+        if (typeof ai === "undefined" || ai.running) return
+        const text = aiGoal.text.trim()
+        if (text.length === 0) return
+        ai.run(text, pane.aiImagePath)
+        if (ai.running) {
+            aiGoal.text = ""
+            pane.aiImagePath = ""
+            pane.aiImageHint = ""
+        }
     }
 
     function exitToSketch(cancelPreview) {
