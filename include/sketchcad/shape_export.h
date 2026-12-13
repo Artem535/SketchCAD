@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include <TopoDS_Shape.hxx>
 
@@ -18,5 +19,8 @@ bool write_step(const TopoDS_Shape& shape, const std::string& path);
 
 // 3MF (ZIP + Core 2015/02) with one millimetre mesh for the whole shape.
 bool write_3mf(const TopoDS_Shape& shape, const std::string& path);
+// Writes one 3MF object per body so a multi-part layout stays separate.
+bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
+               const std::string& path);
 
 }  // namespace sketchcad

@@ -126,6 +126,7 @@ class PartController : public QObject {
   sketchcad::Document& document_;
   QPointer<CadView> view_;
   std::optional<sketchcad::Extrusion> committed_;
+  std::vector<sketchcad::Extrusion> bodies_;
   std::optional<sketchcad::Extrusion> candidate_;
   std::optional<std::uint64_t> revision_seen_;
   std::uint64_t preview_revision_ = 0;

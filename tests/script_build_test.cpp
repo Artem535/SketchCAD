@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <fstream>
+#include <iterator>
+
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <GProp_GProps.hxx>
@@ -337,5 +340,22 @@ TEST(ScriptBuild, ColorStringMustBeTerminated) {
             std::string::npos);
 }
 
+
+TEST(ScriptBuild, WritesOneThreeMfObjectPerBody) {
+  BRepPrimAPI_MakeBox first(gp_Pnt(0, 0, 0), 10, 10, 10);
+  BRepPrimAPI_MakeBox second(gp_Pnt(20, 0, 0), 10, 10, 10);
+  first.Build();
+  second.Build();
+  ASSERT_TRUE(first.IsDone());
+  ASSERT_TRUE(second.IsDone());
+  const auto path = std::filesystem::temp_directory_path() / "sketchcad-multi.3mf";
+  ASSERT_TRUE(write_3mf({first.Shape(), second.Shape()}, path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  EXPECT_NE(bytes.find("<object id=\"2\""), std::string::npos);
+  EXPECT_NE(bytes.find("<item objectid=\"2\"/>"), std::string::npos);
+}
 }  // namespace
 }  // namespace sketchcad

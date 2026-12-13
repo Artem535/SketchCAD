@@ -143,6 +143,7 @@ void PartController::refresh() {
   }
   revision_seen_ = document_.revision();
   committed_.reset();
+  bodies_.clear();
   error_.clear();
   if (document_.part_definition()) {
     if (const auto height = document_.extrusion_height()) input_height_ = *height;
@@ -154,7 +155,10 @@ void PartController::refresh() {
   if (const auto height = document_.extrusion_height()) {
     input_height_ = *height;
     auto result = sketchcad::extrude(document_.sketch(), *height);
-    if (auto* solid = std::get_if<sketchcad::Extrusion>(&result)) committed_ = std::move(*solid);
+    if (auto* solid = std::get_if<sketchcad::Extrusion>(&result)) {
+      committed_ = std::move(*solid);
+      bodies_ = {*committed_};
+    }
     else error_ = failure(std::get<sketchcad::ExtrusionError>(result));
   }
   publish();
@@ -525,7 +529,10 @@ void PartController::publish_selection() {
 std::optional<sketchcad::Extrusion> PartController::build(
     const sketchcad::PartDefinition& definition) {
   auto result = sketchcad::rebuild_part(definition);
-  if (auto* built = std::get_if<sketchcad::PartBuild>(&result)) return built->body;
+  if (auto* built = std::get_if<sketchcad::PartBuild>(&result)) {
+    bodies_ = built->bodies;
+    return built->body;
+  }
   const auto& error = std::get<sketchcad::PartFailure>(result);
   if (error.reason == sketchcad::PartError::kInvalidScript &&
       error.script_error) {
@@ -1163,7 +1170,14 @@ bool PartController::export_shape(const QString& path, ExportFormat format) {
       name = "STEP";
       break;
     case ExportFormat::kThreeMf:
-      ok = sketchcad::write_3mf(committed_->shape, local.toStdString());
+      if (bodies_.size() > 1) {
+        std::vector<TopoDS_Shape> shapes;
+        shapes.reserve(bodies_.size());
+        for (const auto& body : bodies_) shapes.push_back(body.shape);
+        ok = sketchcad::write_3mf(shapes, local.toStdString());
+      } else {
+        ok = sketchcad::write_3mf(committed_->shape, local.toStdString());
+      }
       name = "3MF";
       break;
   }

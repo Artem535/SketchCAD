@@ -58,49 +58,61 @@ void put32(std::ofstream& file, std::uint32_t value) {
   file.write(reinterpret_cast<const char*>(&value), sizeof(value));
 }
 
-std::string model_xml(const TopoDS_Shape& shape) {
-  BRepMesh_IncrementalMesh mesh(shape, 0.1, false, 0.3, true);
-  if (!mesh.IsDone()) return {};
+std::string model_xml(const std::vector<TopoDS_Shape>& shapes) {
   std::ostringstream xml;
   xml.imbue(std::locale::classic());
   xml << std::fixed << std::setprecision(6);
   xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
          "<model unit=\"millimeter\" xml:lang=\"en-US\" "
          "xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n"
-         " <resources>\n  <object id=\"1\" type=\"model\">\n   <mesh>\n"
-         "    <vertices>\n";
-  std::vector<std::array<double, 3>> vertices;
-  std::vector<std::array<int, 3>> triangles;
-  for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More();
-       explorer.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(explorer.Current());
-    TopLoc_Location location;
-    const Handle(Poly_Triangulation)& triangulation =
-        BRep_Tool::Triangulation(face, location);
-    if (triangulation.IsNull()) continue;
-    const gp_Trsf& transform = location.Transformation();
-    const bool reversed = face.Orientation() == TopAbs_REVERSED;
-    const int base = static_cast<int>(vertices.size());
-    for (int index = 1; index <= triangulation->NbNodes(); ++index) {
-      const gp_Pnt point = triangulation->Node(index).Transformed(transform);
-      vertices.push_back({point.X(), point.Y(), point.Z()});
-      xml << "     <vertex x=\"" << point.X() << "\" y=\"" << point.Y()
-          << "\" z=\"" << point.Z() << "\"/>\n";
+         " <resources>\n";
+  int objects = 0;
+  for (const auto& shape : shapes) {
+    if (shape.IsNull()) continue;
+    BRepMesh_IncrementalMesh mesh(shape, 0.1, false, 0.3, true);
+    if (!mesh.IsDone()) continue;
+    std::vector<std::array<double, 3>> vertices;
+    std::vector<std::array<int, 3>> triangles;
+    for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More();
+         explorer.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(explorer.Current());
+      TopLoc_Location location;
+      const Handle(Poly_Triangulation)& triangulation =
+          BRep_Tool::Triangulation(face, location);
+      if (triangulation.IsNull()) continue;
+      const gp_Trsf& transform = location.Transformation();
+      const bool reversed = face.Orientation() == TopAbs_REVERSED;
+      const int base = static_cast<int>(vertices.size());
+      for (int index = 1; index <= triangulation->NbNodes(); ++index) {
+        const gp_Pnt point = triangulation->Node(index).Transformed(transform);
+        vertices.push_back({point.X(), point.Y(), point.Z()});
+      }
+      for (int index = 1; index <= triangulation->NbTriangles(); ++index) {
+        int first = 0, second = 0, third = 0;
+        triangulation->Triangle(index).Get(first, second, third);
+        if (reversed) std::swap(second, third);
+        triangles.push_back(
+            {base + first - 1, base + second - 1, base + third - 1});
+      }
     }
-    for (int index = 1; index <= triangulation->NbTriangles(); ++index) {
-      int first = 0, second = 0, third = 0;
-      triangulation->Triangle(index).Get(first, second, third);
-      if (reversed) std::swap(second, third);
-      triangles.push_back({base + first - 1, base + second - 1, base + third - 1});
-    }
+    if (triangles.empty()) continue;
+    ++objects;
+    xml << "  <object id=\"" << objects << "\" type=\"model\">\n   <mesh>\n"
+           "    <vertices>\n";
+    for (const auto& vertex : vertices)
+      xml << "     <vertex x=\"" << vertex[0] << "\" y=\"" << vertex[1]
+          << "\" z=\"" << vertex[2] << "\"/>\n";
+    xml << "    </vertices>\n    <triangles>\n";
+    for (const auto& triangle : triangles)
+      xml << "     <triangle v1=\"" << triangle[0] << "\" v2=\""
+          << triangle[1] << "\" v3=\"" << triangle[2] << "\"/>\n";
+    xml << "    </triangles>\n   </mesh>\n  </object>\n";
   }
-  if (triangles.empty()) return {};
-  xml << "    </vertices>\n    <triangles>\n";
-  for (const auto& triangle : triangles)
-    xml << "     <triangle v1=\"" << triangle[0] << "\" v2=\"" << triangle[1]
-        << "\" v3=\"" << triangle[2] << "\"/>\n";
-  xml << "    </triangles>\n   </mesh>\n  </object>\n </resources>\n"
-         " <build><item objectid=\"1\"/></build>\n</model>\n";
+  if (objects == 0) return {};
+  xml << " </resources>\n <build>\n";
+  for (int id = 1; id <= objects; ++id)
+    xml << "  <item objectid=\"" << id << "\"/>\n";
+  xml << " </build>\n</model>\n";
   return xml.str();
 }
 
@@ -197,8 +209,13 @@ bool write_archive(const std::string& path, std::vector<ZipEntry>& entries) {
 }  // namespace
 
 bool write_3mf(const TopoDS_Shape& shape, const std::string& path) {
-  if (shape.IsNull() || path.empty()) return false;
-  const std::string model = model_xml(shape);
+  return write_3mf(std::vector<TopoDS_Shape>{shape}, path);
+}
+
+bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
+               const std::string& path) {
+  if (shapes.empty() || path.empty()) return false;
+  const std::string model = model_xml(shapes);
   if (model.empty()) return false;
   std::vector<ZipEntry> entries{
       {"[Content_Types].xml", kContentTypes},
