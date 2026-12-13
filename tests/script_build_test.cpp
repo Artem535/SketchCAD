@@ -312,5 +312,30 @@ TEST(ScriptBuild, RejectsA3mfExportWithoutTriangles) {
   EXPECT_FALSE(std::filesystem::exists(path));
 }
 
+
+TEST(ScriptBuild, ColorModifierIsTransparent) {
+  const auto result = build(R"(
+color("LightBlue") cube([10, 10, 10]);
+)");
+  ASSERT_EQ(result.solids.size(), std::size_t(1));
+  EXPECT_NEAR(result.volume, 1000.0, 1e-6);
+}
+
+TEST(ScriptBuild, ColorModifierWorksWithModulesAndVectors) {
+  const auto result = build(R"(
+module part() { cube([10, 10, 10]); }
+color([0.2, 0.4, 0.8]) part();
+)");
+  ASSERT_EQ(result.solids.size(), std::size_t(1));
+  EXPECT_NEAR(result.volume, 1000.0, 1e-6);
+}
+
+TEST(ScriptBuild, ColorStringMustBeTerminated) {
+  const auto parsed = parse_script("color(\"red) cube([10, 10, 10]);");
+  ASSERT_TRUE(std::holds_alternative<ScriptFailure>(parsed));
+  EXPECT_NE(std::get<ScriptFailure>(parsed).message.find("unterminated"),
+            std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad

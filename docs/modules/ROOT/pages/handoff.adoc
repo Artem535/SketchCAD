@@ -197,6 +197,11 @@ Debug/Werror (`build/multi-werror.log`).
 (`build/body-ctest.log`), core-only 411/411 (`build/body-core-ctest.log`),
 Debug/Werror (`build/body-werror.log`).
 
+13 декабря в скрипт-подмножество добавлены строковые литералы и `color(...)`
+(#119): цвет — прозрачный модификатор, геометрия не меняется; speaker-скрипт с
+`color(...)` строится. Проверки: 518/518 (`build/color-ctest.log`), core-only
+411/411 (`build/color-core-ctest.log`), Debug/Werror (`build/color-werror.log`).
+
 13 декабря добавлен экспорт 3MF (#118): ZIP store с `3D/3dmodel.model`,
 `unit="millimeter"`, триангуляция BRepMesh и один меш на компаунд; кнопка
 «3MF…» в Part-режиме. Проверки: 515/515 (`build/mf-ctest.log`), core-only

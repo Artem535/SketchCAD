@@ -26,6 +26,7 @@ enum class TokenKind {
   kComma,
   kSemicolon,
   kAssign,
+  kString,
   kPlus,
   kMinus,
   kStar,
@@ -79,6 +80,29 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
     if (token == '/' && position + 1 < code.size() &&
         code[position + 1] == '/') {
       while (position < code.size() && code[position] != '\n') ++position;
+      continue;
+    }
+    if (token == '"') {
+      ++position;
+      std::string text;
+      while (position < code.size() && code[position] != '"') {
+        const char current = code[position];
+        if (current == '\n')
+          return failure("unterminated string");
+        if (current == '\\' && position + 1 < code.size()) {
+          ++position;
+          const char escaped = code[position];
+          text += escaped == 'n' ? '\n' : escaped == 't' ? '\t' : escaped;
+          ++position;
+          continue;
+        }
+        text += current;
+        ++position;
+      }
+      if (position >= code.size())
+        return failure("unterminated string");
+      ++position;
+      tokens.push_back({TokenKind::kString, 0, std::move(text), line});
       continue;
     }
     if (token == '/' && position + 1 < code.size() &&
@@ -172,7 +196,7 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
   return tokens;
 }
 
-using Value = std::variant<double, ScriptVector>;
+using Value = std::variant<double, ScriptVector, std::string>;
 
 struct Argument {
   std::string name;
@@ -508,6 +532,14 @@ class Parser {
       node.children = std::move(child);
       return append(out, std::move(node));
     }
+    if (name == "color") {
+      // Colours are a visualization attribute; the child geometry is kept.
+      if (arguments.size() > 1)
+        return fail_at(line, "color takes at most one argument");
+      if (child.empty()) return fail_at(line, "color needs a child");
+      for (auto& node : child) append(out, std::move(node));
+      return true;
+    }
     if (name == "difference" || name == "union") {
       if (!arguments.empty())
         return fail_at(line, name + " takes no arguments");
@@ -582,6 +614,11 @@ class Parser {
   }
 
   bool parse_value(Environment& environment, Value& out) {
+    if (at(TokenKind::kString)) {
+      out = peek().text;
+      ++position_;
+      return true;
+    }
     if (at(TokenKind::kLBracket)) {
       ScriptVector vector;
       if (!parse_vector(environment, vector)) return false;
