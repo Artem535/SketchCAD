@@ -1,0 +1,625 @@
+#include "sketchcad/script_model.h"
+
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace sketchcad {
+namespace {
+
+enum class TokenKind {
+  kNumber,
+  kIdentifier,
+  kLParen,
+  kRParen,
+  kLBracket,
+  kRBracket,
+  kLBrace,
+  kRBrace,
+  kComma,
+  kSemicolon,
+  kAssign,
+  kPlus,
+  kMinus,
+  kStar,
+  kSlash,
+  kEnd,
+};
+
+struct Token {
+  TokenKind kind = TokenKind::kEnd;
+  double number = 0;
+  std::string text;
+  int line = 1;
+};
+
+struct LexFailure {
+  int line = 1;
+  std::string message;
+};
+
+bool identifier_start(char c) {
+  return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+}
+
+bool identifier_char(char c) {
+  return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+}
+
+std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
+  if (code.size() > kScriptMaxBytes)
+    return LexFailure{1, "line 1: script is too long"};
+  std::vector<Token> tokens;
+  std::size_t position = 0;
+  int line = 1;
+  const auto failure = [&](const std::string& message) {
+    return LexFailure{line, "line " + std::to_string(line) + ": " + message};
+  };
+  while (position < code.size()) {
+    if (tokens.size() > kScriptMaxTokens)
+      return failure("token limit exceeded");
+    const char token = code[position];
+    if (token == '\n') {
+      ++line;
+      ++position;
+      continue;
+    }
+    if (token == ' ' || token == '\t' || token == '\r' || token == '\f' ||
+        token == '\v') {
+      ++position;
+      continue;
+    }
+    if (token == '/' && position + 1 < code.size() &&
+        code[position + 1] == '/') {
+      while (position < code.size() && code[position] != '\n') ++position;
+      continue;
+    }
+    if (token == '/' && position + 1 < code.size() &&
+        code[position + 1] == '*') {
+      position += 2;
+      while (position + 1 < code.size() &&
+             !(code[position] == '*' && code[position + 1] == '/')) {
+        if (code[position] == '\n') ++line;
+        ++position;
+      }
+      if (position + 1 >= code.size())
+        return failure("unterminated block comment");
+      position += 2;
+      continue;
+    }
+    if (std::isdigit(static_cast<unsigned char>(token)) ||
+        (token == '.' && position + 1 < code.size() &&
+         std::isdigit(static_cast<unsigned char>(code[position + 1])))) {
+      const std::size_t begin = position;
+      bool seen_point = false;
+      while (position < code.size()) {
+        const char digit = code[position];
+        if (std::isdigit(static_cast<unsigned char>(digit))) {
+          ++position;
+        } else if (digit == '.' && !seen_point) {
+          seen_point = true;
+          ++position;
+        } else {
+          break;
+        }
+      }
+      if (position < code.size() &&
+          (code[position] == 'e' || code[position] == 'E')) {
+        const std::size_t save = position;
+        ++position;
+        if (position < code.size() &&
+            (code[position] == '+' || code[position] == '-'))
+          ++position;
+        const std::size_t digits = position;
+        while (position < code.size() &&
+               std::isdigit(static_cast<unsigned char>(code[position])))
+          ++position;
+        if (position == digits) position = save;
+      }
+      const std::string text(code.substr(begin, position - begin));
+      double value = 0;
+      char* end = nullptr;
+      value = std::strtod(text.c_str(), &end);
+      if (end != text.c_str() + text.size() || !std::isfinite(value))
+        return failure("invalid number '" + text + "'");
+      tokens.push_back({TokenKind::kNumber, value, {}, line});
+      continue;
+    }
+    if (identifier_start(token)) {
+      const std::size_t begin = position;
+      ++position;
+      while (position < code.size() && identifier_char(code[position]))
+        ++position;
+      tokens.push_back({TokenKind::kIdentifier, 0,
+                        std::string(code.substr(begin, position - begin)),
+                        line});
+      continue;
+    }
+    TokenKind kind = TokenKind::kEnd;
+    switch (token) {
+      case '(': kind = TokenKind::kLParen; break;
+      case ')': kind = TokenKind::kRParen; break;
+      case '[': kind = TokenKind::kLBracket; break;
+      case ']': kind = TokenKind::kRBracket; break;
+      case '{': kind = TokenKind::kLBrace; break;
+      case '}': kind = TokenKind::kRBrace; break;
+      case ',': kind = TokenKind::kComma; break;
+      case ';': kind = TokenKind::kSemicolon; break;
+      case '=': kind = TokenKind::kAssign; break;
+      case '+': kind = TokenKind::kPlus; break;
+      case '-': kind = TokenKind::kMinus; break;
+      case '*': kind = TokenKind::kStar; break;
+      case '/': kind = TokenKind::kSlash; break;
+      default:
+        return failure(std::string("unexpected character '") + token + "'");
+    }
+    tokens.push_back({kind, 0, {}, line});
+    ++position;
+  }
+  tokens.push_back({TokenKind::kEnd, 0, {}, line});
+  return tokens;
+}
+
+using Value = std::variant<double, ScriptVector>;
+
+struct Argument {
+  std::string name;
+  Value value;
+};
+
+class Parser {
+ public:
+  explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
+
+  std::variant<ScriptProgram, ScriptFailure> run() {
+    ScriptProgram program;
+    Environment environment;
+    if (!statements(environment, program.roots, 0, false)) return failure();
+    return program;
+  }
+
+ private:
+  using Environment = std::map<std::string, Value>;
+
+  struct Module {
+    std::size_t begin = 0;
+    std::size_t end = 0;
+  };
+
+  bool failed() const { return failure_.has_value(); }
+
+  ScriptFailure failure() const {
+    return failure_.value_or(ScriptFailure{1, "line 1: script is empty"});
+  }
+
+  const Token& peek(std::size_t offset = 0) const {
+    const std::size_t index = position_ + offset;
+    return tokens_[index < tokens_.size() ? index : tokens_.size() - 1];
+  }
+
+  bool at(TokenKind kind) const { return peek().kind == kind; }
+
+  bool fail(const std::string& message) {
+    return fail_at(peek().line, message);
+  }
+
+  bool fail_at(int line, const std::string& message) {
+    if (!failure_) {
+      failure_ = ScriptFailure{
+          line, "line " + std::to_string(line) + ": " + message};
+    }
+    return false;
+  }
+
+  bool append(std::vector<ScriptNode>& out, ScriptNode node) {
+    if (++nodes_ > kScriptMaxNodes) return fail("node limit exceeded");
+    out.push_back(std::move(node));
+    return true;
+  }
+
+  bool statements(Environment& environment, std::vector<ScriptNode>& out,
+                  int depth, bool stop_at_brace) {
+    while (!failed() && !at(TokenKind::kEnd) &&
+           !(stop_at_brace && at(TokenKind::kRBrace))) {
+      if (at(TokenKind::kSemicolon)) {
+        ++position_;
+        continue;
+      }
+      if (!statement(environment, out, depth)) return false;
+    }
+    return !failed();
+  }
+
+  bool statement(Environment& environment, std::vector<ScriptNode>& out,
+                 int depth) {
+    const Token& token = peek();
+    if (token.kind == TokenKind::kSemicolon) {
+      ++position_;
+      return true;
+    }
+    if (token.kind == TokenKind::kLBrace) {
+      std::vector<ScriptNode> children;
+      if (!block_nodes(environment, children, depth)) return false;
+      if (children.empty()) return true;
+      if (children.size() == 1) return append(out, std::move(children.front()));
+      ScriptNode group;
+      group.kind = ScriptNode::Kind::kUnion;
+      group.children = std::move(children);
+      return append(out, std::move(group));
+    }
+    if (token.kind == TokenKind::kIdentifier) {
+      if (token.text == "module") return module_declaration();
+      if (peek(1).kind == TokenKind::kAssign) return assignment(environment);
+      if (peek(1).kind == TokenKind::kLParen)
+        return call(environment, out, depth);
+      return fail("unexpected identifier '" + token.text + "'");
+    }
+    return fail("unexpected token");
+  }
+
+  bool module_declaration() {
+    const int line = peek().line;
+    ++position_;
+    if (!at(TokenKind::kIdentifier)) return fail("module needs a name");
+    const std::string name = peek().text;
+    ++position_;
+    if (!at(TokenKind::kLParen)) return fail("module needs '()'");
+    ++position_;
+    if (!at(TokenKind::kRParen))
+      return fail("module parameters are not supported");
+    ++position_;
+    if (!at(TokenKind::kLBrace)) return fail("module needs a body");
+    if (modules_.count(name))
+      return fail("duplicate module '" + name + "'");
+    if (modules_.size() >= kScriptMaxModules)
+      return fail("too many modules");
+    const std::size_t open = position_;
+    int nesting = 0;
+    std::size_t close = open;
+    for (; close < tokens_.size(); ++close) {
+      if (tokens_[close].kind == TokenKind::kLBrace) {
+        ++nesting;
+      } else if (tokens_[close].kind == TokenKind::kRBrace) {
+        --nesting;
+        if (nesting == 0) break;
+      }
+    }
+    if (close >= tokens_.size())
+      return fail_at(line, "unterminated module body");
+    modules_[name] = Module{open + 1, close};
+    position_ = close + 1;
+    return true;
+  }
+
+  bool assignment(Environment& environment) {
+    const std::string name = peek().text;
+    position_ += 2;
+    Value value;
+    if (!parse_value(environment, value)) return false;
+    if (!at(TokenKind::kSemicolon)) return fail("expected ';'");
+    ++position_;
+    environment[name] = std::move(value);
+    return true;
+  }
+
+  bool block_nodes(Environment& environment, std::vector<ScriptNode>& out,
+                   int depth) {
+    if (!at(TokenKind::kLBrace)) return fail("expected '{'");
+    ++position_;
+    Environment scope = environment;
+    if (!statements(scope, out, depth, true)) return false;
+    if (!at(TokenKind::kRBrace)) return fail("unterminated block");
+    ++position_;
+    return true;
+  }
+
+  bool call(Environment& environment, std::vector<ScriptNode>& out,
+            int depth) {
+    const int line = peek().line;
+    const std::string name = peek().text;
+    position_ += 2;
+    std::vector<Argument> arguments;
+    if (!at(TokenKind::kRParen)) {
+      while (true) {
+        if (at(TokenKind::kIdentifier) &&
+            peek(1).kind == TokenKind::kAssign) {
+          std::string argument_name = peek().text;
+          position_ += 2;
+          Value value;
+          if (!parse_value(environment, value)) return false;
+          arguments.push_back({std::move(argument_name), std::move(value)});
+        } else {
+          Value value;
+          if (!parse_value(environment, value)) return false;
+          arguments.push_back({{}, std::move(value)});
+        }
+        if (at(TokenKind::kComma)) {
+          ++position_;
+          continue;
+        }
+        break;
+      }
+    }
+    if (!at(TokenKind::kRParen)) return fail("expected ')'");
+    ++position_;
+    std::vector<ScriptNode> child;
+    if (at(TokenKind::kSemicolon)) {
+      ++position_;
+    } else if (at(TokenKind::kLBrace)) {
+      if (!block_nodes(environment, child, depth)) return false;
+    } else {
+      if (!statement(environment, child, depth)) return false;
+    }
+    return dispatch(name, line, arguments, child, environment, out, depth);
+  }
+
+  bool dispatch(const std::string& name, int line,
+                const std::vector<Argument>& arguments,
+                std::vector<ScriptNode>& child, Environment& environment,
+                std::vector<ScriptNode>& out, int depth) {
+    if (name == "cube") {
+      if (!child.empty()) return fail_at(line, "cube takes no child");
+      if (arguments.size() != 1)
+        return fail_at(line, "cube needs [x, y, z]");
+      ScriptVector size;
+      if (!as_vector(arguments.front().value, size))
+        return fail_at(line, "cube needs [x, y, z]");
+      if (!positive(size.x) || !positive(size.y) || !positive(size.z))
+        return fail_at(line, "cube size must be positive");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kBox;
+      node.size = size;
+      return append(out, std::move(node));
+    }
+    if (name == "cylinder") {
+      if (!child.empty()) return fail_at(line, "cylinder takes no child");
+      const double height = named_scalar(arguments, "h", line);
+      if (failed()) return false;
+      const bool has_diameter = named_present(arguments, "d");
+      const bool has_radius = named_present(arguments, "r");
+      if (has_diameter == has_radius)
+        return fail_at(line, "cylinder needs h and exactly one of d or r");
+      const double extent =
+          named_scalar(arguments, has_diameter ? "d" : "r", line);
+      if (failed()) return false;
+      if (!positive(height) || !positive(extent))
+        return fail_at(line, "cylinder dimensions must be positive");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kCylinder;
+      node.height = height;
+      node.radius = has_diameter ? extent / 2 : extent;
+      return append(out, std::move(node));
+    }
+    if (name == "rotate") {
+      if (arguments.size() != 1)
+        return fail_at(line, "rotate needs [x, y, z]");
+      ScriptVector angles;
+      if (!as_vector(arguments.front().value, angles))
+        return fail_at(line, "rotate needs [x, y, z]");
+      if (!std::isfinite(angles.x) || !std::isfinite(angles.y) ||
+          !std::isfinite(angles.z))
+        return fail_at(line, "rotate angles must be finite");
+      if (child.empty()) return fail_at(line, "rotate needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kRotate;
+      node.angles = angles;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
+    if (name == "translate") {
+      if (arguments.size() != 1)
+        return fail_at(line, "translate needs [x, y, z]");
+      ScriptVector offset;
+      if (!as_vector(arguments.front().value, offset))
+        return fail_at(line, "translate needs [x, y, z]");
+      if (child.empty()) return fail_at(line, "translate needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kTranslate;
+      node.offset = offset;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
+    if (name == "difference" || name == "union") {
+      if (!arguments.empty())
+        return fail_at(line, name + " takes no arguments");
+      if (child.empty()) return fail_at(line, name + " needs a child");
+      if (child.size() == 1) return append(out, std::move(child.front()));
+      ScriptNode node;
+      node.kind = name == "difference" ? ScriptNode::Kind::kDifference
+                                       : ScriptNode::Kind::kUnion;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
+    const auto module = modules_.find(name);
+    if (module == modules_.end())
+      return fail_at(line, "unknown module or function '" + name + "'");
+    if (!arguments.empty())
+      return fail_at(line, "module parameters are not supported");
+    if (!child.empty())
+      return fail_at(line, "module calls do not take a child block");
+    if (depth + 1 > kScriptMaxDepth)
+      return fail_at(line, "module call depth exceeded");
+    Environment scope = environment;
+    const std::size_t saved = position_;
+    position_ = module->second.begin;
+    std::vector<ScriptNode> nodes;
+    if (!statements(scope, nodes, depth + 1, true)) return false;
+    position_ = saved;
+    for (auto& node : nodes)
+      if (!append(out, std::move(node))) return false;
+    return true;
+  }
+
+  static bool positive(double value) {
+    return std::isfinite(value) && value > 0;
+  }
+
+  static bool as_vector(const Value& value, ScriptVector& out) {
+    if (const auto* vector = std::get_if<ScriptVector>(&value)) {
+      out = *vector;
+      return true;
+    }
+    return false;
+  }
+
+  static bool as_scalar(const Value& value, double& out) {
+    if (const auto* number = std::get_if<double>(&value)) {
+      out = *number;
+      return std::isfinite(*number);
+    }
+    return false;
+  }
+
+  static bool named_present(const std::vector<Argument>& arguments,
+                            const std::string& name) {
+    for (const auto& argument : arguments)
+      if (argument.name == name) return true;
+    return false;
+  }
+
+  double named_scalar(const std::vector<Argument>& arguments,
+                      const std::string& name, int line) {
+    double value = 0;
+    for (const auto& argument : arguments) {
+      if (argument.name != name) continue;
+      if (!as_scalar(argument.value, value)) {
+        fail_at(line, "'" + name + "' must be a number");
+        return 0;
+      }
+      return value;
+    }
+    fail_at(line, "missing '" + name + "'");
+    return 0;
+  }
+
+  bool parse_value(Environment& environment, Value& out) {
+    if (at(TokenKind::kLBracket)) {
+      ScriptVector vector;
+      if (!parse_vector(environment, vector)) return false;
+      out = vector;
+      return true;
+    }
+    double number = 0;
+    if (!parse_expression(environment, number)) return false;
+    out = number;
+    return true;
+  }
+
+  bool parse_vector(Environment& environment, ScriptVector& out) {
+    ++position_;
+    std::array<double, 3> components{};
+    for (int index = 0; index < 3; ++index) {
+      if (!parse_expression(environment,
+                            components[static_cast<std::size_t>(index)]))
+        return false;
+      if (index < 2) {
+        if (!at(TokenKind::kComma))
+          return fail("vector needs three components");
+        ++position_;
+      }
+    }
+    if (!at(TokenKind::kRBracket))
+      return fail("vector needs three components");
+    ++position_;
+    out = ScriptVector{components[0], components[1], components[2]};
+    return true;
+  }
+
+  bool parse_expression(Environment& environment, double& out) {
+    double value = 0;
+    if (!parse_term(environment, value)) return false;
+    while (!failed() &&
+           (at(TokenKind::kPlus) || at(TokenKind::kMinus))) {
+      const bool add = at(TokenKind::kPlus);
+      ++position_;
+      double right = 0;
+      if (!parse_term(environment, right)) return false;
+      value = add ? value + right : value - right;
+      if (!std::isfinite(value)) return fail("result is not finite");
+    }
+    out = value;
+    return !failed();
+  }
+
+  bool parse_term(Environment& environment, double& out) {
+    double value = 0;
+    if (!parse_unary(environment, value)) return false;
+    while (!failed() &&
+           (at(TokenKind::kStar) || at(TokenKind::kSlash))) {
+      const bool multiply = at(TokenKind::kStar);
+      ++position_;
+      double right = 0;
+      if (!parse_unary(environment, right)) return false;
+      if (!multiply && right == 0) return fail("division by zero");
+      value = multiply ? value * right : value / right;
+      if (!std::isfinite(value)) return fail("result is not finite");
+    }
+    out = value;
+    return !failed();
+  }
+
+  bool parse_unary(Environment& environment, double& out) {
+    if (at(TokenKind::kPlus)) {
+      ++position_;
+      return parse_unary(environment, out);
+    }
+    if (at(TokenKind::kMinus)) {
+      ++position_;
+      double value = 0;
+      if (!parse_unary(environment, value)) return false;
+      out = -value;
+      return true;
+    }
+    return parse_primary(environment, out);
+  }
+
+  bool parse_primary(Environment& environment, double& out) {
+    if (at(TokenKind::kNumber)) {
+      out = peek().number;
+      ++position_;
+      return true;
+    }
+    if (at(TokenKind::kIdentifier)) {
+      const std::string name = peek().text;
+      ++position_;
+      const auto found = environment.find(name);
+      if (found == environment.end())
+        return fail("unknown variable '" + name + "'");
+      if (!as_scalar(found->second, out))
+        return fail("'" + name + "' is not a number");
+      return true;
+    }
+    if (at(TokenKind::kLParen)) {
+      ++position_;
+      if (!parse_expression(environment, out)) return false;
+      if (!at(TokenKind::kRParen)) return fail("expected ')'");
+      ++position_;
+      return true;
+    }
+    return fail("expected a number, variable or '('");
+  }
+
+  std::vector<Token> tokens_;
+  std::size_t position_ = 0;
+  std::size_t nodes_ = 0;
+  std::map<std::string, Module> modules_;
+  std::optional<ScriptFailure> failure_;
+};
+
+}  // namespace
+
+std::variant<ScriptProgram, ScriptFailure> parse_script(std::string_view code) {
+  auto tokens = lex(code);
+  if (auto* failure = std::get_if<LexFailure>(&tokens))
+    return ScriptFailure{failure->line, failure->message};
+  return Parser(std::get<std::vector<Token>>(std::move(tokens))).run();
+}
+
+}  // namespace sketchcad

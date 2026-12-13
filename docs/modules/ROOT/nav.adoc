@@ -61,6 +61,7 @@
 ** xref:part-primitives.adoc[Solid primitives and booleans]
 ** xref:part-parameters.adoc[Named parameters and formulas]
 ** xref:dimension-parameters.adoc[Parameter-driven sketch dimensions]
+** xref:script-model.adoc[OpenSCAD-subset script import]
 ** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]
 
 * Project files

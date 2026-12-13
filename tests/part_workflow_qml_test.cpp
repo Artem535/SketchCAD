@@ -15,6 +15,7 @@
 #include "part_controller.h"
 #include "project_session.h"
 #include "recovery_coordinator.h"
+#include "script_controller.h"
 #include "sketch_controller.h"
 
 class PartWorkflowQmlTest : public QObject {
@@ -486,6 +487,52 @@ class PartWorkflowQmlTest : public QObject {
                                           line);
     QVERIFY(width);
     QVERIFY(std::abs(*width - 120) < 1e-6);
+  }
+  void script_dialog_builds_the_layout() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    auto* open = window->findChild<QObject*>("openScript");
+    QVERIFY(open);
+    QVERIFY(open->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
+    QTRY_VERIFY(window->findChild<QObject*>("scriptDialog"));
+    auto* code = window->findChild<QObject*>("scriptCode");
+    QVERIFY(code);
+    code->setProperty("text", QStringLiteral(R"(
+difference() {
+    cube([10, 10, 10]);
+    translate([5, 5, 5]) cube([10, 10, 10]);
+}
+)"));
+    auto* build = window->findChild<QObject*>("buildScript");
+    QVERIFY(build);
+    QVERIFY(QMetaObject::invokeMethod(build, "clicked"));
+    QTRY_COMPARE(script.solids(), 1);
+    QVERIFY(std::abs(script.volume() - 875.0) < 1e-3);
+    auto* status = window->findChild<QObject*>("scriptStatus");
+    QVERIFY(status);
+    QVERIFY(!status->property("text").toString().isEmpty());
   }
 };
 QTEST_MAIN(PartWorkflowQmlTest)

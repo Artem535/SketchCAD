@@ -18,6 +18,7 @@
 #include "ai_controller.h"
 #include "cad_view.h"
 #include "part_controller.h"
+#include "script_controller.h"
 #include <QQmlEngine>
 #endif
 int main(int argc, char** argv) {
@@ -56,6 +57,7 @@ int main(int argc, char** argv) {
   qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
   PartController part(controller);
   AiController ai(part);
+  ScriptController script;
 #endif
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("sketch", &controller);
@@ -64,6 +66,7 @@ int main(int argc, char** argv) {
 #ifdef SKETCHCAD_WITH_MODELING
   engine.rootContext()->setContextProperty("part", &part);
   engine.rootContext()->setContextProperty("ai", &ai);
+  engine.rootContext()->setContextProperty("script", &script);
 #endif
   engine.load(QUrl("qrc:/Main.qml"));
   if (engine.rootObjects().isEmpty()) return 1;

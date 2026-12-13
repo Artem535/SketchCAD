@@ -130,6 +130,16 @@ xref:ai-parameters.adoc[]. Проверки: Release+Qt+OCCT 477/477
 (`build/ai-param-core-ctest.log`), Debug/Werror
 (`build/ai-param-werror.log`); это desktop, не Android.
 
+13 декабря добавлен одноразовый скрипт-импорт OpenSCAD-подмножества (#110):
+ядро `script_model.h`/`script_model.cpp` разбирает `module`, переменные,
+`difference`/`union`, `translate`/`rotate`, `cube`/`cylinder`; OCCT-слой
+`script_build.cpp` строит компаунд из нескольких тел и пишет бинарный STL;
+в моделинг-сборке есть диалог «Скрипт» (кнопка в шапке). Результат не входит
+в историю и не сохраняется в проекте. Контракт: xref:script-model.adoc[].
+Проверки: Release+Qt+OCCT 494/494 (`build/script-ctest.log`), core-only
+405/405 (`build/script-core-ctest.log`), Debug/Werror
+(`build/script-werror.log`); это desktop, не Android.
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),

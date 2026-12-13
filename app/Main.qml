@@ -475,6 +475,15 @@ ApplicationWindow {
                 }
             }
             Item { Layout.fillWidth: true }
+            IconButton {
+                objectName: "openScript"
+                iconName: "script"
+                visible: typeof script !== "undefined"
+                onClicked: scriptLoader.item.open()
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Скрипт OpenSCAD-подмножества")
+            }
             AbstractButton {
                 id: profilePill
                 objectName: "profileStatus"
@@ -957,6 +966,15 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.margins: 8
+    }
+
+    Loader {
+        id: scriptLoader
+        active: typeof script !== "undefined"
+        sourceComponent: ScriptDialog {
+            controller: script
+            appTheme: theme
+        }
     }
 
     DimensionEditor {

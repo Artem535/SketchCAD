@@ -1,0 +1,290 @@
+#include "sketchcad/script_rebuild.h"
+
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepGProp.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
+#include <NCollection_List.hxx>
+#include <Poly_Triangle.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Compound.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
+
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace sketchcad {
+namespace {
+
+ScriptFailure failure(const std::string& message) {
+  return ScriptFailure{0, message};
+}
+
+std::optional<TopoDS_Shape> fuse(const std::vector<TopoDS_Shape>& shapes) {
+  if (shapes.empty()) return std::nullopt;
+  if (shapes.size() == 1) return shapes.front();
+  TopoDS_Shape result = shapes.front();
+  for (std::size_t index = 1; index < shapes.size(); ++index) {
+    BRepAlgoAPI_Fuse operation;
+    operation.SetNonDestructive(true);
+    NCollection_List<TopoDS_Shape> arguments;
+    NCollection_List<TopoDS_Shape> tools;
+    arguments.Append(result);
+    tools.Append(shapes[index]);
+    operation.SetArguments(arguments);
+    operation.SetTools(tools);
+    operation.Build();
+    if (!operation.IsDone() || operation.HasErrors() || operation.Shape().IsNull())
+      return std::nullopt;
+    result = operation.Shape();
+  }
+  return result;
+}
+
+std::optional<TopoDS_Shape> cut(const TopoDS_Shape& source,
+                                const TopoDS_Shape& tool) {
+  BRepAlgoAPI_Cut operation;
+  operation.SetNonDestructive(true);
+  NCollection_List<TopoDS_Shape> arguments;
+  NCollection_List<TopoDS_Shape> tools;
+  arguments.Append(source);
+  tools.Append(tool);
+  operation.SetArguments(arguments);
+  operation.SetTools(tools);
+  operation.Build();
+  if (!operation.IsDone() || operation.HasErrors() || operation.Shape().IsNull())
+    return std::nullopt;
+  return operation.Shape();
+}
+
+std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
+                                                   int depth) {
+  if (depth > static_cast<int>(kScriptMaxNodes))
+    return failure("script geometry is too deep");
+  switch (node.kind) {
+    case ScriptNode::Kind::kBox: {
+      if (!(node.size.x > 0) || !(node.size.y > 0) || !(node.size.z > 0))
+        return failure("cube size must be positive");
+      return TopoDS_Shape(BRepPrimAPI_MakeBox(
+          gp_Pnt(0, 0, 0), node.size.x, node.size.y, node.size.z));
+    }
+    case ScriptNode::Kind::kCylinder: {
+      if (!(node.height > 0) || !(node.radius > 0))
+        return failure("cylinder dimensions must be positive");
+      return TopoDS_Shape(BRepPrimAPI_MakeCylinder(
+          gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ()), node.radius, node.height));
+    }
+    case ScriptNode::Kind::kTranslate: {
+      if (node.children.empty()) return failure("translate has no child");
+      std::vector<TopoDS_Shape> children;
+      for (const auto& child : node.children) {
+        auto shape = evaluate(child, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        children.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(children);
+      if (!fused) return failure("translate could not combine its children");
+      gp_Trsf transform;
+      transform.SetTranslation(gp_Vec(node.offset.x, node.offset.y,
+                                      node.offset.z));
+      BRepBuilderAPI_Transform moved(*fused, transform, true);
+      if (!moved.IsDone() || moved.Shape().IsNull())
+        return failure("translate failed");
+      return TopoDS_Shape(moved.Shape());
+    }
+    case ScriptNode::Kind::kRotate: {
+      if (node.children.empty()) return failure("rotate has no child");
+      std::vector<TopoDS_Shape> children;
+      for (const auto& child : node.children) {
+        auto shape = evaluate(child, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        children.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(children);
+      if (!fused) return failure("rotate could not combine its children");
+      constexpr double kDegrees = 3.14159265358979323846 / 180.0;
+      gp_Trsf rx;
+      rx.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)),
+                     node.angles.x * kDegrees);
+      gp_Trsf ry;
+      ry.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)),
+                     node.angles.y * kDegrees);
+      gp_Trsf rz;
+      rz.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
+                     node.angles.z * kDegrees);
+      const gp_Trsf rotation = rz * ry * rx;
+      BRepBuilderAPI_Transform moved(*fused, rotation, true);
+      if (!moved.IsDone() || moved.Shape().IsNull())
+        return failure("rotate failed");
+      return TopoDS_Shape(moved.Shape());
+    }
+    case ScriptNode::Kind::kDifference: {
+      if (node.children.size() < 2)
+        return failure("difference needs at least two children");
+      auto source = evaluate(node.children.front(), depth + 1);
+      if (auto* error = std::get_if<ScriptFailure>(&source)) return *error;
+      std::vector<TopoDS_Shape> tools;
+      for (std::size_t index = 1; index < node.children.size(); ++index) {
+        auto tool = evaluate(node.children[index], depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&tool)) return *error;
+        tools.push_back(std::get<TopoDS_Shape>(std::move(tool)));
+      }
+      auto fused_tools = fuse(tools);
+      if (!fused_tools) return failure("difference could not combine its tools");
+      auto result = cut(std::get<TopoDS_Shape>(source), *fused_tools);
+      if (!result) return failure("difference failed");
+      return std::move(*result);
+    }
+    case ScriptNode::Kind::kUnion: {
+      if (node.children.empty()) return failure("empty union");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape = evaluate(child, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(shapes);
+      if (!fused) return failure("union failed");
+      return std::move(*fused);
+    }
+  }
+  return failure("unknown script node");
+}
+
+}  // namespace
+
+ScriptBuildResult build_script_model(const ScriptProgram& program) {
+  if (program.roots.empty()) return failure("script produced no geometry");
+  std::vector<TopoDS_Shape> roots;
+  for (const auto& root : program.roots) {
+    auto shape = evaluate(root, 0);
+    if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+    roots.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+  }
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (const auto& shape : roots) builder.Add(compound, shape);
+
+  ScriptBuild build;
+  build.shape = compound;
+  double volume = 0;
+  for (TopExp_Explorer explorer(compound, TopAbs_SOLID); explorer.More();
+       explorer.Next()) {
+    const TopoDS_Shape& solid = explorer.Current();
+    if (!BRepCheck_Analyzer(solid).IsValid())
+      return failure("script produced an invalid solid");
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(solid, properties);
+    const double solid_volume = properties.Mass();
+    if (!std::isfinite(solid_volume) || solid_volume <= 0)
+      return failure("script produced a solid with no volume");
+    volume += solid_volume;
+    build.solids.push_back(solid);
+  }
+  if (build.solids.empty()) return failure("script produced no solids");
+  Bnd_Box box;
+  BRepBndLib::Add(compound, box);
+  if (box.IsVoid() || box.IsOpen()) return failure("script has no finite bounds");
+  double x_min = 0, y_min = 0, z_min = 0, x_max = 0, y_max = 0, z_max = 0;
+  box.Get(x_min, y_min, z_min, x_max, y_max, z_max);
+  build.bounds = {x_min, y_min, z_min, x_max, y_max, z_max};
+  build.volume = volume;
+  return build;
+}
+
+bool write_stl(const TopoDS_Shape& shape, const std::string& path) {
+  if (shape.IsNull() || path.empty()) return false;
+  BRepMesh_IncrementalMesh mesh(shape, 0.1, false, 0.3, true);
+  if (!mesh.IsDone()) return false;
+  const std::string temporary = path + ".tmp";
+  std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+  if (!file) return false;
+  const char header[80] = {};
+  file.write(header, sizeof(header));
+  std::uint32_t count = 0;
+  file.write(reinterpret_cast<const char*>(&count), sizeof(count));
+  const auto write_float = [&file](double value) {
+    const float number = static_cast<float>(value);
+    file.write(reinterpret_cast<const char*>(&number), sizeof(number));
+  };
+  for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More();
+       explorer.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(explorer.Current());
+    TopLoc_Location location;
+    const Handle(Poly_Triangulation)& triangulation =
+        BRep_Tool::Triangulation(face, location);
+    if (triangulation.IsNull()) continue;
+    const gp_Trsf& transform = location.Transformation();
+    const bool reversed = face.Orientation() == TopAbs_REVERSED;
+    for (int index = 1; index <= triangulation->NbTriangles(); ++index) {
+      int first = 0, second = 0, third = 0;
+      triangulation->Triangle(index).Get(first, second, third);
+      if (reversed) std::swap(second, third);
+      const gp_Pnt a = triangulation->Node(first).Transformed(transform);
+      const gp_Pnt b = triangulation->Node(second).Transformed(transform);
+      const gp_Pnt c = triangulation->Node(third).Transformed(transform);
+      gp_Vec normal = gp_Vec(a, b).Crossed(gp_Vec(a, c));
+      if (normal.SquareMagnitude() > 0) normal.Normalize();
+      write_float(normal.X());
+      write_float(normal.Y());
+      write_float(normal.Z());
+      for (const gp_Pnt& point : {a, b, c}) {
+        write_float(point.X());
+        write_float(point.Y());
+        write_float(point.Z());
+      }
+      const std::uint16_t attributes = 0;
+      file.write(reinterpret_cast<const char*>(&attributes), sizeof(attributes));
+      ++count;
+    }
+  }
+  if (count == 0) {
+    file.close();
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    return false;
+  }
+  file.seekp(80);
+  file.write(reinterpret_cast<const char*>(&count), sizeof(count));
+  file.close();
+  if (!file) {
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    return false;
+  }
+  std::error_code error;
+  std::filesystem::rename(temporary, path, error);
+  if (error) {
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    return false;
+  }
+  return true;
+}
+
+}  // namespace sketchcad
