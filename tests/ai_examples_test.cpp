@@ -58,5 +58,20 @@ TEST(AiExamples, FormattingCarriesAdaptationInstruction) {
   EXPECT_TRUE(format_ai_examples({}).empty());
 }
 
+
+TEST(AiExamples, DoesNotLeakTheTargetEnclosure) {
+  for (const auto& example : ai_examples()) {
+    EXPECT_NE(example.name, "printed enclosure");
+    for (const auto& call : example.calls) {
+      EXPECT_EQ(call.second.find("Anaconda"), std::string::npos)
+          << example.name;
+      EXPECT_EQ(call.second.find("1-727G"), std::string::npos)
+          << example.name;
+      EXPECT_EQ(call.second.find("210 x 300"), std::string::npos)
+          << example.name;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace sketchcad

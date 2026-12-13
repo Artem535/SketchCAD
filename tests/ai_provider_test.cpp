@@ -593,5 +593,34 @@ TEST(AiProvider, AgentImportsTheWholePrintedLayout) {
   EXPECT_EQ(checks, 1);
 }
 
+
+TEST(AiProvider, AgentFollowsABriefAndImportsADifferentEnclosure) {
+  ProviderResponse response;
+  response.done = true;
+  response.text =
+      "DESIGN BRIEF\n1. Requirements: 140x100x60 box.\n"
+      "2. Parts: box + lid.\n3. Interfaces: 4 bosses, cable hole.\n"
+      "4. Print: open top, lid flat.\n5. Verify: 2 solids.";
+  response.calls = {
+      {"script_import",
+       R"({"script":"cube([140,100,60]); translate([160,0,0]) cube([140,100,4]);","all":true,"count":2})"},
+  };
+  ScriptedProvider provider({response});
+  ModelSession session;
+  const auto validator = [](const PartDefinition& part) -> GeometryCheck {
+    return GeometryCheck{true, {}, GeometryObservation{
+                                    100.0, {0, 0, 0, 300, 100, 60},
+                                    int(part.features.size())}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  const auto result = agent.run("printed electronics enclosure", 2);
+  ASSERT_TRUE(result.ok) << result.text;
+  EXPECT_NE(result.text.find("DESIGN BRIEF"), std::string::npos);
+  EXPECT_EQ(session.definition().features.size(), std::size_t(2));
+  ASSERT_EQ(provider.requests.size(), 1u);
+  EXPECT_NE(provider.requests.front().tool_schema_json.find("script_import"),
+            std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad

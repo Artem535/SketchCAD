@@ -211,6 +211,12 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря AI переведён на reasoning-first схему (#123): обязательный design
+brief до tool-call, анти-пример ошибок, few-shot без целевого корпуса (пример —
+электронный корпус 140×100×60), скрытый целевой v3. Проверки: 533/533
+(`build/reason-ctest.log`), core-only 411/411 (`build/reason-core-ctest.log`),
+Debug/Werror (`build/reason-werror.log`). Чат и редактирование — #124.
+
 13 декабря в скрипт-подмножество добавлены строковые литералы и `color(...)`
 (#119): цвет — прозрачный модификатор, геометрия не меняется; speaker-скрипт с
 `color(...)` строится. Проверки: 518/518 (`build/color-ctest.log`), core-only
