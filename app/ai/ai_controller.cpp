@@ -147,6 +147,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   agent.set_snapshot_provider([&session]() {
     return render_part_snapshot(session.definition());
   });
+  agent.set_visual_validation(true);
   std::string prompt;
   for (const auto& feature : context.features) {
     if (const auto* script = std::get_if<sketchcad::PartScriptBody>(
@@ -164,6 +165,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   result.ok = outcome.ok;
   result.done = outcome.done;
   result.text = QString::fromStdString(outcome.text);
+  result.notes = QString::fromStdString(outcome.notes);
   for (const auto& error : outcome.errors)
     result.errors << QString::fromStdString(error);
   if (outcome.step_limit_reached)
@@ -300,9 +302,9 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
     error_ = part_.error();
     status_ = QStringLiteral("Не удалось показать предпросмотр");
   }
-  const QString reply = result_.text.trimmed().isEmpty()
-                            ? status_
-                            : result_.text;
+  QString reply = result_.notes.trimmed();
+  if (reply.isEmpty()) reply = result_.text.trimmed();
+  if (reply.isEmpty()) reply = status_;
   conversation_.append(
       QVariantMap{{"role", QStringLiteral("assistant")}, {"text", reply}});
   live_preview_ = false;

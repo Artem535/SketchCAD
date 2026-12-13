@@ -803,6 +803,8 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
   std::vector<ProviderMessage> history;
   bool unresolved_failure = false;
   bool completed = false;
+  bool validation_sent = false;
+  std::string build_text;
   int tool_step = 0;
   for (int step = 0; step < max_steps; ++step) {
     std::vector<std::string> request_images = images;
@@ -816,6 +818,10 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
     auto response = provider_.complete(request);
     ++result.steps;
     result.text = response.text;
+    if (!response.text.empty()) {
+      if (!result.notes.empty()) result.notes += "\n\n";
+      result.notes += response.text;
+    }
     result.done = response.done;
     if (!response.error.empty()) {
       result.errors.push_back(response.error);
@@ -907,6 +913,20 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
     if (failed) unresolved_failure = true;
     else if (!response.calls.empty()) unresolved_failure = false;
     if (!failed && (response.done || response.calls.empty())) {
+      if (visual_validation_ && snapshot_provider_ && !validation_sent) {
+        validation_sent = true;
+        build_text = result.text;
+        feedback.clear();
+        feedback.push_back(
+            "VALIDATION: the last attached image is a render of the current "
+            "model. Compare it with the design brief and the user's "
+            "requirements. If it matches, reply with a short DONE and no tool "
+            "calls. If it does not, list the defects and fix them with tools; "
+            "do not rebuild from scratch.");
+        continue;
+      }
+      if (validation_sent && response.calls.empty() && !build_text.empty())
+        result.text = build_text;
       completed = response.done;
       break;
     }

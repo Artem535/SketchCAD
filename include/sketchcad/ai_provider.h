@@ -102,6 +102,9 @@ struct AgentResult {
   bool done = false;
   bool step_limit_reached = false;
   std::string text;
+  // All non-empty assistant texts from the run (design brief, validation
+  // notes); the GUI shows them as the assistant's reasoning.
+  std::string notes;
   std::vector<std::string> errors;
   int steps = 0;
   ModelObservation observation;
@@ -115,6 +118,11 @@ class AiModelAgent {
   void set_snapshot_provider(SnapshotProvider provider) {
     snapshot_provider_ = std::move(provider);
   }
+  // Adds one final request with the rendered model attached: the model must
+  // either confirm DONE or fix defects with tools before the run is accepted.
+  void set_visual_validation(bool enabled) {
+    visual_validation_ = enabled;
+  }
   AgentResult run(std::string goal, int max_steps = 16,
                   std::vector<std::string> images = {});
 
@@ -124,6 +132,7 @@ class AiModelAgent {
   GeometryValidator validator_;
   AgentProgress progress_;
   SnapshotProvider snapshot_provider_;
+  bool visual_validation_ = false;
   std::optional<GeometryObservation> geometry_;
 };
 

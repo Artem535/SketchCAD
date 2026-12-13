@@ -696,5 +696,39 @@ TEST(AiProvider, TwoTurnChatReplacesTheScript) {
   EXPECT_EQ(provider.requests.size(), 2u);
 }
 
+
+TEST(AiProvider, AgentValidatesWithASnapshot) {
+  ProviderResponse build;
+  build.done = true;
+  build.text = "DESIGN BRIEF: a 10 mm cube";
+  build.calls = {
+      {"script_import",
+       R"({"script":"cube([10,10,10]);","all":true,"count":1})"},
+  };
+  ProviderResponse validation;
+  validation.done = true;
+  validation.text = "DONE";
+  ScriptedProvider provider({build, validation});
+  ModelSession session;
+  const auto validator = [](const PartDefinition&) -> GeometryCheck {
+    return GeometryCheck{true, {}, GeometryObservation{
+                                    1000.0, {0, 0, 0, 10, 10, 10}, 1}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  agent.set_snapshot_provider([] { return std::string("data:image/png;base64,AA=="); });
+  agent.set_visual_validation(true);
+  const auto result = agent.run("make a 10 mm cube", 4);
+  ASSERT_TRUE(result.ok) << result.text;
+  EXPECT_EQ(provider.requests.size(), 2u);
+  ASSERT_EQ(provider.requests[1].images.size(), 1u);
+  EXPECT_EQ(provider.requests[1].images.front(),
+            "data:image/png;base64,AA==");
+  ASSERT_FALSE(provider.requests[1].feedback.empty());
+  EXPECT_NE(provider.requests[1].feedback.front().find("VALIDATION"),
+            std::string::npos);
+  EXPECT_EQ(result.text, "DESIGN BRIEF: a 10 mm cube");
+  EXPECT_NE(result.notes.find("DONE"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad

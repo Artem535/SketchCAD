@@ -17,6 +17,7 @@ struct AiBuildResult {
   bool ok = false;
   bool done = false;
   QString text;
+  QString notes;
   QStringList errors;
   sketchcad::PartDefinition definition;
   sketchcad::ModelObservation observation;
