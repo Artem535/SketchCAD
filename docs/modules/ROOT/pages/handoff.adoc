@@ -140,6 +140,12 @@ xref:ai-parameters.adoc[]. Проверки: Release+Qt+OCCT 477/477
 405/405 (`build/script-core-ctest.log`), Debug/Werror
 (`build/script-werror.log`); это desktop, не Android.
 
+В диалоге «Скрипт» добавлен 3D-предпросмотр (#111): `ScriptPreview.qml`
+лениво грузит `CadView`, контроллер публикует компаунд и вызывает `fit_all`;
+ошибка построения показывает текст, но оставляет последнюю удачную модель.
+Проверки: 494/494 (`build/preview-ctest.log`), core-only 405/405
+(`build/preview-core-ctest.log`), Debug/Werror (`build/preview-werror.log`).
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),

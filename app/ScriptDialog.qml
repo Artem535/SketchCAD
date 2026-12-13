@@ -5,7 +5,7 @@ import QtQuick.Dialogs as FileDialogs
 import QtQuick.Layouts
 
 // One-shot OpenSCAD-subset importer: paste code, build the compound model,
-// export STL. The result is not part of the document history.
+// inspect it in 3D and export STL. The result is not part of the document.
 Dialog {
     id: dialog
     objectName: "scriptDialog"
@@ -16,8 +16,8 @@ Dialog {
     parent: Overlay.overlay
     x: parent ? (parent.width - width) / 2 : 0
     y: parent ? (parent.height - height) / 2 : 0
-    width: Math.min(parent ? parent.width - 32 : 900, 900)
-    height: Math.min(parent ? parent.height - 32 : 640, 640)
+    width: Math.min(parent ? parent.width - 32 : 960, 960)
+    height: Math.min(parent ? parent.height - 32 : 660, 660)
     closePolicy: Popup.CloseOnEscape
     background: Rectangle {
         color: dialog.appTheme.surface
@@ -28,25 +28,91 @@ Dialog {
 
     contentItem: ColumnLayout {
         spacing: 10
-        Label {
-            text: qsTr("Вставьте скрипт: cube, cylinder, translate, rotate, difference, union, module.")
-            color: dialog.appTheme.muted
-            font.pixelSize: 12
-            wrapMode: Text.WordWrap
-            Layout.fillWidth: true
-        }
-        ScrollView {
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            TextArea {
-                id: codeArea
-                objectName: "scriptCode"
-                font.family: "monospace"
-                font.pixelSize: 13
-                wrapMode: TextArea.NoWrap
-                selectByMouse: true
-                placeholderText: "module part() { ... }\npart();"
+            spacing: 10
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                spacing: 8
+                Label {
+                    text: qsTr("Вставьте скрипт: cube, cylinder, translate, rotate, difference, union, module.")
+                    color: dialog.appTheme.muted
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    TextArea {
+                        id: codeArea
+                        objectName: "scriptCode"
+                        font.family: "monospace"
+                        font.pixelSize: 13
+                        wrapMode: TextArea.NoWrap
+                        selectByMouse: true
+                        placeholderText: "module part() { ... }\npart();"
+                    }
+                }
+                Label {
+                    objectName: "scriptStatus"
+                    text: dialog.controller.status
+                    visible: text !== ""
+                    color: dialog.appTheme.ok
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+                Label {
+                    objectName: "scriptError"
+                    text: dialog.controller.error
+                    visible: text !== ""
+                    color: dialog.appTheme.err
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+            }
+            Rectangle {
+                objectName: "scriptPreviewFrame"
+                Layout.preferredWidth: 380
+                Layout.fillHeight: true
+                Layout.minimumWidth: 240
+                radius: 10
+                color: dialog.appTheme.canvas
+                border.color: dialog.appTheme.line
+                Loader {
+                    id: previewLoader
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    source: "qrc:/ScriptPreview.qml"
+                    onLoaded: item.appTheme = dialog.appTheme
+                }
+                Label {
+                    anchors.centerIn: parent
+                    width: parent.width - 24
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Здесь появится 3D-модель")
+                    visible: !dialog.controller.built
+                    color: dialog.appTheme.muted
+                    font.pixelSize: 13
+                }
+                Label {
+                    anchors.centerIn: parent
+                    width: parent.width - 24
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: previewLoader.item && previewLoader.item.error
+                          ? previewLoader.item.error : ""
+                    visible: text !== ""
+                    color: dialog.appTheme.err
+                    font.pixelSize: 12
+                }
             }
         }
         RowLayout {
@@ -69,24 +135,6 @@ Dialog {
                 text: qsTr("Закрыть")
                 onClicked: dialog.close()
             }
-        }
-        Label {
-            objectName: "scriptStatus"
-            text: dialog.controller.status
-            visible: text !== ""
-            color: dialog.appTheme.ok
-            font.pixelSize: 13
-            wrapMode: Text.WordWrap
-            Layout.fillWidth: true
-        }
-        Label {
-            objectName: "scriptError"
-            text: dialog.controller.error
-            visible: text !== ""
-            color: dialog.appTheme.err
-            font.pixelSize: 13
-            wrapMode: Text.WordWrap
-            Layout.fillWidth: true
         }
     }
 

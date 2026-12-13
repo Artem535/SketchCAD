@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include <optional>
@@ -27,10 +28,14 @@ class ScriptController : public QObject {
   bool built() const { return model_.has_value(); }
   Q_INVOKABLE bool build(const QString& code);
   Q_INVOKABLE bool export_stl(const QString& code, const QString& path);
+  // Attaches the 3D preview; the controller publishes the built compound.
+  Q_INVOKABLE void attach_view(QObject* view);
  signals:
   void changed();
  private:
+  void publish();
   std::optional<sketchcad::ScriptBuild> model_;
+  QPointer<QObject> view_;
   QString error_;
   QString status_;
 };

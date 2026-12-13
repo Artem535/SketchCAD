@@ -66,23 +66,31 @@ class ScriptControllerTest : public QObject {
     QVERIFY(QFileInfo::exists(path));
   }
 
-  void reports_errors_with_line_numbers() {
+  void errors_keep_the_last_good_model() {
     ScriptController controller;
     QVERIFY(controller.build(QStringLiteral("cube([10, 10, 10]);")));
+    QCOMPARE(controller.solids(), 1);
     QVERIFY(!controller.build(QStringLiteral("cube([1, 2, 3);")));
     QVERIFY(controller.error().contains(QStringLiteral("line")));
-    QCOMPARE(controller.solids(), 0);
-    QVERIFY(!controller.built());
+    QCOMPARE(controller.solids(), 1);
+    QVERIFY(controller.built());
     QVERIFY(!controller.build(
         QStringLiteral("difference() { cube([1,1,1]); cube([2,2,2]); }")));
     QVERIFY(!controller.error().isEmpty());
+    QCOMPARE(controller.solids(), 1);
+    QVERIFY(controller.build(QStringLiteral("cube([20, 10, 10]);")));
+    QVERIFY(controller.error().isEmpty());
+    QCOMPARE(controller.solids(), 1);
   }
 
   void rejects_empty_and_unknown_code() {
     ScriptController controller;
     QVERIFY(!controller.build(QString()));
+    QVERIFY(!controller.built());
+    QCOMPARE(controller.solids(), 0);
     QVERIFY(!controller.build(QStringLiteral("missing_module();")));
     QVERIFY(controller.error().contains(QStringLiteral("missing_module")));
+    QVERIFY(!controller.built());
   }
 };
 

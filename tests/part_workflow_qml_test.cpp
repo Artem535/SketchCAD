@@ -530,6 +530,9 @@ difference() {
     QVERIFY(QMetaObject::invokeMethod(build, "clicked"));
     QTRY_COMPARE(script.solids(), 1);
     QVERIFY(std::abs(script.volume() - 875.0) < 1e-3);
+    auto* preview = window->findChild<QObject*>("scriptPreview");
+    QVERIFY(preview);
+    QVERIFY(preview->property("visible").toBool());
     auto* status = window->findChild<QObject*>("scriptStatus");
     QVERIFY(status);
     QVERIFY(!status->property("text").toString().isEmpty());
