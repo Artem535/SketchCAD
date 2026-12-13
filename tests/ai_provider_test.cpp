@@ -705,10 +705,13 @@ TEST(AiProvider, AgentValidatesWithASnapshot) {
       {"script_import",
        R"({"script":"cube([10,10,10]);","all":true,"count":1})"},
   };
+  ProviderResponse stage_ack;
+  stage_ack.done = true;
+  stage_ack.text = "stage looks good";
   ProviderResponse validation;
   validation.done = true;
   validation.text = "DONE";
-  ScriptedProvider provider({build, validation});
+  ScriptedProvider provider({build, stage_ack, validation});
   ModelSession session;
   const auto validator = [](const PartDefinition&) -> GeometryCheck {
     return GeometryCheck{true, {}, GeometryObservation{
@@ -719,14 +722,17 @@ TEST(AiProvider, AgentValidatesWithASnapshot) {
   agent.set_visual_validation(true);
   const auto result = agent.run("make a 10 mm cube", 4);
   ASSERT_TRUE(result.ok) << result.text;
-  EXPECT_EQ(provider.requests.size(), 2u);
+  EXPECT_EQ(provider.requests.size(), 3u);
   ASSERT_EQ(provider.requests[1].images.size(), 1u);
   EXPECT_EQ(provider.requests[1].images.front(),
             "data:image/png;base64,AA==");
   ASSERT_FALSE(provider.requests[1].feedback.empty());
-  EXPECT_NE(provider.requests[1].feedback.front().find("VALIDATION"),
+  EXPECT_NE(provider.requests[1].feedback.front().find("STEP VALIDATION"),
             std::string::npos);
-  EXPECT_EQ(result.text, "DESIGN BRIEF: a 10 mm cube");
+  ASSERT_FALSE(provider.requests[2].feedback.empty());
+  EXPECT_NE(provider.requests[2].feedback.front().find("VALIDATION"),
+            std::string::npos);
+  EXPECT_EQ(result.text, "stage looks good");
   EXPECT_NE(result.notes.find("DONE"), std::string::npos);
 }
 

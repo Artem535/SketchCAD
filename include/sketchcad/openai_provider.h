@@ -28,6 +28,8 @@ struct OpenAiCompatibleConfig {
   std::string api_key;
   std::string model;
   std::string base_url;
+  // Forwarded as reasoning_effort (low/high/max); empty disables it.
+  std::string reasoning_effort;
 };
 
 class OpenAiCompatibleProvider final : public AiProvider {

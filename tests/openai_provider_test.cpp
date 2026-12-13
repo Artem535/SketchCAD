@@ -47,7 +47,7 @@ TEST(OpenAiCompatibleProvider, BuildsRequestAndParsesMultipleToolCalls) {
   FakeTransport transport;
   transport.response = {200, tool_call_response(), {}};
   OpenAiCompatibleConfig config{"sk-test-secret", "deepseek-chat",
-                        "https://api.deepseek.com"};
+                        "https://api.deepseek.com", ""};
   OpenAiCompatibleProvider provider(config, transport);
   const auto response = provider.complete(request());
   ASSERT_TRUE(response.error.empty()) << response.error;
@@ -77,7 +77,7 @@ TEST(OpenAiCompatibleProvider, UsesConfiguredBaseUrlAndModel) {
   FakeTransport transport;
   transport.response = {200, stop_response(), {}};
   OpenAiCompatibleConfig config{"key", "gpt-4o-mini",
-                                "https://gateway.example/v1"};
+                                "https://gateway.example/v1", ""};
   OpenAiCompatibleProvider provider(config, transport);
   const auto response = provider.complete(request());
   ASSERT_TRUE(response.error.empty()) << response.error;
@@ -91,7 +91,7 @@ TEST(OpenAiCompatibleProvider, SendsImageContentPartAndKeepsKeyOut) {
   FakeTransport transport;
   transport.response = {200, stop_response(), {}};
   OpenAiCompatibleConfig config{"sk-test-secret", "vision-model",
-                                "https://gateway.example/v1"};
+                                "https://gateway.example/v1", ""};
   OpenAiCompatibleProvider provider(config, transport);
   auto input = request();
   input.images = {"data:image/png;base64,AAAA"};
@@ -109,7 +109,7 @@ TEST(OpenAiCompatibleProvider, SendsImageContentPartAndKeepsKeyOut) {
 TEST(OpenAiCompatibleProvider, StopWithoutCallsCompletes) {
   FakeTransport transport;
   transport.response = {200, stop_response(), {}};
-  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com"};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com", ""};
   OpenAiCompatibleProvider provider(config, transport);
   const auto response = provider.complete(request());
   ASSERT_TRUE(response.error.empty()) << response.error;
@@ -123,7 +123,7 @@ TEST(OpenAiCompatibleProvider, ApiErrorDoesNotLeakKey) {
   transport.response = {
       401, R"({"error":{"message":"Authentication Fails"}})", {}};
   OpenAiCompatibleConfig config{"sk-secret-key", "deepseek-chat",
-                        "https://api.deepseek.com"};
+                        "https://api.deepseek.com", ""};
   OpenAiCompatibleProvider provider(config, transport);
   const auto response = provider.complete(request());
   EXPECT_FALSE(response.error.empty());
@@ -133,7 +133,7 @@ TEST(OpenAiCompatibleProvider, ApiErrorDoesNotLeakKey) {
 }
 
 TEST(OpenAiCompatibleProvider, RejectsMalformedAndEmptyResponses) {
-  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com"};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com", ""};
   for (const auto& body : {std::string("{"), std::string(R"({"choices":[]})"),
                            std::string(R"({"error":{"message":"bad"}})")}) {
     FakeTransport transport;
@@ -146,7 +146,7 @@ TEST(OpenAiCompatibleProvider, RejectsMalformedAndEmptyResponses) {
 
 TEST(OpenAiCompatibleProvider, MissingKeyDoesNotCallTransport) {
   FakeTransport transport;
-  OpenAiCompatibleConfig config{"", "deepseek-chat", "https://api.deepseek.com"};
+  OpenAiCompatibleConfig config{"", "deepseek-chat", "https://api.deepseek.com", ""};
   OpenAiCompatibleProvider provider(config, transport);
   const auto response = provider.complete(request());
   EXPECT_FALSE(response.error.empty());
@@ -156,10 +156,39 @@ TEST(OpenAiCompatibleProvider, MissingKeyDoesNotCallTransport) {
 TEST(OpenAiCompatibleProvider, TransportErrorPropagates) {
   FakeTransport transport;
   transport.response = {0, {}, "network unavailable"};
-  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com"};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat", "https://api.deepseek.com", ""};
   OpenAiCompatibleProvider provider(config, transport);
   const auto response = provider.complete(request());
   EXPECT_EQ(response.error, "network unavailable");
+}
+
+
+TEST(OpenAiCompatibleProvider, SendsReasoningEffortAndParsesReasoningContent) {
+  FakeTransport transport;
+  transport.response = {
+      200,
+      R"({"choices":[{"message":{"content":"done","reasoning_content":"I will split the box first."},"finish_reason":"stop"}]})",
+      {}};
+  OpenAiCompatibleConfig config{"key", "thinking-model",
+                                "https://gateway.example/v1", "high"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_EQ(response.reasoning, "I will split the box first.");
+  EXPECT_NE(transport.body.find("\"reasoning_effort\":\"high\""),
+            std::string::npos);
+}
+
+TEST(OpenAiCompatibleProvider, OmitsReasoningEffortWhenDisabled) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat",
+                                "https://api.deepseek.com", ""};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_EQ(transport.body.find("\"reasoning_effort\":\"high\""),
+            std::string::npos);
 }
 
 }  // namespace

@@ -53,6 +53,7 @@ struct ProviderResponse {
   std::vector<ProviderToolCall> calls;
   bool done = false;
   std::string error;
+  std::string reasoning;
 };
 
 // Provider boundary: no document access, no network in the mock, no commits.

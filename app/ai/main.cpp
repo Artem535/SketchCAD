@@ -135,7 +135,8 @@ int main(int argc, char** argv) {
   sketchcad::OpenAiCompatibleConfig config{
       key,
       model.empty() ? "deepseek-chat" : model,
-      base_url.empty() ? "https://api.deepseek.com" : base_url};
+      base_url.empty() ? "https://api.deepseek.com" : base_url,
+      qEnvironmentVariable("AI_REASONING_EFFORT", "high").toStdString()};
   QtHttpTransport transport;
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   LoggingProvider logging(provider);

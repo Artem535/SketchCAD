@@ -822,6 +822,10 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
       if (!result.notes.empty()) result.notes += "\n\n";
       result.notes += response.text;
     }
+    if (!response.reasoning.empty()) {
+      if (!result.notes.empty()) result.notes += "\n\n";
+      result.notes += "[reasoning]\n" + response.reasoning;
+    }
     result.done = response.done;
     if (!response.error.empty()) {
       result.errors.push_back(response.error);
@@ -908,6 +912,22 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
               {"tool", rfl::json::write(not_run), {}, skipped.id});
         }
         break;
+      }
+    }
+    if (!failed && visual_validation_) {
+      bool script_step = false;
+      for (const auto& call : response.calls)
+        script_step = script_step || call.name == "script_import" ||
+                      call.name == "script_revise";
+      if (script_step) {
+        feedback.clear();
+        feedback.push_back(
+            "STEP VALIDATION: the last attached image is the current stage. "
+            "Check it against the brief and the checklist. If this stage is "
+            "correct, continue with the next stage; otherwise fix it with "
+            "tools before continuing. Do not rebuild the whole part unless a "
+            "defect requires it.");
+        continue;
       }
     }
     if (failed) unresolved_failure = true;

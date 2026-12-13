@@ -111,7 +111,8 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
       key.toStdString(), default_ai_model().toStdString(),
-      default_ai_base_url().toStdString()};
+      default_ai_base_url().toStdString(),
+      qEnvironmentVariable("AI_REASONING_EFFORT", "high").toStdString()};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   sketchcad::ModelSession session;
   if (!context.features.empty()) session.seed(context);

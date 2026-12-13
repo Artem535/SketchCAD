@@ -48,6 +48,7 @@ struct ChatRequestWire {
   rfl::Field<"tool_choice", std::string> tool_choice;
   rfl::Field<"temperature", double> temperature;
   rfl::Field<"stream", bool> stream;
+  rfl::Field<"reasoning_effort", std::optional<std::string>> reasoning_effort;
 };
 
 struct ApiFunctionCall {
@@ -63,6 +64,7 @@ struct ApiToolCall {
 
 struct ApiMessage {
   rfl::Field<"content", std::optional<std::string>> content;
+  rfl::Field<"reasoning_content", std::optional<std::string>> reasoning_content;
   rfl::Field<"tool_calls", std::optional<std::vector<ApiToolCall>>> tool_calls;
 };
 
@@ -98,6 +100,13 @@ std::string system_prompt(const ProviderRequest& request) {
          "access, clearances.\n"
          "4. Print orientation, bridges/overhangs and the build volume.\n"
          "5. Planned script checks and how you will verify the result.\n"
+         "Staged workflow: do NOT model the whole enclosure in one script. "
+         "Work in stages and validate each stage before the next: 1) hollow "
+         "sections with joint flanges and insert holes; 2) baffle; 3) terminal "
+         "and port seats/port tubes; 4) final assembly checks. Use "
+         "script_revise to extend the current definition stage by stage. After "
+         "each script tool the host sends a render and a STEP VALIDATION note; "
+         "do not add the next stage until the current one is correct.\n"
          "Then act. Do not copy example dimensions or feature counts; adapt "
          "them to the requirements. Keep the DESIGN BRIEF and validation "
          "notes in your replies; they are shown to the user.\n"
@@ -374,8 +383,12 @@ ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& reque
         ToolDefinitionWire{"function", std::move(function)});
   }
 
+  std::optional<std::string> reasoning_effort;
+  if (!config_.reasoning_effort.empty())
+    reasoning_effort = config_.reasoning_effort;
   const ChatRequestWire body{config_.model, chat_messages(request),
-                             std::move(tools), "auto", 0.0, false};
+                             std::move(tools), "auto", 0.0, false,
+                             reasoning_effort};
   const auto encoded = rfl::json::write(body);
 
   const HttpResponse response = transport_.post(
@@ -409,6 +422,8 @@ ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& reque
   const auto& choice = parsed->choices.get()->front();
   const auto& message = choice.message.get();
   if (message.content.get()) result.text = *message.content.get();
+  if (message.reasoning_content.get())
+    result.reasoning = *message.reasoning_content.get();
   if (message.tool_calls.get()) {
     for (const auto& call : *message.tool_calls.get()) {
       const auto& function = call.function.get();
