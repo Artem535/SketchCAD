@@ -169,5 +169,19 @@ TEST(ExtrudedPart, RecomputesHeightAndSourceAndRetainsLastGoodResult) {
   EXPECT_EQ(*part.source(), changed);
 }
 
+
+TEST(Extrusion, MultipleDisjointProfilesWhenExplicitlyAllowed) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 10, 10));
+  ASSERT_TRUE(sketch.create_rectangle({20, 0}, 10, 10));
+  EXPECT_EQ(std::get<ExtrusionError>(extrude(sketch, 10)),
+            ExtrusionError::kMultipleProfiles);
+  const auto result = extrude(sketch, 10, true);
+  ASSERT_TRUE(std::holds_alternative<Extrusion>(result))
+      << int(std::get<ExtrusionError>(result));
+  const auto& body = std::get<Extrusion>(result);
+  EXPECT_NEAR(body.volume, 2000.0, 1e-6);
+  EXPECT_NEAR(body.bounds[3] - body.bounds[0], 30.0, 1e-6);
+}
 }  // namespace
 }  // namespace sketchcad

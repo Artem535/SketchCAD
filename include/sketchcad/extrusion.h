@@ -28,7 +28,10 @@ enum class ExtrusionError {
 };
 
 using ExtrusionResult = std::variant<Extrusion, ExtrusionError>;
-ExtrusionResult extrude(const Sketch& sketch, double height);
+// allow_multiple accepts several disjoint closed profiles and fuses their
+// prisms. Public base extrusions keep rejecting multiple profiles.
+ExtrusionResult extrude(const Sketch& sketch, double height,
+                        bool allow_multiple = false);
 
 // Moves an extrusion built in the sketch's local XY onto its support frame:
 // `world = origin + u * x + v * y`, swept along +normal. The returned bounds are

@@ -49,7 +49,8 @@ AI tool `solid_helix`. Проверки: 548/548, core 411/411, `-Werror`.
 
 Реализовано: DXF LINE/CIRCLE/ARC/LWPOLYLINE и SVG path M/L/H/V/C/Q/Z,
 circle, rect; масштаб, flip Y; импорт в выбранный эскиз через «Импорт»
-и AI `sketch_import`. Слои, transforms и SVG-дуги — позже.
+и AI `sketch_import`. Вырезы по импортированным контурам поддерживают
+несколько замкнутых профилей (фьюз призм). Слои, transforms и SVG-дуги — позже.
 
 == T4. Text/emboss
 

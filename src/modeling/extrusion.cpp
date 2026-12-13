@@ -4,6 +4,7 @@
 #include <BRep_Builder.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -114,15 +115,65 @@ std::optional<TopoDS_Wire> make_wire(const ProfileLoop& loop) {
 
 }  // namespace
 
-ExtrusionResult extrude(const Sketch& sketch, double height) {
+ExtrusionResult extrude(const Sketch& sketch, double height,
+                        bool allow_multiple) {
   if (!std::isfinite(height) || height <= 1e-5 || height > 1e6)
     return ExtrusionError::kInvalidHeight;
   if (check_constraints(sketch).status != SolveStatus::kSolved)
     return ExtrusionError::kUnsatisfiedConstraints;
   const auto profiles = analyze_profiles(sketch);
   if (!profiles.ready_for_extrude()) return ExtrusionError::kInvalidProfile;
-  if (profiles.faces.size() != 1) return ExtrusionError::kMultipleProfiles;
+  if (profiles.faces.size() != 1 && !allow_multiple)
+    return ExtrusionError::kMultipleProfiles;
   try {
+    if (profiles.faces.size() > 1) {
+      std::vector<TopoDS_Shape> prisms;
+      double expected = 0;
+      for (const auto& profile : profiles.faces) {
+        const auto outer = make_wire(profile.outer);
+        if (!outer) return ExtrusionError::kInvalidProfile;
+        BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
+                                    *outer, true);
+        for (const auto& loop : profile.holes) {
+          const auto hole = make_wire(loop);
+          if (!hole) return ExtrusionError::kInvalidProfile;
+          face.Add(*hole);
+        }
+        if (!face.IsDone() || !BRepCheck_Analyzer(face.Face()).IsValid())
+          return ExtrusionError::kInvalidProfile;
+        BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(0, 0, height), true);
+        if (!prism.IsDone()) return ExtrusionError::kKernelFailure;
+        prisms.push_back(prism.Shape());
+        expected += profile.area * height;
+      }
+      TopoDS_Shape combined = prisms.front();
+      for (std::size_t index = 1; index < prisms.size(); ++index) {
+        BRepAlgoAPI_Fuse fuse(combined, prisms[index]);
+        fuse.SetNonDestructive(true);
+        fuse.Build();
+        if (!fuse.IsDone() || fuse.HasErrors())
+          return ExtrusionError::kKernelFailure;
+        combined = fuse.Shape();
+      }
+      if (combined.IsNull() || !BRepCheck_Analyzer(combined).IsValid())
+        return ExtrusionError::kInvalidSolid;
+      Extrusion result;
+      result.shape = combined;
+      GProp_GProps properties;
+      BRepGProp::VolumeProperties(combined, properties);
+      result.volume = properties.Mass();
+      if (!std::isfinite(expected) || !std::isfinite(result.volume) ||
+          !(result.volume > 0) ||
+          std::abs(result.volume - expected) > std::max(1e-6, expected * 1e-4))
+        return ExtrusionError::kInvalidSolid;
+      Bnd_Box box;
+      BRepBndLib::AddOptimal(combined, box, false, false);
+      box.Get(result.bounds[0], result.bounds[1], result.bounds[2],
+              result.bounds[3], result.bounds[4], result.bounds[5]);
+      for (const double value : result.bounds)
+        if (!std::isfinite(value)) return ExtrusionError::kInvalidSolid;
+      return result;
+    }
     const auto& profile = profiles.faces.front();
     const auto area_uncertainty = join_area_uncertainty(profile);
     if (!area_uncertainty) return ExtrusionError::kInvalidProfile;

@@ -883,7 +883,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             !std::isfinite(extent) || depth >= extent - 1e-6)
           return fail(PartError::kInvalidDepth);
         const auto unit = extrude(
-            cleared_sketch(source->second->sketch, definition.clearance), 1);
+            cleared_sketch(source->second->sketch, definition.clearance), 1,
+            true);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);
         const auto tool = bounded_tool(std::get<Extrusion>(unit), frame, depth);
@@ -918,7 +919,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
              source->second->support.support != through.body))
           return fail(PartError::kUnsupportedSequence);
         const auto unit = extrude(
-            cleared_sketch(source->second->sketch, definition.clearance), 1);
+            cleared_sketch(source->second->sketch, definition.clearance), 1,
+            true);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);
         const auto tool = through_tool(std::get<Extrusion>(unit),
