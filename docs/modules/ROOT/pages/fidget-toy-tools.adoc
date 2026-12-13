@@ -20,7 +20,7 @@ https://github.com/Artem535/SketchCAD/issues/126[#126].
 |Text/emboss |текст в эскиз и утопленная надпись |готово (#130)
 |Clearance/fit |параметр зазора для посадок паста-отверстие |готово (#128)
 |Multi-part export |корпус + пасты, цветной 3MF и STL-набор |готово (#132)
-|AI tools |tool-call, промпт и eval на каждый инструмент |T7
+|AI tools |tool-call, промпт и eval на каждый инструмент |базовый eval готов (#133)
 |===
 
 == T1. Helix/sweep
@@ -72,8 +72,9 @@ STL-набор `<stem>-N.stl`. Выбор цвета пользователем 
 
 == T7. AI и eval
 
-Инструменты для каждой фичи, staged validation, hidden eval по
-геометрии: «корпус с 4 отверстиями», «паста», «надпись», «измени зазор».
+Реализован hidden eval: схемы всех fidget-инструментов, fake-провайдер
+для cube+text, pattern 2×2 и clearance, проверка реального rebuild.
+Staged validation — уже в агенте; живой LLM-прогон требует ключа.
 
 == Порядок
 

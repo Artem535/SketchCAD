@@ -1,8 +1,11 @@
 #include "sketchcad/ai_provider.h"
+#include "sketchcad/model_builder.h"
+#include "sketchcad/sketch_pattern.h"
 #include "sketchcad/part_rebuild.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -94,6 +97,84 @@ TEST(HiddenEval, SpeakerEnclosureGeometry) {
               210.0, 0.5);
   EXPECT_NEAR(build.bodies.front().bounds[4] - build.bodies.front().bounds[1],
               210.0, 0.5);
+}
+
+
+TEST(HiddenEval, ExposesEveryFidgetTool) {
+  std::vector<std::string> names;
+  for (const auto& schema : model_tool_schema()) names.push_back(schema.name);
+  for (const char* expected :
+       {"solid_helix", "sketch_pattern", "sketch_import", "feature_text",
+        "set_clearance", "script_import", "script_revise"})
+    EXPECT_NE(std::find(names.begin(), names.end(), expected), names.end())
+        << expected;
+}
+
+TEST(HiddenEval, AgentBuildsABodyAndDebossesText) {
+  ProviderResponse build;
+  build.done = false;
+  build.text = "DESIGN BRIEF: 40x20x10 block with PASTA.";
+  build.calls = {
+      {"script_import", R"({"script":"cube([40, 20, 10]);","solid":0})"},
+      {"feature_text",
+       R"({"text":"PASTA","height":6,"depth":1})"},
+  };
+  ProviderResponse done;
+  done.done = true;
+  done.text = "DESIGN BRIEF complete.";
+  ScriptedProvider provider({build, done});
+  ModelSession session;
+  const auto validator = [](const PartDefinition& definition) -> GeometryCheck {
+    const auto built = rebuild_part(definition);
+    if (const auto* value = std::get_if<PartBuild>(&built))
+      return GeometryCheck{
+          true, {},
+          GeometryObservation{value->body.volume, value->body.bounds,
+                              static_cast<int>(value->bodies.size())}};
+    return GeometryCheck{false, "rebuild failed", std::nullopt};
+  };
+  AiModelAgent agent(provider, session, validator);
+  const auto result = agent.run("block with PASTA text", 3);
+  ASSERT_TRUE(result.ok) << result.text;
+  EXPECT_EQ(session.definition().features.size(), std::size_t(3));
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
+  EXPECT_LT(std::get<PartBuild>(built).body.volume, 40.0 * 20.0 * 10.0);
+}
+
+TEST(HiddenEval, PatternDuplicatesHoleProfiles) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 40, 20}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "", Length(10)}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S2", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddCircleTool{"S2", 0, 0, 2}).ok);
+  ASSERT_TRUE(session.apply(SketchPatternTool{"S2", 2, 2, 10, 8}).ok);
+  const auto* sketch = std::get_if<PartSketch>(
+      &session.definition().features[2].operation);
+  ASSERT_TRUE(sketch);
+  EXPECT_EQ(sketch->sketch.entities().size(), std::size_t(8));
+}
+
+TEST(HiddenEval, ClearanceChangesCutVolume) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 40, 20}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "", Length(10)}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S2", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddCircleTool{"S2", 0, 0, 2}).ok);
+  ASSERT_TRUE(session.apply(CutThroughTool{"S2", ""}).ok);
+  const auto before = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(before));
+  const double volume = std::get<PartBuild>(before).body.volume;
+  ASSERT_TRUE(session.apply(SetClearanceTool{0.5}).ok);
+  const auto after = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(after));
+  EXPECT_LT(std::get<PartBuild>(after).body.volume, volume);
 }
 
 }  // namespace
