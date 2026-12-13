@@ -274,7 +274,7 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     // part by accident.
     const bool has_features = yyjson_obj_get(root, "features") != nullptr;
     if (has_features) {
-      if (format_version < 4 || format_version > 12)
+      if (format_version < 4 || format_version > 13)
         return ProjectError::kUnsupportedVersion;
       return decode_part_project(root);
     }

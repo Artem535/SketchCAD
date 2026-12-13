@@ -50,6 +50,12 @@ class Viewer3dTest : public QObject {
     QCOMPARE(view.source_title(), QString("plate.sketchcad"));
     QVERIFY(std::abs(view.volume() - 10000) < 1e-4);
   }
+
+  void face_pick_validates_points() {
+    CadView view;
+    QVERIFY(view.pick_face(10, 10));
+    QVERIFY(!view.pick_face(std::nan(""), 0));
+  }
 };
 
 QTEST_MAIN(Viewer3dTest)

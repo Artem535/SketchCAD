@@ -5,6 +5,7 @@
 #include <QUrl>
 #include <QVariantList>
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -49,6 +50,9 @@ class CadView : public QQuickFramebufferObject {
   // Tap at a logical-pixel point; the render thread resolves the nearest
   // visible straight axis-aligned edge and reports it through edge_picked.
   Q_INVOKABLE bool pick_edge(double x, double y);
+  // Tap at a logical-pixel point; resolves a planar face and reports its world
+  // plane (origin, outward normal, x axis) through face_picked.
+  Q_INVOKABLE bool pick_face(double x, double y);
   // Scripted harness: tap at the projected midpoint of a known edge. The
   // resulting point goes through the same pick path as a real tap.
   Q_INVOKABLE bool pick_edge_at_reference(const QVariantList& reference);
@@ -56,17 +60,23 @@ class CadView : public QQuickFramebufferObject {
   void set_selected_edges(const std::vector<sketchcad::EdgeReference>& edges);
   void report_edge_pick(bool detected,
                         std::optional<sketchcad::EdgeReference> reference);
+  void report_face_pick(
+      bool detected,
+      const std::optional<std::array<double, 9>>& plane);
  signals:
   void changed();
   void frame_rendered();
   void edge_picked(QVariantList reference);
   void edge_pick_unsupported();
   void edge_pick_missed();
+  void face_picked(QVariantList plane);
+  void face_pick_unsupported();
+  void face_pick_missed();
  private:
   friend class CadRenderer;
   enum class CommandKind { kFit, kStartOrbit, kOrbit, kPan, kZoom,
                            kViewTop, kViewFront, kViewRight, kViewIso,
-                           kPick, kPickReference };
+                           kPick, kPickReference, kPickFace };
   struct Command {
     CommandKind kind;
     double x = 0;

@@ -22,16 +22,23 @@ using EdgeReference = std::array<double, 6>;
 // Where a sketch lives. A plane support keeps the sketch independent of the
 // body; a body support follows the semantic plane of the current solid.
 struct SketchSupport {
-  enum class Kind { kPlane, kBody };
+  enum class Kind { kPlane, kBody, kFixed };
   Kind kind = Kind::kPlane;
   SketchPlane datum = SketchPlane::kXy;
   FeatureId support = 0;
   BodyFace face = BodyFace::kTop;
+  FixedPlane fixed;
 
   static SketchSupport plane(SketchPlane plane) {
     SketchSupport support_value;
     support_value.kind = Kind::kPlane;
     support_value.datum = plane;
+    return support_value;
+  }
+  static SketchSupport fixed_plane(FixedPlane plane) {
+    SketchSupport support_value;
+    support_value.kind = Kind::kFixed;
+    support_value.fixed = plane;
     return support_value;
   }
   static SketchSupport body(FeatureId body_id, BodyFace body_face) {
@@ -43,6 +50,7 @@ struct SketchSupport {
   }
   bool is_plane() const { return kind == Kind::kPlane; }
   bool is_body() const { return kind == Kind::kBody; }
+  bool is_fixed() const { return kind == Kind::kFixed; }
   bool operator==(const SketchSupport&) const = default;
 };
 

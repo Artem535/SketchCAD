@@ -525,6 +525,47 @@ sketchcad::PartDefinition PartController::definition() const {
            {2, sketchcad::PartExtrusion{1, document_.extrusion_height().value_or(10)}}}};
 }
 
+bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
+  if (plane.size() != 9) return false;
+  std::array<double, 9> values{};
+  for (int index = 0; index < 9; ++index) {
+    bool ok = false;
+    values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
+    if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
+      return false;
+  }
+  sketchcad::FixedPlane fixed;
+  fixed.origin = {values[0], values[1], values[2]};
+  fixed.normal = {values[3], values[4], values[5]};
+  fixed.x_axis = {values[6], values[7], values[8]};
+  if (!sketchcad::fixed_plane_frame(fixed)) {
+    error_ = tr("Плоскость грани некорректна.");
+    emit changed();
+    return false;
+  }
+  if (!document_.part_definition() && !document_.extrusion_height()) {
+    error_ = tr("Сначала постройте тело, затем выберите грань.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  auto part = definition();
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartSketch{sketchcad::Sketch{},
+                                  sketchcad::SketchSupport::fixed_plane(
+                                      fixed)}});
+  if (!document_.set_part(std::move(part), "Sketch on fixed plane"))
+    return false;
+  if (!document_.select_sketch(*id)) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  return true;
+}
+
 bool PartController::add_top_sketch() {
   return add_body_sketch(QStringLiteral("top"));
 }
@@ -717,7 +758,9 @@ bool PartController::begin_cut_impl(const QString& id,
   bool found = false;
   for (const auto& feature : part.features) {
     if (const auto* sketch = std::get_if<sketchcad::PartSketch>(&feature.operation)) {
-      if (feature.id == source && sketch->support.is_body()) found = true;
+      if (feature.id == source &&
+          (sketch->support.is_body() || sketch->support.is_fixed()))
+        found = true;
     } else tip = feature.id;
   }
   if (!found) return false;
@@ -908,7 +951,9 @@ QVariantList PartController::features() const {
       kind = "sketch";
       supported = s->support.is_body();
       QString plane_label = QStringLiteral("XY");
-      if (s->support.is_plane()) {
+      if (s->support.is_fixed()) {
+        plane_label = tr("произвольная плоскость");
+      } else if (s->support.is_plane()) {
         if (s->support.datum == sketchcad::SketchPlane::kXz) plane_label = QStringLiteral("XZ");
         if (s->support.datum == sketchcad::SketchPlane::kYz) plane_label = QStringLiteral("YZ");
       } else {

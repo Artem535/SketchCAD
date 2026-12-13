@@ -129,6 +129,12 @@ bool CadView::pick_edge(double x, double y) {
   return true;
 }
 
+bool CadView::pick_face(double x, double y) {
+  if (!std::isfinite(x) || !std::isfinite(y)) return false;
+  command(CommandKind::kPickFace, x, y);
+  return true;
+}
+
 bool CadView::pick_edge_at_reference(const QVariantList& reference) {
   if (reference.size() != 6) return false;
   sketchcad::EdgeReference values;
@@ -163,6 +169,21 @@ void CadView::report_edge_pick(bool detected,
   const auto& edge = *reference;
   emit edge_picked(QVariantList{edge[0], edge[1], edge[2],
                                 edge[3], edge[4], edge[5]});
+}
+
+void CadView::report_face_pick(
+    bool detected, const std::optional<std::array<double, 9>>& plane) {
+  if (!detected) {
+    emit face_pick_missed();
+    return;
+  }
+  if (!plane) {
+    emit face_pick_unsupported();
+    return;
+  }
+  emit face_picked(QVariantList{(*plane)[0], (*plane)[1], (*plane)[2],
+                                (*plane)[3], (*plane)[4], (*plane)[5],
+                                (*plane)[6], (*plane)[7], (*plane)[8]});
 }
 
 void CadView::report_render(const QString& error) {

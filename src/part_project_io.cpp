@@ -83,6 +83,19 @@ bool read_rotation(yyjson_val* feature, std::array<double, 3>& rotation) {
   return true;
 }
 
+bool read_vec3(yyjson_val* object, const char* key,
+               std::array<double, 3>& out) {
+  yyjson_val* value = yyjson_obj_get(object, key);
+  if (!yyjson_is_arr(value) || yyjson_arr_size(value) != 3) return false;
+  for (std::size_t index = 0; index < 3; ++index) {
+    yyjson_val* item = yyjson_arr_get(value, index);
+    if (!yyjson_is_num(item) || !std::isfinite(yyjson_get_num(item)))
+      return false;
+    out[index] = yyjson_get_num(item);
+  }
+  return true;
+}
+
 bool valid_watermark(const PartDefinition& part, FeatureId next) {
   for (const auto& f : part.features)
     if (next && f.id >= next) return false;
@@ -96,15 +109,16 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   // the semantic top plane). Version 5 stores an explicit support object.
   // Version 6 adds the all-edge fillet, version 7 selected-edge fillets,
   // version 8 bounded-depth cuts, version 9 axis-aligned solid primitives,
-  // version 10 primitive rotations and version 12 named parameters with
-  // expression lengths (version 11 added mirror and pattern).
+  // version 10 primitive rotations, version 12 named parameters with
+  // expression lengths (version 11 added mirror and pattern) and version 13
+  // fixed world-plane sketch supports.
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
       version != 8 && version != 9 && version != 10 && version != 11 &&
-      version != 12)
+      version != 12 && version != 13)
     return invalid;
   const bool named_parameters = version >= 12;
   if (named_parameters
@@ -139,6 +153,21 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       if (plane == "xz") return SketchSupport::plane(SketchPlane::kXz);
       if (plane == "yz") return SketchSupport::plane(SketchPlane::kYz);
       return std::nullopt;
+    }
+    if (kind == "fixed") {
+      if (version < 13) return std::nullopt;
+      if (!shape(value, {{"kind", T::kString},
+                         {"origin", T::kArray},
+                         {"normal", T::kArray},
+                         {"x_axis", T::kArray}}))
+        return std::nullopt;
+      FixedPlane plane;
+      if (!read_vec3(value, "origin", plane.origin) ||
+          !read_vec3(value, "normal", plane.normal) ||
+          !read_vec3(value, "x_axis", plane.x_axis) ||
+          !fixed_plane_frame(plane))
+        return std::nullopt;
+      return SketchSupport::fixed_plane(plane);
     }
     if (kind == "body") {
       if (!shape(value, {{"kind", T::kString}, {"body", T::kString},
@@ -454,6 +483,26 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       !valid_part_definition(*project.part) ||
       !valid_watermark(*project.part, project.next_feature_id)) return std::nullopt;
   const auto support_text = [](const SketchSupport& support) -> std::string {
+    if (support.is_fixed()) {
+      const auto vector_text = [](const std::array<double, 3>& values)
+          -> std::optional<std::string> {
+        std::string out = "[";
+        for (std::size_t index = 0; index < 3; ++index) {
+          const auto number = number_text(values[index]);
+          if (!number) return std::nullopt;
+          if (index) out += ',';
+          out += *number;
+        }
+        out += ']';
+        return out;
+      };
+      const auto origin = vector_text(support.fixed.origin);
+      const auto normal = vector_text(support.fixed.normal);
+      const auto x_axis = vector_text(support.fixed.x_axis);
+      if (!origin || !normal || !x_axis) return {};
+      return "{\"kind\":\"fixed\",\"origin\":" + *origin +
+             ",\"normal\":" + *normal + ",\"x_axis\":" + *x_axis + "}";
+    }
     if (support.is_body()) {
       const std::pair<BodyFace, std::string_view> faces[] = {
           {BodyFace::kTop, "top"},     {BodyFace::kBottom, "bottom"},
@@ -515,6 +564,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     else if (const auto* value = std::get_if<PartWoolPrimitive>(&f.operation))
       has_rotation = has_rotation || rotated(*value);
   }
+  const bool has_fixed_plane = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        const auto* sketch = std::get_if<PartSketch>(&f.operation);
+        return sketch && sketch->support.is_fixed();
+      });
   const bool has_parameters = !project.part->parameters.empty();
   const bool has_expression = std::any_of(
       project.part->features.begin(), project.part->features.end(),
@@ -526,7 +581,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_parameters || has_expression
+      std::string(has_fixed_plane
+                      ? "13"
+                      : has_parameters || has_expression
                       ? "12"
                       : has_duplicate ? "11" : has_rotation ? "10" : has_primitive ? "9"
                                                       : has_bounded ? "8"

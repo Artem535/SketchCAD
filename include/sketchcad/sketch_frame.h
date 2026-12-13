@@ -14,6 +14,16 @@ using WorldDirection = std::array<double, 3>;
 // Fixed model datum planes. They do not depend on any body.
 enum class SketchPlane { kXy, kXz, kYz };
 
+// A planar support fixed in world space, e.g. picked from an arbitrary planar
+// face. It is not bound to a topological face: editing the body does not move
+// it (stable topological naming is a separate decision).
+struct FixedPlane {
+  WorldPoint origin{0, 0, 0};
+  WorldDirection normal{0, 0, 1};
+  WorldDirection x_axis{1, 0, 0};
+  bool operator==(const FixedPlane&) const = default;
+};
+
 // Semantic planar supports of the current solid. These are bounding-box planes,
 // not persistent names of arbitrary OCCT faces.
 enum class BodyFace { kTop, kBottom, kFront, kBack, kRight, kLeft };
@@ -41,6 +51,11 @@ bool valid_frame(const SketchFrame& frame);
 
 // Global XY is the only frame that is not persisted as a chosen plane.
 std::optional<SketchFrame> plane_frame(SketchPlane plane);
+
+// Orthonormalizes a fixed plane: n = normalize(normal),
+// u = normalize(x_axis - n*(x_axis . n)), v = n x u. Degenerate, non-finite or
+// parallel data is rejected instead of being silently corrected.
+std::optional<SketchFrame> fixed_plane_frame(const FixedPlane& plane);
 
 // Origin is the body bounding box center projected onto the named face, so a
 // profile centered on the local origin stays centered after a resize.

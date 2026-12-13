@@ -85,13 +85,19 @@ bool valid_part_definition(const PartDefinition& definition) {
     if (f.id == 0 || !ids.insert(f.id).second) return false;
     if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
       if (first) {
-        // A datum-plane base sketch; it cannot follow a solid.
-        if (!s->support.is_plane() || !plane_frame(s->support.datum))
-          return false;
+        // A datum plane or a fixed world plane; neither follows a solid.
+        const bool datum = s->support.is_plane() &&
+                           plane_frame(s->support.datum).has_value();
+        const bool fixed = s->support.is_fixed() &&
+                           fixed_plane_frame(s->support.fixed).has_value();
+        if (!datum && !fixed) return false;
       } else {
         if (s->support.is_body() && (!tip || s->support.support != tip))
           return false;
         if (s->support.is_plane() && tip) return false;
+        if (s->support.is_fixed() &&
+            !fixed_plane_frame(s->support.fixed))
+          return false;
       }
       if (check_constraints(s->sketch).status != SolveStatus::kSolved) return false;
       if (!expressions_ok(*s)) return false;
@@ -125,7 +131,10 @@ bool valid_part_definition(const PartDefinition& definition) {
     } else if (const auto* c = std::get_if<PartBoundedCut>(&f.operation)) {
       const auto it = sketches.find(c->sketch);
       if (!tip || c->body != tip || it == sketches.end() ||
-          !it->second->support.is_body() || it->second->support.support != c->body ||
+          (!it->second->support.is_body() &&
+           !it->second->support.is_fixed()) ||
+          (it->second->support.is_body() &&
+           it->second->support.support != c->body) ||
           !resolvable(c->depth) || !valid_extrusion_height(resolved(c->depth)) ||
           !profile(it->second->sketch))
         return false;
@@ -194,8 +203,10 @@ bool valid_part_definition(const PartDefinition& definition) {
                    std::get_if<PartThroughCut>(&f.operation)) {
       const auto it = sketches.find(through->sketch);
       if (!tip || through->body != tip || it == sketches.end() ||
-          !it->second->support.is_body() ||
-          it->second->support.support != through->body ||
+          (!it->second->support.is_body() &&
+           !it->second->support.is_fixed()) ||
+          (it->second->support.is_body() &&
+           it->second->support.support != through->body) ||
           !profile(it->second->sketch))
         return false;
       tip = f.id;

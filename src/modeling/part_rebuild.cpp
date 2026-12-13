@@ -527,6 +527,10 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             return fail(PartError::kUnsupportedSequence);
           frame = body_frame(result.body.bounds, sketch->support.face);
           if (!frame) return fail(PartError::kKernelFailure);
+        } else if (sketch->support.is_fixed()) {
+          // A fixed world plane may start a body or cut the current one.
+          frame = fixed_plane_frame(sketch->support.fixed);
+          if (!frame) return fail(PartError::kUnsupportedSequence);
         } else {
           // A datum-plane sketch cannot branch an existing single-body chain.
           if (result.tip != 0) return fail(PartError::kUnsupportedSequence);
@@ -735,8 +739,11 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         const auto source = sketches.find(cut->sketch);
         if (source == sketches.end() || !solids.contains(cut->body))
           return fail(PartError::kInvalidReference);
-        if (cut->body != result.tip || !source->second->support.is_body() ||
-            source->second->support.support != cut->body)
+        if (cut->body != result.tip ||
+            (!source->second->support.is_body() &&
+             !source->second->support.is_fixed()) ||
+            (source->second->support.is_body() &&
+             source->second->support.support != cut->body))
           return fail(PartError::kUnsupportedSequence);
         const auto& frame = frames.at(cut->sketch);
         const auto& bounds = result.body.bounds;
@@ -780,8 +787,11 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         const auto source = sketches.find(through.sketch);
         if (source == sketches.end() || !solids.contains(through.body))
           return fail(PartError::kInvalidReference);
-        if (through.body != result.tip || !source->second->support.is_body() ||
-            source->second->support.support != through.body)
+        if (through.body != result.tip ||
+            (!source->second->support.is_body() &&
+             !source->second->support.is_fixed()) ||
+            (source->second->support.is_body() &&
+             source->second->support.support != through.body))
           return fail(PartError::kUnsupportedSequence);
         const auto unit = extrude(source->second->sketch, 1);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))

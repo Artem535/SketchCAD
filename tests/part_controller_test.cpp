@@ -72,6 +72,42 @@ class PartControllerTest : public QObject {
     QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
     QVERIFY(!part.remove_parameter(QStringLiteral("h")));
   }
+  void fixed_plane_sketch_cuts_the_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    sketch.set_auto_dimensions(false);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(10));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - 10000.0) < 1e-3);
+    QVERIFY(part.add_fixed_plane_sketch(
+        QVariantList{35.0, 20.0, 10.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0}));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-5, -5), sketch.screen_of(5, 5)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto top = part.active_sketch();
+    QVERIFY(part.begin_cut_depth(top, 2));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - 9800.0) < 1e-2);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - 10000.0) < 1e-3);
+  }
+  void rejects_invalid_fixed_planes() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    QVERIFY(!part.add_fixed_plane_sketch(QVariantList{1.0, 2.0, 3.0}));
+    QVERIFY(!part.add_fixed_plane_sketch(
+        QVariantList{0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0}));
+    QVERIFY(!part.add_fixed_plane_sketch(
+        QVariantList{0.0, 0.0, 10.0, 0.0, 0.0, 1.0, 0.0, 0.0, 2.0}));
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);

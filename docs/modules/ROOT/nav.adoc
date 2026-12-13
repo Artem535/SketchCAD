@@ -61,6 +61,7 @@
 ** xref:part-primitives.adoc[Solid primitives and booleans]
 ** xref:part-parameters.adoc[Named parameters and formulas]
 ** xref:dimension-parameters.adoc[Parameter-driven sketch dimensions]
+** xref:arbitrary-plane.adoc[Sketch on an arbitrary plane]
 ** xref:script-model.adoc[OpenSCAD-subset script import]
 ** xref:workspace-plan.adoc[Workspace, planes and multi-body plan]
 ** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]

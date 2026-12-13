@@ -17,6 +17,11 @@
 #include <Aspect_GridParams.hxx>
 #include <Aspect_NeutralWindow.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <Geom_Plane.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Pln.hxx>
 #include <BRep_Tool.hxx>
 #include <Graphic3d_CView.hxx>
 #include <gp_Ax3.hxx>
@@ -172,6 +177,10 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
           case K::kPick:
             pick_at(std::lround(cmd.x * dpr_), std::lround(cmd.y * dpr_));
             break;
+          case K::kPickFace:
+            pick_face_at(std::lround(cmd.x * dpr_),
+                         std::lround(cmd.y * dpr_));
+            break;
           case K::kPickReference: {
             const auto edge = sketchcad::resolve_straight_edge(shape_, cmd.reference);
             if (!edge) {
@@ -205,18 +214,75 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       if (pick_ready_) {
         pick_ready_ = false;
         const bool detected = pick_detected_;
-        const auto reference = pick_reference_;
-        QMetaObject::invokeMethod(QCoreApplication::instance(),
-                                  [owner, detected, reference] {
-                                    if (owner)
-                                      owner->report_edge_pick(detected, reference);
-                                  },
-                                  Qt::QueuedConnection);
+        if (pick_face_pending_) {
+          pick_face_pending_ = false;
+          const auto plane = pick_plane_;
+          QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                    [owner, detected, plane] {
+                                      if (owner)
+                                        owner->report_face_pick(detected,
+                                                                plane);
+                                    },
+                                    Qt::QueuedConnection);
+        } else {
+          const auto reference = pick_reference_;
+          QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                    [owner, detected, reference] {
+                                      if (owner)
+                                        owner->report_edge_pick(detected,
+                                                                reference);
+                                    },
+                                    Qt::QueuedConnection);
+        }
       }
     }
   }
 
  private:
+  void pick_face_at(int x, int y) {
+    pick_detected_ = false;
+    pick_plane_.reset();
+    pick_face_pending_ = true;
+    if (shape_.IsNull()) {
+      pick_ready_ = true;
+      return;
+    }
+    context_->Deactivate(object_, 0);
+    context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+    face_picking_ = true;
+    pick_at(x, y);
+    face_picking_ = false;
+    context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+    context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
+  }
+
+  // World plane of a planar face: origin from the tap ray, outward normal
+  // (flipped for reversed faces) and the surface x axis.
+  std::optional<std::array<double, 9>> face_plane(const TopoDS_Face& face,
+                                                  int x, int y) {
+    TopLoc_Location location;
+    const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+    const Handle(Geom_Plane) geom_plane = Handle(Geom_Plane)::DownCast(surface);
+    if (geom_plane.IsNull()) return std::nullopt;
+    const gp_Pln plane =
+        geom_plane->Pln().Transformed(location.Transformation());
+    gp_Dir normal = plane.Axis().Direction();
+    if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+    const gp_Dir x_axis = plane.XAxis().Direction();
+    double px = 0, py = 0, pz = 0, dx = 0, dy = 0, dz = 0;
+    view_->ConvertWithProj(x, y, px, py, pz, dx, dy, dz);
+    const gp_Pnt point(px, py, pz);
+    const gp_Vec direction(dx, dy, dz);
+    const double denominator = direction.Dot(gp_Vec(normal));
+    if (std::abs(denominator) < 1e-9) return std::nullopt;
+    const double t =
+        gp_Vec(point, plane.Location()).Dot(gp_Vec(normal)) / denominator;
+    const gp_Pnt origin = point.Translated(direction * t);
+    return std::array<double, 9>{origin.X(), origin.Y(), origin.Z(),
+                                 normal.X(), normal.Y(), normal.Z(),
+                                 x_axis.X(), x_axis.Y(), x_axis.Z()};
+  }
+
   // Edge picking uses the OCCT selector, so occlusion and pixel tolerance come
   // from the same view that draws the body. Detected sub-shapes are converted
   // to the durable normalized references used by fillet_edges.
@@ -236,8 +302,12 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
     if (context_->HasSelectedShape()) {
       pick_detected_ = true;
       const TopoDS_Shape detected = context_->SelectedShape();
-      if (detected.ShapeType() == TopAbs_EDGE)
+      if (face_picking_) {
+        if (detected.ShapeType() == TopAbs_FACE)
+          pick_plane_ = face_plane(TopoDS::Face(detected), x, y);
+      } else if (detected.ShapeType() == TopAbs_EDGE) {
         pick_reference_ = sketchcad::describe_straight_edge(shape_, detected);
+      }
     }
     context_->ClearSelected(false);
     pick_ready_ = true;
@@ -352,7 +422,10 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   bool selection_dirty_ = false;
   bool pick_ready_ = false;
   bool pick_detected_ = false;
+  bool pick_face_pending_ = false;
+  bool face_picking_ = false;
   std::optional<sketchcad::EdgeReference> pick_reference_;
+  std::optional<std::array<double, 9>> pick_plane_;
 };
 
 QQuickFramebufferObject::Renderer* CadView::createRenderer() const {

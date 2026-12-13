@@ -23,6 +23,9 @@ Rectangle {
     property string aiImagePath: ""
     property string aiImageHint: ""
     property string edgeHint: ""
+    // Arbitrary-plane pick mode: the next tap resolves a planar face.
+    property bool pickingPlane: false
+    property string planeHint: ""
     property var theme: null
     Timer {
         id: edgeHintTimer
@@ -85,8 +88,10 @@ Rectangle {
                 previous = Qt.point(mouse.x, mouse.y)
             }
             onReleased: (mouse) => {
-                if (!dragged && mouse.button === Qt.LeftButton && !part.previewing)
-                    cad.pick_edge(mouse.x, mouse.y)
+                if (dragged || mouse.button !== Qt.LeftButton || part.previewing)
+                    return
+                if (pane.pickingPlane) cad.pick_face(mouse.x, mouse.y)
+                else cad.pick_edge(mouse.x, mouse.y)
             }
             onWheel: (wheel) => {
                 cad.zoom(Math.max(.1, Math.min(10, Math.pow(1.0015, wheel.angleDelta.y))))
@@ -217,6 +222,17 @@ Rectangle {
                     const value = supportSelection.model[supportSelection.currentIndex].value
                     if (part.has_extrusion ? part.add_body_sketch(value) : part.add_base_sketch(value))
                         pane.exitToSketch(false)
+                }
+            }
+            PartToolButton {
+                objectName: "pickPlane"
+                iconName: "select"
+                visible: part.has_extrusion && !part.previewing
+                text: qsTr("Плоскость")
+                Layout.preferredWidth: 64
+                onClicked: {
+                    pane.pickingPlane = true
+                    pane.planeHint = qsTr("Коснитесь плоской грани в 3D")
                 }
             }
             PartToolButton {
@@ -377,6 +393,16 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             onClicked: part.clear_edges()
+        }
+        Label {
+            objectName: "planeHint"
+            visible: pane.planeHint.length > 0
+            text: pane.planeHint
+            color: pane.mutedC
+            font.pixelSize: 12
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
         }
         Label {
             objectName: "edgeHint"
@@ -1073,6 +1099,18 @@ Rectangle {
         }
         function onEdge_pick_missed() {
             pane.edgeHint = ""
+        }
+        function onFace_picked(plane) {
+            if (!pane.pickingPlane) return
+            pane.pickingPlane = false
+            pane.planeHint = ""
+            if (part.add_fixed_plane_sketch(plane)) pane.exitToSketch(false)
+        }
+        function onFace_pick_unsupported() {
+            pane.planeHint = qsTr("Нужна плоская грань: выберите плоскость, а не скругление.")
+        }
+        function onFace_pick_missed() {
+            pane.planeHint = qsTr("Грань не выбрана. Коснитесь плоской грани.")
         }
     }
     Connections {

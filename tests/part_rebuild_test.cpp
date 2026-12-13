@@ -540,5 +540,72 @@ TEST(PartRebuild, WidthDimensionFromParameterRebuildsVolume) {
   EXPECT_NEAR(std::get<PartBuild>(second).body.volume, 80 * 40 * 10, 1e-4);
 }
 
+
+TEST(PartRebuild, FixedPlaneCanStartABody) {
+  Sketch rectangle;
+  ASSERT_TRUE(rectangle.create_rectangle({-10, -10}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{rectangle, SketchSupport::fixed_plane(
+                                    FixedPlane{{0, 0, 20},
+                                               {0, 0, 1},
+                                               {1, 0, 0}})}},
+       {2, PartExtrusion{1, 10}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.volume, 4000.0, 1e-6);
+  EXPECT_NEAR(body.bounds[2], 20.0, 1e-4);
+  EXPECT_NEAR(body.bounds[5], 30.0, 1e-4);
+}
+
+TEST(PartRebuild, FixedPlaneCutsTheCurrentBody) {
+  Sketch pocket;
+  ASSERT_TRUE(pocket.create_rectangle({-5, -5}, 10, 10));
+  PartDefinition part{
+      {{1, PartBoxPrimitive{0, {10, 10, 5}, {10, 10, 5}}},
+       {2, PartSketch{pocket, SketchSupport::fixed_plane(
+                                   FixedPlane{{10, 10, 10},
+                                              {0, 0, 1},
+                                              {1, 0, 0}})}},
+       {3, PartBoundedCut{2, 1, 2}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume, 4000.0 - 200.0, 1e-3);
+}
+
+TEST(PartRebuild, FixedPlaneThroughCutGoesThroughTheBody) {
+  Sketch hole;
+  const auto center = hole.create_point({0, 0});
+  ASSERT_TRUE(center);
+  ASSERT_TRUE(hole.create_circle(*center, 2));
+  PartDefinition part{
+      {{1, PartBoxPrimitive{0, {10, 10, 5}, {10, 10, 5}}},
+       {2, PartSketch{hole, SketchSupport::fixed_plane(
+                                FixedPlane{{10, 10, 10},
+                                           {0, 0, 1},
+                                           {1, 0, 0}})}},
+       {3, PartThroughCut{2, 1}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const double removed = 3.14159265358979323846 * 4 * 10;
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume, 4000.0 - removed, 1e-2);
+}
+
+TEST(PartRebuild, FixedPlaneExtrusionAfterABodyIsRejected) {
+  Sketch rectangle;
+  ASSERT_TRUE(rectangle.create_rectangle({-5, -5}, 10, 10));
+  PartDefinition part{
+      {{1, PartBoxPrimitive{0, {10, 10, 5}, {10, 10, 5}}},
+       {2, PartSketch{rectangle, SketchSupport::fixed_plane(
+                                     FixedPlane{{0, 0, 10},
+                                                {0, 0, 1},
+                                                {1, 0, 0}})}},
+       {3, PartExtrusion{2, 5}}}};
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
 }  // namespace
 }  // namespace sketchcad

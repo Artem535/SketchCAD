@@ -72,6 +72,38 @@ std::optional<SketchFrame> plane_frame(SketchPlane plane) {
   return frame;
 }
 
+std::optional<SketchFrame> fixed_plane_frame(const FixedPlane& plane) {
+  const auto finite = [](const WorldDirection& v) {
+    return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]);
+  };
+  if (!finite(plane.origin) || !finite(plane.normal) || !finite(plane.x_axis))
+    return std::nullopt;
+  const auto length = [](const WorldDirection& v) {
+    return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+  };
+  const double normal_length = length(plane.normal);
+  if (normal_length < 1e-9) return std::nullopt;
+  SketchFrame frame;
+  frame.origin = plane.origin;
+  frame.normal = {plane.normal[0] / normal_length,
+                  plane.normal[1] / normal_length,
+                  plane.normal[2] / normal_length};
+  const double projection = plane.x_axis[0] * frame.normal[0] +
+                            plane.x_axis[1] * frame.normal[1] +
+                            plane.x_axis[2] * frame.normal[2];
+  WorldDirection u{plane.x_axis[0] - frame.normal[0] * projection,
+                   plane.x_axis[1] - frame.normal[1] * projection,
+                   plane.x_axis[2] - frame.normal[2] * projection};
+  const double u_length = length(u);
+  if (u_length < 1e-9) return std::nullopt;
+  frame.u = {u[0] / u_length, u[1] / u_length, u[2] / u_length};
+  frame.v = {frame.normal[1] * frame.u[2] - frame.normal[2] * frame.u[1],
+             frame.normal[2] * frame.u[0] - frame.normal[0] * frame.u[2],
+             frame.normal[0] * frame.u[1] - frame.normal[1] * frame.u[0]};
+  if (!valid_frame(frame)) return std::nullopt;
+  return frame;
+}
+
 std::optional<SketchFrame> body_frame(const std::array<double, 6>& bounds,
                                       BodyFace face) {
   if (!valid_bounds(bounds)) return std::nullopt;

@@ -53,6 +53,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_top_sketch();
   Q_INVOKABLE bool add_base_sketch(const QString& plane);
   Q_INVOKABLE bool add_body_sketch(const QString& face);
+  // Creates a sketch on a world plane reported by CadView::face_picked.
+  Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool edit_sketch(const QString& id);
   Q_INVOKABLE bool begin_cut(const QString& id);
   Q_INVOKABLE bool begin_cut_depth(const QString& id, const QVariant& depth);

@@ -113,5 +113,30 @@ TEST(SketchFrame, RejectsNonFiniteOriginsAndSweeps) {
                             .normal = {0, 0, -1}}));
 }
 
+
+TEST(SketchFrame, FixedPlaneOrthonormalizesAndRejectsDegenerateData) {
+  const auto frame = fixed_plane_frame(
+      FixedPlane{{10, 0, 10}, {0, 0, 2}, {1, 0, 0}});
+  ASSERT_TRUE(frame);
+  EXPECT_EQ(frame->origin, (WorldPoint{10, 0, 10}));
+  EXPECT_NEAR(frame->normal[2], 1, 1e-12);
+  EXPECT_NEAR(frame->u[0], 1, 1e-12);
+  EXPECT_TRUE(valid_frame(*frame));
+
+  // A skewed x_axis is projected into the plane, not normalized as is.
+  const auto skew = fixed_plane_frame(
+      FixedPlane{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}});
+  ASSERT_TRUE(skew);
+  EXPECT_NEAR(skew->u[0] * skew->normal[0] + skew->u[1] * skew->normal[1] +
+                  skew->u[2] * skew->normal[2],
+              0, 1e-12);
+
+  EXPECT_FALSE(fixed_plane_frame(FixedPlane{{0, 0, 0}, {0, 0, 0}, {1, 0, 0}}));
+  EXPECT_FALSE(
+      fixed_plane_frame(FixedPlane{{0, 0, 0}, {0, 0, 1}, {0, 0, 2}}));
+  EXPECT_FALSE(fixed_plane_frame(
+      FixedPlane{{std::nan(""), 0, 0}, {0, 0, 1}, {1, 0, 0}}));
+}
+
 }  // namespace
 }  // namespace sketchcad

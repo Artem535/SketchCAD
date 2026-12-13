@@ -165,6 +165,15 @@ xref:ai-parameters.adoc[]. Проверки: Release+Qt+OCCT 477/477
 (`build/export-core-ctest.log`), Debug/Werror (`build/export-werror.log`).
 План следующих фаз: xref:workspace-plan.adoc[].
 
+13 декабря добавлена произвольная фиксированная плоскость эскиза (#114):
+`SketchSupport::kFixed`, `fixed_plane_frame` с детерминированной
+ортонормировкой, базовое выдавливание и вырезы с fixed-плоскости, формат
+детали v13, выбор плоской грани в 3D (AIS FACE) и кнопка «Плоскость» в
+Part-режиме. Плоскость не следует за телом (stable naming — отдельно).
+Проверки: 503/503 (`build/plane-final-ctest.log`), core-only 408/408
+(`build/plane-core-ctest.log`), Debug/Werror (`build/plane-werror.log`).
+Автоматического GL-теста выбора грани нет — нужна ручная проверка.
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),
