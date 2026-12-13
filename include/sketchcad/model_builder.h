@@ -313,6 +313,8 @@ class ModelSession {
   PartDefinition part_;
   FeatureId next_id_ = 1;
   FeatureId tip_ = 0;
+  // True once a tool changed the seeded/current definition in this run.
+  bool touched_ = false;
   std::map<std::string, FeatureId> names_;
   std::map<FeatureId, std::string> names_by_id_;
   TraceProvider trace_provider_;

@@ -335,5 +335,21 @@ TEST(ModelBuilder, ReviseNeedsAnExistingPart) {
   EXPECT_TRUE(session.definition().features.empty());
 }
 
+
+TEST(ModelBuilder, ScriptImportReplacesASeededPart) {
+  ModelSession first;
+  ASSERT_TRUE(first.apply(ScriptImportTool{"cube([10,10,10]);", 0}).ok);
+  ModelSession chat;
+  chat.seed(first.definition());
+  const auto replaced =
+      chat.apply(ScriptImportTool{"cube([20,20,20]);", 0});
+  ASSERT_TRUE(replaced.ok) << replaced.error;
+  ASSERT_EQ(chat.definition().features.size(), std::size_t(1));
+  const auto* script =
+      std::get_if<PartScriptBody>(&chat.definition().features.front().operation);
+  ASSERT_TRUE(script);
+  EXPECT_EQ(script->script, "cube([20,20,20]);");
+}
+
 }  // namespace
 }  // namespace sketchcad

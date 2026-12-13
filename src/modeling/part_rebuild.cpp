@@ -549,8 +549,15 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         }
         const auto& build = cached->second;
         if (script->solid < 0 ||
-            static_cast<std::size_t>(script->solid) >= build.solids.size())
-          return fail(PartError::kInvalidScript);
+            static_cast<std::size_t>(script->solid) >= build.solids.size()) {
+          const std::string message =
+              "script produces " + std::to_string(build.solids.size()) +
+              " solid(s), but solid/count " +
+              std::to_string(script->solid + 1) + " was requested";
+          return PartFailure{feature.id, PartError::kInvalidScript,
+                             std::nullopt, std::nullopt,
+                             ScriptFailure{0, message}};
+        }
         auto candidate = inspect_solid(
             build.solids[static_cast<std::size_t>(script->solid)]);
         if (!candidate) return fail(PartError::kInvalidSolid);

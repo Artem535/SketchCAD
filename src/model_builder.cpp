@@ -187,6 +187,7 @@ void ModelSession::seed(const PartDefinition& definition) {
   names_by_id_.clear();
   next_id_ = 1;
   tip_ = 0;
+  touched_ = false;
   for (const auto& feature : part_.features) {
     if (feature.id == std::numeric_limits<FeatureId>::max()) {
       next_id_ = 0;
@@ -213,15 +214,18 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
   const auto backup_by_id = names_by_id_;
   const auto backup_tip = tip_;
   const auto backup_next = next_id_;
+  const bool backup_touched = touched_;
   const auto fail = [&](std::string error) {
     part_ = backup_part;
     names_ = backup_names;
     names_by_id_ = backup_by_id;
     tip_ = backup_tip;
     next_id_ = backup_next;
+    touched_ = backup_touched;
     return ToolResult{false, std::move(error), {}, std::nullopt};
   };
   const auto finish = [&](FeatureId id, std::string name) {
+    touched_ = true;
     return ToolResult{true, {}, std::move(name), id};
   };
 
@@ -229,10 +233,8 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
       [&](const auto& value) -> ToolResult {
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, ScriptImportTool>) {
-          if (!part_.features.empty() || tip_ != 0)
+          if (touched_)
             return fail("script_import must be the first tool call");
-          if (value.script.empty() || value.script.size() > kScriptMaxBytes)
-            return fail("script is empty or too large");
           if (value.all) {
             if (value.count < 1 || value.count > 64)
               return fail("script count must be between 1 and 64");
@@ -243,23 +245,28 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (const auto* error = std::get_if<ScriptFailure>(&parsed))
             return fail(error->message);
           const int solids = value.all ? value.count : 1;
+          PartDefinition candidate;
+          candidate.parameters = part_.parameters;
+          names_.clear();
+          names_by_id_.clear();
           FeatureId last_id = 0;
           std::string last_name;
           for (int index = 0; index < solids; ++index) {
             const auto id = allocate();
             if (!id) return fail("feature id exhausted");
             const auto name = auto_name("S");
-            part_.features.push_back(
+            candidate.features.push_back(
                 {*id, PartScriptBody{value.script,
                                      value.all ? index : value.solid}});
             names_[name] = *id;
             names_by_id_[*id] = name;
-            tip_ = *id;
             last_id = *id;
             last_name = name;
           }
-          if (!valid_part_definition(part_))
+          if (!valid_part_definition(candidate))
             return fail("invalid script body");
+          part_ = std::move(candidate);
+          tip_ = last_id;
           return finish(last_id, last_name);
         } else if constexpr (std::is_same_v<T, ScriptReviseTool>) {
           if (part_.features.empty())
@@ -527,6 +534,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (!candidate.features.empty() && !valid_part_definition(candidate))
             return fail("parameter makes the part invalid");
           part_ = std::move(candidate);
+          touched_ = true;
           return ToolResult{true, {}, "parameter " + value.name, std::nullopt};
         } else if constexpr (std::is_same_v<T, AddBoxTool>) {
           if (!tip_ && value.cut) return fail("cut needs a body");

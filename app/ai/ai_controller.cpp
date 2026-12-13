@@ -43,6 +43,8 @@ sketchcad::GeometryCheck check_geometry(
   std::string message =
       "geometry rebuild failed at feature " + std::to_string(failure.feature) +
       " (reason " + std::to_string(static_cast<int>(failure.reason)) + ")";
+  if (failure.script_error)
+    message += ": " + failure.script_error->message;
   if (failure.reason == sketchcad::PartError::kIneffectiveCut)
     message +=
         ": the cut profile removed no material because it does not intersect "
@@ -254,6 +256,7 @@ void AiController::run(const QString& goal, const QString& image_path) {
 
 void AiController::progress(quint64 generation, const QString& line) {
   if (generation != generation_) return;
+  qWarning().noquote() << "AI step:" << line;
   steps_ << line;
   if (!status_.isEmpty())
     status_ = line;
@@ -280,9 +283,13 @@ void AiController::finished(quint64 generation, AiBuildResult result) {
     if (error_.isEmpty()) error_ = QStringLiteral("AI build failed");
     qWarning().noquote() << "AI build failed:" << error_;
     status_ = QStringLiteral("Сборка не удалась");
+    QString detail = QStringLiteral("Ошибка: ") + error_;
+    if (steps_.size() > 0) {
+      detail += QStringLiteral("\n\nПоследние шаги:\n");
+      detail += steps_.mid(qMax(0, steps_.size() - 3)).join(QStringLiteral("\n"));
+    }
     conversation_.append(
-        QVariantMap{{"role", QStringLiteral("assistant")},
-                    {"text", QStringLiteral("Ошибка: ") + error_}});
+        QVariantMap{{"role", QStringLiteral("assistant")}, {"text", detail}});
     emit changed();
     return;
   }
