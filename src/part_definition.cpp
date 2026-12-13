@@ -105,7 +105,8 @@ bool valid_part_definition(const PartDefinition& definition) {
       sketches.emplace(f.id, s);
       tip_duplicable = false;
     } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
-      if (!first || script->solid < 0) return false;
+      // Each script body starts an independent multi-body chain (ADR-0007).
+      if (script->solid < 0) return false;
       if (!std::holds_alternative<ScriptProgram>(parse_script(script->script)))
         return false;
       tip = f.id;

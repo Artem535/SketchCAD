@@ -160,6 +160,17 @@ Dialog {
                 onModelChanged: currentIndex = 0
             }
             Button {
+                objectName: "importScriptAll"
+                text: qsTr("Всё в рабочую область")
+                enabled: dialog.controller.built && dialog.controller.solids > 1
+                onClicked: {
+                    if (part.import_script_all(codeArea.text, dialog.controller.solids)) {
+                        dialog.close()
+                        if (dialog.appWindow) dialog.appWindow.enterPartMode()
+                    }
+                }
+            }
+            Button {
                 objectName: "importScriptBody"
                 text: qsTr("В рабочую область")
                 enabled: dialog.controller.built

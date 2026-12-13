@@ -882,6 +882,47 @@ bool PartController::import_script_body(const QString& script, int solid) {
   return true;
 }
 
+bool PartController::import_script_all(const QString& script, int solids) {
+  const std::string text = script.toStdString();
+  if (text.empty() || text.size() > sketchcad::kScriptMaxBytes) {
+    error_ = tr("Скрипт пуст или больше 256 КиБ.");
+    emit changed();
+    return false;
+  }
+  if (solids <= 0 || solids > 64) {
+    error_ = tr("В скрипте нет тел для импорта.");
+    emit changed();
+    return false;
+  }
+  const auto parsed = sketchcad::parse_script(text);
+  if (const auto* failure = std::get_if<sketchcad::ScriptFailure>(&parsed)) {
+    error_ = tr("Скрипт: %1").arg(
+        QString::fromStdString(failure->message));
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  sketchcad::PartDefinition candidate;
+  for (int index = 0; index < solids; ++index) {
+    const auto id = document_.allocate_feature_id();
+    if (!id) {
+      error_ = tr("Не удалось выделить идентификатор построения.");
+      emit changed();
+      return false;
+    }
+    candidate.features.push_back(
+        {*id, sketchcad::PartScriptBody{text, index}});
+  }
+  if (!build(candidate)) return false;
+  if (!document_.set_part(std::move(candidate), "Import script layout"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  return true;
+}
+
 bool PartController::export_stl(const QString& path) { return export_shape(path, false); }
 
 bool PartController::export_step(const QString& path) { return export_shape(path, true); }
@@ -1024,6 +1065,9 @@ QVariantList PartController::features() const {
       kind = "extrusion";
       title = tr("Выдавливание · %1 мм")
                   .arg(length_text(e->height, parameter_values));
+    } else if (const auto* script = std::get_if<sketchcad::PartScriptBody>(&f.operation)) {
+      kind = "script";
+      title = tr("Тело из скрипта · №%1").arg(script->solid + 1);
     } else if (const auto* fillet = std::get_if<sketchcad::PartFilletAllEdges>(&f.operation)) {
       kind = "fillet";
       title = tr("Скругление · R%1 мм").arg(fillet->radius);

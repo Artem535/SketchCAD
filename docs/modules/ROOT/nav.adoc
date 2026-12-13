@@ -23,6 +23,7 @@
 ** xref:adr-0003-dof-diagnostics.adoc[ADR-0003: DOF diagnostics]
 ** xref:adr-0004-dimension-style.adoc[ADR-0004: Dimension style]
 ** xref:adr-0006-script-body.adoc[ADR-0006: Script body import]
+** xref:adr-0007-multi-body.adoc[ADR-0007: Multi-body parts]
 * Prototype and development
 ** xref:prototype.adoc[Prototype specification]
 ** xref:implementation-plan.adoc[Implementation plan]
@@ -65,6 +66,7 @@
 ** xref:arbitrary-plane.adoc[Sketch on an arbitrary plane]
 ** xref:script-model.adoc[OpenSCAD-subset script import]
 ** xref:script-import.adoc[Import a script body into the workspace]
+** xref:multi-body.adoc[Multi-body parts]
 ** xref:workspace-plan.adoc[Workspace, planes and multi-body plan]
 ** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]
 

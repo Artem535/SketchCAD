@@ -529,28 +529,26 @@ class PartWorkflowQmlTest : public QObject {
     auto* code = window->findChild<QObject*>("scriptCode");
     QVERIFY(code);
     code->setProperty("text", QStringLiteral(R"(
-difference() {
-    cube([10, 10, 10]);
-    translate([5, 5, 5]) cube([10, 10, 10]);
-}
+cube([10, 10, 10]);
+translate([20, 0, 0]) cube([5, 5, 5]);
 )"));
     auto* build = window->findChild<QObject*>("buildScript");
     QVERIFY(build);
     QVERIFY(QMetaObject::invokeMethod(build, "clicked"));
-    QTRY_COMPARE(script.solids(), 1);
-    QVERIFY(std::abs(script.volume() - 875.0) < 1e-3);
+    QTRY_COMPARE(script.solids(), 2);
+    QVERIFY(std::abs(script.volume() - 1125.0) < 1e-3);
     auto* preview = window->findChild<QObject*>("scriptPreview");
     QVERIFY(preview);
     QVERIFY(preview->property("visible").toBool());
     auto* status = window->findChild<QObject*>("scriptStatus");
     QVERIFY(status);
     QVERIFY(!status->property("text").toString().isEmpty());
-    auto* import = window->findChild<QObject*>("importScriptBody");
+    auto* import = window->findChild<QObject*>("importScriptAll");
     QVERIFY(import);
     QVERIFY(import->property("enabled").toBool());
     QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
     QTRY_VERIFY(part.has_body());
-    QVERIFY(std::abs(part.volume() - 875.0) < 1e-3);
+    QVERIFY(std::abs(part.volume() - 1125.0) < 1e-3);
   }
 };
 QTEST_MAIN(PartWorkflowQmlTest)

@@ -72,6 +72,28 @@ class PartControllerTest : public QObject {
     QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
     QVERIFY(!part.remove_parameter(QStringLiteral("h")));
   }
+  void imports_the_whole_script_layout() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString script = QStringLiteral(
+        "cube([10, 10, 10]);\ntranslate([20, 0, 0]) cube([5, 5, 5]);\n");
+    QVERIFY(part.import_script_all(script, 2));
+    QVERIFY(std::abs(part.volume() - 1125.0) < 1e-3);
+    QTemporaryDir dir;
+    const QString stl = dir.filePath("layout.stl");
+    QVERIFY(part.export_stl(stl));
+    QVERIFY(QFileInfo(stl).size() > 84);
+    const QString step = dir.filePath("layout.step");
+    QVERIFY(part.export_step(step));
+    QFile step_file(step);
+    QVERIFY(step_file.open(QIODevice::ReadOnly));
+    QCOMPARE(step_file.readLine().trimmed(), QByteArray("ISO-10303-21;"));
+    step_file.close();
+    QVERIFY(sketch.undo());
+    QVERIFY(!sketch.document().part_definition());
+    QVERIFY(!part.import_script_all(script, 0));
+    QVERIFY(!part.error().isEmpty());
+  }
   void imports_a_script_body_into_the_workspace() {
     SketchController sketch;
     PartController part(sketch);

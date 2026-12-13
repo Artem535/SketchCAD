@@ -513,25 +513,41 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   std::set<FeatureId> solids;
   PartBuild result;
   std::map<FeatureId, SketchFrame> frames;
+  std::map<std::string, ScriptBuild> script_models;
   const PartDefinition ordered = coat_last_order(definition);
   for (const auto& feature : ordered.features) {
     const auto fail = [&](PartError reason,
                           std::optional<ExtrusionError> detail = std::nullopt) {
       return PartFailure{feature.id, reason, detail};
     };
+    const auto record_body = [&](FeatureId id, bool new_chain) {
+      if (new_chain || result.bodies.empty()) {
+        result.bodies.push_back(result.body);
+        result.body_ids.push_back(id);
+      } else {
+        result.bodies.back() = result.body;
+        result.body_ids.back() = id;
+      }
+    };
     try {
       if (const auto* script = std::get_if<PartScriptBody>(&feature.operation)) {
-        if (result.tip != 0) return fail(PartError::kUnsupportedSequence);
-        const auto parsed = sketchcad::parse_script(script->script);
-        if (const auto* error = std::get_if<ScriptFailure>(&parsed))
-          return PartFailure{feature.id, PartError::kInvalidScript,
-                             std::nullopt, std::nullopt, *error};
-        const auto built = sketchcad::build_script_model(
-            std::get<ScriptProgram>(parsed));
-        if (const auto* error = std::get_if<ScriptFailure>(&built))
-          return PartFailure{feature.id, PartError::kInvalidScript,
-                             std::nullopt, std::nullopt, *error};
-        const auto& build = std::get<ScriptBuild>(built);
+        auto cached = script_models.find(script->script);
+        if (cached == script_models.end()) {
+          const auto parsed = sketchcad::parse_script(script->script);
+          if (const auto* error = std::get_if<ScriptFailure>(&parsed))
+            return PartFailure{feature.id, PartError::kInvalidScript,
+                               std::nullopt, std::nullopt, *error};
+          const auto built = sketchcad::build_script_model(
+              std::get<ScriptProgram>(parsed));
+          if (const auto* error = std::get_if<ScriptFailure>(&built))
+            return PartFailure{feature.id, PartError::kInvalidScript,
+                               std::nullopt, std::nullopt, *error};
+          cached = script_models
+                       .emplace(script->script,
+                                std::get<ScriptBuild>(std::move(built)))
+                       .first;
+        }
+        const auto& build = cached->second;
         if (script->solid < 0 ||
             static_cast<std::size_t>(script->solid) >= build.solids.size())
           return fail(PartError::kInvalidScript);
@@ -540,6 +556,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (!candidate) return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
         result.tip = feature.id;
+        record_body(feature.id, true);
         solids.insert(feature.id);
       } else if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
         std::optional<SketchFrame> frame;
@@ -586,6 +603,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kKernelFailure, *error);
         result.body = std::get<Extrusion>(std::move(placed));
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* fillet = std::get_if<PartFilletAllEdges>(&feature.operation)) {
         if (!solids.contains(fillet->body)) return fail(PartError::kInvalidReference);
@@ -605,6 +623,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* fillet = std::get_if<PartFilletEdges>(&feature.operation)) {
         if (!solids.contains(fillet->body)) return fail(PartError::kInvalidReference);
@@ -630,6 +649,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
         const bool first = result.tip == 0;
@@ -650,6 +670,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*next);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* ellipsoid =
                      std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
@@ -671,6 +692,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*next);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* cylinder =
                      std::get_if<PartCylinderPrimitive>(&feature.operation)) {
@@ -692,6 +714,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*next);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* torus =
                      std::get_if<PartTorusPrimitive>(&feature.operation)) {
@@ -713,6 +736,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*next);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* wool =
                      std::get_if<PartWoolPrimitive>(&feature.operation)) {
@@ -722,6 +746,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (!combined) return fail(PartError::kKernelFailure);
         result.body = std::move(*combined);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* mirror = std::get_if<PartMirror>(&feature.operation)) {
         if (!solids.contains(mirror->body) || mirror->body != result.tip)
@@ -737,6 +762,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (!next) return fail(PartError::kKernelFailure);
         result.body = std::move(*next);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* pattern = std::get_if<PartPattern>(&feature.operation)) {
         if (!solids.contains(pattern->body) || pattern->body != result.tip)
@@ -757,6 +783,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           }
         }
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else if (const auto* cut = std::get_if<PartBoundedCut>(&feature.operation)) {
         const auto source = sketches.find(cut->sketch);
@@ -804,6 +831,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*candidate);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       } else {
         const auto& through = std::get<PartThroughCut>(feature.operation);
@@ -840,6 +868,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*candidate);
         result.tip = feature.id;
+        record_body(feature.id, false);
         solids.insert(feature.id);
       }
     } catch (const Standard_Failure&) {
@@ -847,6 +876,24 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
     }
   }
   if (result.tip == 0) return PartFailure{0, PartError::kNoBody};
+  if (result.bodies.size() > 1) {
+    BRep_Builder builder;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    double volume = 0;
+    std::array<double, 6> bounds = result.bodies.front().bounds;
+    for (const auto& body : result.bodies) {
+      builder.Add(compound, body.shape);
+      volume += body.volume;
+      for (std::size_t index = 0; index < 3; ++index) {
+        bounds[index] = std::min(bounds[index], body.bounds[index]);
+        bounds[index + 3] = std::max(bounds[index + 3], body.bounds[index + 3]);
+      }
+    }
+    result.body.shape = compound;
+    result.body.volume = volume;
+    result.body.bounds = bounds;
+  }
   return result;
 }
 

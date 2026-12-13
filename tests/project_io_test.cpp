@@ -772,3 +772,17 @@ TEST(ProjectIo, ScriptBodyRoundTripsAtVersionFourteen) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, MultiBodyScriptRoundTripsAtVersionFifteen) {
+  const std::string script = "cube([10, 10, 10]);\n";
+  PartDefinition part{
+      {{1, PartScriptBody{script, 0}}, {2, PartScriptBody{script, 0}}}};
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":15"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

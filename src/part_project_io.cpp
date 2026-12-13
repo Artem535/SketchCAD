@@ -112,14 +112,15 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   // version 8 bounded-depth cuts, version 9 axis-aligned solid primitives,
   // version 10 primitive rotations, version 12 named parameters with
   // expression lengths (version 11 added mirror and pattern), version 13
-  // fixed world-plane sketch supports and version 14 script-base bodies.
+  // fixed world-plane sketch supports, version 14 script-base bodies and
+  // version 15 multi-body parts (more than one script body).
   const long long version =
       yyjson_is_uint(yyjson_obj_get(root, "version"))
           ? static_cast<long long>(yyjson_get_uint(yyjson_obj_get(root, "version")))
           : -1;
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
       version != 8 && version != 9 && version != 10 && version != 11 &&
-      version != 12 && version != 13 && version != 14)
+      version != 12 && version != 13 && version != 14 && version != 15)
     return invalid;
   const bool named_parameters = version >= 12;
   if (named_parameters
@@ -579,11 +580,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     else if (const auto* value = std::get_if<PartWoolPrimitive>(&f.operation))
       has_rotation = has_rotation || rotated(*value);
   }
-  const bool has_script_body = std::any_of(
-      project.part->features.begin(), project.part->features.end(),
-      [](const PartFeature& f) {
-        return std::holds_alternative<PartScriptBody>(f.operation);
-      });
+  std::size_t script_bodies = 0;
+  for (const auto& f : project.part->features)
+    if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
+  const bool has_script_body = script_bodies > 0;
+  const bool multi_body = script_bodies > 1;
   const bool has_fixed_plane = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -601,7 +602,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_script_body
+      std::string(multi_body
+                      ? "15"
+                      : has_script_body
                       ? "14"
                       : has_fixed_plane
                       ? "13"

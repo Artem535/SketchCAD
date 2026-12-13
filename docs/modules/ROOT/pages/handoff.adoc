@@ -180,7 +180,15 @@ Part-режиме. Плоскость не следует за телом (stabl
 работать без базового эскиза (`install_active`, `base_sketch`, `sync_active`).
 Проверки: 509/509 (`build/import-ctest.log`), core-only 410/410
 (`build/import-core-ctest.log`), Debug/Werror (`build/import-werror.log`).
-Осталась P4 — multi-body и импорт всей раскладки.
+
+13 декабря добавлен multi-body (#116, ADR-0007): независимые цепочки
+начинаются `PartScriptBody`, `PartBuild.bodies/body_ids`, компаунд с
+суммарным объёмом и объединёнными габаритами, импорт всей раскладки
+(`import_script_all`, кэш разбора скрипта), формат v15 при >1 script body,
+кнопка «Всё в рабочую область». Редактируется последняя цепочка; выбор
+произвольного тела — следующий инкремент. Проверки: 513/513
+(`build/multi-ctest.log`), core-only 411/411 (`build/multi-core-ctest.log`),
+Debug/Werror (`build/multi-werror.log`).
 
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383

@@ -66,6 +66,8 @@ class PartController : public QObject {
   // Replaces the current part with one body from an OpenSCAD-subset script
   // (ADR-0006); the script is stored in the part definition.
   Q_INVOKABLE bool import_script_body(const QString& script, int solid);
+  // Multi-body (ADR-0007): one independent chain per script solid.
+  Q_INVOKABLE bool import_script_all(const QString& script, int solids);
   Q_INVOKABLE bool remove_parameter(const QString& name);
   Q_INVOKABLE bool remove_feature(const QString& id);
   Q_INVOKABLE bool begin_preview();

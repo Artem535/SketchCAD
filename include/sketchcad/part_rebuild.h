@@ -45,7 +45,13 @@ struct PartFailure {
 };
 
 struct PartBuild {
+  // Last body of the document; when several independent chains exist this is
+  // a compound with the summed volume and union bounds (ADR-0007).
   Extrusion body;
+  // Every current body, in feature order, for multi-body inspection and
+  // per-body tests.
+  std::vector<Extrusion> bodies;
+  std::vector<FeatureId> body_ids;
   FeatureId tip = 0;
   std::map<FeatureId, std::array<double, 3>> sketch_origins;
 };

@@ -650,10 +650,61 @@ TEST(PartRebuild, ScriptBodyThenBoundedCut) {
   EXPECT_NEAR(std::get<PartBuild>(result).body.volume, 4000.0 - 200.0, 1e-3);
 }
 
-TEST(PartRebuild, ScriptBodyMustBeFirst) {
+TEST(PartRebuild, ScriptBodyStartsANewChainAfterABody) {
   PartDefinition part{
       {{1, PartBoxPrimitive{0, {5, 5, 5}, {5, 5, 5}}},
        {2, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  EXPECT_TRUE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  EXPECT_EQ(std::get<PartBuild>(result).bodies.size(), std::size_t(2));
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume, 2000.0, 1e-6);
+}
+
+
+TEST(PartRebuild, MultipleScriptBodiesAggregateIntoACompound) {
+  const std::string script =
+      "cube([10, 10, 10]);\ntranslate([20, 0, 0]) cube([5, 5, 5]);\n";
+  PartDefinition part{
+      {{1, PartScriptBody{script, 0}}, {2, PartScriptBody{script, 1}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  ASSERT_EQ(build.bodies.size(), std::size_t(2));
+  EXPECT_NEAR(build.bodies[0].volume, 1000.0, 1e-6);
+  EXPECT_NEAR(build.bodies[1].volume, 125.0, 1e-6);
+  EXPECT_NEAR(build.body.volume, 1125.0, 1e-6);
+  EXPECT_NEAR(build.body.bounds[0], 0.0, 1e-6);
+  EXPECT_NEAR(build.body.bounds[3], 25.0, 1e-6);
+}
+
+TEST(PartRebuild, LaterFeaturesOnlyChangeTheLastChain) {
+  Sketch pocket;
+  ASSERT_TRUE(pocket.create_rectangle({-5, -5}, 10, 10));
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartScriptBody{"cube([20, 20, 10]);", 0}},
+       {3, PartSketch{pocket, SketchSupport::body(2, BodyFace::kTop)}},
+       {4, PartBoundedCut{3, 2, 2}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  ASSERT_EQ(build.bodies.size(), std::size_t(2));
+  EXPECT_NEAR(build.bodies[0].volume, 1000.0, 1e-6);
+  EXPECT_NEAR(build.bodies[1].volume, 4000.0 - 200.0, 1e-3);
+  EXPECT_NEAR(build.body.volume, 1000.0 + 3800.0, 1e-3);
+}
+
+TEST(PartRebuild, MultiBodyRejectsCuttingAnEarlierChain) {
+  Sketch pocket;
+  ASSERT_TRUE(pocket.create_rectangle({-5, -5}, 10, 10));
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartScriptBody{"cube([20, 20, 10]);", 0}},
+       {3, PartSketch{pocket, SketchSupport::body(1, BodyFace::kTop)}},
+       {4, PartBoundedCut{3, 1, 2}}}};
   EXPECT_FALSE(valid_part_definition(part));
 }
 
