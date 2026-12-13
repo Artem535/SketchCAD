@@ -8,7 +8,7 @@
 // worker thread before using it in the UI; the provider itself stays Qt-free.
 class QtHttpTransport final : public sketchcad::HttpTransport {
  public:
-  explicit QtHttpTransport(int timeout_ms = 90000);
+  explicit QtHttpTransport(int timeout_ms = 300000);
 
   sketchcad::HttpResponse post(
       const std::string& url,

@@ -25,6 +25,9 @@ sketchcad::HttpResponse QtHttpTransport::post(
   timer.setSingleShot(true);
   QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
   QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+  // Streaming keeps the connection alive; any chunk restarts the idle timer.
+  QObject::connect(reply, &QNetworkReply::readyRead, &timer,
+                   [&timer, this] { timer.start(timeout_ms_); });
   timer.start(timeout_ms_);
   loop.exec();
 

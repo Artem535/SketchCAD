@@ -136,7 +136,8 @@ int main(int argc, char** argv) {
       key,
       model.empty() ? "deepseek-chat" : model,
       base_url.empty() ? "https://api.deepseek.com" : base_url,
-      qEnvironmentVariable("AI_REASONING_EFFORT", "high").toStdString()};
+      qEnvironmentVariable("AI_REASONING_EFFORT", "high").toStdString(),
+      qEnvironmentVariable("AI_STREAM", "1") != QStringLiteral("0")};
   QtHttpTransport transport;
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   LoggingProvider logging(provider);

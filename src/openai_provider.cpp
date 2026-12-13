@@ -82,6 +82,97 @@ struct ApiResponse {
   rfl::Field<"error", std::optional<ApiErrorBody>> error;
 };
 
+struct StreamFunction {
+  rfl::Field<"name", std::optional<std::string>> name;
+  rfl::Field<"arguments", std::optional<std::string>> arguments;
+};
+
+struct StreamToolCall {
+  rfl::Field<"index", std::optional<int>> index;
+  rfl::Field<"id", std::optional<std::string>> id;
+  rfl::Field<"function", std::optional<StreamFunction>> function;
+};
+
+struct StreamDelta {
+  rfl::Field<"content", std::optional<std::string>> content;
+  rfl::Field<"reasoning_content", std::optional<std::string>> reasoning_content;
+  rfl::Field<"tool_calls", std::optional<std::vector<StreamToolCall>>> tool_calls;
+};
+
+struct StreamChoice {
+  rfl::Field<"delta", std::optional<StreamDelta>> delta;
+  rfl::Field<"finish_reason", std::optional<std::string>> finish_reason;
+};
+
+struct StreamChunk {
+  rfl::Field<"choices", std::optional<std::vector<StreamChoice>>> choices;
+  rfl::Field<"error", std::optional<ApiErrorBody>> error;
+};
+
+ProviderResponse parse_stream_body(const std::string& body) {
+  struct AccumulatedCall {
+    std::string id;
+    std::string name;
+    std::string arguments;
+  };
+  ProviderResponse result;
+  std::vector<AccumulatedCall> calls;
+  std::size_t position = 0;
+  while (position < body.size()) {
+    const auto end = body.find('\n', position);
+    std::string line = body.substr(
+        position, end == std::string::npos ? std::string::npos
+                                           : end - position);
+    position = end == std::string::npos ? body.size() : end + 1;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.rfind("data:", 0) != 0) continue;
+    std::string payload = line.substr(5);
+    while (!payload.empty() && payload.front() == ' ') payload.erase(0, 1);
+    if (payload == "[DONE]") {
+      result.done = true;
+      continue;
+    }
+    if (payload.empty()) continue;
+    const auto parsed = rfl::json::read<StreamChunk>(payload);
+    if (!parsed) continue;  // providers may send keepalives
+    if (parsed->error.get() && parsed->error.get()->message.get()) {
+      result.error = "AI API error: " + *parsed->error.get()->message.get();
+      return result;
+    }
+    if (!parsed->choices.get()) continue;
+    for (const auto& choice : *parsed->choices.get()) {
+      if (choice.finish_reason.get() && *choice.finish_reason.get() == "stop")
+        result.done = true;
+      if (!choice.delta.get()) continue;
+      const auto& delta = *choice.delta.get();
+      if (delta.content.get()) result.text += *delta.content.get();
+      if (delta.reasoning_content.get())
+        result.reasoning += *delta.reasoning_content.get();
+      if (!delta.tool_calls.get()) continue;
+      for (const auto& part : *delta.tool_calls.get()) {
+        const int index = part.index.get().value_or(0);
+        if (index < 0) continue;
+        if (static_cast<std::size_t>(index) >= calls.size())
+          calls.resize(static_cast<std::size_t>(index) + 1);
+        auto& call = calls[static_cast<std::size_t>(index)];
+        if (part.id.get()) call.id = *part.id.get();
+        if (part.function.get()) {
+          if (part.function.get()->name.get())
+            call.name += *part.function.get()->name.get();
+          if (part.function.get()->arguments.get())
+            call.arguments += *part.function.get()->arguments.get();
+        }
+      }
+    }
+  }
+  for (auto& call : calls)
+    if (!call.name.empty())
+      result.calls.push_back(
+          {call.name, call.arguments, call.id});
+  if (!result.calls.empty()) result.done = false;
+  return result;
+}
+
 std::string endpoint(std::string base) {
   while (!base.empty() && base.back() == '/') base.pop_back();
   return base + "/chat/completions";
@@ -387,7 +478,7 @@ ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& reque
   if (!config_.reasoning_effort.empty())
     reasoning_effort = config_.reasoning_effort;
   const ChatRequestWire body{config_.model, chat_messages(request),
-                             std::move(tools), "auto", 0.0, false,
+                             std::move(tools), "auto", 0.0, config_.stream,
                              reasoning_effort};
   const auto encoded = rfl::json::write(body);
 
@@ -406,6 +497,8 @@ ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& reque
     return result;
   }
 
+  if (config_.stream && response.body.rfind("data:", 0) == 0)
+    return parse_stream_body(response.body);
   const auto parsed = rfl::json::read<ApiResponse>(response.body);
   if (!parsed) {
     result.error = "invalid AI response: " + parsed.error().what();

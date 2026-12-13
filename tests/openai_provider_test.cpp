@@ -191,5 +191,31 @@ TEST(OpenAiCompatibleProvider, OmitsReasoningEffortWhenDisabled) {
             std::string::npos);
 }
 
+
+TEST(OpenAiCompatibleProvider, ParsesStreamingContentReasoningAndToolCalls) {
+  FakeTransport transport;
+  transport.response = {
+      200,
+      "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"plan\"}}]}\n\n"
+      "data: {\"choices\":[{\"delta\":{\"content\":\"building\"}}]}\n\n"
+      "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"1\",\"function\":{\"name\":\"sketch_create\",\"arguments\":\"{\\\"name\\\":\\\"S1\\\"\"}}]}}]}\n\n"
+      "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\",\\\"plane\\\":\\\"xy\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n"
+      "data: [DONE]\n\n",
+      {}};
+  OpenAiCompatibleConfig config{"key", "thinking-model",
+                                "https://gateway.example/v1", "high", true};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_EQ(response.text, "building");
+  EXPECT_EQ(response.reasoning, "plan");
+  ASSERT_EQ(response.calls.size(), 1u);
+  EXPECT_EQ(response.calls[0].name, "sketch_create");
+  EXPECT_NE(response.calls[0].arguments_json.find("\"plane\":\"xy\""),
+            std::string::npos);
+  EXPECT_FALSE(response.done);
+  EXPECT_NE(transport.body.find("\"stream\":true"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad
