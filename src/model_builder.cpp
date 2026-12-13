@@ -1,5 +1,10 @@
 #include "sketchcad/model_builder.h"
 
+#include "sketchcad/sketch_import.h"
+
+#include <fstream>
+#include <iterator>
+
 #include "sketchcad/sketch_pattern.h"
 
 #include <algorithm>
@@ -131,6 +136,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kHelix: return "solid_helix";
     case ModelToolKind::kSketchPattern: return "sketch_pattern";
     case ModelToolKind::kSetClearance: return "set_clearance";
+    case ModelToolKind::kSketchImport: return "sketch_import";
   }
   return {};
 }
@@ -160,6 +166,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"solid_helix", {"radius", "pitch", "height", "width", "thickness"}},
       {"sketch_pattern", {"sketch", "count_x", "step_x", "count_y", "step_y"}},
       {"set_clearance", {"millimetres"}},
+      {"sketch_import", {"sketch", "path"}},
   };
 }
 
@@ -240,7 +247,29 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
   return std::visit(
       [&](const auto& value) -> ToolResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, SetClearanceTool>) {
+        if constexpr (std::is_same_v<T, SketchImportTool>) {
+          auto* sketch = sketch_named(value.sketch);
+          const auto id = find(value.sketch);
+          if (!sketch || !id) return fail("unknown sketch");
+          std::ifstream file(value.path, std::ios::binary);
+          if (!file) return fail("cannot open contour file");
+          std::string text((std::istreambuf_iterator<char>(file)),
+                           std::istreambuf_iterator<char>());
+          const auto format = value.format.empty()
+                                  ? (value.path.size() > 4 &&
+                                             value.path.substr(value.path.size() - 4) == ".svg"
+                                         ? "svg"
+                                         : "dxf")
+                                  : value.format;
+          const auto imported = format == "svg" ? import_svg(text)
+                                                : import_dxf(text);
+          if (const auto* message = std::get_if<std::string>(&imported))
+            return fail(*message);
+          if (!append_sketch(sketch->sketch, std::get<Sketch>(imported)))
+            return fail("cannot append contour");
+          touched_ = true;
+          return ToolResult{true, {}, value.sketch, *id};
+        } else if constexpr (std::is_same_v<T, SetClearanceTool>) {
           if (!std::isfinite(value.millimetres) || value.millimetres < 0 ||
               value.millimetres > 100)
             return fail("clearance must be between 0 and 100 mm");

@@ -3,9 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+
+#include <QFile>
+#include <QFileInfo>
 #include <utility>
 
 #include "sketchcad/dimension_parameters.h"
+#include "sketchcad/sketch_import.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/shape_export.h"
 
@@ -716,6 +720,55 @@ bool PartController::set_clearance(double millimetres) {
   if (!sketchcad::valid_part_definition(part)) return false;
   controller_.prepare_file_operation();
   if (!document_.set_part(std::move(part), "Set cut clearance")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::import_contour(const QString& id, const QString& path) {
+  clear_selection_state();
+  if (!document_.part_definition()) return false;
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly)) {
+    error_ = tr("Не удалось открыть файл.");
+    emit changed();
+    return false;
+  }
+  const std::string text = file.readAll().toStdString();
+  const auto suffix = QFileInfo(path).suffix().toLower();
+  sketchcad::ImportResult imported =
+      suffix == QStringLiteral("svg")
+          ? sketchcad::import_svg(text)
+          : sketchcad::import_dxf(text);
+  if (const auto* message = std::get_if<std::string>(&imported)) {
+    error_ = QString::fromStdString(*message);
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  const std::string requested =
+      id.isEmpty() ? active_sketch().toStdString() : id.toStdString();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (std::to_string(feature.id) != requested) continue;
+    auto* sketch = std::get_if<sketchcad::PartSketch>(&feature.operation);
+    if (!sketch) break;
+    if (!sketchcad::append_sketch(sketch->sketch,
+                                  std::get<sketchcad::Sketch>(imported))) {
+      error_ = tr("Импорт не помещается в эскиз.");
+      emit changed();
+      return false;
+    }
+    found = true;
+    break;
+  }
+  if (!found) {
+    error_ = tr("Выберите эскиз для импорта.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Import contour")) return false;
   revision_seen_.reset();
   notify_document();
   return true;

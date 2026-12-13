@@ -212,6 +212,8 @@ std::string system_prompt(const ProviderRequest& request) {
          "access, clearances.\n"
          "4. Print orientation, bridges/overhangs and the build volume.\n"
          "5. Planned script checks and how you will verify the result.\n"
+         "To import an existing SVG/DXF contour, call sketch_import with the "
+         "target sketch name, the absolute path and format svg/dxf.\n"
          "For a printed fit, call set_clearance before the cuts; it enlarges "
          "circular hole radii by the given millimetres.\n"
          "For a grid of identical holes, draw one closed profile and call "

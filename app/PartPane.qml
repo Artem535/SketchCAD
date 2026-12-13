@@ -310,6 +310,14 @@ Rectangle {
                 onClicked: patternDialog.open()
             }
             PartToolButton {
+                objectName: "importContour"
+                iconName: "script"
+                visible: pane.selectedConstruction === "sketch"
+                text: qsTr("Импорт")
+                Layout.preferredWidth: 64
+                onClicked: contourOpen.open()
+            }
+            PartToolButton {
                 objectName: "addHelix"
                 iconName: "select"
                 text: qsTr("Спираль")
@@ -1133,6 +1141,15 @@ Rectangle {
     }
 
 
+
+    FileDialog {
+        id: contourOpen
+        title: qsTr("Импорт SVG/DXF")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Контуры (*.svg *.dxf)")]
+        onAccepted: part.import_contour(pane.selectedId,
+                                        selectedFile.toString())
+    }
 
     Dialog {
         id: patternDialog

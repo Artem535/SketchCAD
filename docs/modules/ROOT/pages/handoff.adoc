@@ -211,6 +211,10 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря добавлен импорт SVG/DXF (#129): core-парсеры, «Импорт» в
+выбранный эскиз, AI `sketch_import`; проверки 561/561, core 411/411,
+Werror.
+
 14 декабря добавлен clearance (#128): глобальный зазор для круглых
 вырезов, v17, поле «Зазор», AI `set_clearance`; проверки 555/555,
 core 411/411, Werror.

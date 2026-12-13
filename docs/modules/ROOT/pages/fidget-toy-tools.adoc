@@ -16,7 +16,7 @@ https://github.com/Artem535/SketchCAD/issues/126[#126].
 |Инструмент |Что делает |Статус
 |Helix/sweep |профиль по спирали: fusilli, пружины, ручки |готово (#126)
 |Sketch pattern |линейный массив профилей: сетка отверстий |готово (#127)
-|SVG/DXF import |контуры логотипов, отверстий, надписей |T3
+|SVG/DXF import |контуры логотипов, отверстий, надписей |готово (#129)
 |Text/emboss |текст в эскиз и выдавленная/утопленная надпись |T4
 |Clearance/fit |параметр зазора для посадок паста-отверстие |готово (#128)
 |Multi-part export |корпус + пасты, цветной 3MF/STL |T6
@@ -47,8 +47,9 @@ AI tool `solid_helix`. Проверки: 548/548, core 411/411, `-Werror`.
 
 == T3. SVG/DXF import
 
-Импорт контуров в эскиз: SVG path (M/L/C/Q/Z) и DXF (LINE/ARC/CIRCLE/
-LWPOLYLINE); масштаб, единицы, выбор слоя; ошибки без изменения документа.
+Реализовано: DXF LINE/CIRCLE/ARC/LWPOLYLINE и SVG path M/L/H/V/C/Q/Z,
+circle, rect; масштаб, flip Y; импорт в выбранный эскиз через «Импорт»
+и AI `sketch_import`. Слои, transforms и SVG-дуги — позже.
 
 == T4. Text/emboss
 

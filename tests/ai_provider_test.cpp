@@ -778,6 +778,19 @@ TEST(AiProvider, ParsesAndAppliesSketchPattern) {
   EXPECT_EQ(sketch->sketch.entities().size(), std::size_t(32));
 }
 
+
+TEST(AiProvider, ParsesSketchImportTool) {
+  auto parsed = parse_tool_call(
+      "sketch_import",
+      R"({"sketch":"S1","path":"/tmp/logo.svg","format":"svg"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* tool = std::get_if<SketchImportTool>(&*parsed.tool);
+  ASSERT_TRUE(tool);
+  EXPECT_EQ(tool->sketch, "S1");
+  EXPECT_EQ(tool->path, "/tmp/logo.svg");
+  EXPECT_EQ(tool->format, "svg");
+}
+
 }  // namespace
 }  // namespace sketchcad
 
@@ -796,6 +809,8 @@ TEST(AiProvider, ParsesAndAppliesClearance) {
   ASSERT_TRUE(session.apply(*parsed.tool).ok);
   EXPECT_DOUBLE_EQ(session.definition().clearance, 0.4);
 }
+
+
 
 }  // namespace
 }  // namespace sketchcad
