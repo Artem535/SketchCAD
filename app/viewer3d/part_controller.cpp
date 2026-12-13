@@ -156,14 +156,25 @@ void PartController::refresh() {
   emit changed();
 }
 
-bool PartController::begin_fillet(double radius) {
+bool PartController::begin_fillet(double radius, const QString& body) {
   if (!has_extrusion()) return false;
   clear_selection_state();
   controller_.prepare_file_operation();
   auto part = definition();
   sketchcad::FeatureId tip = 0;
-  for (const auto& feature : part.features)
-    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation)) tip = feature.id;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
   const auto id = document_.allocate_feature_id();
   if (!tip || !id) return false;
   part.features.push_back({*id, sketchcad::PartFilletAllEdges{tip, radius}});
@@ -621,7 +632,8 @@ bool PartController::add_base_sketch(const QString& plane) {
   return true;
 }
 
-bool PartController::add_body_sketch(const QString& face) {
+bool PartController::add_body_sketch(const QString& face,
+                                     const QString& body) {
   clear_selection_state();
   if (!has_extrusion()) return false;
   std::optional<sketchcad::BodyFace> selected;
@@ -639,8 +651,21 @@ bool PartController::add_body_sketch(const QString& face) {
   controller_.prepare_file_operation();
   auto part = definition();
   sketchcad::FeatureId tip = 0;
-  for (const auto& feature : part.features)
-    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation)) tip = feature.id;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+    if (!tip) return false;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  if (!tip) return false;
   const auto id = document_.allocate_feature_id();
   if (!id) return false;
   part.features.push_back({*id, sketchcad::PartSketch{
@@ -760,15 +785,22 @@ bool PartController::begin_cut_impl(const QString& id,
   controller_.prepare_file_operation();
   auto part = definition();
   sketchcad::FeatureId tip = 0;
+  sketchcad::FeatureId sketch_body = 0;
   bool found = false;
   for (const auto& feature : part.features) {
     if (const auto* sketch = std::get_if<sketchcad::PartSketch>(&feature.operation)) {
       if (feature.id == source &&
-          (sketch->support.is_body() || sketch->support.is_fixed()))
+          (sketch->support.is_body() || sketch->support.is_fixed())) {
         found = true;
+        if (sketch->support.is_body()) sketch_body = sketch->support.support;
+      }
     } else tip = feature.id;
   }
   if (!found) return false;
+  // A body-supported sketch cuts its own body; a fixed plane cuts the last
+  // body unless a body is selected explicitly (body-selection.adoc).
+  const auto cut_body = sketch_body ? sketch_body : tip;
+  if (!cut_body) return false;
   const auto feature = document_.allocate_feature_id();
   if (!feature) return false;
   if (depth) {
@@ -779,11 +811,12 @@ bool PartController::begin_cut_impl(const QString& id,
       return false;
     }
     part.features.push_back(
-        {*feature, sketchcad::PartBoundedCut{source, tip, *length}});
+        {*feature, sketchcad::PartBoundedCut{source, cut_body, *length}});
     if (const auto resolved = resolved_value(*length, part.parameters))
       input_cut_depth_ = *resolved;
   } else {
-    part.features.push_back({*feature, sketchcad::PartThroughCut{source, tip}});
+    part.features.push_back(
+        {*feature, sketchcad::PartThroughCut{source, cut_body}});
   }
   error_.clear();
   candidate_ = build(part);

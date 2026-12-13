@@ -190,6 +190,13 @@ Part-режиме. Плоскость не следует за телом (stabl
 (`build/multi-ctest.log`), core-only 411/411 (`build/multi-core-ctest.log`),
 Debug/Werror (`build/multi-werror.log`).
 
+13 декабря добавлен выбор тела для операций (#117): валидация и пересборка
+держат tips-множество, операция с `body` заменяет любой текущий tip;
+эскиз/вырез на выбранном теле, скругление выбранного тела, consumed-ссылка —
+`kInvalidReference`. Формат не менялся (v15). Проверки: 513/513
+(`build/body-ctest.log`), core-only 411/411 (`build/body-core-ctest.log`),
+Debug/Werror (`build/body-werror.log`).
+
 Последняя проверка 5 декабря: Release 383/383
 (`build/issue89-release.log`), Debug/Werror 383/383
 (`build/issue89-werror.log`), 2D 348/348 (`build/issue89-2d.log`),

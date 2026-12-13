@@ -202,7 +202,11 @@ Rectangle {
                 visible: part.has_extrusion
                 Layout.preferredWidth: 64
                 text: qsTr("Все рёбра")
-                onClicked: { filletRadius.text = "1"; part.begin_fillet(1) }
+                onClicked: {
+                    filletRadius.text = "1"
+                    part.begin_fillet(1, pane.selectedFeature
+                        && pane.selectedFeature.kind !== "sketch" ? pane.selectedId : "")
+                }
             }
             PartToolButton {
                 objectName: "addTopSketch"
@@ -220,7 +224,9 @@ Rectangle {
                 Layout.preferredWidth: 64
                 onClicked: {
                     const value = supportSelection.model[supportSelection.currentIndex].value
-                    if (part.has_extrusion ? part.add_body_sketch(value) : part.add_base_sketch(value))
+                    const selectedBody = pane.selectedFeature
+                        && pane.selectedFeature.kind !== "sketch" ? pane.selectedId : ""
+                    if (part.has_extrusion ? part.add_body_sketch(value, selectedBody) : part.add_base_sketch(value))
                         pane.exitToSketch(false)
                 }
             }

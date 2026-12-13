@@ -258,7 +258,9 @@ TEST(PartRebuild, RejectsInvalidIdsAndReferencesTransactionally) {
   bad = good;
   bad.features.push_back({5, PartSketch{circle({15, 0}),
                                         SketchSupport::body(2, BodyFace::kTop)}});
-  expect_failure(bad, 5, PartError::kUnsupportedSequence);
+  // Body 2 was consumed by the through cut; multi-body references must point
+  // at a current tip, so this is an invalid reference rather than a sequence.
+  expect_failure(bad, 5, PartError::kInvalidReference);
   bad = good;
   std::get<PartSketch>(bad.features[2].operation).support =
       SketchSupport::plane(SketchPlane::kXy);
@@ -697,7 +699,7 @@ TEST(PartRebuild, LaterFeaturesOnlyChangeTheLastChain) {
   EXPECT_NEAR(build.body.volume, 1000.0 + 3800.0, 1e-3);
 }
 
-TEST(PartRebuild, MultiBodyRejectsCuttingAnEarlierChain) {
+TEST(PartRebuild, MultiBodyAllowsCuttingAnEarlierChain) {
   Sketch pocket;
   ASSERT_TRUE(pocket.create_rectangle({-5, -5}, 10, 10));
   PartDefinition part{
@@ -705,7 +707,19 @@ TEST(PartRebuild, MultiBodyRejectsCuttingAnEarlierChain) {
        {2, PartScriptBody{"cube([20, 20, 10]);", 0}},
        {3, PartSketch{pocket, SketchSupport::body(1, BodyFace::kTop)}},
        {4, PartBoundedCut{3, 1, 2}}}};
-  EXPECT_FALSE(valid_part_definition(part));
+  EXPECT_TRUE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  ASSERT_EQ(build.bodies.size(), std::size_t(2));
+  // Current tips are ordered by their feature: body 2 (untouched) comes before
+  // the recut body 4.
+  ASSERT_EQ(build.body_ids.size(), std::size_t(2));
+  EXPECT_EQ(build.body_ids[0], 2u);
+  EXPECT_EQ(build.body_ids[1], 4u);
+  EXPECT_NEAR(build.bodies[0].volume, 4000.0, 1e-3);
+  EXPECT_NEAR(build.bodies[1].volume, 1000.0 - 200.0, 1e-3);
 }
 
 }  // namespace

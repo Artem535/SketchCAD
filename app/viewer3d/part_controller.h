@@ -52,7 +52,8 @@ class PartController : public QObject {
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
   Q_INVOKABLE bool add_base_sketch(const QString& plane);
-  Q_INVOKABLE bool add_body_sketch(const QString& face);
+  Q_INVOKABLE bool add_body_sketch(const QString& face,
+                                   const QString& body = QString());
   // Creates a sketch on a world plane reported by CadView::face_picked.
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool edit_sketch(const QString& id);
@@ -71,7 +72,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool remove_parameter(const QString& name);
   Q_INVOKABLE bool remove_feature(const QString& id);
   Q_INVOKABLE bool begin_preview();
-  Q_INVOKABLE bool begin_fillet(double radius);
+  Q_INVOKABLE bool begin_fillet(double radius,
+                                const QString& body = QString());
   Q_INVOKABLE bool begin_fillet_edges(const QVariantList& edges);
   Q_INVOKABLE bool toggle_edge(const QVariantList& reference);
   Q_INVOKABLE void clear_edges();

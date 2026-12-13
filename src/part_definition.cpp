@@ -47,7 +47,6 @@ bool valid_part_definition(const PartDefinition& definition) {
   };
   std::set<FeatureId> ids;
   std::map<FeatureId, const PartSketch*> sketches;
-  FeatureId tip = 0;
   const auto profile = [](const Sketch& s) {
     const auto p = analyze_profiles(s);
     return p.ready_for_extrude() && p.faces.size() == 1;
@@ -80,109 +79,116 @@ bool valid_part_definition(const PartDefinition& definition) {
     const double diameter = 2 * radius;
     return std::max(diameter, height) / std::min(diameter, height) <= 40;
   };
-  bool first = true;
-  bool tip_duplicable = false;
+  // Every body is a tip of its own chain (ADR-0007). Operations may target
+  // any current tip and replace it; consuming a body removes it from tips so
+  // a later reference is rejected instead of branching the chain.
+  std::set<FeatureId> tips;
+  std::map<FeatureId, bool> duplicable;
   for (const auto& f : definition.features) {
     if (f.id == 0 || !ids.insert(f.id).second) return false;
     if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
-      if (first) {
-        // A datum plane or a fixed world plane; neither follows a solid.
-        const bool datum = s->support.is_plane() &&
-                           plane_frame(s->support.datum).has_value();
-        const bool fixed = s->support.is_fixed() &&
-                           fixed_plane_frame(s->support.fixed).has_value();
-        if (!datum && !fixed) return false;
+      if (s->support.is_body()) {
+        if (!tips.contains(s->support.support)) return false;
+      } else if (s->support.is_plane()) {
+        // A datum-plane base sketch only exists before any body.
+        if (!tips.empty() || !plane_frame(s->support.datum)) return false;
+      } else if (s->support.is_fixed()) {
+        if (!fixed_plane_frame(s->support.fixed)) return false;
       } else {
-        if (s->support.is_body() && (!tip || s->support.support != tip))
-          return false;
-        if (s->support.is_plane() && tip) return false;
-        if (s->support.is_fixed() &&
-            !fixed_plane_frame(s->support.fixed))
-          return false;
+        return false;
       }
-      if (check_constraints(s->sketch).status != SolveStatus::kSolved) return false;
+      if (check_constraints(s->sketch).status != SolveStatus::kSolved)
+        return false;
       if (!expressions_ok(*s)) return false;
       sketches.emplace(f.id, s);
-      tip_duplicable = false;
     } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
-      // Each script body starts an independent multi-body chain (ADR-0007).
       if (script->solid < 0) return false;
       if (!std::holds_alternative<ScriptProgram>(parse_script(script->script)))
         return false;
-      tip = f.id;
-      tip_duplicable = false;
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
       const auto it = sketches.find(e->sketch);
-      if (first || tip || it == sketches.end() || it->second->support.is_body() ||
+      if (!tips.empty() || it == sketches.end() ||
+          it->second->support.is_body() ||
           e->sketch != definition.features.front().id ||
-          !resolvable(e->height) || !valid_extrusion_height(resolved(e->height)) ||
+          !resolvable(e->height) ||
+          !valid_extrusion_height(resolved(e->height)) ||
           !profile(it->second->sketch))
         return false;
-      tip = f.id;
-      tip_duplicable = false;
-    } else if (const auto* fillet = std::get_if<PartFilletAllEdges>(&f.operation)) {
-      if (!tip || fillet->body != tip || !std::isfinite(fillet->radius) || fillet->radius <= 0)
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* fillet =
+                   std::get_if<PartFilletAllEdges>(&f.operation)) {
+      if (!tips.contains(fillet->body) || !std::isfinite(fillet->radius) ||
+          fillet->radius <= 0)
         return false;
-      tip = f.id;
-      tip_duplicable = false;
-    } else if (const auto* fillet = std::get_if<PartFilletEdges>(&f.operation)) {
-      // Range checks are structural because references are normalized values;
-      // exact resolution against the kernel body happens at rebuild time.
-      if (!tip || fillet->body != tip || !std::isfinite(fillet->radius) ||
+      tips.erase(fillet->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* fillet =
+                   std::get_if<PartFilletEdges>(&f.operation)) {
+      if (!tips.contains(fillet->body) || !std::isfinite(fillet->radius) ||
           fillet->radius <= 0 || fillet->edges.empty())
         return false;
       for (const auto& edge : fillet->edges)
         for (const double value : edge)
           if (!std::isfinite(value) || value < 0 || value > 1) return false;
-      tip = f.id;
-      tip_duplicable = false;
+      tips.erase(fillet->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* c = std::get_if<PartBoundedCut>(&f.operation)) {
       const auto it = sketches.find(c->sketch);
-      if (!tip || c->body != tip || it == sketches.end() ||
+      if (!tips.contains(c->body) || it == sketches.end() ||
           (!it->second->support.is_body() &&
            !it->second->support.is_fixed()) ||
           (it->second->support.is_body() &&
            it->second->support.support != c->body) ||
-          !resolvable(c->depth) || !valid_extrusion_height(resolved(c->depth)) ||
+          !resolvable(c->depth) ||
+          !valid_extrusion_height(resolved(c->depth)) ||
           !profile(it->second->sketch))
         return false;
-      tip = f.id;
-      tip_duplicable = false;
+      tips.erase(c->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {
-      if ((first ? (box->body != 0 || box->cut)
-                 : (!tip || box->body != tip)) ||
+      const bool starts = box->body == 0 && !box->cut;
+      if ((starts ? !tips.empty() : !tips.contains(box->body)) ||
           !finite3(box->center) || !positive3(box->half_extents) ||
           !proportions_ok(box->half_extents, 50) ||
           !rotation_ok(box->rotation))
         return false;
-      tip = f.id;
-      tip_duplicable = !box->cut;
+      if (!starts) tips.erase(box->body);
+      tips.insert(f.id);
+      duplicable[f.id] = !box->cut;
     } else if (const auto* ellipsoid =
                    std::get_if<PartEllipsoidPrimitive>(&f.operation)) {
-      if ((first ? (ellipsoid->body != 0 || ellipsoid->cut)
-                 : (!tip || ellipsoid->body != tip)) ||
+      const bool starts = ellipsoid->body == 0 && !ellipsoid->cut;
+      if ((starts ? !tips.empty() : !tips.contains(ellipsoid->body)) ||
           !finite3(ellipsoid->center) || !positive3(ellipsoid->radii) ||
           !proportions_ok(ellipsoid->radii, 12) ||
           !rotation_ok(ellipsoid->rotation))
         return false;
-      tip = f.id;
-      tip_duplicable = !ellipsoid->cut;
+      if (!starts) tips.erase(ellipsoid->body);
+      tips.insert(f.id);
+      duplicable[f.id] = !ellipsoid->cut;
     } else if (const auto* cylinder =
                    std::get_if<PartCylinderPrimitive>(&f.operation)) {
-      if ((first ? (cylinder->body != 0 || cylinder->cut)
-                 : (!tip || cylinder->body != tip)) ||
+      const bool starts = cylinder->body == 0 && !cylinder->cut;
+      if ((starts ? !tips.empty() : !tips.contains(cylinder->body)) ||
           !finite3(cylinder->center) ||
           !std::isfinite(cylinder->radius) || cylinder->radius <= 0 ||
           !std::isfinite(cylinder->height) || cylinder->height <= 0 ||
           !cylinder_proportions_ok(cylinder->radius, cylinder->height) ||
           !valid_axis(cylinder->axis) || !rotation_ok(cylinder->rotation))
         return false;
-      tip = f.id;
-      tip_duplicable = !cylinder->cut;
+      if (!starts) tips.erase(cylinder->body);
+      tips.insert(f.id);
+      duplicable[f.id] = !cylinder->cut;
     } else if (const auto* torus =
                    std::get_if<PartTorusPrimitive>(&f.operation)) {
-      if ((first ? (torus->body != 0 || torus->cut)
-                 : (!tip || torus->body != tip)) ||
+      const bool starts = torus->body == 0 && !torus->cut;
+      if ((starts ? !tips.empty() : !tips.contains(torus->body)) ||
           !finite3(torus->center) ||
           !std::isfinite(torus->major_radius) || torus->major_radius <= 0 ||
           !std::isfinite(torus->minor_radius) || torus->minor_radius <= 0 ||
@@ -190,60 +196,63 @@ bool valid_part_definition(const PartDefinition& definition) {
           torus->major_radius / torus->minor_radius > 8 ||
           !valid_axis(torus->axis) || !rotation_ok(torus->rotation))
         return false;
-      tip = f.id;
-      tip_duplicable = !torus->cut;
+      if (!starts) tips.erase(torus->body);
+      tips.insert(f.id);
+      duplicable[f.id] = !torus->cut;
     } else if (const auto* wool =
                    std::get_if<PartWoolPrimitive>(&f.operation)) {
-      if (first || !tip || wool->body != tip || !finite3(wool->center) ||
+      if (!tips.contains(wool->body) || !finite3(wool->center) ||
           !positive3(wool->radii) || !proportions_ok(wool->radii, 12) ||
-          !std::isfinite(wool->bump_radius) ||
-          wool->bump_radius <= 0 ||
+          !std::isfinite(wool->bump_radius) || wool->bump_radius <= 0 ||
           wool->bump_radius > std::min({wool->radii[0], wool->radii[1],
                                         wool->radii[2]}) ||
-          wool->rings < 2 || wool->rings > 32 ||
-          wool->segments < 4 || wool->segments > 64 ||
-          wool->rings * wool->segments > 256 ||
+          wool->rings < 2 || wool->rings > 32 || wool->segments < 4 ||
+          wool->segments > 64 || wool->rings * wool->segments > 256 ||
           !rotation_ok(wool->rotation))
         return false;
-      tip = f.id;
-      tip_duplicable = false;
+      tips.erase(wool->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* through =
                    std::get_if<PartThroughCut>(&f.operation)) {
       const auto it = sketches.find(through->sketch);
-      if (!tip || through->body != tip || it == sketches.end() ||
+      if (!tips.contains(through->body) || it == sketches.end() ||
           (!it->second->support.is_body() &&
            !it->second->support.is_fixed()) ||
           (it->second->support.is_body() &&
            it->second->support.support != through->body) ||
           !profile(it->second->sketch))
         return false;
-      tip = f.id;
-      tip_duplicable = false;
+      tips.erase(through->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* mirror = std::get_if<PartMirror>(&f.operation)) {
-      if (first || !tip || mirror->body != tip || !tip_duplicable ||
+      if (!tips.contains(mirror->body) || !duplicable[mirror->body] ||
           !valid_axis(mirror->axis))
         return false;
-      tip = f.id;
-      tip_duplicable = false;
+      tips.erase(mirror->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* pattern = std::get_if<PartPattern>(&f.operation)) {
       const int copies = pattern->count_x * pattern->count_y;
-      if (first || !tip || pattern->body != tip || !tip_duplicable ||
+      if (!tips.contains(pattern->body) || !duplicable[pattern->body] ||
           pattern->count_x < 1 || pattern->count_y < 1 ||
           pattern->count_x > 32 || pattern->count_y > 32 || copies < 2 ||
           copies > 64 || !std::isfinite(pattern->step_x) ||
-          !std::isfinite(pattern->step_y) || std::abs(pattern->step_x) > 1000 ||
+          !std::isfinite(pattern->step_y) ||
+          std::abs(pattern->step_x) > 1000 ||
           std::abs(pattern->step_y) > 1000 ||
           (pattern->count_x > 1 && pattern->step_x == 0) ||
           (pattern->count_y > 1 && pattern->step_y == 0))
         return false;
-      tip = f.id;
-      tip_duplicable = false;
+      tips.erase(pattern->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else {
       return false;
     }
-    first = false;
   }
-  return tip != 0 || definition.features.size() == 1;
+  return !tips.empty() || definition.features.size() == 1;
 }
 
 DimensionResolution resolve_part_dimensions(const PartDefinition& definition) {

@@ -72,6 +72,32 @@ class PartControllerTest : public QObject {
     QVERIFY(std::abs(part.volume() - 1000 * 20) < 1e-4);
     QVERIFY(!part.remove_parameter(QStringLiteral("h")));
   }
+  void cuts_a_selected_body_in_a_multi_body_part() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString script = QStringLiteral(
+        "cube([10, 10, 10]);\ntranslate([20, 0, 0]) cube([5, 5, 5]);\n");
+    QVERIFY(part.import_script_all(script, 2));
+    QVERIFY(std::abs(part.volume() - 1125.0) < 1e-3);
+    const auto rows = part.features();
+    QCOMPARE(rows.size(), 2);
+    const QString first_body = rows[0].toMap().value("id").toString();
+    QVERIFY(part.add_body_sketch(QStringLiteral("top"), first_body));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-2, -2), sketch.screen_of(2, 2)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto top = part.active_sketch();
+    QVERIFY(part.begin_cut_depth(top, 2));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - (968.0 + 125.0)) < 1e-2);
+    // The first body was consumed by the cut, so it can no longer be used.
+    QVERIFY(!part.add_body_sketch(QStringLiteral("top"), first_body));
+    QVERIFY(!part.error().isEmpty());
+    QVERIFY(sketch.undo());
+  }
   void imports_the_whole_script_layout() {
     SketchController sketch;
     PartController part(sketch);
