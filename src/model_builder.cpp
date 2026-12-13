@@ -1,5 +1,7 @@
 #include "sketchcad/model_builder.h"
 
+#include "sketchcad/sketch_pattern.h"
+
 #include <algorithm>
 
 #include "sketchcad/script_model.h"
@@ -127,6 +129,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kScriptImport: return "script_import";
     case ModelToolKind::kScriptRevise: return "script_revise";
     case ModelToolKind::kHelix: return "solid_helix";
+    case ModelToolKind::kSketchPattern: return "sketch_pattern";
   }
   return {};
 }
@@ -154,6 +157,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"script_import", {"script"}},
       {"script_revise", {"script"}},
       {"solid_helix", {"radius", "pitch", "height", "width", "thickness"}},
+      {"sketch_pattern", {"sketch", "count_x", "step_x", "count_y", "step_y"}},
   };
 }
 
@@ -234,7 +238,19 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
   return std::visit(
       [&](const auto& value) -> ToolResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, HelixTool>) {
+        if constexpr (std::is_same_v<T, SketchPatternTool>) {
+          if (value.count_x < 1 || value.count_y < 1)
+            return fail("pattern counts must be positive");
+          auto* sketch = sketch_named(value.sketch);
+          const auto id = find(value.sketch);
+          if (!sketch || !id) return fail("unknown sketch");
+          if (!pattern_linear(sketch->sketch,
+                              {value.count_x, value.count_y, value.step_x,
+                               value.step_y}))
+            return fail("invalid sketch pattern");
+          touched_ = true;
+          return ToolResult{true, {}, value.sketch, *id};
+        } else if constexpr (std::is_same_v<T, HelixTool>) {
           if (!part_.features.empty())
             return fail("solid_helix must start an empty part");
           const auto positive = [](double value) {

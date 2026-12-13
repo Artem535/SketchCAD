@@ -755,5 +755,28 @@ TEST(AiProvider, ParsesAndAppliesHelixTool) {
       session.definition().features.front().operation));
 }
 
+
+TEST(AiProvider, ParsesAndAppliesSketchPattern) {
+  auto parsed = parse_tool_call(
+      "sketch_pattern",
+      R"({"sketch":"S1","count_x":2,"step_x":20,"count_y":2,"step_y":10})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* pattern = std::get_if<SketchPatternTool>(&*parsed.tool);
+  ASSERT_TRUE(pattern);
+  EXPECT_EQ(pattern->count_x, 2);
+  EXPECT_DOUBLE_EQ(pattern->step_y, 10.0);
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{"S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session
+                  .apply(AddRectangleTool{"S1", 0, 0, 10, 5})
+                  .ok);
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  const auto* sketch = std::get_if<PartSketch>(
+      &session.definition().features.front().operation);
+  ASSERT_TRUE(sketch);
+  EXPECT_EQ(sketch->sketch.entities().size(), std::size_t(32));
+}
+
 }  // namespace
 }  // namespace sketchcad

@@ -57,6 +57,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_helix(double radius, double pitch, double height,
                              double width, double thickness,
                              bool right_handed = true);
+  Q_INVOKABLE bool pattern_sketch(const QString& id, int count_x,
+                                  double step_x, int count_y, double step_y);
   // Creates a sketch on a world plane reported by CadView::face_picked.
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool edit_sketch(const QString& id);

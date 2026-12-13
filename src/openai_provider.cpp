@@ -212,6 +212,8 @@ std::string system_prompt(const ProviderRequest& request) {
          "access, clearances.\n"
          "4. Print orientation, bridges/overhangs and the build volume.\n"
          "5. Planned script checks and how you will verify the result.\n"
+         "For a grid of identical holes, draw one closed profile and call "
+         "sketch_pattern with count_x/count_y and step_x/step_y before the cut. "
          "For a twisted ribbon (fusilli, spring, handle), call solid_helix "
          "first with radius, pitch, height, width, thickness and optional "
          "right_handed; it must start an empty part. Later cuts/fillets target "

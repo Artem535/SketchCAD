@@ -215,6 +215,14 @@ struct ScriptImportArgs {
   rfl::Field<"count", std::optional<int>> count;
 };
 
+struct SketchPatternArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"count_x", int> count_x;
+  rfl::Field<"step_x", double> step_x;
+  rfl::Field<"count_y", int> count_y;
+  rfl::Field<"step_y", double> step_y;
+};
+
 struct HelixArgs {
   rfl::Field<"radius", double> radius;
   rfl::Field<"pitch", double> pitch;
@@ -704,6 +712,15 @@ ToolParseResult parse_tool_call(std::string_view name,
       return fail(failure->message);
     return success(ScriptReviseTool{script, solid});
   }
+  if (name == "sketch_pattern") {
+    const auto args = read_args<SketchPatternArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (args->count_x.get() < 1 || args->count_y.get() < 1)
+      return fail("pattern counts must be positive");
+    return success(SketchPatternTool{
+        args->sketch.get(), args->count_x.get(), args->count_y.get(),
+        args->step_x.get(), args->step_y.get()});
+  }
   if (name == "solid_helix") {
     const auto args = read_args<HelixArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -792,6 +809,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"feature_fillet_edges", rfl::json::to_schema<FilletEdgesArgs>()},
       {"set_parameter", rfl::json::to_schema<SetParameterArgs>()},
       {"solid_helix", rfl::json::to_schema<HelixArgs>()},
+      {"sketch_pattern", rfl::json::to_schema<SketchPatternArgs>()},
       {"script_import", rfl::json::to_schema<ScriptImportArgs>()},
       {"script_revise", rfl::json::to_schema<ScriptImportArgs>()},
   };

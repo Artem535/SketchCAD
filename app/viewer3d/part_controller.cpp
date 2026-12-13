@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "sketchcad/dimension_parameters.h"
+#include "sketchcad/sketch_pattern.h"
 #include "sketchcad/shape_export.h"
 
 #include "cad_view.h"
@@ -697,6 +698,38 @@ bool PartController::add_body_sketch(const QString& face,
   revision_seen_.reset();
   notify_document();
   controller_.fit();
+  return true;
+}
+
+bool PartController::pattern_sketch(const QString& id, int count_x,
+                                    double step_x, int count_y,
+                                    double step_y) {
+  clear_selection_state();
+  bool valid = false;
+  const auto feature = id.toULongLong(&valid);
+  if (!valid || !document_.part_definition()) return false;
+  auto part = definition();
+  sketchcad::PartSketch* sketch = nullptr;
+  for (auto& item : part.features) {
+    if (item.id != feature) continue;
+    sketch = std::get_if<sketchcad::PartSketch>(&item.operation);
+    break;
+  }
+  if (!sketch) {
+    error_ = tr("Массив применяется только к эскизу.");
+    emit changed();
+    return false;
+  }
+  if (!sketchcad::pattern_linear(
+          sketch->sketch, {count_x, count_y, step_x, step_y})) {
+    error_ = tr("Некорректный массив: проверьте количество и шаг.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Sketch pattern")) return false;
+  revision_seen_.reset();
+  notify_document();
   return true;
 }
 

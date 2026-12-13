@@ -15,6 +15,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepOffsetAPI_MakePipe.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <GeomAPI_PointsToBSpline.hxx>
@@ -103,62 +104,48 @@ std::optional<Extrusion> build_helix(const PartHelixSweep& helix) {
       !(helix.width > 0) || !(helix.thickness > 0))
     return std::nullopt;
   const double turns = helix.height / helix.pitch;
-  const int segments =
-      std::max(32, static_cast<int>(std::ceil(turns * 48.0)) + 1);
-  NCollection_Array1<gp_Pnt> points(1, segments);
+  const int sections =
+      std::max(16, static_cast<int>(std::ceil(turns * 48.0)) + 1);
   const double sign = helix.right_handed ? 1.0 : -1.0;
-  for (int index = 0; index < segments; ++index) {
-    const double t = turns * static_cast<double>(index) /
-                     static_cast<double>(segments - 1);
-    const double angle = 2.0 * std::numbers::pi * t;
-    points.SetValue(index + 1,
-                    gp_Pnt(helix.radius * std::cos(angle),
-                           helix.radius * std::sin(angle),
-                           sign * helix.pitch * t));
-  }
-  GeomAPI_PointsToBSpline fitter(points);
-  if (!fitter.IsDone()) return std::nullopt;
-  Handle(Geom_BSplineCurve) curve = fitter.Curve();
-  if (curve.IsNull()) return std::nullopt;
-  gp_Pnt start;
-  gp_Vec tangent;
-  curve->D1(0.0, start, tangent);
-  if (tangent.SquareMagnitude() <= 1e-12) return std::nullopt;
-  tangent.Normalize();
-  BRepBuilderAPI_MakeEdge edge(curve);
-  if (!edge.IsDone()) return std::nullopt;
-  BRepBuilderAPI_MakeWire spine(edge.Edge());
-  if (!spine.IsDone()) return std::nullopt;
-  BRepBuilderAPI_MakePolygon polygon;
   const double half_width = helix.width / 2.0;
   const double half_thickness = helix.thickness / 2.0;
-  polygon.Add(gp_Pnt(-half_width, -half_thickness, 0.0));
-  polygon.Add(gp_Pnt(half_width, -half_thickness, 0.0));
-  polygon.Add(gp_Pnt(half_width, half_thickness, 0.0));
-  polygon.Add(gp_Pnt(-half_width, half_thickness, 0.0));
-  polygon.Close();
-  const gp_Ax2 profile_axes(start, tangent);
-  const gp_Dir axis_x = profile_axes.XDirection();
-  const gp_Dir axis_y = profile_axes.YDirection();
-  const gp_Dir axis_z = profile_axes.Direction();
-  gp_Trsf placement;
-  placement.SetValues(axis_x.X(), axis_y.X(), axis_z.X(), start.X(),
-                      axis_x.Y(), axis_y.Y(), axis_z.Y(), start.Y(),
-                      axis_x.Z(), axis_y.Z(), axis_z.Z(), start.Z());
-  BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
-  if (!face.IsDone()) return std::nullopt;
-  BRepBuilderAPI_Transform transform(face.Face(), placement, true);
-  if (!transform.IsDone()) return std::nullopt;
-  BRepOffsetAPI_MakePipe pipe(spine.Wire(), transform.Shape());
-  pipe.Build();
-  if (!pipe.IsDone() || pipe.Shape().IsNull()) return std::nullopt;
-  TopoDS_Shape swept = pipe.Shape();
-  if (swept.ShapeType() == TopAbs_SHELL) {
-    BRepBuilderAPI_MakeSolid solid(TopoDS::Shell(swept));
-    if (!solid.IsDone()) return std::nullopt;
-    swept = solid.Solid();
+  BRepOffsetAPI_ThruSections loft(true, true, 1.0e-6);
+  for (int index = 0; index < sections; ++index) {
+    const double t = turns * static_cast<double>(index) /
+                     static_cast<double>(sections - 1);
+    const double angle = 2.0 * std::numbers::pi * t;
+    const gp_Pnt center(helix.radius * std::cos(angle),
+                        helix.radius * std::sin(angle),
+                        sign * helix.pitch * t);
+    const gp_Vec tangent(-std::sin(angle), std::cos(angle), 0.0);
+    const gp_Vec axial(0.0, 0.0, sign);
+    // Radial width is deliberately kept in the horizontal plane so the ribbon
+    // does not tumble around the tangent like a Frenet frame would.
+    gp_Vec width_dir = axial.Crossed(tangent);
+    if (width_dir.SquareMagnitude() <= 1e-12) return std::nullopt;
+    width_dir.Normalize();
+    gp_Vec thickness_dir = width_dir.Crossed(tangent);
+    if (thickness_dir.SquareMagnitude() <= 1e-12) return std::nullopt;
+    thickness_dir.Normalize();
+    BRepBuilderAPI_MakePolygon polygon;
+    // width is the broad axial ribbon; thickness stays radial.
+    const gp_Vec w = thickness_dir * half_width;
+    const gp_Vec h = width_dir * half_thickness;
+    const auto corner = [&](double sw, double sh) {
+      return gp_Pnt(center.X() + sw * w.X() + sh * h.X(),
+                    center.Y() + sw * w.Y() + sh * h.Y(),
+                    center.Z() + sw * w.Z() + sh * h.Z());
+    };
+    polygon.Add(corner(-1, -1));
+    polygon.Add(corner(1, -1));
+    polygon.Add(corner(1, 1));
+    polygon.Add(corner(-1, 1));
+    polygon.Close();
+    loft.AddWire(polygon.Wire());
   }
-  return inspect_solid(swept);
+  loft.Build();
+  if (!loft.IsDone() || loft.Shape().IsNull()) return std::nullopt;
+  return inspect_solid(loft.Shape());
 }
 
 constexpr double kDegreesToRadians = std::numbers::pi / 180.0;

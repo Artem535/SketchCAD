@@ -143,6 +143,34 @@ class PartControllerTest : public QObject {
   }
 
 
+
+  void patterns_a_body_sketch() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.add_helix(10, 12, 60, 8, 3, true));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-5, -5), sketch.screen_of(5, 5)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto top = part.active_sketch();
+    QVERIFY(part.pattern_sketch(top, 2, 20, 2, 10));
+    const auto part_definition = sketch.document().part_definition();
+    QVERIFY(part_definition);
+    bool found = false;
+    for (const auto& feature : part_definition->features) {
+      if (const auto* body = std::get_if<sketchcad::PartSketch>(
+              &feature.operation)) {
+        if (feature.id == top.toULongLong()) {
+          QCOMPARE(body->sketch.entities().size(), std::size_t(32));
+          found = true;
+        }
+      }
+    }
+    QVERIFY(found);
+  }
   void adds_helix_body() {
     SketchController sketch;
     PartController part(sketch);

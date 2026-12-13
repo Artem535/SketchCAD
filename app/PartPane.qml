@@ -302,6 +302,14 @@ Rectangle {
                     onClicked: part.remove()
                 }
             PartToolButton {
+                objectName: "patternSketch"
+                iconName: "select"
+                visible: pane.selectedConstruction === "sketch"
+                text: qsTr("Массив")
+                Layout.preferredWidth: 64
+                onClicked: patternDialog.open()
+            }
+            PartToolButton {
                 objectName: "addHelix"
                 iconName: "select"
                 text: qsTr("Спираль")
@@ -1106,6 +1114,53 @@ Rectangle {
         }
     }
 
+
+
+    Dialog {
+        id: patternDialog
+        objectName: "patternDialog"
+        title: qsTr("Массив эскиза")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: qsTr("Прямоугольная сетка копий профиля"); color: pane.mutedC }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                Label { text: qsTr("Копий по X") }
+                TextField { id: patternCountX; objectName: "patternCountX"; text: "2" }
+                Label { text: qsTr("Шаг по X") }
+                TextField { id: patternStepX; objectName: "patternStepX"; text: "25" }
+                Label { text: qsTr("Копий по Y") }
+                TextField { id: patternCountY; objectName: "patternCountY"; text: "2" }
+                Label { text: qsTr("Шаг по Y") }
+                TextField { id: patternStepY; objectName: "patternStepY"; text: "25" }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "patternAdd"
+                    text: qsTr("Размножить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const cx = Number(patternCountX.text)
+                        const sx = Number(patternStepX.text)
+                        const cy = Number(patternCountY.text)
+                        const sy = Number(patternStepY.text)
+                        if (![cx, sx, cy, sy].every(Number.isFinite)) return
+                        if (part.pattern_sketch(pane.selectedId, cx, sx, cy, sy))
+                            patternDialog.close()
+                    }
+                }
+                Button {
+                    text: qsTr("Отмена")
+                    onClicked: patternDialog.close()
+                }
+            }
+        }
+    }
 
     Dialog {
         id: helixDialog
