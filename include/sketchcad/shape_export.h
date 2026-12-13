@@ -22,5 +22,10 @@ bool write_3mf(const TopoDS_Shape& shape, const std::string& path);
 // Writes one 3MF object per body so a multi-part layout stays separate.
 bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
                const std::string& path);
+// One basematerial per body (hex #RRGGBBAA); colors shorter than shapes
+// fall back to a default palette.
+bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
+               const std::vector<std::string>& colors,
+               const std::string& path);
 
 }  // namespace sketchcad

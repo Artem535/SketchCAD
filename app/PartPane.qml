@@ -413,6 +413,14 @@ Rectangle {
                 Layout.minimumWidth: 0
                 onClicked: mfSave.open()
             }
+            Button {
+                objectName: "exportStlSet"
+                visible: part.bodyCount > 1
+                text: qsTr("STL набор…")
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                onClicked: stlSetSave.open()
+            }
         }
         Label {
             objectName: "edgeSelectedHint"
@@ -1299,6 +1307,14 @@ Rectangle {
         defaultSuffix: "stl"
         nameFilters: [qsTr("STL (*.stl)")]
         onAccepted: part.export_stl(selectedFile.toString())
+    }
+    FileDialog {
+        id: stlSetSave
+        title: qsTr("Сохранить STL-набор")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "stl"
+        nameFilters: [qsTr("STL (*.stl)")]
+        onAccepted: part.export_stl_set(selectedFile.toString())
     }
     FileDialog {
         id: stepSave

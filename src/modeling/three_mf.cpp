@@ -58,14 +58,25 @@ void put32(std::ofstream& file, std::uint32_t value) {
   file.write(reinterpret_cast<const char*>(&value), sizeof(value));
 }
 
-std::string model_xml(const std::vector<TopoDS_Shape>& shapes) {
+std::string model_xml(const std::vector<TopoDS_Shape>& shapes,
+                      const std::vector<std::string>& colors) {
   std::ostringstream xml;
   xml.imbue(std::locale::classic());
   xml << std::fixed << std::setprecision(6);
+  const bool colored = !colors.empty();
   xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
          "<model unit=\"millimeter\" xml:lang=\"en-US\" "
-         "xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n"
-         " <resources>\n";
+         "xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"";
+  if (colored)
+    xml << " xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\"";
+  xml << ">\n <resources>\n";
+  if (colored) {
+    xml << "  <m:basematerials id=\"100\">\n";
+    for (std::size_t index = 0; index < colors.size(); ++index)
+      xml << "   <m:base name=\"Body " << (index + 1)
+          << "\" displaycolor=\"" << colors[index] << "\"/>\n";
+    xml << "  </m:basematerials>\n";
+  }
   int objects = 0;
   for (const auto& shape : shapes) {
     if (shape.IsNull()) continue;
@@ -97,7 +108,11 @@ std::string model_xml(const std::vector<TopoDS_Shape>& shapes) {
     }
     if (triangles.empty()) continue;
     ++objects;
-    xml << "  <object id=\"" << objects << "\" type=\"model\">\n   <mesh>\n"
+    xml << "  <object id=\"" << objects << "\" type=\"model\"";
+    if (colored)
+      xml << " pid=\"100\" pindex=\"" << ((objects - 1) % colors.size())
+          << "\"";
+    xml << ">\n   <mesh>\n"
            "    <vertices>\n";
     for (const auto& vertex : vertices)
       xml << "     <vertex x=\"" << vertex[0] << "\" y=\"" << vertex[1]
@@ -214,8 +229,14 @@ bool write_3mf(const TopoDS_Shape& shape, const std::string& path) {
 
 bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
                const std::string& path) {
+  return write_3mf(shapes, {}, path);
+}
+
+bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
+               const std::vector<std::string>& colors,
+               const std::string& path) {
   if (shapes.empty() || path.empty()) return false;
-  const std::string model = model_xml(shapes);
+  const std::string model = model_xml(shapes, colors);
   if (model.empty()) return false;
   std::vector<ZipEntry> entries{
       {"[Content_Types].xml", kContentTypes},

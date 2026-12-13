@@ -506,6 +506,10 @@ double PartController::volume() const {
   return body ? body->volume : 0;
 }
 
+int PartController::bodyCount() const {
+  return static_cast<int>(bodies_.size());
+}
+
 double PartController::clearance() const {
   const auto part = document_.part_definition();
   return part ? part->clearance : 0;
@@ -1188,6 +1192,26 @@ bool PartController::export_3mf(const QString& path) {
   return export_shape(path, ExportFormat::kThreeMf);
 }
 
+bool PartController::export_stl_set(const QString& path) {
+  if (bodies_.size() < 2 || path.isEmpty()) return false;
+  QString local = path;
+  const QUrl url(path);
+  if (url.isLocalFile()) local = url.toLocalFile();
+  QFileInfo info(local);
+  const QString stem = info.path() + QStringLiteral("/") + info.completeBaseName();
+  for (std::size_t index = 0; index < bodies_.size(); ++index) {
+    const QString part = QStringLiteral("%1-%2.stl").arg(stem).arg(index + 1);
+    if (!sketchcad::write_stl(bodies_[index].shape, part.toStdString())) {
+      error_ = tr("Не удалось записать %1").arg(part);
+      emit changed();
+      return false;
+    }
+  }
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 bool PartController::export_shape(const QString& path, ExportFormat format) {
   if (!committed_ || committed_->shape.IsNull()) {
     error_ = tr("Сначала постройте тело детали.");
@@ -1215,9 +1239,16 @@ bool PartController::export_shape(const QString& path, ExportFormat format) {
     case ExportFormat::kThreeMf:
       if (bodies_.size() > 1) {
         std::vector<TopoDS_Shape> shapes;
+        std::vector<std::string> colors;
+        static const char* palette[] = {
+            "#3B82F6FF", "#F5E6C8FF", "#22C55EFF",
+            "#F97316FF", "#A855F7FF", "#EF4444FF"};
         shapes.reserve(bodies_.size());
-        for (const auto& body : bodies_) shapes.push_back(body.shape);
-        ok = sketchcad::write_3mf(shapes, local.toStdString());
+        for (std::size_t index = 0; index < bodies_.size(); ++index) {
+          shapes.push_back(bodies_[index].shape);
+          colors.emplace_back(palette[index % std::size(palette)]);
+        }
+        ok = sketchcad::write_3mf(shapes, colors, local.toStdString());
       } else {
         ok = sketchcad::write_3mf(committed_->shape, local.toStdString());
       }

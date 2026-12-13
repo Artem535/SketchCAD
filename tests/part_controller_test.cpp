@@ -154,6 +154,21 @@ class PartControllerTest : public QObject {
     QVERIFY(part.volume() < before);
   }
 
+  void exports_an_stl_set_for_multiple_bodies() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]); translate([20, 0, 0]) cube([10, 10, 10]);"),
+        2));
+    QCOMPARE(part.bodyCount(), 2);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("parts.stl");
+    QVERIFY(part.export_stl_set(path));
+    QVERIFY(QFileInfo::exists(dir.filePath("parts-1.stl")));
+    QVERIFY(QFileInfo::exists(dir.filePath("parts-2.stl")));
+  }
+
   void sets_clearance_with_validation() {
     SketchController sketch;
     PartController part(sketch);

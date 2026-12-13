@@ -349,13 +349,17 @@ TEST(ScriptBuild, WritesOneThreeMfObjectPerBody) {
   ASSERT_TRUE(first.IsDone());
   ASSERT_TRUE(second.IsDone());
   const auto path = std::filesystem::temp_directory_path() / "sketchcad-multi.3mf";
-  ASSERT_TRUE(write_3mf({first.Shape(), second.Shape()}, path.string()));
+  ASSERT_TRUE(write_3mf({first.Shape(), second.Shape()},
+                        {"#3B82F6FF", "#F5E6C8FF"}, path.string()));
   std::ifstream file(path, std::ios::binary);
   ASSERT_TRUE(file);
   const std::string bytes((std::istreambuf_iterator<char>(file)),
                           std::istreambuf_iterator<char>());
   EXPECT_NE(bytes.find("<object id=\"2\""), std::string::npos);
   EXPECT_NE(bytes.find("<item objectid=\"2\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("basematerials"), std::string::npos);
+  EXPECT_NE(bytes.find("#3B82F6FF"), std::string::npos);
+  EXPECT_NE(bytes.find("pindex=\"1\""), std::string::npos);
 }
 }  // namespace
 }  // namespace sketchcad

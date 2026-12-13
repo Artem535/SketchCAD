@@ -19,7 +19,7 @@ https://github.com/Artem535/SketchCAD/issues/126[#126].
 |SVG/DXF import |контуры логотипов, отверстий, надписей |готово (#129)
 |Text/emboss |текст в эскиз и утопленная надпись |готово (#130)
 |Clearance/fit |параметр зазора для посадок паста-отверстие |готово (#128)
-|Multi-part export |корпус + пасты, отдельные objects 3MF |T6 (3MF готов)
+|Multi-part export |корпус + пасты, цветной 3MF и STL-набор |готово (#132)
 |AI tools |tool-call, промпт и eval на каждый инструмент |T7
 |===
 
@@ -67,8 +67,8 @@ circle, rect; масштаб, flip Y; импорт в выбранный эск�
 
 == T6. Multi-part и цвет
 
-Реализовано: multi-part 3MF — каждое тело отдельным object/item.
-Осталось: материалы/цвета, STL-набор по телам.
+Реализовано: multi-part 3MF с basematerials (палитра на тела) и
+STL-набор `<stem>-N.stl`. Выбор цвета пользователем — позже.
 
 == T7. AI и eval
 

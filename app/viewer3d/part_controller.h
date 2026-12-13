@@ -20,6 +20,7 @@ class PartController : public QObject {
   Q_PROPERTY(double height READ height NOTIFY changed)
   Q_PROPERTY(double volume READ volume NOTIFY changed)
   Q_PROPERTY(double clearance READ clearance NOTIFY changed)
+  Q_PROPERTY(int bodyCount READ bodyCount NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(QString active_sketch READ active_sketch NOTIFY changed)
   Q_PROPERTY(QVariantList features READ features NOTIFY changed)
@@ -39,6 +40,7 @@ class PartController : public QObject {
   double height() const { return input_height_; }
   double volume() const;
   double clearance() const;
+  int bodyCount() const;
   QString error() const { return error_; }
   QString active_sketch() const { return QString::number(document_.active_sketch()); }
   QVariantList features() const;
@@ -76,6 +78,7 @@ class PartController : public QObject {
   Q_INVOKABLE bool export_stl(const QString& path);
   Q_INVOKABLE bool export_step(const QString& path);
   Q_INVOKABLE bool export_3mf(const QString& path);
+  Q_INVOKABLE bool export_stl_set(const QString& path);
   // Replaces the current part with one body from an OpenSCAD-subset script
   // (ADR-0006); the script is stored in the part definition.
   Q_INVOKABLE bool import_script_body(const QString& script, int solid);
