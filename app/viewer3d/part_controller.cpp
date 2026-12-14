@@ -999,6 +999,49 @@ bool PartController::set_mirror_axis(const QString& id, bool mirror_x) {
   return true;
 }
 
+bool PartController::add_parametric_linear_pattern(int count_x, double step_x,
+                                                   int count_y, double step_y) {
+  clear_selection_state();
+  const auto seeds = controller_.selected_entities();
+  if (seeds.empty() || count_x < 1 || count_y < 1) {
+    error_ = tr("Выделите контур в эскизе и задайте массив.");
+    emit changed();
+    return false;
+  }
+  auto part = document_.part_definition().value_or(
+      sketchcad::PartDefinition{});
+  sketchcad::FeatureId source = 0;
+  if (part.features.empty()) {
+    const auto id = document_.allocate_feature_id();
+    if (!id) return false;
+    part.features.push_back(
+        {*id, sketchcad::PartSketch{controller_.document().sketch(),
+                                    sketchcad::SketchSupport::plane(
+                                        sketchcad::SketchPlane::kXy)}});
+    source = *id;
+  } else {
+    source = document_.active_sketch();
+    bool found = false;
+    for (const auto& feature : part.features)
+      if (feature.id == source &&
+          std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        found = true;
+    if (!found) return false;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartSketchPattern{source, seeds, false, count_x,
+                                         count_y, step_x, step_y, 0, {0, 0}}});
+  if (!sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Parametric sketch array"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 bool PartController::add_parametric_pattern(int count, double step_degrees) {
   clear_selection_state();
   const auto seeds = controller_.selected_entities();

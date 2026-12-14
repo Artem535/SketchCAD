@@ -1,0 +1,28 @@
+= Параметрический UI, AI и вложенные слои
+
+Статус: активная работа.
+Issues: https://github.com/Artem535/SketchCAD/issues/143[#143],
+https://github.com/Artem535/SketchCAD/issues/144[#144],
+https://github.com/Artem535/SketchCAD/issues/145[#145].
+
+== 1. Старые кнопки → параметрические фичи
+
+* «Массив» в эскизе создаёт `PartSketchPattern` (linear/circular) из
+  выделенного контура, а не копирует геометрию.
+* «Симметр.» создаёт `PartSketchMirror` из выделенного контура.
+* «Текст» на теле создаёт `PartSketchText` + deboss/emboss; вставка
+  текста в чистый эскиз остаётся отдельной операцией.
+* «Круг*», «Симметр.*», «Текст*» убраны из панели; старые «Круг»,
+  «Симметр.», «Массив» перенаправлены на параметрические фичи, «Текст» на
+  теле — на PartSketchText.
+
+== 2. AI-обёртки
+
+* `sketch_pattern` → `PartSketchPattern` (source/seeds).
+* `sketch_mirror` → `PartSketchMirror`.
+* `feature_text` → `PartSketchText` + cut/emboss.
+
+== 3. Вложенные слои
+
+`PartLayer.parent`: дерево, видимость наследуется от родителя; скрытие
+родителя скрывает детей, скрытие ребёнка не влияет на родителя.

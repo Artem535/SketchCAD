@@ -75,6 +75,7 @@
 ** xref:fidget-toy-tools.adoc[Fidget toy toolchain]
 ** xref:ai-performance-booleans.adoc[AI performance, booleans and profile helix]
 ** xref:parametric-sketch-features.adoc[Parametric sketch features and layers]
+** xref:parametric-ci-and-layers.adoc[Parametric UI, AI and nested layers]
 ** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]
 
 * Project files

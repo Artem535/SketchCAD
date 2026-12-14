@@ -76,6 +76,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool set_layer_visible(const QString& name, bool visible);
   Q_INVOKABLE bool set_feature_layer(const QString& id, const QString& layer);
   Q_INVOKABLE bool add_parametric_pattern(int count, double step_degrees);
+  Q_INVOKABLE bool add_parametric_linear_pattern(int count_x, double step_x,
+                                                 int count_y, double step_y);
   Q_INVOKABLE bool set_pattern_parameters(const QString& id, int count,
                                           double step_degrees);
   Q_INVOKABLE bool add_parametric_mirror(bool mirror_x);

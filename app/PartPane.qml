@@ -1382,8 +1382,8 @@ Rectangle {
                         const height = Number(textHeight.text)
                         const depth = Number(textDepth.text)
                         if (!Number.isFinite(height) || !Number.isFinite(depth)) return
-                        if (part.add_text(textValue.text, height, depth,
-                                          textRaised.checked))
+                        if (part.add_parametric_text(textValue.text, height,
+                                                     depth, textRaised.checked))
                             textDialog.close()
                     }
                 }

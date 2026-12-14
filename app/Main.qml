@@ -212,11 +212,14 @@ ApplicationWindow {
                     text: qsTr("Размножить")
                     Layout.fillWidth: true
                     onClicked: {
-                        if (sketch.sketch_pattern(Number(sketchPatternCountX.text),
-                                                  Number(sketchPatternStepX.text),
-                                                  Number(sketchPatternCountY.text),
-                                                  Number(sketchPatternStepY.text)))
+                        if (part.add_parametric_linear_pattern(
+                                Number(sketchPatternCountX.text),
+                                Number(sketchPatternStepX.text),
+                                Number(sketchPatternCountY.text),
+                                Number(sketchPatternStepY.text))) {
                             sketchPatternDialog.close()
+                            window.enterPartMode()
+                        }
                     }
                 }
                 Button { text: qsTr("Отмена"); onClicked: sketchPatternDialog.close() }
@@ -358,8 +361,10 @@ ApplicationWindow {
                         const count = Number(circularCount.text)
                         const step = circularFull.checked
                             ? 360 / count : Number(circularStep.text)
-                        if (sketch.sketch_circular_pattern(count, step))
+                        if (part.add_parametric_pattern(count, step)) {
                             sketchCircularDialog.close()
+                            window.enterPartMode()
+                        }
                     }
                 }
                 Button { text: qsTr("Отмена"); onClicked: sketchCircularDialog.close() }
@@ -381,7 +386,10 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 180
                 onClicked: {
-                    if (sketch.sketch_mirror("x")) sketchMirrorDialog.close()
+                    if (part.add_parametric_mirror(true)) {
+                        sketchMirrorDialog.close()
+                        window.enterPartMode()
+                    }
                 }
             }
             Button {
@@ -390,7 +398,10 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 180
                 onClicked: {
-                    if (sketch.sketch_mirror("y")) sketchMirrorDialog.close()
+                    if (part.add_parametric_mirror(false)) {
+                        sketchMirrorDialog.close()
+                        window.enterPartMode()
+                    }
                 }
             }
             Button {
@@ -1103,27 +1114,6 @@ ApplicationWindow {
                 text: qsTr("Круг")
                 checkable: false
                 onClicked: sketchCircularDialog.open()
-            }
-            RailButton {
-                objectName: "sketchParametricText"
-                iconName: "script"
-                text: qsTr("Текст*")
-                checkable: false
-                onClicked: sketchParametricTextDialog.open()
-            }
-            RailButton {
-                objectName: "sketchParametricMirror"
-                iconName: "mirror"
-                text: qsTr("Симметр.*")
-                checkable: false
-                onClicked: sketchParametricMirrorDialog.open()
-            }
-            RailButton {
-                objectName: "sketchParametricPattern"
-                iconName: "arc"
-                text: qsTr("Круг*")
-                checkable: false
-                onClicked: sketchParametricDialog.open()
             }
             RailButton {
                 objectName: "sketchMirror"
