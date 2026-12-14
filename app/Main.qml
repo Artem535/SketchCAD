@@ -228,27 +228,34 @@ ApplicationWindow {
         objectName: "sketchMirrorDialog"
         title: qsTr("Симметрия эскиза")
         modal: true
-        width: 300
+        width: 320
         standardButtons: Dialog.NoButton
-        contentItem: RowLayout {
+        contentItem: ColumnLayout {
             spacing: 8
             Button {
                 objectName: "sketchMirrorX"
-                text: qsTr("По X")
+                text: qsTr("Зеркало по X")
                 Layout.fillWidth: true
+                Layout.minimumWidth: 180
                 onClicked: {
                     if (sketch.sketch_mirror("x")) sketchMirrorDialog.close()
                 }
             }
             Button {
                 objectName: "sketchMirrorY"
-                text: qsTr("По Y")
+                text: qsTr("Зеркало по Y")
                 Layout.fillWidth: true
+                Layout.minimumWidth: 180
                 onClicked: {
                     if (sketch.sketch_mirror("y")) sketchMirrorDialog.close()
                 }
             }
-            Button { text: qsTr("Отмена"); onClicked: sketchMirrorDialog.close() }
+            Button {
+                text: qsTr("Отмена")
+                Layout.fillWidth: true
+                Layout.minimumWidth: 180
+                onClicked: sketchMirrorDialog.close()
+            }
         }
     }
 
