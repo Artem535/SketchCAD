@@ -958,6 +958,75 @@ TEST(ProjectIo, AssemblyComponentsRoundTripAtVersionTwentyEight) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, AssemblyConstraintsRoundTripAtVersionTwentyNine) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  part.assembly.meshes.push_back(
+      {3, "port", "/tmp/port.stl", 0, {0, 0, 0}, {0, 0, 0}, true});
+  part.assembly.next_mesh_id = 4;
+  part.assembly.constraints.push_back(
+      {1, AssemblyConstraintKind::kFixed, {false, 1}, {}, PrimitiveAxis::kZ,
+       PrimitiveAxis::kZ, 0});
+  part.assembly.constraints.push_back(
+      {2, AssemblyConstraintKind::kCoaxial, {true, 3}, {false, 1},
+       PrimitiveAxis::kZ, PrimitiveAxis::kZ, 0});
+  part.assembly.constraints.push_back(
+      {3, AssemblyConstraintKind::kDistance, {false, 1}, {true, 3},
+       PrimitiveAxis::kZ, PrimitiveAxis::kZ, 15});
+  part.assembly.constraints.push_back(
+      {4, AssemblyConstraintKind::kAngle, {false, 1}, {true, 3},
+       PrimitiveAxis::kX, PrimitiveAxis::kY, 90});
+  part.assembly.next_constraint_id = 5;
+  ASSERT_TRUE(valid_part_definition(part));
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 2});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":29"), std::string::npos);
+  EXPECT_NE(encoded->find("\"constraints\""), std::string::npos);
+  EXPECT_NE(encoded->find("\"next_constraint_id\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, AssemblyConstraintValidationRejectsBadLinks) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  part.assembly.meshes.push_back(
+      {2, "port", "/tmp/port.stl", 0, {0, 0, 0}, {0, 0, 0}, true});
+  part.assembly.next_mesh_id = 3;
+  part.assembly.constraints.push_back(
+      {1, AssemblyConstraintKind::kFixed, {false, 1}, {}, PrimitiveAxis::kZ,
+       PrimitiveAxis::kZ, 0});
+  part.assembly.next_constraint_id = 2;
+  ASSERT_TRUE(valid_part_definition(part));
+  part.assembly.constraints.push_back(
+      {2, AssemblyConstraintKind::kDistance, {false, 1}, {true, 2},
+       PrimitiveAxis::kZ, PrimitiveAxis::kZ, -1});
+  part.assembly.next_constraint_id = 3;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.constraints.back().value = 25;
+  EXPECT_TRUE(valid_part_definition(part));
+  part.assembly.constraints.back().second = {true, 99};
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.constraints.back().second = {false, 1};
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.constraints.back().second = {true, 2};
+  part.assembly.constraints.back().kind = AssemblyConstraintKind::kAngle;
+  part.assembly.constraints.back().value = 181;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.constraints.back().value = 90;
+  part.assembly.constraints.push_back(
+      {2, AssemblyConstraintKind::kCoincident, {false, 1}, {true, 2},
+       PrimitiveAxis::kZ, PrimitiveAxis::kZ, 0});
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.constraints.pop_back();
+  part.assembly.next_constraint_id = 2;
+  part.assembly.constraints.pop_back();
+  part.assembly.constraints.pop_back();
+  part.assembly.next_constraint_id = 1;
+  EXPECT_TRUE(valid_part_definition(part));
+}
+
 TEST(ProjectIo, AssemblyValidationRejectsBadComponents) {
   PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
   part.assembly.bodies.push_back({1, {0, 0, 0}, {0, 0, 0}, true});

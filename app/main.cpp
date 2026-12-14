@@ -386,6 +386,75 @@ int main(int argc, char** argv) {
     });
   }
 
+  // Real-GL harness for frame constraints (#161): fix one body, constrain the
+  // centre distance to the other, verify the solved DOF/status and screenshot.
+  const int assembly_constraints_at =
+      app.arguments().indexOf("--assembly-constraints-smoke");
+  if (assembly_constraints_at >= 0 &&
+      assembly_constraints_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[assembly_constraints_at + 1];
+    QTimer::singleShot(500, &app, [&, shot] {
+      const bool imported = part.import_script_all(
+          QStringLiteral("cube([10, 10, 10]);\n"
+                         "translate([20, 0, 0]) cube([10, 10, 10]);\n"),
+          2);
+      const bool entered =
+          imported &&
+          QMetaObject::invokeMethod(main_window, "enterAssemblyMode") &&
+          main_window->property("assemblyMode").toBool();
+      QTimer::singleShot(1200, &app, [&, shot, imported, entered] {
+        bool fixed = false;
+        bool distance = false;
+        if (entered) {
+          const auto components = part.assembly_components();
+          if (components.size() >= 2) {
+            const QString first =
+                components.at(0).toMap().value("id").toString();
+            const QString second =
+                components.at(1).toMap().value("id").toString();
+            fixed = part.add_assembly_constraint(
+                QStringLiteral("fixed"), first, QString(), QStringLiteral("z"),
+                QStringLiteral("z"), 0);
+            distance = part.add_assembly_constraint(
+                QStringLiteral("distance"), first, second, QStringLiteral("z"),
+                QStringLiteral("z"), 30);
+          }
+        }
+        QTimer::singleShot(1000, &app,
+                           [&, shot, imported, entered, fixed, distance] {
+          auto* loader = main_window->findChild<QObject*>("assemblyPane");
+          auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                              : nullptr;
+          auto* view = pane
+                           ? pane->findChild<CadView*>("assemblyCadView")
+                           : nullptr;
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const bool diagnosis =
+              part.assembly_dof() == 5 &&
+              part.assembly_status().contains(QStringLiteral("DOF 5"));
+          const int links = int(part.assembly_constraints().size());
+          const bool links_ok = links == 2;
+          const bool ok = imported && entered && fixed && distance &&
+                          links_ok && diagnosis && frames && saved;
+          std::fprintf(stderr,
+                       "assembly constraints smoke: import=%d enter=%d fixed=%d "
+                       "distance=%d links=%d links_ok=%d dof=%d status=%s "
+                       "frames=%d saved=%d error=%s\n",
+                       imported, entered, fixed, distance, links, links_ok,
+                       part.assembly_dof(),
+                       part.assembly_status().toUtf8().constData(), frames,
+                       saved,
+                       view ? view->error().toUtf8().constData() : "no view");
+          app.exit(ok ? 0 : 13);
+        });
+      });
+    });
+  }
+
   // Real-GL harness for picking a planar face on a 1 mm rim (#158): a ring
   // frame 20x20x5 with an 18x18 hole; "Плоскость" in top view, then a tap on
   // the top rim. The tap is 0.3 mm inside the outer edge so it also covers the

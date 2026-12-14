@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs
@@ -24,6 +25,17 @@ Rectangle {
     property string selectedKey: ""
     property bool selectedVisible: true
     property string localMessage: ""
+    readonly property var constraintKindIds: ["fixed", "coincident", "coaxial",
+                                              "parallel", "perpendicular",
+                                              "distance", "angle"]
+    readonly property var constraintKindLabels: [qsTr("Фиксация"),
+                                                  qsTr("Совпадение центров"),
+                                                  qsTr("Соосность"),
+                                                  qsTr("Параллельность"),
+                                                  qsTr("Перпендикулярность"),
+                                                  qsTr("Расстояние"),
+                                                  qsTr("Угол")]
+    readonly property var axisIds: ["x", "y", "z"]
 
     function findComponent(key) {
         const rows = part.assembly_components
@@ -97,6 +109,42 @@ Rectangle {
         pane.localMessage = ""
         if (part.import_assembly_stl(url)) Qt.callLater(cad.fit_all)
     }
+    function constraintKind() {
+        return pane.constraintKindIds[kindCombo.currentIndex] || "fixed"
+    }
+    function constraintKey(combo) {
+        const rows = part.assembly_components
+        const index = combo.currentIndex
+        return index >= 0 && index < rows.length ? rows[index].id : ""
+    }
+    function openConstraints() {
+        const rows = part.assembly_components
+        kindCombo.currentIndex = 0
+        firstComponent.currentIndex = 0
+        secondComponent.currentIndex = rows.length > 1 ? 1 : 0
+        firstAxisCombo.currentIndex = 2
+        secondAxisCombo.currentIndex = 2
+        constraintValue.text = "10"
+        constraintsDialog.open()
+    }
+    function addConstraint() {
+        const kind = constraintKind()
+        const first = constraintKey(firstComponent)
+        const second = kind === "fixed" ? "" : constraintKey(secondComponent)
+        let value = 0
+        if (kind === "distance" || kind === "angle") {
+            value = parseFloat(constraintValue.text)
+            if (!isFinite(value)) {
+                pane.localMessage = qsTr("Введите число для расстояния или угла.")
+                return
+            }
+        }
+        pane.localMessage = ""
+        part.add_assembly_constraint(kind, first, second,
+                                     pane.axisIds[firstAxisCombo.currentIndex],
+                                     pane.axisIds[secondAxisCombo.currentIndex],
+                                     value)
+    }
 
     FileDialog {
         id: stlDialog
@@ -165,6 +213,15 @@ Rectangle {
                 font.weight: Font.Medium
             }
             Label {
+                objectName: "assemblyStatus"
+                Layout.fillWidth: true
+                text: part.assembly_status
+                color: part.assembly_status.indexOf("Конфликт") >= 0
+                       ? pane.errC : pane.mutedC
+                font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+            Label {
                 objectName: "assemblyMessage"
                 Layout.fillWidth: true
                 visible: text.length > 0
@@ -190,6 +247,12 @@ Rectangle {
                 color: pane.errC
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
+            }
+            Button {
+                objectName: "assemblyConstraintsButton"
+                Layout.fillWidth: true
+                text: qsTr("Связи (%1)…").arg(part.assembly_constraints.length)
+                onClicked: pane.openConstraints()
             }
             Button {
                 objectName: "assemblyImport"
@@ -316,6 +379,198 @@ Rectangle {
                 enabled: pane.selectedKey !== ""
                 text: pane.selectedVisible ? qsTr("Скрыть компонент") : qsTr("Показать компонент")
                 onClicked: pane.toggleVisibility()
+            }
+        }
+    }
+
+    Dialog {
+        id: constraintsDialog
+        objectName: "assemblyConstraintsDialog"
+        parent: Overlay.overlay
+        modal: true
+        x: parent ? (parent.width - width) / 2 : 0
+        y: parent ? (parent.height - height) / 2 : 0
+        width: Math.min(760, parent ? parent.width - 32 : 760)
+        height: Math.min(620, parent ? parent.height - 48 : 620)
+        closePolicy: Popup.CloseOnEscape
+        title: qsTr("Связи сборки")
+        background: Rectangle {
+            color: pane.surfaceC
+            radius: 16
+            border.color: pane.lineC
+        }
+        Overlay.modal: Rectangle { color: "#33000000" }
+        readonly property string selectedKind: pane.constraintKindIds[kindCombo.currentIndex] || "fixed"
+        readonly property bool selectedKindUsesAxes: selectedKind === "coaxial" ||
+                                                     selectedKind === "parallel" ||
+                                                     selectedKind === "perpendicular" ||
+                                                     selectedKind === "angle"
+        readonly property bool selectedKindUsesValue: selectedKind === "distance" ||
+                                                      selectedKind === "angle"
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                objectName: "assemblyConstraintStatus"
+                Layout.fillWidth: true
+                text: part.assembly_status
+                color: text.indexOf("Конфликт") >= 0 ? pane.errC : pane.mutedC
+                font.pixelSize: 13
+            }
+            Label {
+                objectName: "assemblyConstraintMessage"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: part.assembly_message.length > 0 ? part.assembly_message : pane.localMessage
+                color: pane.errC
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+            Label {
+                visible: part.assembly_constraints.length === 0
+                text: qsTr("Связей пока нет. Добавьте первую ниже.")
+                color: pane.mutedC
+                font.pixelSize: 12
+            }
+            ListView {
+                id: constraintList
+                objectName: "assemblyConstraintList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 70
+                clip: true
+                spacing: 2
+                model: part.assembly_constraints
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Rectangle {
+                    required property var modelData
+                    width: ListView.view.width
+                    height: 44
+                    radius: 6
+                    color: modelData.conflicting ? (pane.dark ? "#4a1d1d" : "#fee2e2")
+                                                 : "transparent"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 6
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.text +
+                                  (modelData.dependent ? qsTr(" · избыточно") : "")
+                            color: modelData.conflicting ? pane.errC : pane.inkC
+                            elide: Text.ElideRight
+                            font.pixelSize: 12
+                        }
+                        Button {
+                            text: qsTr("Удалить")
+                            onClicked: part.remove_assembly_constraint(modelData.id)
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Label { text: qsTr("Тип"); color: pane.mutedC; font.pixelSize: 12 }
+                ComboBox {
+                    id: kindCombo
+                    objectName: "assemblyConstraintKind"
+                    Layout.fillWidth: true
+                    model: pane.constraintKindLabels
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Label { text: qsTr("Первый"); color: pane.mutedC; font.pixelSize: 12 }
+                ComboBox {
+                    id: firstComponent
+                    objectName: "assemblyConstraintFirst"
+                    Layout.fillWidth: true
+                    model: {
+                        const rows = part.assembly_components
+                        const names = []
+                        for (let i = 0; i < rows.length; ++i) names.push(rows[i].name)
+                        return names
+                    }
+                }
+                Label { text: qsTr("Второй"); color: pane.mutedC; font.pixelSize: 12 }
+                ComboBox {
+                    id: secondComponent
+                    objectName: "assemblyConstraintSecond"
+                    Layout.fillWidth: true
+                    enabled: constraintsDialog.selectedKind !== "fixed"
+                    model: {
+                        const rows = part.assembly_components
+                        const names = []
+                        for (let i = 0; i < rows.length; ++i) names.push(rows[i].name)
+                        return names
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: constraintsDialog.selectedKindUsesAxes ||
+                         constraintsDialog.selectedKindUsesValue
+                Label {
+                    text: qsTr("Ось A")
+                    visible: constraintsDialog.selectedKindUsesAxes
+                    color: pane.mutedC
+                    font.pixelSize: 12
+                }
+                ComboBox {
+                    id: firstAxisCombo
+                    objectName: "assemblyConstraintFirstAxis"
+                    enabled: constraintsDialog.selectedKindUsesAxes
+                    visible: constraintsDialog.selectedKindUsesAxes
+                    Layout.fillWidth: true
+                    model: ["X", "Y", "Z"]
+                }
+                Label {
+                    text: qsTr("Ось B")
+                    visible: constraintsDialog.selectedKindUsesAxes
+                    color: pane.mutedC
+                    font.pixelSize: 12
+                }
+                ComboBox {
+                    id: secondAxisCombo
+                    objectName: "assemblyConstraintSecondAxis"
+                    enabled: constraintsDialog.selectedKindUsesAxes
+                    visible: constraintsDialog.selectedKindUsesAxes
+                    Layout.fillWidth: true
+                    model: ["X", "Y", "Z"]
+                }
+                Label {
+                    text: constraintsDialog.selectedKind === "distance" ? qsTr("мм") : qsTr("°")
+                    visible: constraintsDialog.selectedKindUsesValue
+                    color: pane.mutedC
+                    font.pixelSize: 12
+                }
+                TextField {
+                    id: constraintValue
+                    objectName: "assemblyConstraintValue"
+                    Layout.preferredWidth: 80
+                    text: "10"
+                    visible: constraintsDialog.selectedKindUsesValue
+                    selectByMouse: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Button {
+                    objectName: "assemblyConstraintAdd"
+                    Layout.fillWidth: true
+                    text: qsTr("Добавить связь")
+                    onClicked: pane.addConstraint()
+                }
+                Button {
+                    objectName: "assemblyConstraintsClose"
+                    text: qsTr("Закрыть")
+                    onClicked: constraintsDialog.close()
+                }
             }
         }
     }

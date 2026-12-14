@@ -98,6 +98,99 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(!part.assembly_mode());
   }
 
+  void assembly_constraint_dialog_adds_fixed_and_coincident() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    auto item = [&](const char* name) {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(60);
+    };
+    click("mode_assembly");
+    QTRY_VERIFY(window->property("assemblyMode").toBool());
+    QTRY_VERIFY(item("assemblyConstraintsButton"));
+    click("assemblyConstraintsButton");
+    auto* dialog = window->findChild<QObject*>("assemblyConstraintsDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(item("assemblyConstraintKind"));
+    QVERIFY(item("assemblyConstraintFirst"));
+    QVERIFY(item("assemblyConstraintSecond"));
+    QVERIFY(item("assemblyConstraintFirstAxis"));
+    QVERIFY(item("assemblyConstraintSecondAxis"));
+    QVERIFY(item("assemblyConstraintValue"));
+    QVERIFY(item("assemblyConstraintAdd"));
+    // Default kind is fixed; add it for the first component.
+    click("assemblyConstraintAdd");
+    QTRY_COMPARE(part.assembly_constraints().size(), 1);
+    QCOMPARE(part.assembly_dof(), 6);
+    // Coincident: the dialog defaults to the first two components.
+    item("assemblyConstraintKind")->setProperty("currentIndex", 1);
+    QTRY_VERIFY(item("assemblyConstraintSecond")->isEnabled());
+    click("assemblyConstraintAdd");
+    QTRY_COMPARE(part.assembly_dof(), 3);
+    QVERIFY(part.assembly_status().contains(QStringLiteral("DOF 3")));
+    QVERIFY(part.assembly_constraints().at(1).toMap()
+                .value("text").toString().contains(QStringLiteral("Совпадение")));
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/assembly_constraints.png"));
+    // Replace coincidence with a distance to exercise the value/axis form.
+    const QString coincident_id = part.assembly_constraints().at(1).toMap()
+                                      .value("id").toString();
+    QVERIFY(part.remove_assembly_constraint(coincident_id));
+    item("assemblyConstraintKind")->setProperty("currentIndex", 5);
+    QTRY_VERIFY(item("assemblyConstraintValue")->isVisible());
+    QVERIFY(!item("assemblyConstraintFirstAxis")->isVisible());
+    item("assemblyConstraintValue")->setProperty("text", QStringLiteral("20"));
+    click("assemblyConstraintAdd");
+    QTRY_COMPARE(part.assembly_constraints().size(), 2);
+    QCOMPARE(part.assembly_dof(), 5);
+    QVERIFY(part.assembly_constraints().at(1).toMap()
+                .value("text").toString().contains(QStringLiteral("Расстояние")));
+    click("assemblyConstraintsClose");
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    click("mode_part");
+    QTRY_VERIFY(window->property("partMode").toBool());
+    QVERIFY(!part.assembly_mode());
+  }
+
   void main_shell_preview_cancel_confirm_and_history() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

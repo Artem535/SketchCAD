@@ -72,6 +72,60 @@ const char* axis_text(PrimitiveAxis axis) {
   return "z";
 }
 
+std::optional<PrimitiveAxis> constraint_axis_from_text(std::string_view value) {
+  if (value == "x") return PrimitiveAxis::kX;
+  if (value == "y") return PrimitiveAxis::kY;
+  if (value == "z") return PrimitiveAxis::kZ;
+  return std::nullopt;
+}
+
+const char* constraint_kind_text(AssemblyConstraintKind kind) {
+  switch (kind) {
+    case AssemblyConstraintKind::kFixed: return "fixed";
+    case AssemblyConstraintKind::kCoincident: return "coincident";
+    case AssemblyConstraintKind::kCoaxial: return "coaxial";
+    case AssemblyConstraintKind::kParallel: return "parallel";
+    case AssemblyConstraintKind::kPerpendicular: return "perpendicular";
+    case AssemblyConstraintKind::kDistance: return "distance";
+    case AssemblyConstraintKind::kAngle: return "angle";
+  }
+  return "";
+}
+
+std::optional<AssemblyConstraintKind> constraint_kind_from_text(
+    std::string_view value) {
+  if (value == "fixed") return AssemblyConstraintKind::kFixed;
+  if (value == "coincident") return AssemblyConstraintKind::kCoincident;
+  if (value == "coaxial") return AssemblyConstraintKind::kCoaxial;
+  if (value == "parallel") return AssemblyConstraintKind::kParallel;
+  if (value == "perpendicular") return AssemblyConstraintKind::kPerpendicular;
+  if (value == "distance") return AssemblyConstraintKind::kDistance;
+  if (value == "angle") return AssemblyConstraintKind::kAngle;
+  return std::nullopt;
+}
+
+std::string component_text(const AssemblyComponentRef& component) {
+  return std::string(component.mesh ? "mesh:" : "body:") +
+         std::to_string(component.id);
+}
+
+std::optional<AssemblyComponentRef> component_from_text(std::string_view value) {
+  AssemblyComponentRef component;
+  if (value.starts_with("body:")) {
+    component.mesh = false;
+    value.remove_prefix(5);
+  } else if (value.starts_with("mesh:")) {
+    component.mesh = true;
+    value.remove_prefix(5);
+  } else {
+    return std::nullopt;
+  }
+  const auto id = decimal(value);
+  if (!id) return std::nullopt;
+  component.id = *id;
+  return component;
+}
+
 bool read_rotation(yyjson_val* feature, std::array<double, 3>& rotation) {
   yyjson_val* value = yyjson_obj_get(feature, "rotation");
   if (!yyjson_is_arr(value) || yyjson_arr_size(value) != 3) return false;
@@ -135,7 +189,8 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
-      version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28)
+      version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
+      version != 29)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -727,8 +782,16 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   }
   if (assembly_field) {
     yyjson_val* assembly = yyjson_obj_get(root, "assembly");
-    if (!shape(assembly, {{"bodies", T::kArray}, {"meshes", T::kArray},
-                          {"next_mesh_id", T::kString}}))
+    const bool constraint_field = version >= 29;
+    if (constraint_field
+            ? !shape(assembly, {{"bodies", T::kArray},
+                                {"meshes", T::kArray},
+                                {"constraints", T::kArray},
+                                {"next_mesh_id", T::kString},
+                                {"next_constraint_id", T::kString}})
+            : !shape(assembly, {{"bodies", T::kArray},
+                                {"meshes", T::kArray},
+                                {"next_mesh_id", T::kString}}))
       return invalid;
     yyjson_val* entry = nullptr;
     size_t index = 0, count = 0;
@@ -773,6 +836,50 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       component.rotation = rotation;
       component.visible = yyjson_get_bool(yyjson_obj_get(entry, "visible"));
       part.assembly.meshes.push_back(std::move(component));
+    }
+    if (version >= 29) {
+      yyjson_arr_foreach(yyjson_obj_get(assembly, "constraints"), index, count,
+                         entry) {
+        if (!shape(entry, {{"id", T::kString},
+                           {"kind", T::kString},
+                           {"first", T::kString},
+                           {"second", T::kString},
+                           {"first_axis", T::kString},
+                           {"second_axis", T::kString},
+                           {"value", T::kNumber}}))
+          return invalid;
+        const auto id = decimal(text(yyjson_obj_get(entry, "id")));
+        const auto kind = constraint_kind_from_text(
+            text(yyjson_obj_get(entry, "kind")));
+        const auto first = component_from_text(
+            text(yyjson_obj_get(entry, "first")));
+        const std::string_view second_text =
+            text(yyjson_obj_get(entry, "second"));
+        std::optional<AssemblyComponentRef> second;
+        if (!second_text.empty())
+          second = component_from_text(second_text);
+        const auto first_axis = constraint_axis_from_text(
+            text(yyjson_obj_get(entry, "first_axis")));
+        const auto second_axis = constraint_axis_from_text(
+            text(yyjson_obj_get(entry, "second_axis")));
+        yyjson_val* value = yyjson_obj_get(entry, "value");
+        if (!id || !kind || !first || !first_axis || !second_axis ||
+            !yyjson_is_num(value) || !std::isfinite(yyjson_get_num(value)))
+          return invalid;
+        AssemblyConstraint constraint;
+        constraint.id = *id;
+        constraint.kind = *kind;
+        constraint.first = *first;
+        if (second) constraint.second = *second;
+        constraint.first_axis = *first_axis;
+        constraint.second_axis = *second_axis;
+        constraint.value = yyjson_get_num(value);
+        part.assembly.constraints.push_back(constraint);
+      }
+      const auto next_constraint_id = decimal(
+          text(yyjson_obj_get(assembly, "next_constraint_id")));
+      if (!next_constraint_id) return invalid;
+      part.assembly.next_constraint_id = *next_constraint_id;
     }
     const auto next_mesh_id =
         decimal(text(yyjson_obj_get(assembly, "next_mesh_id")));
@@ -888,8 +995,10 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         const auto* extrusion = std::get_if<PartExtrusion>(&f.operation);
         return extrusion && extrusion->reversed;
       });
+  const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_assembly = !project.part->assembly.bodies.empty() ||
-                            !project.part->assembly.meshes.empty();
+                            !project.part->assembly.meshes.empty() ||
+                            has_constraints;
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -954,7 +1063,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_assembly
+      std::string(has_constraints
+                      ? "29"
+                      : has_assembly
                       ? "28"
                       : has_reversed_extrusion
                       ? "27"
@@ -1096,7 +1207,38 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       bytes += '}';
     }
     bytes += "],\"next_mesh_id\":\"" +
-             std::to_string(project.part->assembly.next_mesh_id) + "\"}";
+             std::to_string(project.part->assembly.next_mesh_id) + "\"";
+    if (has_constraints) {
+      bytes += ",\"constraints\":[";
+      bool first_constraint = true;
+      for (const auto& constraint : project.part->assembly.constraints) {
+        if (!first_constraint) bytes += ',';
+        first_constraint = false;
+        bytes += "{\"id\":\"" + std::to_string(constraint.id) +
+                 "\",\"kind\":";
+        if (!append_json_string(bytes, constraint_kind_text(constraint.kind)))
+          return std::nullopt;
+        bytes += ",\"first\":";
+        if (!append_json_string(bytes, component_text(constraint.first)))
+          return std::nullopt;
+        bytes += ",\"second\":";
+        if (!append_json_string(bytes, component_text(constraint.second)))
+          return std::nullopt;
+        bytes += ",\"first_axis\":";
+        if (!append_json_string(bytes, axis_text(constraint.first_axis)))
+          return std::nullopt;
+        bytes += ",\"second_axis\":";
+        if (!append_json_string(bytes, axis_text(constraint.second_axis)))
+          return std::nullopt;
+        const auto value = number_text(constraint.value);
+        if (!value) return std::nullopt;
+        bytes += ",\"value\":" + *value + "}";
+      }
+      bytes += "],\"next_constraint_id\":\"" +
+               std::to_string(project.part->assembly.next_constraint_id) +
+               "\"";
+    }
+    bytes += "}";
   }
   bytes += ",\"features\":[";
   const bool writes_rotation = has_rotation || has_duplicate;

@@ -289,10 +289,45 @@ struct AssemblyMesh {
   bool operator==(const AssemblyMesh&) const = default;
 };
 
+// A component of the assembly: a body of the current part or an imported STL
+// shell. Constraints and placements use this stable key.
+struct AssemblyComponentRef {
+  bool mesh = false;
+  std::uint64_t id = 0;
+  bool operator==(const AssemblyComponentRef&) const = default;
+};
+
+// The first constraint increment works on a component frame: its bounds
+// centre and X/Y/Z axes. `kCoincident` makes two centres equal; `kCoaxial`
+// aligns the selected axes and their centre line; `kDistance` is the centre
+// distance in mm; axes are oriented for `kAngle`, whose value is in degrees.
+enum class AssemblyConstraintKind {
+  kFixed,
+  kCoincident,
+  kCoaxial,
+  kParallel,
+  kPerpendicular,
+  kDistance,
+  kAngle,
+};
+
+struct AssemblyConstraint {
+  std::uint64_t id = 0;
+  AssemblyConstraintKind kind = AssemblyConstraintKind::kFixed;
+  AssemblyComponentRef first;
+  AssemblyComponentRef second;
+  PrimitiveAxis first_axis = PrimitiveAxis::kZ;
+  PrimitiveAxis second_axis = PrimitiveAxis::kZ;
+  double value = 0;
+  bool operator==(const AssemblyConstraint&) const = default;
+};
+
 struct PartAssembly {
   std::vector<AssemblyPlacement> bodies;
   std::vector<AssemblyMesh> meshes;
+  std::vector<AssemblyConstraint> constraints;
   std::uint64_t next_mesh_id = 1;
+  std::uint64_t next_constraint_id = 1;
   bool operator==(const PartAssembly&) const = default;
 };
 

@@ -459,7 +459,49 @@ bool valid_part_definition(const PartDefinition& definition) {
         return false;
       largest_mesh_id = std::max(largest_mesh_id, mesh.id);
     }
-    return definition.assembly.next_mesh_id > largest_mesh_id;
+    const auto valid_axis = [](PrimitiveAxis axis) {
+      return axis == PrimitiveAxis::kX || axis == PrimitiveAxis::kY ||
+             axis == PrimitiveAxis::kZ;
+    };
+    const auto component_exists =
+        [&](const AssemblyComponentRef& component) {
+          if (!component.id) return false;
+          return component.mesh ? mesh_ids.contains(component.id)
+                                : ids.contains(component.id);
+        };
+    const auto axis_kind = [](AssemblyConstraintKind kind) {
+      return kind == AssemblyConstraintKind::kCoaxial ||
+             kind == AssemblyConstraintKind::kParallel ||
+             kind == AssemblyConstraintKind::kPerpendicular ||
+             kind == AssemblyConstraintKind::kAngle;
+    };
+    std::set<std::uint64_t> constraint_ids;
+    std::uint64_t largest_constraint_id = 0;
+    for (const auto& constraint : definition.assembly.constraints) {
+      if (!constraint.id || !constraint_ids.insert(constraint.id).second ||
+          !component_exists(constraint.first))
+        return false;
+      if (constraint.kind != AssemblyConstraintKind::kFixed) {
+        if (!component_exists(constraint.second) ||
+            constraint.second == constraint.first)
+          return false;
+      }
+      if (axis_kind(constraint.kind) &&
+          (!valid_axis(constraint.first_axis) ||
+           !valid_axis(constraint.second_axis)))
+        return false;
+      if (constraint.kind == AssemblyConstraintKind::kDistance &&
+          (!std::isfinite(constraint.value) || constraint.value <= 0))
+        return false;
+      if (constraint.kind == AssemblyConstraintKind::kAngle &&
+          (!std::isfinite(constraint.value) || constraint.value < 0 ||
+           constraint.value > 180))
+        return false;
+      largest_constraint_id =
+          std::max(largest_constraint_id, constraint.id);
+    }
+    return definition.assembly.next_mesh_id > largest_mesh_id &&
+           definition.assembly.next_constraint_id > largest_constraint_id;
   }();
   if (!valid_assembly) return false;
   if (!tips.empty()) return true;

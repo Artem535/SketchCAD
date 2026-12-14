@@ -150,6 +150,9 @@ class PartControllerTest : public QObject {
     const QString mesh = components.at(2).toMap().value("id").toString();
     QVERIFY(mesh.startsWith(QStringLiteral("mesh:")));
     QVERIFY(part.set_assembly_placement(mesh, 0, 0, 42, 0, 0, 0, true));
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("fixed"), body,
+                                         QString(), QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
     const auto url = QUrl::fromLocalFile(dir.filePath("assembly.sketchcad"));
     session.request_save_as();
     session.accept_file(url);
@@ -164,6 +167,9 @@ class PartControllerTest : public QObject {
     QVERIFY(reopened_part.enter_assembly_mode());
     components = reopened_part.assembly_components();
     QCOMPARE(components.size(), 4);
+    QCOMPARE(reopened_part.assembly_constraints().size(), 1);
+    QVERIFY(reopened_part.assembly_constraints().at(0).toMap()
+                .value("text").toString().contains(QStringLiteral("Фиксация")));
     const auto body_row = components.at(0).toMap();
     QCOMPARE(body_row.value("id").toString(), body);
     QCOMPARE(body_row.value("translation").toList().at(0).toDouble(), 5.0);
@@ -178,6 +184,160 @@ class PartControllerTest : public QObject {
       QVERIFY(map.value("present").toBool());
     }
     QVERIFY(found_mesh);
+  }
+
+  void assembly_constraints_solve_report_dof_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QVERIFY(part.enter_assembly_mode());
+    const QString first = part.assembly_components().at(0).toMap()
+                              .value("id").toString();
+    const QString second = part.assembly_components().at(1).toMap()
+                               .value("id").toString();
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("fixed"), first,
+                                         QString(), QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QCOMPARE(part.assembly_dof(), 6);
+    QVERIFY(part.assembly_status().contains(QStringLiteral("DOF 6")));
+    QVERIFY(!part.set_assembly_placement(first, 5, 0, 0, 0, 0, 0, true));
+    QVERIFY(!part.assembly_message().isEmpty());
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("coincident"), first,
+                                         second, QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QCOMPARE(part.assembly_dof(), 3);
+    QVERIFY(part.assembly_status().contains(QStringLiteral("DOF 3")));
+    auto components = part.assembly_components();
+    QCOMPARE(components.at(1).toMap().value("translation").toList().at(0)
+                 .toDouble(), -20.0);
+    QCOMPARE(part.assembly_constraints().size(), 2);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.assembly_constraints().size(), 1);
+    components = part.assembly_components();
+    QCOMPARE(components.at(1).toMap().value("translation").toList().at(0)
+                 .toDouble(), 0.0);
+    QCOMPARE(part.assembly_dof(), 6);
+    QVERIFY(sketch.redo());
+    components = part.assembly_components();
+    QCOMPARE(components.at(1).toMap().value("translation").toList().at(0)
+                 .toDouble(), -20.0);
+    QCOMPARE(part.assembly_dof(), 3);
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("coincident"), first,
+                                         second, QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QVERIFY(part.assembly_status().contains(QStringLiteral("Избыточно")));
+    QCOMPARE(part.assembly_dof(), 3);
+    QVERIFY(part.assembly_constraints().at(2).toMap().value("dependent").toBool());
+    const QString redundant =
+        part.assembly_constraints().at(2).toMap().value("id").toString();
+    QVERIFY(part.remove_assembly_constraint(redundant));
+    QVERIFY(part.assembly_status().contains(QStringLiteral("DOF 3")));
+    QCOMPARE(part.assembly_constraints().size(), 2);
+  }
+
+  void assembly_constraints_apply_to_imported_stl() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString part_script = QStringLiteral("cube([10, 10, 10]);");
+    const QString stl_script =
+        QStringLiteral("translate([30, 0, 0]) cube([10, 10, 10]);");
+    const auto parsed = sketchcad::parse_script(stl_script.toStdString());
+    QVERIFY(std::holds_alternative<sketchcad::ScriptProgram>(parsed));
+    const auto built =
+        sketchcad::build_script_model(std::get<sketchcad::ScriptProgram>(parsed));
+    QVERIFY(std::holds_alternative<sketchcad::ScriptBuild>(built));
+    QTemporaryDir dir;
+    const QString path = dir.filePath("offset.stl");
+    QVERIFY(sketchcad::write_stl(std::get<sketchcad::ScriptBuild>(built).shape,
+                                 path.toStdString()));
+    QVERIFY(part.import_script_all(part_script, 1));
+    QVERIFY(part.enter_assembly_mode());
+    QVERIFY(part.import_assembly_stl(path));
+    QVariantList components = part.assembly_components();
+    QCOMPARE(components.size(), 2);
+    const QString body = components.at(0).toMap().value("id").toString();
+    const QString mesh = components.at(1).toMap().value("id").toString();
+    QVERIFY(mesh.startsWith(QStringLiteral("mesh:")));
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("fixed"), body,
+                                         QString(), QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("coincident"), body,
+                                         mesh, QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    components = part.assembly_components();
+    QCOMPARE(components.at(1).toMap().value("translation").toList().at(0)
+                 .toDouble(), -30.0);
+    QCOMPARE(part.assembly_dof(), 3);
+    QVERIFY(!part.assembly_status().contains(QStringLiteral("Конфликт")));
+  }
+
+  void assembly_constraints_keep_manual_moves_within_the_links() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QVERIFY(part.enter_assembly_mode());
+    const QString first = part.assembly_components().at(0).toMap()
+                              .value("id").toString();
+    const QString second = part.assembly_components().at(1).toMap()
+                               .value("id").toString();
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("fixed"), first,
+                                         QString(), QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("coincident"), first,
+                                         second, QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QCOMPARE(part.assembly_dof(), 3);
+    QVERIFY(part.set_assembly_placement(second, 50, 0, 0, 0, 0, 0, true));
+    auto components = part.assembly_components();
+    QCOMPARE(components.at(1).toMap().value("translation").toList().at(0)
+                 .toDouble(), -20.0);
+    QVERIFY(!part.assembly_status().contains(QStringLiteral("Конфликт")));
+    QCOMPARE(part.assembly_dof(), 3);
+    QCOMPARE(part.assembly_constraints().size(), 2);
+  }
+
+  void assembly_constraints_diagnose_conflicts_without_moving_fixed() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QVERIFY(part.enter_assembly_mode());
+    const QString first = part.assembly_components().at(0).toMap()
+                              .value("id").toString();
+    const QString second = part.assembly_components().at(1).toMap()
+                               .value("id").toString();
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("fixed"), first,
+                                         QString(), QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("fixed"), second,
+                                         QString(), QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("coincident"), first,
+                                         second, QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    QVERIFY(part.assembly_status().contains(QStringLiteral("Конфликт")));
+    QCOMPARE(part.assembly_dof(), 0);
+    auto components = part.assembly_components();
+    QCOMPARE(components.at(0).toMap().value("translation").toList().at(0)
+                 .toDouble(), 0.0);
+    QCOMPARE(components.at(1).toMap().value("translation").toList().at(0)
+                 .toDouble(), 0.0);
+    QVERIFY(part.assembly_constraints().at(2).toMap().value("conflicting").toBool());
+    const QString conflicting =
+        part.assembly_constraints().at(2).toMap().value("id").toString();
+    QVERIFY(part.remove_assembly_constraint(conflicting));
+    QVERIFY(!part.assembly_status().contains(QStringLiteral("Конфликт")));
+    QCOMPARE(part.assembly_dof(), 0);
+    QVERIFY(sketch.undo());
+    QVERIFY(part.assembly_status().contains(QStringLiteral("Конфликт")));
   }
 
   void assembly_reports_gross_aabb_overlaps() {

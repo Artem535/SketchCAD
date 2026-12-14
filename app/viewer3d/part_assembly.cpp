@@ -12,17 +12,20 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <set>
 #include <optional>
 #include <string>
 #include <utility>
 
 #include "sketchcad/assembly_geometry.h"
+#include "sketchcad/assembly_solver.h"
 #include "sketch_controller.h"
 
 namespace {
 struct AssemblyKey {
   bool mesh = false;
   std::uint64_t id = 0;
+  bool operator==(const AssemblyKey&) const = default;
 };
 
 std::optional<AssemblyKey> parse_assembly_key(const QString& text) {
@@ -43,6 +46,133 @@ bool finite_triplet(const std::array<double, 3>& values) {
 
 bool identity_triplet(const std::array<double, 3>& values) {
   return values[0] == 0 && values[1] == 0 && values[2] == 0;
+}
+
+bool same_triplet(const std::array<double, 3>& a,
+                  const std::array<double, 3>& b) {
+  return std::abs(a[0] - b[0]) <= 1e-9 && std::abs(a[1] - b[1]) <= 1e-9 &&
+         std::abs(a[2] - b[2]) <= 1e-9;
+}
+
+std::optional<sketchcad::AssemblyConstraintKind> constraint_kind_from_text(
+    const QString& text) {
+  const QString value = text.toLower();
+  if (value == QStringLiteral("fixed")) {
+    return sketchcad::AssemblyConstraintKind::kFixed;
+  }
+  if (value == QStringLiteral("coincident")) {
+    return sketchcad::AssemblyConstraintKind::kCoincident;
+  }
+  if (value == QStringLiteral("coaxial")) {
+    return sketchcad::AssemblyConstraintKind::kCoaxial;
+  }
+  if (value == QStringLiteral("parallel")) {
+    return sketchcad::AssemblyConstraintKind::kParallel;
+  }
+  if (value == QStringLiteral("perpendicular")) {
+    return sketchcad::AssemblyConstraintKind::kPerpendicular;
+  }
+  if (value == QStringLiteral("distance")) {
+    return sketchcad::AssemblyConstraintKind::kDistance;
+  }
+  if (value == QStringLiteral("angle")) {
+    return sketchcad::AssemblyConstraintKind::kAngle;
+  }
+  return std::nullopt;
+}
+
+QString constraint_kind_text(sketchcad::AssemblyConstraintKind kind) {
+  switch (kind) {
+    case sketchcad::AssemblyConstraintKind::kFixed: return QStringLiteral("fixed");
+    case sketchcad::AssemblyConstraintKind::kCoincident:
+      return QStringLiteral("coincident");
+    case sketchcad::AssemblyConstraintKind::kCoaxial:
+      return QStringLiteral("coaxial");
+    case sketchcad::AssemblyConstraintKind::kParallel:
+      return QStringLiteral("parallel");
+    case sketchcad::AssemblyConstraintKind::kPerpendicular:
+      return QStringLiteral("perpendicular");
+    case sketchcad::AssemblyConstraintKind::kDistance:
+      return QStringLiteral("distance");
+    case sketchcad::AssemblyConstraintKind::kAngle: return QStringLiteral("angle");
+  }
+  return {};
+}
+
+std::optional<sketchcad::PrimitiveAxis> constraint_axis_from_text(
+    const QString& text) {
+  const QString value = text.toLower();
+  if (value == QStringLiteral("x")) return sketchcad::PrimitiveAxis::kX;
+  if (value == QStringLiteral("y")) return sketchcad::PrimitiveAxis::kY;
+  if (value == QStringLiteral("z")) return sketchcad::PrimitiveAxis::kZ;
+  return std::nullopt;
+}
+
+QString constraint_axis_text(sketchcad::PrimitiveAxis axis) {
+  switch (axis) {
+    case sketchcad::PrimitiveAxis::kX: return QStringLiteral("x");
+    case sketchcad::PrimitiveAxis::kY: return QStringLiteral("y");
+    case sketchcad::PrimitiveAxis::kZ: return QStringLiteral("z");
+  }
+  return QStringLiteral("z");
+}
+
+QString constraint_axis_label(sketchcad::PrimitiveAxis axis) {
+  return constraint_axis_text(axis).toUpper();
+}
+
+bool constraint_uses_axes(sketchcad::AssemblyConstraintKind kind) {
+  return kind == sketchcad::AssemblyConstraintKind::kCoaxial ||
+         kind == sketchcad::AssemblyConstraintKind::kParallel ||
+         kind == sketchcad::AssemblyConstraintKind::kPerpendicular ||
+         kind == sketchcad::AssemblyConstraintKind::kAngle;
+}
+
+QString component_key_text(const sketchcad::AssemblyComponentRef& component) {
+  return QStringLiteral("%1:%2")
+      .arg(component.mesh ? QStringLiteral("mesh") : QStringLiteral("body"))
+      .arg(component.id);
+}
+
+std::array<double, 3> bounds_center(const std::array<double, 6>& bounds) {
+  return {(bounds[0] + bounds[3]) / 2.0, (bounds[1] + bounds[4]) / 2.0,
+          (bounds[2] + bounds[5]) / 2.0};
+}
+
+void apply_assembly_frames(
+    sketchcad::PartDefinition& part,
+    const std::vector<sketchcad::AssemblyFrame>& frames) {
+  for (const auto& frame : frames) {
+    const bool identity =
+        identity_triplet(frame.translation) && identity_triplet(frame.rotation);
+    if (!frame.component.mesh) {
+      auto& placements = part.assembly.bodies;
+      auto it = std::find_if(
+          placements.begin(), placements.end(),
+          [&](const sketchcad::AssemblyPlacement& placement) {
+            return placement.body == frame.component.id;
+          });
+      if (it == placements.end()) {
+        if (identity) continue;
+        sketchcad::AssemblyPlacement placement;
+        placement.body = frame.component.id;
+        placement.translation = frame.translation;
+        placement.rotation = frame.rotation;
+        placements.push_back(placement);
+        continue;
+      }
+      it->translation = frame.translation;
+      it->rotation = frame.rotation;
+      if (it->visible && identity) placements.erase(it);
+      continue;
+    }
+    for (auto& mesh : part.assembly.meshes) {
+      if (mesh.id != frame.component.id) continue;
+      mesh.translation = frame.translation;
+      mesh.rotation = frame.rotation;
+      break;
+    }
+  }
 }
 
 bool layer_effective_visible(
@@ -139,6 +269,10 @@ bool PartController::enter_assembly_mode() {
   assembly_conflicts_.clear();
   assembly_shape_.reset();
   assembly_stl_cache_.clear();
+  assembly_dof_ = -1;
+  assembly_status_.clear();
+  assembly_violated_.clear();
+  assembly_dependent_.clear();
   revision_seen_.reset();
   refresh();
   return true;
@@ -151,6 +285,10 @@ void PartController::leave_assembly_mode() {
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_stl_cache_.clear();
+  assembly_dof_ = -1;
+  assembly_status_.clear();
+  assembly_violated_.clear();
+  assembly_dependent_.clear();
   publish();
   emit changed();
 }
@@ -161,6 +299,10 @@ void PartController::clear_assembly_state() {
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_stl_cache_.clear();
+  assembly_dof_ = -1;
+  assembly_status_.clear();
+  assembly_violated_.clear();
+  assembly_dependent_.clear();
 }
 
 bool PartController::set_assembly_placement(const QString& component,
@@ -178,6 +320,35 @@ bool PartController::set_assembly_placement(const QString& component,
     return false;
   }
   auto part = definition();
+  const sketchcad::AssemblyComponentRef reference{key->mesh, key->id};
+  std::array<double, 3> current_translation{0, 0, 0};
+  std::array<double, 3> current_rotation{0, 0, 0};
+  bool fixed = false;
+  if (!key->mesh) {
+    for (const auto& placement : part.assembly.bodies)
+      if (placement.body == key->id) {
+        current_translation = placement.translation;
+        current_rotation = placement.rotation;
+        break;
+      }
+  } else {
+    for (const auto& mesh : part.assembly.meshes)
+      if (mesh.id == key->id) {
+        current_translation = mesh.translation;
+        current_rotation = mesh.rotation;
+        break;
+      }
+  }
+  for (const auto& constraint : part.assembly.constraints)
+    if (constraint.kind == sketchcad::AssemblyConstraintKind::kFixed &&
+        constraint.first == reference)
+      fixed = true;
+  if (fixed && (!same_triplet(translation, current_translation) ||
+                !same_triplet(rotation, current_rotation))) {
+    assembly_message_ = tr("Компонент зафиксирован связью и не перемещается.");
+    emit changed();
+    return false;
+  }
   if (!key->mesh) {
     bool known_body = false;
     for (const auto id : body_feature_ids_)
@@ -210,6 +381,21 @@ bool PartController::set_assembly_placement(const QString& component,
     it->translation = translation;
     it->rotation = rotation;
     it->visible = visible;
+  }
+  const bool transform_changed =
+      !same_triplet(translation, current_translation) ||
+      !same_triplet(rotation, current_rotation);
+  if (transform_changed && !part.assembly.constraints.empty()) {
+    const auto frames = assembly_frames(part);
+    const auto solved = sketchcad::solve_assembly(frames, part.assembly.constraints);
+    if (solved.status == sketchcad::AssemblySolveStatus::kSolved) {
+      apply_assembly_frames(part, solved.components);
+    } else {
+      assembly_message_ =
+          tr("Положение несовместимо с текущими связями.");
+      emit changed();
+      return false;
+    }
   }
   if (!document_.set_part(std::move(part), "Move component")) {
     if (assembly_message_.isEmpty() && !error_.isEmpty())
@@ -303,6 +489,286 @@ bool PartController::import_assembly_stl(const QString& path) {
   return true;
 }
 
+std::vector<sketchcad::AssemblyFrame> PartController::assembly_frames(
+    const sketchcad::PartDefinition& part) const {
+  std::vector<sketchcad::AssemblyFrame> frames;
+  const std::size_t body_count =
+      std::min(bodies_.size(), body_feature_ids_.size());
+  for (std::size_t index = 0; index < body_count; ++index) {
+    const sketchcad::FeatureId id = body_feature_ids_[index];
+    sketchcad::AssemblyFrame frame;
+    frame.component = {false, id};
+    frame.center = bounds_center(bodies_[index].bounds);
+    for (const auto& placement : part.assembly.bodies)
+      if (placement.body == id) {
+        frame.translation = placement.translation;
+        frame.rotation = placement.rotation;
+        break;
+      }
+    frames.push_back(frame);
+  }
+  for (const auto& mesh : part.assembly.meshes) {
+    const auto cached = assembly_stl_cache_.find(mesh.path);
+    if (cached == assembly_stl_cache_.end() ||
+        !cached->second.error.empty() ||
+        mesh.shell >= cached->second.shells.size())
+      continue;
+    sketchcad::AssemblyFrame frame;
+    frame.component = {true, mesh.id};
+    frame.center = bounds_center(cached->second.shells[mesh.shell].bounds);
+    frame.translation = mesh.translation;
+    frame.rotation = mesh.rotation;
+    frames.push_back(frame);
+  }
+  return frames;
+}
+
+void PartController::update_assembly_diagnosis() {
+  const auto part = document_.part_definition();
+  if (!part || !assembly_mode_) {
+    assembly_dof_ = -1;
+    assembly_status_.clear();
+    assembly_violated_.clear();
+    assembly_dependent_.clear();
+    return;
+  }
+  const auto frames = assembly_frames(*part);
+  const auto diagnosis =
+      sketchcad::diagnose_assembly(frames, part->assembly.constraints);
+  assembly_dof_ = diagnosis.dof.value_or(-1);
+  assembly_violated_ = diagnosis.violated;
+  assembly_dependent_ = diagnosis.dependent;
+  if (diagnosis.status == sketchcad::AssemblyDiagnosisStatus::kUnknown ||
+      !diagnosis.dof) {
+    assembly_status_ = tr("DOF ?");
+  } else if (diagnosis.status ==
+             sketchcad::AssemblyDiagnosisStatus::kConflicting) {
+    assembly_status_ = tr("Конфликт · DOF %1").arg(*diagnosis.dof);
+  } else if (diagnosis.status ==
+             sketchcad::AssemblyDiagnosisStatus::kRedundant) {
+    assembly_status_ = tr("Избыточно · DOF %1").arg(*diagnosis.dof);
+  } else if (*diagnosis.dof == 0) {
+    assembly_status_ = tr("DOF 0 · Полностью определён");
+  } else {
+    assembly_status_ = tr("Свободно: DOF %1").arg(*diagnosis.dof);
+  }
+}
+
+QVariantList PartController::assembly_constraints() const {
+  QVariantList rows;
+  const auto part = document_.part_definition();
+  if (!part) return rows;
+  const QVariantList components = assembly_components();
+  const auto name_for = [&](const sketchcad::AssemblyComponentRef& component) {
+    const QString key = component_key_text(component);
+    for (const auto& row : components) {
+      const auto map = row.toMap();
+      if (map.value(QStringLiteral("id")).toString() == key)
+        return map.value(QStringLiteral("name")).toString();
+    }
+    return key;
+  };
+  const auto contains = [](const std::vector<std::uint64_t>& ids,
+                           const std::uint64_t id) {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+  };
+  for (const auto& constraint : part->assembly.constraints) {
+    const QString first_key = component_key_text(constraint.first);
+    const QString second_key = component_key_text(constraint.second);
+    const QString first_name = name_for(constraint.first);
+    const QString second_name =
+        constraint.kind == sketchcad::AssemblyConstraintKind::kFixed
+            ? QString()
+            : name_for(constraint.second);
+    const QString first_axis = constraint_axis_label(constraint.first_axis);
+    const QString second_axis = constraint_axis_label(constraint.second_axis);
+    QString text;
+    switch (constraint.kind) {
+      case sketchcad::AssemblyConstraintKind::kFixed:
+        text = tr("Фиксация: %1").arg(first_name);
+        break;
+      case sketchcad::AssemblyConstraintKind::kCoincident:
+        text = tr("Совпадение центров: %1 ↔ %2").arg(first_name, second_name);
+        break;
+      case sketchcad::AssemblyConstraintKind::kCoaxial:
+        text = tr("Соосность: %1.%2 ↔ %3.%4")
+                   .arg(first_name, first_axis, second_name, second_axis);
+        break;
+      case sketchcad::AssemblyConstraintKind::kParallel:
+        text = tr("Параллельность: %1.%2 ↔ %3.%4")
+                   .arg(first_name, first_axis, second_name, second_axis);
+        break;
+      case sketchcad::AssemblyConstraintKind::kPerpendicular:
+        text = tr("Перпендикулярность: %1.%2 ↔ %3.%4")
+                   .arg(first_name, first_axis, second_name, second_axis);
+        break;
+      case sketchcad::AssemblyConstraintKind::kDistance:
+        text = tr("Расстояние: %1 ↔ %2 = %3 мм")
+                   .arg(first_name, second_name,
+                        QString::number(constraint.value, 'g', 6));
+        break;
+      case sketchcad::AssemblyConstraintKind::kAngle:
+        text = tr("Угол: %1.%2 ↔ %3.%4 = %5°")
+                   .arg(first_name, first_axis, second_name, second_axis,
+                        QString::number(constraint.value, 'g', 6));
+        break;
+    }
+    rows.push_back(QVariantMap{
+        {QStringLiteral("id"), QString::number(constraint.id)},
+        {QStringLiteral("kind"),
+         constraint_kind_text(constraint.kind)},
+        {QStringLiteral("first"), first_key},
+        {QStringLiteral("second"), second_key},
+        {QStringLiteral("first_axis"),
+         constraint_axis_text(constraint.first_axis)},
+        {QStringLiteral("second_axis"),
+         constraint_axis_text(constraint.second_axis)},
+        {QStringLiteral("value"), constraint.value},
+        {QStringLiteral("text"), text},
+        {QStringLiteral("conflicting"),
+         contains(assembly_violated_, constraint.id)},
+        {QStringLiteral("dependent"),
+         contains(assembly_dependent_, constraint.id)}});
+  }
+  return rows;
+}
+
+bool PartController::add_assembly_constraint(const QString& kind,
+                                             const QString& first,
+                                             const QString& second,
+                                             const QString& first_axis,
+                                             const QString& second_axis,
+                                             double value) {
+  if (!assembly_mode_ || !document_.part_definition()) return false;
+  const auto parsed_kind = constraint_kind_from_text(kind);
+  if (!parsed_kind) {
+    assembly_message_ = tr("Неизвестный тип связи.");
+    emit changed();
+    return false;
+  }
+  const auto first_key = parse_assembly_key(first);
+  const auto second_key = parse_assembly_key(second);
+  if (!first_key || (*parsed_kind != sketchcad::AssemblyConstraintKind::kFixed &&
+                     !second_key)) {
+    assembly_message_ = tr("Не выбран компонент для связи.");
+    emit changed();
+    return false;
+  }
+  if (*parsed_kind != sketchcad::AssemblyConstraintKind::kFixed &&
+      *first_key == *second_key) {
+    assembly_message_ = tr("Нужны два разных компонента.");
+    emit changed();
+    return false;
+  }
+  if (constraint_uses_axes(*parsed_kind)) {
+    if (!constraint_axis_from_text(first_axis) ||
+        !constraint_axis_from_text(second_axis)) {
+      assembly_message_ = tr("Выберите оси для связи.");
+      emit changed();
+      return false;
+    }
+  }
+  if (!std::isfinite(value) ||
+      (*parsed_kind == sketchcad::AssemblyConstraintKind::kDistance &&
+       value <= 0) ||
+      (*parsed_kind == sketchcad::AssemblyConstraintKind::kAngle &&
+       (value < 0 || value > 180))) {
+    assembly_message_ = tr("Недопустимое значение связи.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  const auto frames = assembly_frames(part);
+  const auto available = [&](const AssemblyKey& key) {
+    for (const auto& frame : frames)
+      if (frame.component.mesh == key.mesh && frame.component.id == key.id)
+        return true;
+    return false;
+  };
+  if (!available(*first_key) ||
+      (*parsed_kind != sketchcad::AssemblyConstraintKind::kFixed &&
+       !available(*second_key))) {
+    assembly_message_ = tr("Компонент недоступен для связи.");
+    emit changed();
+    return false;
+  }
+  if (*parsed_kind == sketchcad::AssemblyConstraintKind::kFixed) {
+    for (const auto& constraint : part.assembly.constraints)
+      if (constraint.kind == sketchcad::AssemblyConstraintKind::kFixed &&
+          constraint.first.mesh == first_key->mesh &&
+          constraint.first.id == first_key->id) {
+        assembly_message_ = tr("Компонент уже зафиксирован.");
+        emit changed();
+        return false;
+      }
+  }
+  if (part.assembly.next_constraint_id == 0 ||
+      part.assembly.next_constraint_id == UINT64_MAX) {
+    assembly_message_ = tr("Не удалось выделить идентификатор связи.");
+    emit changed();
+    return false;
+  }
+  sketchcad::AssemblyConstraint constraint;
+  constraint.id = part.assembly.next_constraint_id++;
+  constraint.kind = *parsed_kind;
+  constraint.first = {first_key->mesh, first_key->id};
+  if (second_key) constraint.second = {second_key->mesh, second_key->id};
+  if (constraint_uses_axes(*parsed_kind)) {
+    constraint.first_axis = *constraint_axis_from_text(first_axis);
+    constraint.second_axis = *constraint_axis_from_text(second_axis);
+  } else {
+    constraint.first_axis = sketchcad::PrimitiveAxis::kZ;
+    constraint.second_axis = sketchcad::PrimitiveAxis::kZ;
+  }
+  if (*parsed_kind == sketchcad::AssemblyConstraintKind::kDistance ||
+      *parsed_kind == sketchcad::AssemblyConstraintKind::kAngle)
+    constraint.value = value;
+  part.assembly.constraints.push_back(constraint);
+  const auto solved =
+      sketchcad::solve_assembly(frames, part.assembly.constraints);
+  if (solved.status == sketchcad::AssemblySolveStatus::kInvalidInput ||
+      solved.status == sketchcad::AssemblySolveStatus::kNumericalFailure) {
+    assembly_message_ =
+        tr("Не удалось решить связи; связь не добавлена.");
+    emit changed();
+    return false;
+  }
+  if (solved.status == sketchcad::AssemblySolveStatus::kSolved)
+    apply_assembly_frames(part, solved.components);
+  if (!document_.set_part(std::move(part), "Add assembly constraint")) {
+    if (assembly_message_.isEmpty() && !error_.isEmpty())
+      assembly_message_ = error_;
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::remove_assembly_constraint(const QString& id) {
+  if (!assembly_mode_ || !document_.part_definition()) return false;
+  bool ok = false;
+  const std::uint64_t value = id.toULongLong(&ok);
+  if (!ok || value == 0) return false;
+  auto part = definition();
+  const auto it = std::find_if(
+      part.assembly.constraints.begin(), part.assembly.constraints.end(),
+      [&](const sketchcad::AssemblyConstraint& constraint) {
+        return constraint.id == value;
+      });
+  if (it == part.assembly.constraints.end()) return false;
+  part.assembly.constraints.erase(it);
+  if (!document_.set_part(std::move(part), "Remove assembly constraint")) {
+    if (!error_.isEmpty()) assembly_message_ = error_;
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 void PartController::update_assembly_geometry() {
   assembly_shape_.reset();
   assembly_message_.clear();
@@ -312,6 +778,16 @@ void PartController::update_assembly_geometry() {
   struct PlacedComponent {
     QString name;
     std::array<double, 6> bounds{};
+  };
+  const QVariantList component_rows = assembly_components();
+  const auto display_name = [&](bool mesh, std::uint64_t id) {
+    const QString key = component_key_text({mesh, id});
+    for (const auto& row : component_rows) {
+      const auto map = row.toMap();
+      if (map.value(QStringLiteral("id")).toString() == key)
+        return map.value(QStringLiteral("name")).toString();
+    }
+    return mesh ? tr("STL %1").arg(id) : tr("Тело %1").arg(id);
   };
   std::vector<PlacedComponent> placed_components;
   TopoDS_Compound compound;
@@ -353,7 +829,7 @@ void PartController::update_assembly_geometry() {
     any = true;
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
-          {tr("тело %1").arg(id), *bounds});
+          {display_name(false, id), *bounds});
   }
   for (const auto& mesh : part->assembly.meshes) {
     auto cached = assembly_stl_cache_.find(mesh.path);
@@ -387,7 +863,7 @@ void PartController::update_assembly_geometry() {
     any = true;
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
-          {QString::fromStdString(mesh.name), *bounds});
+          {display_name(true, mesh.id), *bounds});
   }
   if (any) assembly_shape_ = compound;
   constexpr double kConflictTolerance = 1e-4;
@@ -409,4 +885,5 @@ void PartController::update_assembly_geometry() {
                 .arg(placed_components[first].name,
                      placed_components[second].name));
     }
+  update_assembly_diagnosis();
 }

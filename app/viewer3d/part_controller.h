@@ -8,6 +8,7 @@
 #include <map>
 
 #include "sketchcad/assembly_geometry.h"
+#include "sketchcad/assembly_solver.h"
 #include "sketchcad/document.h"
 #include "sketchcad/extrusion.h"
 #include "sketchcad/part_rebuild.h"
@@ -39,6 +40,9 @@ class PartController : public QObject {
   Q_PROPERTY(QVariantList assembly_components READ assembly_components NOTIFY changed)
   Q_PROPERTY(QString assembly_message READ assembly_message NOTIFY changed)
   Q_PROPERTY(QStringList assembly_conflicts READ assembly_conflicts NOTIFY changed)
+  Q_PROPERTY(QVariantList assembly_constraints READ assembly_constraints NOTIFY changed)
+  Q_PROPERTY(int assembly_dof READ assembly_dof NOTIFY changed)
+  Q_PROPERTY(QString assembly_status READ assembly_status NOTIFY changed)
  public:
   explicit PartController(SketchController&, QObject* parent = nullptr);
   ~PartController() override;
@@ -69,6 +73,9 @@ class PartController : public QObject {
   QVariantList assembly_components() const;
   QString assembly_message() const { return assembly_message_; }
   QStringList assembly_conflicts() const { return assembly_conflicts_; }
+  QVariantList assembly_constraints() const;
+  int assembly_dof() const { return assembly_dof_; }
+  QString assembly_status() const { return assembly_status_; }
   int selected_edge_count() const { return int(selected_edges_.size()); }
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
@@ -150,6 +157,13 @@ class PartController : public QObject {
                                            bool visible);
   Q_INVOKABLE bool reset_assembly_placement(const QString& component);
   Q_INVOKABLE bool import_assembly_stl(const QString& path);
+  Q_INVOKABLE bool add_assembly_constraint(const QString& kind,
+                                           const QString& first,
+                                           const QString& second,
+                                           const QString& first_axis,
+                                           const QString& second_axis,
+                                           double value);
+  Q_INVOKABLE bool remove_assembly_constraint(const QString& id);
   Q_INVOKABLE bool confirm();
   Q_INVOKABLE void cancel();
   Q_INVOKABLE bool remove();
@@ -187,6 +201,9 @@ class PartController : public QObject {
   void notify_document();
   void apply_layer_visibility();
   void update_assembly_geometry();
+  void update_assembly_diagnosis();
+  std::vector<sketchcad::AssemblyFrame> assembly_frames(
+      const sketchcad::PartDefinition& part) const;
   void clear_assembly_state();
   SketchController& controller_;
   sketchcad::Document& document_;
@@ -213,6 +230,10 @@ class PartController : public QObject {
   bool assembly_mode_ = false;
   QString assembly_message_;
   QStringList assembly_conflicts_;
+  int assembly_dof_ = -1;
+  QString assembly_status_;
+  std::vector<std::uint64_t> assembly_violated_;
+  std::vector<std::uint64_t> assembly_dependent_;
   std::optional<TopoDS_Shape> assembly_shape_;
   std::map<std::string, sketchcad::StlImportResult> assembly_stl_cache_;
 };
