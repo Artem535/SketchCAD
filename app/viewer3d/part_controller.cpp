@@ -1601,9 +1601,15 @@ QVariantList PartController::features() const {
       kind = "cut";
       title = tr("Вырез %1 · насквозь").arg(++cut_number);
     }
-    rows.push_back(QVariantMap{{"id", QString::number(f.id)}, {"kind", kind},
-                              {"title", title}, {"supported", supported},
-                              {"consumed", consumed}});
+    QVariantMap row{{"id", QString::number(f.id)}, {"kind", kind},
+                    {"title", title}, {"supported", supported},
+                    {"consumed", consumed}};
+    if (const auto* pattern =
+            std::get_if<sketchcad::PartSketchPattern>(&f.operation)) {
+      row.insert("count", pattern->count);
+      row.insert("step", pattern->step_degrees);
+    }
+    rows.push_back(row);
   }
   return rows;
 }

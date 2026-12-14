@@ -211,6 +211,9 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря: у PartSketchPattern появился редактор count/step в панели
+«Деталь»; создание через API, UI-кнопка ещё нет. Проверки 586/586.
+
 14 декабря: параметрический SketchPattern — API создания/редактирования
 (#140), слой PartController; UI ещё нет. Проверки 586/586, Werror.
 

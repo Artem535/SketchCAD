@@ -761,6 +761,31 @@ Rectangle {
                     onEditingFinished: part.set_clearance(Number(text))
                 }
             }
+            RowLayout {
+                visible: pane.selectedFeature && pane.selectedFeature.kind === "pattern"
+                Layout.fillWidth: true
+                Label { text: qsTr("Шаблон"); color: pane.mutedC }
+                TextField {
+                    id: patternCount
+                    objectName: "patternCount"
+                    Layout.preferredWidth: 64
+                    text: pane.selectedFeature ? String(pane.selectedFeature.count) : "2"
+                }
+                Label { text: qsTr("Шаг, °"); color: pane.mutedC }
+                TextField {
+                    id: patternStep
+                    objectName: "patternStep"
+                    Layout.preferredWidth: 80
+                    text: pane.selectedFeature ? String(pane.selectedFeature.step) : "90"
+                }
+                Button {
+                    objectName: "patternApply"
+                    text: qsTr("Применить")
+                    onClicked: part.set_pattern_parameters(
+                        pane.selectedId, Number(patternCount.text),
+                        Number(patternStep.text))
+                }
+            }
             Label {
                 visible: part.previewing && part.preview_kind === "extrusion"
                 text: qsTr("Высота, мм")

@@ -232,7 +232,7 @@ ApplicationWindow {
         standardButtons: Dialog.NoButton
         contentItem: ColumnLayout {
             spacing: 8
-            Label { text: qsTr("Выделите элемент выреза; повторится весь контур"); color: theme.mutedC }
+            Label { text: qsTr("Выделите элемент выреза; повторится весь контур"); color: theme.muted }
             GridLayout {
                 columns: 2
                 Label { text: qsTr("Количество") }
