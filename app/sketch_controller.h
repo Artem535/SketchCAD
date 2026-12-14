@@ -2,6 +2,7 @@
 #include <QObject>
 
 #include <limits>
+#include <vector>
 #include <QPointF>
 #include <QRectF>
 #include <QString>
@@ -72,6 +73,13 @@ class SketchController : public QObject {
   Q_PROPERTY(QPointF reference_center READ reference_center WRITE
                  set_reference_center NOTIFY reference_changed)
   Q_PROPERTY(QRectF reference_rect READ reference_rect NOTIFY changed)
+  // Screen-only outline of the selected body face / fixed plane in sketch mm.
+  Q_PROPERTY(bool has_support_reference READ has_support_reference NOTIFY
+                 changed)
+  Q_PROPERTY(QString support_reference_path READ support_reference_path NOTIFY
+                 changed)
+  Q_PROPERTY(QString support_reference_label READ support_reference_label
+                 NOTIFY changed)
   // Current snap grid step in mm (depends on zoom).
   Q_PROPERTY(double grid_step READ grid_step NOTIFY changed)
   // {id, kind, value}; lengths in mm, angles in degrees.
@@ -183,6 +191,9 @@ class SketchController : public QObject {
     return {reference_center_.x, reference_center_.y};
   }
   QRectF reference_rect() const;
+  bool has_support_reference() const { return support_points_.size() >= 3; }
+  QString support_reference_path() const { return support_path_; }
+  QString support_reference_label() const { return support_label_; }
   void set_reference_opacity(double value);
   void set_reference_width(double value);
   void set_reference_center(QPointF value);
@@ -278,6 +289,10 @@ class SketchController : public QObject {
   Q_INVOKABLE void set_reference_aspect(double aspect);
   Q_INVOKABLE void nudge_reference(double dx, double dy);
   Q_INVOKABLE void begin_insert_spline_point();
+  // Updates the screen-only support outline. Points are sketch-local mm.
+  void set_support_reference(const std::vector<sketchcad::Position>& points,
+                             const QString& label);
+  void clear_support_reference();
   Q_INVOKABLE QPointF world_of(double x, double y) const;
   Q_INVOKABLE void prepare_file_operation();
 
@@ -294,6 +309,7 @@ class SketchController : public QObject {
   void sync_tolerances();
   void refresh_scene();
   void refresh_grid();
+  void refresh_support_path();
   void refresh_dimensions();
   void dimension_paths(const sketchcad::Sketch& sketch, QString& lines,
                        QString& arrows) const;
@@ -314,6 +330,9 @@ class SketchController : public QObject {
   sketchcad::Document document_;
   sketchcad::ToolSession session_{document_};
   sketchcad::ViewTransform view_;
+  std::vector<sketchcad::Position> support_points_;
+  QString support_label_;
+  QString support_path_;
   QString reference_image_;
   double reference_opacity_ = 0.35;
   double reference_width_mm_ = 100;

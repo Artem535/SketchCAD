@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "sketchcad/sketch_profile.h"
+
 #include <algorithm>
 #include <locale>
 #include <string>
@@ -867,6 +869,35 @@ TEST(AiProvider, CutsWithParametricPatternFeature) {
       &features.back().operation);
   ASSERT_TRUE(through);
   EXPECT_EQ(through->sketch, *pattern_id);
+  EXPECT_TRUE(valid_part_definition(session.definition()));
+}
+
+TEST(AiProvider, ParsesAndAppliesDiamondFill) {
+  auto parsed = parse_tool_call(
+      "sketch_fill",
+      R"({"sketch":"Boundary","step_x":20,"step_y":20,"width":8,"height":8,"margin":2})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* fill = std::get_if<SketchFillTool>(&*parsed.tool);
+  ASSERT_TRUE(fill);
+  EXPECT_EQ(fill->sketch, "Boundary");
+  EXPECT_DOUBLE_EQ(fill->margin, 2.0);
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -40, -30, 80, 60}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 20}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "Boundary", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"Boundary", -40, -30, 80, 60}).ok);
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  ASSERT_EQ(applied.name, "Fill1");
+  const auto& fill_sketch =
+      std::get<PartSketch>(session.definition().features.back().operation);
+  const auto profiles = analyze_profiles(fill_sketch.sketch);
+  ASSERT_TRUE(profiles.ready_for_extrude());
+  EXPECT_EQ(profiles.faces.size(), std::size_t(9));
+  ASSERT_TRUE(session.apply(CutThroughTool{"Fill1", "VentCut"}).ok);
   EXPECT_TRUE(valid_part_definition(session.definition()));
 }
 

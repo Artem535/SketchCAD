@@ -85,6 +85,7 @@ TEST(OpenAiCompatibleProvider, PromptExplainsDrawingAndExactDimensions) {
   EXPECT_NE(transport.body.find("observation.dimensions"), std::string::npos);
   EXPECT_NE(transport.body.find("not for measuring pixels"),
             std::string::npos);
+  EXPECT_NE(transport.body.find("sketch_fill"), std::string::npos);
 }
 
 TEST(OpenAiCompatibleProvider, UsesConfiguredBaseUrlAndModel) {

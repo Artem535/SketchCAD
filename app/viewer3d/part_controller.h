@@ -83,6 +83,11 @@ class PartController : public QObject {
   Q_INVOKABLE bool set_pattern_parameters(const QString& id, int count,
                                           double step_degrees);
   Q_INVOKABLE bool add_parametric_mirror(bool mirror_x);
+  // Creates a separate sketch filled with diamond holes inside the closed
+  // boundary contour(s) of the active body/fixed-plane sketch.
+  Q_INVOKABLE bool add_diamond_fill_sketch(double step_x, double step_y,
+                                           double width, double height,
+                                           double margin = 2.0);
   Q_INVOKABLE bool set_mirror_axis(const QString& id, bool mirror_x);
   Q_INVOKABLE bool add_parametric_text(const QString& text, double height,
                                        double depth, bool raised = false,
@@ -150,6 +155,7 @@ class PartController : public QObject {
       const QVariantList& values);
   void clear_selection_state();
   void refresh();
+  void update_sketch_support_reference();
   void publish();
   void publish_selection();
   void notify_document();

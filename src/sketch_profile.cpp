@@ -291,6 +291,13 @@ std::vector<Position> curve_intersections_with_tol(const detail::Curve& u,
 
 }  // namespace
 
+bool profile_face_contains_point(const ProfileFace& face, Position point) {
+  if (!loop_contains_point(face.outer, point)) return false;
+  for (const auto& hole : face.holes)
+    if (loop_contains_point(hole, point)) return false;
+  return true;
+}
+
 MergeResult merge_nearby_vertices(Sketch& sketch, double tolerance,
                                  bool collapse_short_edges) {
   if (!std::isfinite(tolerance) || tolerance <= 0.0 || tolerance > 1e6) {

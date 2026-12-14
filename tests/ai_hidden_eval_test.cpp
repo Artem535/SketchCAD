@@ -105,8 +105,8 @@ TEST(HiddenEval, ExposesEveryFidgetTool) {
   std::vector<std::string> names;
   for (const auto& schema : model_tool_schema()) names.push_back(schema.name);
   for (const char* expected :
-       {"solid_helix", "sketch_pattern", "sketch_import", "feature_text",
-        "set_clearance", "script_import", "script_revise"})
+       {"solid_helix", "sketch_pattern", "sketch_fill", "sketch_import",
+        "feature_text", "set_clearance", "script_import", "script_revise"})
     EXPECT_NE(std::find(names.begin(), names.end(), expected), names.end())
         << expected;
 }
@@ -184,6 +184,52 @@ TEST(HiddenEval, ClearanceChangesCutVolume) {
 
 namespace sketchcad {
 namespace {
+
+TEST(HiddenEval, AgentBuildsADiamondPerforatedCover) {
+  ProviderResponse build;
+  build.done = false;
+  build.text = "DESIGN BRIEF: 80x60x6 cover with diamond perforation and AIR.";
+  build.calls = {
+      {"script_import", R"({"script":"cube([80,60,6]);","solid":0})"},
+      {"sketch_create_on_body",
+       R"({"name":"Boundary","body":"S1","face":"top"})"},
+      {"sketch_rectangle",
+       R"({"sketch":"Boundary","x":-35,"y":-25,"width":70,"height":50})"},
+      {"sketch_fill",
+       R"({"sketch":"Boundary","step_x":12,"step_y":12,"width":6,"height":6,"margin":2})"},
+      {"feature_cut_through",
+       R"({"sketch":"Fill1","name":"VentCut"})"},
+      {"feature_text",
+       R"({"text":"AIR","height":5,"depth":1,"raised":true})"},
+  };
+  ProviderResponse done;
+  done.done = true;
+  done.text = "DESIGN BRIEF complete.";
+  ScriptedProvider provider({build, done});
+  ModelSession session;
+  const auto validator = [](const PartDefinition& definition) -> GeometryCheck {
+    const auto built = rebuild_part(definition);
+    if (const auto* value = std::get_if<PartBuild>(&built))
+      return GeometryCheck{
+          true, {},
+          GeometryObservation{value->body.volume, value->body.bounds,
+                              static_cast<int>(value->bodies.size())}};
+    return GeometryCheck{false, "rebuild failed", std::nullopt};
+  };
+  AiModelAgent agent(provider, session, validator);
+  const auto result = agent.run(
+      "80x60x6 cover with a diamond perforation inside a 70x50 margin "
+      "and AIR raised on the front", 3);
+  ASSERT_TRUE(result.ok) << result.text;
+  EXPECT_EQ(session.definition().features.size(), std::size_t(6));
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
+  const auto& body = std::get<PartBuild>(built).body;
+  EXPECT_LT(body.volume, 28800.0);
+  EXPECT_GT(body.volume, 25000.0);
+  EXPECT_NEAR(body.bounds[3] - body.bounds[0], 80.0, 1.0);
+  EXPECT_NEAR(body.bounds[4] - body.bounds[1], 61.0, 1.0);
+}
 
 TEST(HiddenEval, HelixToolBuildsASolid) {
   ModelSession session;

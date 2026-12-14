@@ -312,6 +312,74 @@ ApplicationWindow {
         }
     }
     Dialog {
+        id: sketchFillDialog
+        objectName: "sketchFillDialog"
+        title: qsTr("Заполнить область ромбами")
+        modal: true
+        width: 360
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("В замкнутых контурах активного эскиза создаётся новый эскиз с отверстиями-ромбами. Исходный контур остаётся.")
+                color: theme.muted
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            GridLayout {
+                columns: 2
+                Label { text: qsTr("Шаг X, мм") }
+                TextField { id: fillStepX; objectName: "fillStepX"; text: "15" }
+                Label { text: qsTr("Шаг Y, мм") }
+                TextField { id: fillStepY; objectName: "fillStepY"; text: "15" }
+                Label { text: qsTr("Ромб по X, мм") }
+                TextField { id: fillDiamondX; objectName: "fillDiamondX"; text: "8" }
+                Label { text: qsTr("Ромб по Y, мм") }
+                TextField { id: fillDiamondY; objectName: "fillDiamondY"; text: "8" }
+                Label { text: qsTr("Отступ от края, мм") }
+                TextField { id: fillMargin; objectName: "fillMargin"; text: "2" }
+            }
+            Label {
+                id: fillDialogError
+                objectName: "fillDialogError"
+                Layout.fillWidth: true
+                color: theme.err
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                text: ""
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Затем завершите эскиз и нажмите «Насквозь» в режиме «Деталь».")
+                color: theme.muted
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Button {
+                    objectName: "fillApply"
+                    text: qsTr("Заполнить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (part.add_diamond_fill_sketch(
+                                Number(fillStepX.text),
+                                Number(fillStepY.text),
+                                Number(fillDiamondX.text),
+                                Number(fillDiamondY.text),
+                                Number(fillMargin.text))) {
+                            sketchFillDialog.close()
+                        } else {
+                            fillDialogError.text = part.error
+                        }
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: sketchFillDialog.close() }
+            }
+        }
+        onOpened: fillDialogError.text = ""
+    }
+    Dialog {
         id: sketchParametricDialog
         objectName: "sketchParametricDialog"
         title: qsTr("Параметрический круговой массив")
@@ -1163,6 +1231,17 @@ ApplicationWindow {
                 text: qsTr("Симметр.")
                 checkable: false
                 onClicked: sketchMirrorDialog.open()
+            }
+            RailButton {
+                objectName: "sketchFill"
+                iconName: "fill"
+                text: qsTr("Заполнить")
+                checkable: false
+                enabled: sketch.has_support_reference
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Заполнить замкнутую область ромбами (нужен эскиз на грани тела)")
+                onClicked: sketchFillDialog.open()
             }
         }
         }

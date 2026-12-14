@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
+#include <vector>
 
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
@@ -15,6 +17,7 @@
 #include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_import.h"
 #include "sketchcad/sketch_text.h"
+#include "sketchcad/sketch_fill.h"
 #include "sketchcad/sketch_frame.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/shape_export.h"
@@ -133,6 +136,140 @@ bool PartController::validate(const sketchcad::Sketch& source,
   return true;
 }
 
+void PartController::update_sketch_support_reference() {
+  if (!document_.part_definition()) {
+    controller_.clear_support_reference();
+    return;
+  }
+  const auto active = document_.active_sketch();
+  const auto& features = document_.part_definition()->features;
+  const sketchcad::PartSketch* sketch = nullptr;
+  for (const auto& feature : features)
+    if (feature.id == active)
+      if (const auto* value = std::get_if<sketchcad::PartSketch>(
+              &feature.operation))
+        sketch = value;
+  if (!sketch || (!sketch->support.is_body() && !sketch->support.is_fixed())) {
+    controller_.clear_support_reference();
+    return;
+  }
+  const auto format_mm = [](double value) {
+    QString text = QString::number(value, 'f', 1);
+    if (text.endsWith(QStringLiteral(".0"))) text.chop(2);
+    return text;
+  };
+  const auto fallback_bounds = [&]() -> std::optional<std::array<double, 6>> {
+    if (committed_) return committed_->bounds;
+    return std::nullopt;
+  };
+  const auto body_bounds = [&](sketchcad::FeatureId body)
+      -> std::optional<std::array<double, 6>> {
+    for (std::size_t index = 0;
+         index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+      if (body_feature_ids_[index] == body) return bodies_[index].bounds;
+    return fallback_bounds();
+  };
+  const auto add_corner = [](const std::array<double, 6>& b, int x, int y,
+                             int z) {
+    return std::array<double, 3>{
+        x ? b[3] : b[0], y ? b[4] : b[1], z ? b[5] : b[2]};
+  };
+  std::vector<sketchcad::Position> points;
+  QString label;
+  if (sketch->support.is_body()) {
+    const auto bounds = body_bounds(sketch->support.support);
+    if (!bounds) {
+      controller_.clear_support_reference();
+      return;
+    }
+    const double span_x = (*bounds)[3] - (*bounds)[0];
+    const double span_y = (*bounds)[4] - (*bounds)[1];
+    const double span_z = (*bounds)[5] - (*bounds)[2];
+    double width = 0;
+    double height = 0;
+    QString face;
+    switch (sketch->support.face) {
+      case sketchcad::BodyFace::kTop:
+        width = span_x;
+        height = span_y;
+        face = tr("верхняя грань");
+        break;
+      case sketchcad::BodyFace::kBottom:
+        width = span_x;
+        height = span_y;
+        face = tr("нижняя грань");
+        break;
+      case sketchcad::BodyFace::kFront:
+        width = span_x;
+        height = span_z;
+        face = tr("передняя грань");
+        break;
+      case sketchcad::BodyFace::kBack:
+        width = span_x;
+        height = span_z;
+        face = tr("задняя грань");
+        break;
+      case sketchcad::BodyFace::kRight:
+        width = span_y;
+        height = span_z;
+        face = tr("правая грань");
+        break;
+      case sketchcad::BodyFace::kLeft:
+        width = span_y;
+        height = span_z;
+        face = tr("левая грань");
+        break;
+    }
+    if (!(width > 0) || !(height > 0)) {
+      controller_.clear_support_reference();
+      return;
+    }
+    points = {{-width / 2.0, -height / 2.0},
+              {width / 2.0, -height / 2.0},
+              {width / 2.0, height / 2.0},
+              {-width / 2.0, height / 2.0}};
+    label = tr("Опора: %1 · %2 × %3 мм")
+                .arg(face, format_mm(width), format_mm(height));
+  } else {
+    const auto frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+    const auto bounds = fallback_bounds();
+    if (!frame || !bounds) {
+      controller_.clear_support_reference();
+      return;
+    }
+    double min_u = std::numeric_limits<double>::infinity();
+    double max_u = -std::numeric_limits<double>::infinity();
+    double min_v = std::numeric_limits<double>::infinity();
+    double max_v = -std::numeric_limits<double>::infinity();
+    for (int x = 0; x < 2; ++x) {
+      for (int y = 0; y < 2; ++y) {
+        for (int z = 0; z < 2; ++z) {
+          const auto corner = add_corner(*bounds, x, y, z);
+          const double dx = corner[0] - frame->origin[0];
+          const double dy = corner[1] - frame->origin[1];
+          const double dz = corner[2] - frame->origin[2];
+          const double u = dx * frame->u[0] + dy * frame->u[1] +
+                           dz * frame->u[2];
+          const double v = dx * frame->v[0] + dy * frame->v[1] +
+                           dz * frame->v[2];
+          min_u = std::min(min_u, u);
+          max_u = std::max(max_u, u);
+          min_v = std::min(min_v, v);
+          max_v = std::max(max_v, v);
+        }
+      }
+    }
+    if (!(max_u > min_u) || !(max_v > min_v)) {
+      controller_.clear_support_reference();
+      return;
+    }
+    points = {{min_u, min_v}, {max_u, min_v}, {max_u, max_v}, {min_u, max_v}};
+    label = tr("Опора: выбранная грань · %1 × %2 мм")
+                .arg(format_mm(max_u - min_u), format_mm(max_v - min_v));
+  }
+  controller_.set_support_reference(points, label);
+}
+
 void PartController::refresh() {
   if (document_.gesture_active()) return;
   if (revision_seen_ == document_.revision()) return;
@@ -157,6 +294,7 @@ void PartController::refresh() {
     committed_ = build(*document_.part_definition());
     apply_layer_visibility();
     publish();
+    update_sketch_support_reference();
     emit changed();
     return;
   }
@@ -169,6 +307,7 @@ void PartController::refresh() {
     }
     else error_ = failure(std::get<sketchcad::ExtrusionError>(result));
   }
+  update_sketch_support_reference();
   publish();
   emit changed();
 }
@@ -1131,6 +1270,60 @@ bool PartController::set_mirror_axis(const QString& id, bool mirror_x) {
   if (!document_.set_part(std::move(part), "Edit sketch mirror")) return false;
   revision_seen_.reset();
   notify_document();
+  return true;
+}
+
+bool PartController::add_diamond_fill_sketch(double step_x, double step_y,
+                                             double width, double height,
+                                             double margin) {
+  clear_selection_state();
+  if (!document_.part_definition()) {
+    error_ = tr("Сначала постройте тело, затем сделайте эскиз на его грани.");
+    emit changed();
+    return false;
+  }
+  const auto active = document_.active_sketch();
+  auto part = definition();
+  const sketchcad::PartSketch* source = nullptr;
+  for (const auto& feature : part.features)
+    if (feature.id == active)
+      if (const auto* sketch = std::get_if<sketchcad::PartSketch>(
+              &feature.operation))
+        source = sketch;
+  if (!source ||
+      (!source->support.is_body() && !source->support.is_fixed())) {
+    error_ = tr("Заполнение доступно в эскизе на грани тела или выбранной плоскости.");
+    emit changed();
+    return false;
+  }
+  const auto seeds = controller_.selected_entities();
+  const sketchcad::DiamondFillParams params{step_x, step_y, width, height,
+                                            margin};
+  const auto filled = sketchcad::diamond_fill(source->sketch, seeds, params);
+  if (!filled) {
+    error_ = tr("Нужна замкнутая область; проверьте шаг, размеры ромба и отступ.");
+    emit changed();
+    return false;
+  }
+  const auto support = source->support;
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartSketch{std::move(*filled), support}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Заполнение нельзя разместить на этой опоре.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Diamond fill sketch"))
+    return false;
+  if (!document_.select_sketch(*id)) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  error_.clear();
+  emit changed();
   return true;
 }
 

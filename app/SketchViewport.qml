@@ -75,6 +75,16 @@ Item {
             fillColor: "transparent"
             PathSvg { path: root.controller.axes_path }
         }
+        // Support face/plane reference: a viewing aid, never sketch geometry.
+        ShapePath {
+            objectName: "supportReference"
+            strokeColor: root.accent
+            strokeWidth: 1.5
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [5, 3]
+            fillColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.06)
+            PathSvg { path: root.controller.support_reference_path }
+        }
         // Closed profile fill (U13); OddEvenFill leaves inner holes clear.
         ShapePath {
             strokeColor: "transparent"
@@ -581,6 +591,29 @@ Item {
                     onClicked: root.controller.clear_reference_image()
                 }
             }
+        }
+    }
+
+    Rectangle {
+        id: supportReferenceChip
+        objectName: "supportReferenceChip"
+        visible: root.controller.has_support_reference
+        anchors.left: parent.left
+        anchors.leftMargin: 92
+        anchors.top: parent.top
+        anchors.topMargin: 82
+        radius: 12
+        color: root.theme.surface
+        border.color: root.accent
+        opacity: 0.96
+        implicitWidth: supportReferenceText.implicitWidth + 24
+        implicitHeight: 34
+        Text {
+            id: supportReferenceText
+            anchors.centerIn: parent
+            text: root.controller.support_reference_label
+            color: root.theme.ink
+            font.pixelSize: 13
         }
     }
 

@@ -2,6 +2,7 @@
 
 #include "sketchcad/sketch_text.h"
 
+#include "sketchcad/sketch_fill.h"
 #include "sketchcad/sketch_import.h"
 
 #include <fstream>
@@ -144,6 +145,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kSketchImport: return "sketch_import";
     case ModelToolKind::kText: return "feature_text";
     case ModelToolKind::kBoolean: return "solid_boolean";
+    case ModelToolKind::kSketchFill: return "sketch_fill";
   }
   return {};
 }
@@ -177,6 +179,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"sketch_import", {"sketch", "path"}},
       {"feature_text", {"text", "height", "depth"}},
       {"solid_boolean", {"operation", "body_a", "body_b"}},
+      {"sketch_fill", {"sketch", "step_x", "step_y", "width", "height"}},
   };
 }
 
@@ -367,6 +370,29 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
                                            value.step_y, 0, {0, 0}}});
           if (!valid_part_definition(part_))
             return fail("invalid sketch pattern");
+          names_[name] = *feature;
+          names_by_id_[*feature] = name;
+          return finish(*feature, name);
+        } else if constexpr (std::is_same_v<T, SketchFillTool>) {
+          auto* sketch = sketch_named(value.sketch);
+          const auto id = find(value.sketch);
+          if (!sketch || !id) return fail("unknown sketch");
+          if (!sketch->support.is_body() && !sketch->support.is_fixed())
+            return fail("sketch_fill needs a body-face or fixed-plane sketch");
+          const sketchcad::DiamondFillParams params{
+              value.step_x, value.step_y, value.width, value.height,
+              value.margin};
+          const auto filled =
+              sketchcad::diamond_fill(sketch->sketch, {}, params);
+          if (!filled) return fail("cannot fill the closed area with diamonds");
+          const auto feature = allocate();
+          if (!feature) return fail("feature id exhausted");
+          const auto name = auto_name("Fill");
+          const auto support = sketch->support;
+          part_.features.push_back(
+              {*feature, PartSketch{std::move(*filled), support}});
+          if (!valid_part_definition(part_))
+            return fail("invalid diamond fill sketch");
           names_[name] = *feature;
           names_by_id_[*feature] = name;
           return finish(*feature, name);

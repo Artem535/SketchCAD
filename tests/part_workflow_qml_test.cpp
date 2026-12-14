@@ -284,6 +284,12 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(support_hint->property("text").toString().contains(QString::fromUtf8("На опоре")));
     click("createSupportSketch");
     QTRY_VERIFY(!window->property("partMode").toBool());
+    QVERIFY(sketch.has_support_reference());
+    QTRY_VERIFY(item("supportReferenceChip"));
+    QVERIFY(item("supportReferenceChip")->isVisible());
+    QTest::qWait(100);
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/sketch_support_right.png"));
     const auto right_sketch = part.active_sketch();
     QVERIFY(right_sketch != QStringLiteral("1"));
     QCOMPARE(std::get<sketchcad::PartSketch>(
@@ -306,6 +312,9 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(item("addTopSketch"));
     click("addTopSketch");
     QTRY_VERIFY(!window->property("partMode").toBool());
+    QVERIFY(sketch.has_support_reference());
+    QTRY_VERIFY(item("supportReferenceChip"));
+    QVERIFY(item("supportReferenceChip")->isVisible());
     const auto top_sketch = part.active_sketch();
     QVERIFY(top_sketch != QStringLiteral("1"));
     sketch.set_tool("circle");
@@ -396,6 +405,83 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(!item("startExtrusion")->isEnabled());
     QVERIFY(!part.previewing());
   }
+  void diamond_fill_dialog_creates_a_new_sketch() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([100,80,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    sketch.set_snap_enabled(false);
+    sketch.set_tool("rectangle");
+    for (const auto point : {sketch.screen_of(-40, -30),
+                             sketch.screen_of(40, 30)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(80);
+    };
+    QTRY_VERIFY(item("sketchFill"));
+    QVERIFY(item("sketchFill")->isEnabled());
+    if (auto* flick = item("toolRailFlick")) {
+      flick->setProperty("contentY",
+                         std::max(0.0, flick->property("contentHeight").toDouble() -
+                                           flick->height()));
+      QTest::qWait(80);
+    }
+    click("sketchFill");
+    auto* dialog = window->findChild<QObject*>("sketchFillDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QCOMPARE(window->findChild<QObject*>("fillStepX")->property("text").toString(),
+             QStringLiteral("15"));
+    window->findChild<QObject*>("fillStepX")->setProperty("text", "20");
+    window->findChild<QObject*>("fillStepY")->setProperty("text", "20");
+    const auto boundary = part.active_sketch();
+    click("fillApply");
+    QTRY_VERIFY(part.active_sketch() != boundary);
+    QTRY_VERIFY(part.previewing() == false);
+    QTRY_VERIFY(sketch.document().sketch().entities().size() > 0);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTest::qWait(100);
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/diamond_fill_sketch.png"));
+  }
+
   void parameter_panel_adds_and_removes_values() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

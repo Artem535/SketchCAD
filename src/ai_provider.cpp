@@ -253,6 +253,15 @@ struct SketchPatternArgs {
   rfl::Field<"step_y", double> step_y;
 };
 
+struct SketchFillArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"step_x", double> step_x;
+  rfl::Field<"step_y", double> step_y;
+  rfl::Field<"width", double> width;
+  rfl::Field<"height", double> height;
+  rfl::Field<"margin", std::optional<double>> margin;
+};
+
 struct HelixArgs {
   rfl::Field<"radius", double> radius;
   rfl::Field<"pitch", double> pitch;
@@ -815,6 +824,20 @@ ToolParseResult parse_tool_call(std::string_view name,
         args->sketch.get(), args->count_x.get(), args->count_y.get(),
         args->step_x.get(), args->step_y.get()});
   }
+  if (name == "sketch_fill") {
+    const auto args = read_args<SketchFillArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const double margin = args->margin.get().value_or(0.0);
+    if (!(args->step_x.get() > 0) || !(args->step_y.get() > 0) ||
+        !(args->width.get() > 0) || !(args->height.get() > 0) ||
+        margin < 0 || args->width.get() >= args->step_x.get() ||
+        args->height.get() >= args->step_y.get() ||
+        !std::isfinite(margin))
+      return fail("invalid diamond fill parameters");
+    return success(SketchFillTool{args->sketch.get(), args->step_x.get(),
+                                  args->step_y.get(), args->width.get(),
+                                  args->height.get(), margin});
+  }
   if (name == "solid_helix") {
     const auto args = read_args<HelixArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -906,6 +929,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"set_parameter", rfl::json::to_schema<SetParameterArgs>()},
       {"solid_helix", rfl::json::to_schema<HelixArgs>()},
       {"sketch_pattern", rfl::json::to_schema<SketchPatternArgs>()},
+      {"sketch_fill", rfl::json::to_schema<SketchFillArgs>()},
       {"sketch_mirror", rfl::json::to_schema<SketchMirrorArgs>()},
       {"set_clearance", rfl::json::to_schema<SetClearanceArgs>()},
       {"sketch_import", rfl::json::to_schema<SketchImportArgs>()},

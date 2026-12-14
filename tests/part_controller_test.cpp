@@ -12,6 +12,8 @@
 #include "project_file.h"
 #include "project_session.h"
 #include "sketchcad/constraint.h"
+#include "sketchcad/part_definition.h"
+#include "sketchcad/sketch_profile.h"
 #include "sketchcad/solver.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
@@ -173,6 +175,55 @@ class PartControllerTest : public QObject {
         z = true;
     }
     QVERIFY(x && y && z);
+  }
+
+  void shows_the_top_face_reference_in_the_sketch() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([80,60,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    QVERIFY(sketch.has_support_reference());
+    QVERIFY(sketch.support_reference_path().startsWith(QStringLiteral("M ")));
+    const auto label = sketch.support_reference_label();
+    QVERIFY2(label.contains(QStringLiteral("верхняя грань")),
+             qPrintable(label));
+    QVERIFY2(label.contains(QStringLiteral("80")), qPrintable(label));
+    QVERIFY2(label.contains(QStringLiteral("60")), qPrintable(label));
+  }
+
+  void fills_a_top_face_with_diamonds_and_cuts_them() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([100,80,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    const auto boundary = part.active_sketch();
+    sketch.set_snap_enabled(false);
+    sketch.set_tool("rectangle");
+    for (const auto point : {sketch.screen_of(-40, -30),
+                             sketch.screen_of(40, 30)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    QVERIFY(part.add_diamond_fill_sketch(20, 20, 8, 8, 2));
+    const auto fill = part.active_sketch();
+    QVERIFY(fill != boundary);
+    const auto& definition = *sketch.document().part_definition();
+    const auto* fill_sketch =
+        std::get_if<sketchcad::PartSketch>(&definition.features.back().operation);
+    QVERIFY(fill_sketch);
+    const auto profiles = sketchcad::analyze_profiles(fill_sketch->sketch);
+    QVERIFY(profiles.ready_for_extrude());
+    QCOMPARE(profiles.faces.size(), std::size_t(9));
+    const double before = part.volume();
+    QVERIFY(part.begin_cut(fill));
+    QVERIFY(part.confirm());
+    const double expected = 100.0 * 80.0 * 20.0 -
+                            9.0 * (8.0 * 8.0 / 2.0) * 20.0;
+    QVERIFY2(std::abs(part.volume() - expected) < 10.0,
+             qPrintable(QStringLiteral("volume=%1 expected=%2")
+                            .arg(part.volume())
+                            .arg(expected)));
+    QVERIFY(part.volume() < before);
   }
 
   void edits_parametric_text() {

@@ -88,6 +88,37 @@ class DrawingImageTest : public QObject {
              qPrintable(QStringLiteral("overall_y=%1").arg(overall_y)));
   }
 
+  void renders_a_perforated_cover_with_text() {
+    sketchcad::ModelSession session;
+    QVERIFY(session.apply(sketchcad::CreateSketchTool{
+                "S1", sketchcad::SketchSupportRef::plane(
+                          sketchcad::SketchPlane::kXy)}).ok);
+    QVERIFY(session.apply(sketchcad::AddRectangleTool{
+                "S1", -40, -30, 80, 60}).ok);
+    QVERIFY(session.apply(sketchcad::ExtrudeTool{"S1", "B1", 6}).ok);
+    QVERIFY(session.apply(sketchcad::CreateSketchTool{
+                "Boundary", sketchcad::SketchSupportRef::body_face(
+                                "B1", sketchcad::BodyFace::kTop)}).ok);
+    QVERIFY(session.apply(sketchcad::AddRectangleTool{
+                "Boundary", -35, -25, 70, 50}).ok);
+    const auto fill = session.apply(sketchcad::SketchFillTool{
+        "Boundary", 12, 12, 6, 6, 2});
+    QVERIFY2(fill.ok, fill.error.c_str());
+    const auto cut = session.apply(sketchcad::CutThroughTool{
+        fill.name, "VentCut"});
+    QVERIFY2(cut.ok, cut.error.c_str());
+    QVERIFY(session.apply(sketchcad::TextTool{
+                "AIR", 5, 1, true, sketchcad::BodyFace::kFront, ""}).ok);
+    const auto drawing =
+        sketchcad::render_part_drawing(session.definition(), 1200, 850);
+    QVERIFY(drawing);
+    QVERIFY(drawing->image.save(QCoreApplication::applicationDirPath() +
+                                "/drawing_cover_test.png"));
+    QVERIFY(drawing->bounds[3] - drawing->bounds[0] > 79.0);
+    QVERIFY(drawing->bounds[4] - drawing->bounds[1] > 60.0);
+    QVERIFY(drawing->bounds[5] - drawing->bounds[2] > 5.9);
+  }
+
   void returns_a_png_data_url() {
     sketchcad::PartDefinition part{{{1, sketchcad::PartScriptBody{
         "cube([80, 60, 20]);", 0}}}};

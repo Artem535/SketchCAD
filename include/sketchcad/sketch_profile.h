@@ -74,4 +74,8 @@ struct ProfileAnalysis {
 
 ProfileAnalysis analyze_profiles(const Sketch& sketch);
 
+// True when `point` lies inside the outer contour and outside every hole of
+// `face` (even-odd profile semantics).
+bool profile_face_contains_point(const ProfileFace& face, Position point);
+
 }  // namespace sketchcad
