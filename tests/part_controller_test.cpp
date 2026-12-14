@@ -232,6 +232,37 @@ class PartControllerTest : public QObject {
     }
     QVERIFY(found);
   }
+  void creates_and_edits_parametric_pattern() {
+    SketchController sketch;
+    PartController part(sketch);
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(2, 2), sketch.screen_of(4, 4)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    sketch.set_tool("select");
+    for (const auto& [id, entity] : sketch.document().sketch().entities())
+      if (std::holds_alternative<sketchcad::SketchLine>(entity)) {
+        const auto p = sketch.screen_of(3, 2);
+        sketch.press(p.x(), p.y());
+        sketch.release(p.x(), p.y());
+        break;
+      }
+    QVERIFY(sketch.has_selection());
+    QVERIFY2(part.add_parametric_pattern(4, 90),
+             qPrintable(part.property("error").toString()));
+    auto patterns = part.features();
+    QString pattern_id;
+    for (const auto& row : patterns) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == "pattern")
+        pattern_id = map.value("id").toString();
+    }
+    QVERIFY(!pattern_id.isEmpty());
+    QVERIFY(part.set_pattern_parameters(pattern_id, 6, 60));
+  }
+
   void builds_helix_from_a_sketch_profile() {
     SketchController sketch;
     PartController part(sketch);

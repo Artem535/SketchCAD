@@ -157,6 +157,9 @@ class SketchController : public QObject {
   bool can_redo() const { return document_.can_redo(); }
   int entity_count() const;
   bool has_selection() const { return session_.selection().has_value(); }
+  std::vector<sketchcad::EntityId> selected_entities() const {
+    return session_.selected();
+  }
   bool spline_selected() const;
   bool inserting_spline_point() const {
     return session_.inserting_spline_point();

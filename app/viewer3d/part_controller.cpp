@@ -564,9 +564,16 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
     emit changed();
     return false;
   }
-  // A lone sketch (or a lone primitive) has no body to rebuild until the next
-  // preview; the same rule the part workspace always used.
+  // A lone sketch (or a sketch-only chain while the user is still drawing)
+  // has no body to rebuild until the next preview; the same rule the part
+  // workspace always used.
   if (definition.features.size() == 1) return true;
+  bool sketch_only = true;
+  for (const auto& feature : definition.features)
+    sketch_only = sketch_only &&
+                  (std::holds_alternative<sketchcad::PartSketch>(feature.operation) ||
+                   std::holds_alternative<sketchcad::PartSketchPattern>(feature.operation));
+  if (sketch_only) return true;
   const bool ok = build(definition).has_value();
   if (!ok) emit changed();
   return ok;
@@ -732,6 +739,85 @@ bool PartController::set_clearance(double millimetres) {
   if (!sketchcad::valid_part_definition(part)) return false;
   controller_.prepare_file_operation();
   if (!document_.set_part(std::move(part), "Set cut clearance")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::add_parametric_pattern(int count, double step_degrees) {
+  clear_selection_state();
+  const auto seeds = controller_.selected_entities();
+  if (seeds.empty() || count < 2 || !std::isfinite(step_degrees) ||
+      step_degrees == 0) {
+    error_ = tr("Выделите контур в эскизе и задайте количество/шаг.");
+    emit changed();
+    return false;
+  }
+  auto part = document_.part_definition().value_or(
+      sketchcad::PartDefinition{});
+  sketchcad::FeatureId source = 0;
+  if (part.features.empty()) {
+    const auto id = document_.allocate_feature_id();
+    if (!id) return false;
+    part.features.push_back(
+        {*id, sketchcad::PartSketch{controller_.document().sketch(),
+                                    sketchcad::SketchSupport::plane(
+                                        sketchcad::SketchPlane::kXy)}});
+    source = *id;
+  } else {
+    source = document_.active_sketch();
+    bool found = false;
+    for (const auto& feature : part.features)
+      if (feature.id == source &&
+          std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        found = true;
+    if (!found) {
+      error_ = tr("Активный эскиз не найден.");
+      emit changed();
+      return false;
+    }
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartSketchPattern{source, seeds, true, count, 1, 0, 0,
+                                         step_degrees, {0, 0}}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Параметрический массив невалиден.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Parametric sketch pattern"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_pattern_parameters(const QString& id, int count,
+                                            double step_degrees) {
+  clear_selection_state();
+  if (!document_.part_definition() || count < 2 ||
+      !std::isfinite(step_degrees) || step_degrees == 0)
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    auto* pattern = std::get_if<sketchcad::PartSketchPattern>(&feature.operation);
+    if (!pattern) break;
+    pattern->count = count;
+    pattern->step_degrees = step_degrees;
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit sketch pattern")) return false;
   revision_seen_.reset();
   notify_document();
   return true;
@@ -1461,6 +1547,13 @@ QVariantList PartController::features() const {
         if (const auto* c = std::get_if<sketchcad::PartBoundedCut>(&other.operation))
           consumed = consumed || c->sketch == f.id;
       }
+    } else if (const auto* pattern =
+                   std::get_if<sketchcad::PartSketchPattern>(&f.operation)) {
+      kind = "pattern";
+      title = pattern->circular
+                  ? tr("Круговой массив · %1 шт.").arg(pattern->count)
+                  : tr("Массив · %1×%2").arg(pattern->count).arg(pattern->count_y);
+      supported = true;
     } else if (const auto* e = std::get_if<sketchcad::PartExtrusion>(&f.operation)) {
       kind = "extrusion";
       title = tr("Выдавливание · %1 мм")

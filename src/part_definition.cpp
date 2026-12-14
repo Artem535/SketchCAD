@@ -406,7 +406,14 @@ bool valid_part_definition(const PartDefinition& definition) {
       return false;
     }
   }
-  return !tips.empty() || definition.features.size() == 1;
+  if (!tips.empty()) return true;
+  // Sketch-only parts are allowed while editing: all features must be
+  // sketches or derived sketch patterns, so an extrusion can be added later.
+  for (const auto& feature : definition.features)
+    if (!std::holds_alternative<PartSketch>(feature.operation) &&
+        !std::holds_alternative<PartSketchPattern>(feature.operation))
+      return false;
+  return true;
 }
 
 DimensionResolution resolve_part_dimensions(const PartDefinition& definition) {

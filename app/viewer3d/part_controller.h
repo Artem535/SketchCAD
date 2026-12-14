@@ -70,6 +70,9 @@ class PartController : public QObject {
                             double depth, bool raised = false);
   Q_INVOKABLE bool boolean_bodies(const QString& body_a,
                                   const QString& body_b, bool cut);
+  Q_INVOKABLE bool add_parametric_pattern(int count, double step_degrees);
+  Q_INVOKABLE bool set_pattern_parameters(const QString& id, int count,
+                                          double step_degrees);
   // Creates a sketch on a world plane reported by CadView::face_picked.
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool edit_sketch(const QString& id);
