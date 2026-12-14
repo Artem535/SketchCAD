@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 #include <QThread>
+#include <QTimer>
 #include <QVariantList>
 
 #include "sketchcad/model_builder.h"
@@ -84,6 +85,7 @@ class AiController : public QObject {
   void progress(quint64 generation, const QString& line);
   void token(quint64 generation, const QString& content,
              const QString& reasoning);
+  void flush_stream();
   void preview(quint64 generation, AiBuildResult result);
 
   PartController& part_;
@@ -99,4 +101,6 @@ class AiController : public QObject {
   QString error_;
   QVariantList conversation_;
   QString streaming_text_;
+  QString pending_stream_;
+  QTimer stream_timer_;
 };

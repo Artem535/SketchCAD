@@ -3,6 +3,7 @@
 #include <QClipboard>
 #include <QDebug>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -122,7 +123,9 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       return trace_reference_image(trace_path, width);
     });
   }
-  const auto on_step = [this, generation, &session](
+  QElapsedTimer preview_timer;
+  preview_timer.start();
+  const auto on_step = [this, generation, &session, &preview_timer](
                            const sketchcad::AgentStep& step) {
     QString line = QString::number(step.step) + QStringLiteral(". ") +
                    QString::fromStdString(step.tool);
@@ -137,7 +140,8 @@ void AiWorker::run(const QString& goal, const QString& image_path,
       line += QStringLiteral("  ✗ ") + QString::fromStdString(step.error);
     }
     emit progress(generation, line);
-    if (step.ok) {
+    if (step.ok && preview_timer.elapsed() >= 250) {
+      preview_timer.restart();
       AiBuildResult partial;
       partial.ok = true;
       partial.definition = session.definition();
@@ -150,12 +154,26 @@ void AiWorker::run(const QString& goal, const QString& image_path,
     return render_part_snapshot(session.definition());
   });
   agent.set_visual_validation(true);
-  agent.set_token_callback([this, generation](std::string content,
-                                              std::string reasoning) {
-    if (content.empty() && reasoning.empty()) return;
-    emit token(generation, QString::fromStdString(content),
-               QString::fromStdString(reasoning));
-  });
+  QString pending_content;
+  QString pending_reasoning;
+  QElapsedTimer token_timer;
+  token_timer.start();
+  const auto flush_tokens = [&] {
+    if (pending_content.isEmpty() && pending_reasoning.isEmpty()) return;
+    emit token(generation, pending_content, pending_reasoning);
+    pending_content.clear();
+    pending_reasoning.clear();
+    token_timer.restart();
+  };
+  agent.set_token_callback(
+      [&](std::string content, std::string reasoning) {
+        if (content.empty() && reasoning.empty()) return;
+        pending_content += QString::fromStdString(content);
+        pending_reasoning += QString::fromStdString(reasoning);
+        if (token_timer.elapsed() >= 80 ||
+            pending_content.size() + pending_reasoning.size() >= 4096)
+          flush_tokens();
+      });
   std::string prompt;
   for (const auto& feature : context.features) {
     if (const auto* script = std::get_if<sketchcad::PartScriptBody>(
@@ -170,6 +188,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   prompt += "Current request:\n" + goal.toStdString();
   const auto outcome = agent.run(std::move(prompt), kMaxAgentSteps,
                                  std::move(images));
+  flush_tokens();
   result.ok = outcome.ok;
   result.done = outcome.done;
   result.text = QString::fromStdString(outcome.text);
@@ -199,6 +218,9 @@ AiController::AiController(PartController& part, QObject* parent)
           Qt::QueuedConnection);
   connect(worker_, &AiWorker::token, this, &AiController::token,
           Qt::QueuedConnection);
+  stream_timer_.setSingleShot(true);
+  stream_timer_.setInterval(80);
+  connect(&stream_timer_, &QTimer::timeout, this, &AiController::flush_stream);
   connect(worker_, &AiWorker::preview, this, &AiController::preview,
           Qt::QueuedConnection);
   thread_.start();
@@ -242,6 +264,8 @@ void AiController::run(const QString& goal, const QString& image_path) {
   live_preview_ = false;
   result_ = {};
   streaming_text_.clear();
+  pending_stream_.clear();
+  stream_timer_.stop();
   steps_.clear();
   error_.clear();
   status_ = QStringLiteral("Строю модель…");
@@ -279,11 +303,16 @@ void AiController::progress(quint64 generation, const QString& line) {
 void AiController::token(quint64 generation, const QString& content,
                          const QString& reasoning) {
   if (generation != generation_) return;
-  if (!reasoning.isEmpty()) {
-    if (streaming_text_.isEmpty()) streaming_text_ += QStringLiteral("[reasoning]\n");
-    streaming_text_ += reasoning;
-  }
-  streaming_text_ += content;
+  if (!reasoning.isEmpty()) pending_stream_ += reasoning;
+  pending_stream_ += content;
+  if (!stream_timer_.isActive()) stream_timer_.start();
+}
+
+void AiController::flush_stream() {
+  if (pending_stream_.isEmpty()) return;
+  if (streaming_text_.isEmpty()) streaming_text_ = QStringLiteral("[reasoning]\n");
+  streaming_text_ += pending_stream_;
+  pending_stream_.clear();
   emit changed();
 }
 
@@ -298,6 +327,8 @@ void AiController::preview(quint64 generation, AiBuildResult result) {
 void AiController::finished(quint64 generation, AiBuildResult result) {
   if (generation != generation_) return;
   running_ = false;
+  stream_timer_.stop();
+  pending_stream_.clear();
   result_ = std::move(result);
   has_result_ = true;
   if (!result_.ok) {
@@ -376,6 +407,8 @@ void AiController::cancel() {
     running_ = false;
   }
   live_preview_ = false;
+  stream_timer_.stop();
+  pending_stream_.clear();
   streaming_text_.clear();
   status_ = QStringLiteral("Отменено");
   error_.clear();
