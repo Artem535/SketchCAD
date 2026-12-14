@@ -87,7 +87,8 @@ TEST(AiProvider, SchemaJsonContainsAllTools) {
                            "sketch_line", "sketch_polyline", "sketch_arc",
                            "feature_extrude", "feature_cut_through",
                            "feature_cut_depth", "feature_fillet_all",
-                           "feature_fillet_edges", "set_parameter"})
+                           "feature_fillet_edges", "set_parameter",
+                           "sketch_honeycomb"})
     EXPECT_NE(schema.find(name), std::string::npos) << name;
   EXPECT_NE(schema.find("\"required\""), std::string::npos);
 }
@@ -906,6 +907,45 @@ TEST(AiProvider, ParsesAndAppliesDiamondFill) {
   ASSERT_TRUE(profiles.ready_for_extrude());
   EXPECT_EQ(profiles.faces.size(), std::size_t(9));
   ASSERT_TRUE(session.apply(CutThroughTool{"Fill1", "VentCut"}).ok);
+  EXPECT_TRUE(valid_part_definition(session.definition()));
+}
+
+TEST(AiProvider, ParsesAndAppliesHoneycombFill) {
+  auto parsed = parse_tool_call(
+      "sketch_honeycomb",
+      R"({"sketch":"Boundary","cell":6,"wall":2,"margin":0.5,"flat_top":false})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* honey = std::get_if<HoneycombTool>(&*parsed.tool);
+  ASSERT_TRUE(honey);
+  EXPECT_EQ(honey->sketch, "Boundary");
+  EXPECT_DOUBLE_EQ(honey->cell, 6.0);
+  EXPECT_DOUBLE_EQ(honey->wall, 2.0);
+  EXPECT_DOUBLE_EQ(honey->margin, 0.5);
+  EXPECT_FALSE(honey->flat_top);
+  auto defaults = parse_tool_call(
+      "sketch_honeycomb", R"({"sketch":"Boundary","cell":6,"wall":2})");
+  ASSERT_TRUE(defaults.ok) << defaults.error;
+  const auto* default_honey = std::get_if<HoneycombTool>(&*defaults.tool);
+  ASSERT_TRUE(default_honey);
+  EXPECT_DOUBLE_EQ(default_honey->margin, 2.0);
+  EXPECT_FALSE(default_honey->flat_top);
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -40, -30, 80, 60}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 20}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "Boundary", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"Boundary", -40, -30, 80, 60}).ok);
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  ASSERT_EQ(applied.name, "Honeycomb1");
+  const auto& fill_sketch =
+      std::get<PartSketch>(session.definition().features.back().operation);
+  const auto profiles = analyze_profiles(fill_sketch.sketch);
+  ASSERT_TRUE(profiles.ready_for_extrude());
+  EXPECT_EQ(profiles.faces.size(), std::size_t(67));
+  ASSERT_TRUE(session.apply(CutThroughTool{"Honeycomb1", "VentCut"}).ok);
   EXPECT_TRUE(valid_part_definition(session.definition()));
 }
 

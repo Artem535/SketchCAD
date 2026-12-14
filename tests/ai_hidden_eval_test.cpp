@@ -186,8 +186,9 @@ TEST(HiddenEval, ExposesEveryFidgetTool) {
   std::vector<std::string> names;
   for (const auto& schema : model_tool_schema()) names.push_back(schema.name);
   for (const char* expected :
-       {"solid_helix", "sketch_pattern", "sketch_fill", "sketch_import",
-        "feature_text", "set_clearance", "script_import", "script_revise"})
+       {"solid_helix", "sketch_pattern", "sketch_fill", "sketch_honeycomb",
+        "sketch_import", "feature_text", "set_clearance", "script_import",
+        "script_revise"})
     EXPECT_NE(std::find(names.begin(), names.end(), expected), names.end())
         << expected;
 }

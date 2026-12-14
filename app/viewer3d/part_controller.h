@@ -110,6 +110,10 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_diamond_fill_sketch(double step_x, double step_y,
                                            double width, double height,
                                            double margin = 2.0);
+  // Creates a separate sketch filled with regular hexagons inside the closed
+  // boundary of the active body/fixed-plane sketch.
+  Q_INVOKABLE bool add_honeycomb_fill_sketch(double cell, double wall,
+                                             double margin, bool flat_top);
   Q_INVOKABLE bool set_mirror_axis(const QString& id, bool mirror_x);
   Q_INVOKABLE bool add_parametric_text(const QString& text, double height,
                                        double depth, bool raised = false,

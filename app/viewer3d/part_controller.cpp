@@ -1314,6 +1314,58 @@ bool PartController::set_mirror_axis(const QString& id, bool mirror_x) {
   return true;
 }
 
+bool PartController::add_honeycomb_fill_sketch(double cell, double wall,
+                                               double margin, bool flat_top) {
+  clear_selection_state();
+  if (!document_.part_definition()) {
+    error_ = tr("Сначала постройте тело, затем сделайте эскиз на его грани.");
+    emit changed();
+    return false;
+  }
+  const auto active = document_.active_sketch();
+  auto part = definition();
+  const sketchcad::PartSketch* source = nullptr;
+  for (const auto& feature : part.features)
+    if (feature.id == active)
+      if (const auto* sketch = std::get_if<sketchcad::PartSketch>(
+              &feature.operation))
+        source = sketch;
+  if (!source ||
+      (!source->support.is_body() && !source->support.is_fixed())) {
+    error_ = tr("Заполнение доступно в эскизе на грани тела или выбранной плоскости.");
+    emit changed();
+    return false;
+  }
+  const auto seeds = controller_.selected_entities();
+  const sketchcad::HoneycombFillParams params{cell, wall, margin, flat_top};
+  const auto filled = sketchcad::honeycomb_fill(source->sketch, seeds, params);
+  if (!filled) {
+    error_ = tr("Нужна замкнутая область; проверьте размер соты, стенку и отступ.");
+    emit changed();
+    return false;
+  }
+  const auto support = source->support;
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartSketch{std::move(*filled), support}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Заполнение нельзя разместить на этой опоре.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Honeycomb fill sketch"))
+    return false;
+  if (!document_.select_sketch(*id)) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 bool PartController::add_diamond_fill_sketch(double step_x, double step_y,
                                              double width, double height,
                                              double margin) {

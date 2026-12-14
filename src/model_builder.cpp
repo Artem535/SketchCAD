@@ -146,6 +146,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kText: return "feature_text";
     case ModelToolKind::kBoolean: return "solid_boolean";
     case ModelToolKind::kSketchFill: return "sketch_fill";
+    case ModelToolKind::kSketchHoneycomb: return "sketch_honeycomb";
   }
   return {};
 }
@@ -180,6 +181,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"feature_text", {"text", "height", "depth"}},
       {"solid_boolean", {"operation", "body_a", "body_b"}},
       {"sketch_fill", {"sketch", "step_x", "step_y", "width", "height"}},
+      {"sketch_honeycomb", {"sketch", "cell", "wall"}},
   };
 }
 
@@ -393,6 +395,28 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
               {*feature, PartSketch{std::move(*filled), support}});
           if (!valid_part_definition(part_))
             return fail("invalid diamond fill sketch");
+          names_[name] = *feature;
+          names_by_id_[*feature] = name;
+          return finish(*feature, name);
+        } else if constexpr (std::is_same_v<T, HoneycombTool>) {
+          auto* sketch = sketch_named(value.sketch);
+          const auto id = find(value.sketch);
+          if (!sketch || !id) return fail("unknown sketch");
+          if (!sketch->support.is_body() && !sketch->support.is_fixed())
+            return fail("sketch_honeycomb needs a body-face or fixed-plane sketch");
+          const sketchcad::HoneycombFillParams params{
+              value.cell, value.wall, value.margin, value.flat_top};
+          const auto filled =
+              sketchcad::honeycomb_fill(sketch->sketch, {}, params);
+          if (!filled) return fail("cannot fill the closed area with honeycomb");
+          const auto feature = allocate();
+          if (!feature) return fail("feature id exhausted");
+          const auto name = auto_name("Honeycomb");
+          const auto support = sketch->support;
+          part_.features.push_back(
+              {*feature, PartSketch{std::move(*filled), support}});
+          if (!valid_part_definition(part_))
+            return fail("invalid honeycomb fill sketch");
           names_[name] = *feature;
           names_by_id_[*feature] = name;
           return finish(*feature, name);

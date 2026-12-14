@@ -401,6 +401,75 @@ ApplicationWindow {
         onOpened: fillDialogError.text = ""
     }
     Dialog {
+        id: honeycombFillDialog
+        objectName: "honeycombFillDialog"
+        title: qsTr("Заполнить область сотами")
+        modal: true
+        width: 380
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("В замкнутых контурах активного эскиза создаётся новый эскиз с отверстиями-сотами. Исходный контур остаётся.")
+                color: theme.muted
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            GridLayout {
+                columns: 2
+                Label { text: qsTr("Сота по лыскам, мм") }
+                TextField { id: honeycombCell; objectName: "honeycombCell"; text: "8" }
+                Label { text: qsTr("Толщина стенки, мм") }
+                TextField { id: honeycombWall; objectName: "honeycombWall"; text: "1.5" }
+                Label { text: qsTr("Отступ от края, мм") }
+                TextField { id: honeycombMargin; objectName: "honeycombMargin"; text: "2" }
+            }
+            CheckBox {
+                id: honeycombFlatTop
+                objectName: "honeycombFlatTop"
+                text: qsTr("Плоская сторона сверху")
+                checked: false
+            }
+            Label {
+                id: honeycombDialogError
+                objectName: "honeycombDialogError"
+                Layout.fillWidth: true
+                color: theme.err
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                text: ""
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Затем завершите эскиз и нажмите «Насквозь» или «Глубина» в режиме «Деталь».")
+                color: theme.muted
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Button {
+                    objectName: "honeycombApply"
+                    text: qsTr("Заполнить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (part.add_honeycomb_fill_sketch(
+                                Number(honeycombCell.text),
+                                Number(honeycombWall.text),
+                                Number(honeycombMargin.text),
+                                honeycombFlatTop.checked)) {
+                            honeycombFillDialog.close()
+                        } else {
+                            honeycombDialogError.text = part.error
+                        }
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: honeycombFillDialog.close() }
+            }
+        }
+        onOpened: honeycombDialogError.text = ""
+    }
+    Dialog {
         id: sketchParametricDialog
         objectName: "sketchParametricDialog"
         title: qsTr("Параметрический круговой массив")
@@ -1287,6 +1356,17 @@ ApplicationWindow {
                 ToolTip.delay: 600
                 ToolTip.text: qsTr("Заполнить замкнутую область ромбами (нужен эскиз на грани тела)")
                 onClicked: sketchFillDialog.open()
+            }
+            RailButton {
+                objectName: "sketchHoneycomb"
+                iconName: "fill"
+                text: qsTr("Соты")
+                checkable: false
+                enabled: sketch.has_support_reference
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Заполнить замкнутую область шестиугольниками (нужен эскиз на грани тела)")
+                onClicked: honeycombFillDialog.open()
             }
         }
         }

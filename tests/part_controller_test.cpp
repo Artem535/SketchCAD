@@ -6,6 +6,7 @@
 #include <QtTest>
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 #include <TopExp_Explorer.hxx>
 
@@ -568,6 +569,41 @@ class PartControllerTest : public QObject {
       }
     }
     QVERIFY(diamond_width);
+  }
+
+  void fills_a_top_face_with_honeycomb_and_cuts_them() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([100,80,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    const auto boundary = part.active_sketch();
+    sketch.set_snap_enabled(false);
+    sketch.set_tool("rectangle");
+    for (const auto point : {sketch.screen_of(-40, -30),
+                             sketch.screen_of(40, 30)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    QVERIFY(part.add_honeycomb_fill_sketch(6, 2, 0.5, false));
+    const auto fill = part.active_sketch();
+    QVERIFY(fill != boundary);
+    const auto& definition = *sketch.document().part_definition();
+    const auto* fill_sketch =
+        std::get_if<sketchcad::PartSketch>(&definition.features.back().operation);
+    QVERIFY(fill_sketch);
+    const auto profiles = sketchcad::analyze_profiles(fill_sketch->sketch);
+    QVERIFY(profiles.ready_for_extrude());
+    QCOMPARE(profiles.faces.size(), std::size_t(67));
+    const double before = part.volume();
+    QVERIFY(part.begin_cut(fill));
+    QVERIFY(part.confirm());
+    const double hole_area = std::numbers::sqrt3 / 2.0 * 6.0 * 6.0;
+    const double expected = 100.0 * 80.0 * 20.0 - 67.0 * hole_area * 20.0;
+    QVERIFY2(std::abs(part.volume() - expected) < 50.0,
+             qPrintable(QStringLiteral("volume=%1 expected=%2")
+                            .arg(part.volume())
+                            .arg(expected)));
+    QVERIFY(part.volume() < before);
   }
 
   void edits_parametric_text() {

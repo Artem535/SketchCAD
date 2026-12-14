@@ -23,6 +23,20 @@ std::optional<Sketch> diamond_fill(const Sketch& boundary,
                                    std::span<const EntityId> seeds,
                                    const DiamondFillParams& params);
 
+struct HoneycombFillParams {
+  double cell = 6;       // distance across the flats of one hexagon
+  double wall = 1.2;     // strut thickness between neighbouring cells
+  double margin = 2;     // border between the hole and the area boundary
+  bool flat_top = false; // false: pointy-top hexagons, true: flat-top
+};
+
+// Builds a sketch of regular hexagonal holes inside the closed profiles of
+// `boundary`. The boundary itself is not copied. Empty seeds fill every closed
+// profile; seeds choose the faces whose contours contain those entities.
+std::optional<Sketch> honeycomb_fill(const Sketch& boundary,
+                                     std::span<const EntityId> seeds,
+                                     const HoneycombFillParams& params);
+
 // Axis-aligned rhombi found in the sketch (closed four-line profiles whose
 // area is half of their bounding box). The centres and the centre-grid pitch
 // are returned per equal size so the drawing can dimension one rhombus and

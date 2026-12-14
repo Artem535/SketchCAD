@@ -263,6 +263,14 @@ struct SketchFillArgs {
   rfl::Field<"margin", std::optional<double>> margin;
 };
 
+struct HoneycombArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"cell", double> cell;
+  rfl::Field<"wall", double> wall;
+  rfl::Field<"margin", std::optional<double>> margin;
+  rfl::Field<"flat_top", std::optional<bool>> flat_top;
+};
+
 struct HelixArgs {
   rfl::Field<"radius", double> radius;
   rfl::Field<"pitch", double> pitch;
@@ -798,6 +806,18 @@ ToolParseResult parse_tool_call(std::string_view name,
                             args->raised.get().value_or(false), face,
                             args->body.get().value_or("")});
   }
+  if (name == "sketch_honeycomb") {
+    const auto args = read_args<HoneycombArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    const double margin = args->margin.get().value_or(2.0);
+    const bool flat_top = args->flat_top.get().value_or(false);
+    if (!(args->cell.get() > 0) || !(args->wall.get() > 0) ||
+        !std::isfinite(margin) || margin < 0 ||
+        !std::isfinite(args->cell.get()) || !std::isfinite(args->wall.get()))
+      return fail("invalid honeycomb fill parameters");
+    return success(HoneycombTool{args->sketch.get(), args->cell.get(),
+                                 args->wall.get(), margin, flat_top});
+  }
   if (name == "sketch_import") {
     const auto args = read_args<SketchImportArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -931,6 +951,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"solid_helix", rfl::json::to_schema<HelixArgs>()},
       {"sketch_pattern", rfl::json::to_schema<SketchPatternArgs>()},
       {"sketch_fill", rfl::json::to_schema<SketchFillArgs>()},
+      {"sketch_honeycomb", rfl::json::to_schema<HoneycombArgs>()},
       {"sketch_mirror", rfl::json::to_schema<SketchMirrorArgs>()},
       {"set_clearance", rfl::json::to_schema<SetClearanceArgs>()},
       {"sketch_import", rfl::json::to_schema<SketchImportArgs>()},

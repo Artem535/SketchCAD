@@ -80,6 +80,7 @@
 * xref:drawing-mode.adoc[Drawing mode and dimensions for AI]
 * xref:sketch-support-reference.adoc[Sketch support reference]
 * xref:diamond-fill.adoc[Diamond perforation fill]
+* xref:honeycomb-fill.adoc[Hexagonal perforation fill]
 ** xref:wayland-egl-3d.adoc[Wayland/EGL 3D viewer]
 
 * Project files

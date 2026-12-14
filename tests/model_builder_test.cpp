@@ -61,7 +61,7 @@ TEST(ModelBuilder, SchemaCoversCurrentOperations) {
                            "sketch_line", "sketch_polyline", "sketch_arc",
                            "feature_extrude", "feature_cut_through",
                            "feature_cut_depth", "feature_fillet_all",
-                           "feature_fillet_edges"})
+                           "feature_fillet_edges", "sketch_honeycomb"})
     EXPECT_TRUE(names.count(name)) << name;
   for (const auto& tool : schema) EXPECT_FALSE(tool.required_arguments.empty())
       << tool.name;

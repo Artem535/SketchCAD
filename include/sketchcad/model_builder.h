@@ -191,6 +191,14 @@ struct SketchFillTool {
   double margin = 0;
 };
 
+struct HoneycombTool {
+  std::string sketch;
+  double cell = 0;
+  double wall = 0;
+  double margin = 2;
+  bool flat_top = false;
+};
+
 struct HelixTool {
   double radius = 0;
   double pitch = 0;
@@ -242,7 +250,7 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                ScriptImportTool, ScriptReviseTool, HelixTool,
                                SketchPatternTool, SetClearanceTool,
                                SketchImportTool, TextTool, BooleanTool,
-                               SketchMirrorTool, SketchFillTool>;
+                               SketchMirrorTool, SketchFillTool, HoneycombTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -275,7 +283,8 @@ enum class ModelToolKind {
   kSketchImport,
   kText,
   kBoolean,
-  kSketchFill
+  kSketchFill,
+  kSketchHoneycomb
 };
 
 std::string_view model_tool_name(ModelToolKind kind);

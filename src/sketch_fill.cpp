@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <numbers>
 #include <set>
 #include <utility>
 #include <vector>
@@ -108,7 +109,32 @@ double pitch_of(std::vector<double> values) {
   return std::isfinite(smallest) ? smallest : 0.0;
 }
 
-}  // namespace
+
+std::array<Position, 6> regular_hexagon(Position center, double radius,
+                                        bool flat_top) {
+  const double start = flat_top ? 0.0 : std::numbers::pi / 2.0;
+  std::array<Position, 6> points{};
+  for (int index = 0; index < 6; ++index) {
+    const double angle = start + index * std::numbers::pi / 3.0;
+    points[index] = {center.x + radius * std::cos(angle),
+                     center.y + radius * std::sin(angle)};
+  }
+  return points;
+}
+
+bool hexagon_inside_face(const ProfileFace& face, Position center,
+                         const std::array<Position, 6>& points) {
+  if (!profile_face_contains_point(face, center)) return false;
+  for (std::size_t index = 0; index < points.size(); ++index) {
+    if (!profile_face_contains_point(face, points[index])) return false;
+    const Position next = points[(index + 1) % points.size()];
+    const Position middle{(points[index].x + next.x) / 2.0,
+                          (points[index].y + next.y) / 2.0};
+    if (!profile_face_contains_point(face, middle)) return false;
+  }
+  return true;
+}
+}
 
 std::vector<DiamondGroup> detect_diamond_groups(const Sketch& sketch) {
   struct Group {
@@ -247,6 +273,89 @@ std::optional<Sketch> diamond_fill(const Sketch& boundary,
         if (!result.create_polyline(std::span<const Position>(points), true))
           return std::nullopt;
         if (++accepted > max_diamonds) return std::nullopt;
+      }
+    }
+  }
+  if (accepted == 0) return std::nullopt;
+  return result;
+}
+
+std::optional<Sketch> honeycomb_fill(const Sketch& boundary,
+                                     std::span<const EntityId> seeds,
+                                     const HoneycombFillParams& params) {
+  if (!std::isfinite(params.cell) || !std::isfinite(params.wall) ||
+      !std::isfinite(params.margin) || !(params.cell > 0) ||
+      !(params.wall > 0) || params.margin < 0)
+    return std::nullopt;
+  const auto analysis = analyze_profiles(boundary);
+  if (!analysis.ready_for_extrude() || analysis.faces.empty())
+    return std::nullopt;
+  const std::set<EntityId> selected(seeds.begin(), seeds.end());
+  Sketch result;
+  const double sqrt_three = std::numbers::sqrt3;
+  const double hole_radius = params.cell / sqrt_three;
+  const double probe_radius =
+      (params.cell / 2.0 + params.margin) / (sqrt_three / 2.0);
+  const double pitch = params.cell + params.wall;
+  const Position u = params.flat_top
+                         ? Position{pitch * sqrt_three / 2.0, pitch / 2.0}
+                         : Position{pitch, 0.0};
+  const Position v = params.flat_top
+                         ? Position{0.0, pitch}
+                         : Position{pitch / 2.0, pitch * sqrt_three / 2.0};
+  const double determinant = u.x * v.y - u.y * v.x;
+  if (!(std::abs(determinant) > 1e-12)) return std::nullopt;
+  constexpr int kMaxCells = 5000;
+  int accepted = 0;
+  for (const auto& face : analysis.faces) {
+    if (!face_matches_seeds(face, selected)) continue;
+    const Box box = loop_box(face.outer);
+    if (!(box.max_x > box.min_x) || !(box.max_y > box.min_y))
+      return std::nullopt;
+    const Position origin{(box.min_x + box.max_x) / 2.0,
+                          (box.min_y + box.max_y) / 2.0};
+    const std::array<Position, 4> corners{{
+        {box.min_x, box.min_y},
+        {box.max_x, box.min_y},
+        {box.min_x, box.max_y},
+        {box.max_x, box.max_y},
+    }};
+    double min_i = std::numeric_limits<double>::infinity();
+    double max_i = -std::numeric_limits<double>::infinity();
+    double min_j = std::numeric_limits<double>::infinity();
+    double max_j = -std::numeric_limits<double>::infinity();
+    for (const Position& corner : corners) {
+      const Position delta{corner.x - origin.x, corner.y - origin.y};
+      const double i = (delta.x * v.y - delta.y * v.x) / determinant;
+      const double j = (u.x * delta.y - u.y * delta.x) / determinant;
+      min_i = std::min(min_i, i);
+      max_i = std::max(max_i, i);
+      min_j = std::min(min_j, j);
+      max_j = std::max(max_j, j);
+    }
+    const long long i_begin = static_cast<long long>(std::floor(min_i));
+    const long long i_end = static_cast<long long>(std::ceil(max_i));
+    const long long j_begin = static_cast<long long>(std::floor(min_j));
+    const long long j_end = static_cast<long long>(std::ceil(max_j));
+    const long long columns = i_end - i_begin + 1;
+    const long long rows = j_end - j_begin + 1;
+    if (columns <= 0 || rows <= 0 || columns > 2000 || rows > 2000 ||
+        columns * rows > 200000)
+      return std::nullopt;
+    for (long long i = i_begin; i <= i_end; ++i) {
+      for (long long j = j_begin; j <= j_end; ++j) {
+        const Position center{
+            origin.x + static_cast<double>(i) * u.x +
+                static_cast<double>(j) * v.x,
+            origin.y + static_cast<double>(i) * u.y +
+                static_cast<double>(j) * v.y};
+        if (!profile_face_contains_point(face, center)) continue;
+        const auto probe =
+            regular_hexagon(center, probe_radius, params.flat_top);
+        if (!hexagon_inside_face(face, center, probe)) continue;
+        const auto points = regular_hexagon(center, hole_radius, params.flat_top);
+        if (!result.create_polyline(points, true)) return std::nullopt;
+        if (++accepted > kMaxCells) return std::nullopt;
       }
     }
   }
