@@ -261,6 +261,78 @@ int main(int argc, char** argv) {
       });
     });
   }
+  // Real-GL harness for picking a planar face on a 1 mm rim (#158): a ring
+  // frame 20x20x5 with an 18x18 hole; "Плоскость" in top view, then a tap on
+  // the top rim. The tap is 0.3 mm inside the outer edge so it also covers the
+  // old edge-selection-mode conflict.
+  const int face_pick_at = app.arguments().indexOf("--face-pick-smoke");
+  if (face_pick_at >= 0 && face_pick_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[face_pick_at + 1];
+    QTimer::singleShot(500, &app, [&, shot] {
+      sketchcad::Sketch ring;
+      const bool built = ring.create_rectangle({-10, -10}, 20, 20) &&
+                         ring.create_rectangle({-9, -9}, 18, 18);
+      const sketchcad::PartDefinition ring_part{
+          {{1, sketchcad::PartSketch{
+                   ring, sketchcad::SketchSupport::plane(
+                             sketchcad::SketchPlane::kXy)}},
+           {2, sketchcad::PartExtrusion{1, 5}}}};
+      const bool set = built && controller.document().set_part(ring_part, "Ring frame");
+      const bool entered = set && QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+                           main_window->property("partMode").toBool();
+      QTimer::singleShot(1000, &app, [&, shot, set, entered] {
+        auto* loader = main_window->findChild<QObject*>("partPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("cadView") : nullptr;
+        const bool top_view = view && view->set_standard_view("top");
+        QTimer::singleShot(700, &app, [&, shot, set, entered, top_view, view] {
+          auto* pick_plane = main_window->findChild<QObject*>("pickPlane");
+          const bool pick_mode = pick_plane && QMetaObject::invokeMethod(pick_plane, "clicked");
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const double side = view ? qMin(view->width(), view->height()) : 0.0;
+          const QPointF tap(view ? view->width() / 2 : 0,
+                            view ? view->height() / 2 - 0.440909 * side : 0);
+          QTimer::singleShot(300, &app,
+                             [&, shot, set, entered, top_view, pick_mode, frames,
+                              view, tap] {
+            const bool picked = view && view->pick_face(tap.x(), tap.y());
+            QTimer::singleShot(1200, &app,
+                               [&, shot, set, entered, top_view, pick_mode,
+                                frames, picked, tap] {
+              bool top_sketch = false;
+              if (const auto part_def = controller.document().part_definition()) {
+                if (!part_def->features.empty()) {
+                  if (const auto* sketch = std::get_if<sketchcad::PartSketch>(
+                          &part_def->features.back().operation)) {
+                    top_sketch =
+                        sketch->support.is_fixed() &&
+                        std::abs(sketch->support.fixed.normal[2] - 1) < 1e-6 &&
+                        std::abs(sketch->support.fixed.origin[2] - 5) < 1e-6;
+                  }
+                }
+              }
+              const bool left_part = !main_window->property("partMode").toBool();
+              const auto frame = main_window->grabWindow();
+              QImageWriter probe(shot, "png");
+              const bool saved = !frame.isNull() && probe.write(frame);
+              const bool ok = set && entered && top_view && pick_mode && frames &&
+                              picked && top_sketch && left_part && saved;
+              std::fprintf(stderr,
+                           "face-pick smoke: set=%d enter=%d top=%d mode=%d "
+                           "frames=%d picked=%d top_sketch=%d left=%d saved=%d "
+                           "tap=(%.1f,%.1f)\n",
+                           set, entered, top_view, pick_mode, frames, picked,
+                           top_sketch, left_part, saved, tap.x(), tap.y());
+              app.exit(ok ? 0 : 10);
+            });
+          });
+        });
+      });
+    });
+  }
+
   // Real-GL harness for the current rounded-cube target: 30 mm cube, all-edge
   // R3 fillet, side through hole and a top engraving. The handoff sign uses two
   // separate islands, which the current single-outer-profile contract does not

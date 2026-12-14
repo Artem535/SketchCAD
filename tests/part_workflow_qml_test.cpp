@@ -291,6 +291,11 @@ class PartWorkflowQmlTest : public QObject {
     auto* support_hint = item("supportHint");
     QVERIFY(support_hint);
     QVERIFY(support_hint->property("text").toString().contains(QString::fromUtf8("На опоре")));
+    auto* top_shortcut = item("topFaceSketch");
+    QVERIFY(top_shortcut);
+    QVERIFY(top_shortcut->isVisible());
+    QVERIFY(top_shortcut->property("text").toString().contains(
+        QString::fromUtf8("верхней грани")));
     click("createSupportSketch");
     QTRY_VERIFY(!window->property("partMode").toBool());
     QVERIFY(sketch.has_support_reference());

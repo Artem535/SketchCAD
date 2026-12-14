@@ -247,7 +247,11 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       pick_ready_ = true;
       return;
     }
+    // Faces must be the only active selection mode: with edges still active a
+    // tap on a narrow rim (1 mm) near its boundary picks an edge, and face
+    // picking reports "not planar" even though a planar face is under it.
     context_->Deactivate(object_, 0);
+    context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
     context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
     face_picking_ = true;
     pick_at(x, y);

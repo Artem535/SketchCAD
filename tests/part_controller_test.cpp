@@ -800,6 +800,28 @@ class PartControllerTest : public QObject {
     QVERIFY(other_part.confirm());
     QVERIFY(other.document().part_definition()->features.back().id >= watermark);
   }
+  void top_sketch_on_ring_profile() {
+    SketchController sketch;
+    PartController part(sketch);
+    sketchcad::Sketch source;
+    QVERIFY(source.create_rectangle({-10, -10}, 20, 20));
+    QVERIFY(source.create_rectangle({-9, -9}, 18, 18));
+    sketchcad::PartDefinition definition{{
+        {1, sketchcad::PartSketch{source,
+                                  sketchcad::SketchSupport::plane(
+                                      sketchcad::SketchPlane::kXy)}},
+        {2, sketchcad::PartExtrusion{1, 5}}}};
+    QVERIFY(sketch.document().set_part(definition, "Ring"));
+    QVERIFY(part.add_top_sketch());
+    QVERIFY(part.active_sketch() != QStringLiteral("1"));
+    const auto& features = sketch.document().part_definition()->features;
+    const auto* top =
+        std::get_if<sketchcad::PartSketch>(&features.back().operation);
+    QVERIFY(top);
+    QVERIFY(top->support.is_body());
+    QCOMPARE(top->support.face, sketchcad::BodyFace::kTop);
+  }
+
   void extrusion_direction_toggles_and_persists() {
     SketchController sketch;
     PartController part(sketch);

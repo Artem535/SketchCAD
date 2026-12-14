@@ -253,7 +253,7 @@ Rectangle {
                 Layout.preferredWidth: 64
                 onClicked: {
                     pane.pickingPlane = true
-                    pane.planeHint = qsTr("Коснитесь плоской грани в 3D")
+                    pane.planeHint = qsTr("Коснитесь плоской грани в 3D. Верхняя грань — кнопка «Эскиз на верхней грани».")
                 }
             }
             PartToolButton {
@@ -718,6 +718,14 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 wrapMode: Text.WordWrap
+            }
+            Button {
+                objectName: "topFaceSketch"
+                visible: part.has_extrusion && !part.previewing
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Эскиз на верхней грани")
+                onClicked: if (part.add_top_sketch()) pane.exitToSketch(false)
             }
             Label {
                 visible: !part.previewing && part.has_extrusion
