@@ -211,6 +211,9 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря: параметрический текст `PartSketchText` (v23), кнопка
+«Текст*», редактор text/height; deboss/emboss ссылаются на фичу.
+
 14 декабря: параметрическое зеркало `PartSketchMirror` (v22), кнопка
 «Симметр.*», редактор оси X/Y, cut-source.
 

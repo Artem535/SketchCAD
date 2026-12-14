@@ -895,3 +895,16 @@ TEST(ProjectIo, ParametricMirrorRoundTripsAtVersionTwentyTwo) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, ParametricTextRoundTripsAtVersionTwentyThree) {
+  PartDefinition part{{{1, PartScriptBody{"cube([40, 20, 10]);", 0}},
+                       {2, PartSketchText{1, "PASTA", 6}},
+                       {3, PartBoundedCut{2, 1, 1.0}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 10, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":23"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

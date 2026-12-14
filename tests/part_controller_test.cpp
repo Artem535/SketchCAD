@@ -144,6 +144,24 @@ class PartControllerTest : public QObject {
 
 
 
+  void edits_parametric_text() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([40, 40, 20]);"), 0));
+    QVERIFY2(part.add_parametric_text(QStringLiteral("PASTA"), 8, 1, false),
+             qPrintable(part.property("error").toString()));
+    QString text_id;
+    for (const auto& row : part.features()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == "text")
+        text_id = map.value("id").toString();
+    }
+    QVERIFY(!text_id.isEmpty());
+    const double before = part.volume();
+    QVERIFY(part.set_text_parameters(text_id, QStringLiteral("PA"), 12));
+    QVERIFY(part.volume() != before);
+  }
+
   void debosses_text_on_a_body() {
     SketchController sketch;
     PartController part(sketch);

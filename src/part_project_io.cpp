@@ -135,7 +135,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
-      version != 20 && version != 21 && version != 22)
+      version != 20 && version != 21 && version != 22 && version != 23)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -528,6 +528,16 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_bool(
                          yyjson_obj_get(f, "right_handed")),
                      profile}});
+    } else if (kind == "sketch_text" && version >= 23) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"text", T::kString},
+                     {"height", T::kNumber}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      part.features.push_back(
+          {*id, PartSketchText{*body, std::string(text(yyjson_obj_get(f, "text"))),
+                               yyjson_get_num(yyjson_obj_get(f, "height"))}});
     } else if (kind == "sketch_mirror" && version >= 22) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"source", T::kString}, {"mirror_x", T::kBoolean},
@@ -735,6 +745,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_sketch_text = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartSketchText>(f.operation);
+      });
   const bool has_sketch_mirror = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -784,7 +799,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_sketch_mirror
+      std::string(has_sketch_text
+                      ? "23"
+                      : has_sketch_mirror
                       ? "22"
                       : has_sketch_pattern
                       ? "21"
@@ -814,7 +831,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
   if (has_clearance || has_emboss || has_boolean || has_helix_profile ||
-      has_sketch_pattern || has_sketch_mirror) {
+      has_sketch_pattern || has_sketch_mirror || has_sketch_text) {
     const auto clearance = number_text(project.part->clearance);
     if (!clearance) return std::nullopt;
     bytes += ",\"clearance\":" + *clearance;
@@ -1023,6 +1040,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (has_helix_profile)
         bytes += ",\"profile\":\"" + std::to_string(helix->profile) + "\"";
       bytes += "}";
+    } else if (const auto* text = std::get_if<PartSketchText>(&f.operation)) {
+      bytes += "sketch_text\",\"body\":\"" + std::to_string(text->body) +
+               "\",\"text\":";
+      if (!append_json_string(bytes, text->text)) return std::nullopt;
+      bytes += ",\"height\":" + *number_text(text->height) + "}";
     } else if (const auto* mirror =
                    std::get_if<PartSketchMirror>(&f.operation)) {
       bytes += "sketch_mirror\",\"source\":\"" +

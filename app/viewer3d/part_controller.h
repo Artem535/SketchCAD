@@ -75,6 +75,10 @@ class PartController : public QObject {
                                           double step_degrees);
   Q_INVOKABLE bool add_parametric_mirror(bool mirror_x);
   Q_INVOKABLE bool set_mirror_axis(const QString& id, bool mirror_x);
+  Q_INVOKABLE bool add_parametric_text(const QString& text, double height,
+                                       double depth, bool raised = false);
+  Q_INVOKABLE bool set_text_parameters(const QString& id, const QString& text,
+                                       double height);
   // Creates a sketch on a world plane reported by CadView::face_picked.
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool edit_sketch(const QString& id);

@@ -2,6 +2,7 @@
 
 #include "sketchcad/script_rebuild.h"
 #include "sketchcad/sketch_pattern.h"
+#include "sketchcad/sketch_text.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -715,6 +716,28 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         sketches.emplace(feature.id, sketch);
         frames.emplace(feature.id, *frame);
         result.sketch_origins.emplace(feature.id, frame->origin);
+      } else if (const auto* text =
+                     std::get_if<PartSketchText>(&feature.operation)) {
+        auto generated = make_text_sketch(text->text, text->height);
+        if (!generated) return fail(PartError::kInvalidSketch);
+        std::optional<SketchFrame> frame;
+        SketchSupport support = SketchSupport::plane(SketchPlane::kXy);
+        if (text->body) {
+          auto* body = target_body(text->body);
+          if (!body) return fail(PartError::kInvalidReference);
+          support = SketchSupport::body(text->body, BodyFace::kTop);
+          frame = body_frame(body->bounds, BodyFace::kTop);
+          if (!frame) return fail(PartError::kKernelFailure);
+        } else {
+          frame = plane_frame(SketchPlane::kXy);
+          if (!frame) return fail(PartError::kUnsupportedSequence);
+        }
+        auto owned = std::make_unique<PartSketch>(
+            PartSketch{std::move(*generated), support});
+        sketches.emplace(feature.id, owned.get());
+        frames.emplace(feature.id, *frame);
+        result.sketch_origins.emplace(feature.id, frame->origin);
+        owned_sketches.push_back(std::move(owned));
       } else if (const auto* mirror =
                      std::get_if<PartSketchMirror>(&feature.operation)) {
         const auto source = sketches.find(mirror->source);

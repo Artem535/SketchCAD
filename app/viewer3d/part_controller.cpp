@@ -573,7 +573,8 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
     sketch_only = sketch_only &&
                   (std::holds_alternative<sketchcad::PartSketch>(feature.operation) ||
                    std::holds_alternative<sketchcad::PartSketchPattern>(feature.operation) ||
-                   std::holds_alternative<sketchcad::PartSketchMirror>(feature.operation));
+                   std::holds_alternative<sketchcad::PartSketchMirror>(feature.operation) ||
+                   std::holds_alternative<sketchcad::PartSketchText>(feature.operation));
   if (sketch_only) return true;
   const bool ok = build(definition).has_value();
   if (!ok) emit changed();
@@ -740,6 +741,78 @@ bool PartController::set_clearance(double millimetres) {
   if (!sketchcad::valid_part_definition(part)) return false;
   controller_.prepare_file_operation();
   if (!document_.set_part(std::move(part), "Set cut clearance")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::add_parametric_text(const QString& text, double height,
+                                         double depth, bool raised) {
+  clear_selection_state();
+  if (!document_.part_definition() || text.trimmed().isEmpty() ||
+      !(height > 0) || !(depth > 0))
+    return false;
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  for (const auto& feature : part.features)
+    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation) &&
+        !std::holds_alternative<sketchcad::PartSketchPattern>(feature.operation) &&
+        !std::holds_alternative<sketchcad::PartSketchMirror>(feature.operation) &&
+        !std::holds_alternative<sketchcad::PartSketchText>(feature.operation))
+      tip = feature.id;
+  if (!tip) return false;
+  const auto text_id = document_.allocate_feature_id();
+  if (!text_id) return false;
+  const auto cut_id = document_.allocate_feature_id();
+  if (!cut_id) return false;
+  part.features.push_back(
+      {*text_id, sketchcad::PartSketchText{tip, text.toStdString(), height}});
+  if (raised)
+    part.features.push_back(
+        {*cut_id, sketchcad::PartEmboss{*text_id, tip,
+                                        sketchcad::Length(depth)}});
+  else
+    part.features.push_back(
+        {*cut_id, sketchcad::PartBoundedCut{*text_id, tip,
+                                            sketchcad::Length(depth)}});
+  if (!sketchcad::valid_part_definition(part) ||
+      std::holds_alternative<sketchcad::PartFailure>(
+          sketchcad::rebuild_part(part))) {
+    error_ = tr("Текст не строится: проверьте высоту/глубину.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Parametric text deboss"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_text_parameters(const QString& id, const QString& text,
+                                         double height) {
+  clear_selection_state();
+  if (!document_.part_definition() || text.trimmed().isEmpty() ||
+      !(height > 0))
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    auto* value = std::get_if<sketchcad::PartSketchText>(&feature.operation);
+    if (!value) break;
+    value->text = text.toStdString();
+    value->height = height;
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit text parameters")) return false;
   revision_seen_.reset();
   notify_document();
   return true;
@@ -1647,6 +1720,10 @@ QVariantList PartController::features() const {
         if (const auto* c = std::get_if<sketchcad::PartBoundedCut>(&other.operation))
           consumed = consumed || c->sketch == f.id;
       }
+    } else if (const auto* text =
+                   std::get_if<sketchcad::PartSketchText>(&f.operation)) {
+      kind = "text";
+      title = tr("Текст · %1 мм").arg(text->height);
     } else if (const auto* mirror =
                    std::get_if<sketchcad::PartSketchMirror>(&f.operation)) {
       kind = "mirror";
@@ -1716,6 +1793,11 @@ QVariantList PartController::features() const {
     if (const auto* mirror =
             std::get_if<sketchcad::PartSketchMirror>(&f.operation))
       row.insert("mirrorX", mirror->mirror_x);
+    if (const auto* text =
+            std::get_if<sketchcad::PartSketchText>(&f.operation)) {
+      row.insert("height", text->height);
+      row.insert("text", QString::fromStdString(text->text));
+    }
     rows.push_back(row);
   }
   return rows;

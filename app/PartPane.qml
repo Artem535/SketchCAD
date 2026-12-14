@@ -805,6 +805,30 @@ Rectangle {
                     onClicked: part.set_mirror_axis(pane.selectedId, false)
                 }
             }
+            RowLayout {
+                visible: pane.selectedFeature && pane.selectedFeature.kind === "text"
+                Layout.fillWidth: true
+                Label { text: qsTr("Текст"); color: pane.mutedC }
+                TextField {
+                    id: textPatternValue
+                    objectName: "textPatternValue"
+                    Layout.preferredWidth: 110
+                    text: pane.selectedFeature ? String(pane.selectedFeature.text) : "PASTA"
+                }
+                TextField {
+                    id: textPatternHeight
+                    objectName: "textPatternHeight"
+                    Layout.preferredWidth: 64
+                    text: pane.selectedFeature ? String(pane.selectedFeature.height) : "12"
+                }
+                Button {
+                    objectName: "textPatternApply"
+                    text: qsTr("Применить")
+                    onClicked: part.set_text_parameters(
+                        pane.selectedId, textPatternValue.text,
+                        Number(textPatternHeight.text))
+                }
+            }
             Label {
                 visible: part.previewing && part.preview_kind === "extrusion"
                 text: qsTr("Высота, мм")

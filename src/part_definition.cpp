@@ -1,5 +1,9 @@
 #include "sketchcad/part_definition.h"
 
+#include "sketchcad/sketch_text.h"
+
+#include <deque>
+
 #include "sketchcad/dimension_parameters.h"
 
 #include <algorithm>
@@ -26,6 +30,9 @@ void collect_references(const PartFeature& feature,
                  std::get_if<PartBoundedCut>(&feature.operation)) {
     references.push_back(cut->sketch);
     references.push_back(cut->body);
+  } else if (const auto* text =
+                 std::get_if<PartSketchText>(&feature.operation)) {
+    if (text->body) references.push_back(text->body);
   } else if (const auto* mirror =
                  std::get_if<PartSketchMirror>(&feature.operation)) {
     references.push_back(mirror->source);
@@ -182,6 +189,7 @@ bool valid_part_definition(const PartDefinition& definition) {
   // a later reference is rejected instead of branching the chain.
   std::set<FeatureId> tips;
   std::map<FeatureId, bool> duplicable;
+  std::deque<PartSketch> derived_sketches;
   for (const auto& f : definition.features) {
     if (f.id == 0 || !ids.insert(f.id).second) return false;
     if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
@@ -199,6 +207,17 @@ bool valid_part_definition(const PartDefinition& definition) {
         return false;
       if (!expressions_ok(*s)) return false;
       sketches.emplace(f.id, s);
+    } else if (const auto* text = std::get_if<PartSketchText>(&f.operation)) {
+      if (text->text.empty() || !std::isfinite(text->height) ||
+          text->height <= 0 || (text->body && !tips.contains(text->body)))
+        return false;
+      auto generated = make_text_sketch(text->text, text->height);
+      if (!generated) return false;
+      SketchSupport support = SketchSupport::plane(SketchPlane::kXy);
+      if (text->body) support = SketchSupport::body(text->body, BodyFace::kTop);
+      derived_sketches.push_back(
+          PartSketch{std::move(*generated), support});
+      sketches.emplace(f.id, &derived_sketches.back());
     } else if (const auto* mirror =
                    std::get_if<PartSketchMirror>(&f.operation)) {
       const auto source = sketches.find(mirror->source);
@@ -423,7 +442,8 @@ bool valid_part_definition(const PartDefinition& definition) {
   for (const auto& feature : definition.features)
     if (!std::holds_alternative<PartSketch>(feature.operation) &&
         !std::holds_alternative<PartSketchPattern>(feature.operation) &&
-        !std::holds_alternative<PartSketchMirror>(feature.operation))
+        !std::holds_alternative<PartSketchMirror>(feature.operation) &&
+        !std::holds_alternative<PartSketchText>(feature.operation))
       return false;
   return true;
 }

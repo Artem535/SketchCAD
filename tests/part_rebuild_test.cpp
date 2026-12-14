@@ -889,5 +889,18 @@ TEST(PartRebuild, ParametricMirrorRebuildsDerivedSketch) {
       << int(std::get<PartFailure>(built).reason);
   EXPECT_LT(std::get<PartBuild>(built).body.volume, 30.0 * 20.0 * 10.0);
 }
+
+TEST(PartRebuild, ParametricTextRebuildsFromHeight) {
+  PartDefinition part{{{1, PartScriptBody{"cube([40, 20, 10]);", 0}},
+                       {2, PartSketchText{1, "PASTA", 6}},
+                       {3, PartBoundedCut{2, 1, 1.0}}}};
+  const auto built = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
+  const double small = std::get<PartBuild>(built).body.volume;
+  std::get<PartSketchText>(part.features[1].operation).height = 10;
+  const auto larger = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(larger));
+  EXPECT_LT(std::get<PartBuild>(larger).body.volume, small);
+}
 }  // namespace
 }  // namespace sketchcad

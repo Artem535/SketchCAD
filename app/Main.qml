@@ -224,6 +224,43 @@ ApplicationWindow {
         }
     }
     Dialog {
+        id: sketchParametricTextDialog
+        objectName: "sketchParametricTextDialog"
+        title: qsTr("Параметрический текст")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            TextField { id: parametricTextValue; objectName: "parametricTextValue"; text: "PASTA" }
+            GridLayout {
+                columns: 2
+                Label { text: qsTr("Высота") }
+                TextField { id: parametricTextHeight; objectName: "parametricTextHeight"; text: "12" }
+                Label { text: qsTr("Глубина") }
+                TextField { id: parametricTextDepth; objectName: "parametricTextDepth"; text: "1" }
+            }
+            CheckBox { id: parametricTextRaised; objectName: "parametricTextRaised"; text: qsTr("Выступающая") }
+            RowLayout {
+                Button {
+                    objectName: "parametricTextApply"
+                    text: qsTr("Создать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (part.add_parametric_text(parametricTextValue.text,
+                                                     Number(parametricTextHeight.text),
+                                                     Number(parametricTextDepth.text),
+                                                     parametricTextRaised.checked)) {
+                            sketchParametricTextDialog.close()
+                            window.enterPartMode()
+                        }
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: sketchParametricTextDialog.close() }
+            }
+        }
+    }
+    Dialog {
         id: sketchParametricMirrorDialog
         objectName: "sketchParametricMirrorDialog"
         title: qsTr("Параметрическое зеркало")
@@ -1066,6 +1103,13 @@ ApplicationWindow {
                 text: qsTr("Круг")
                 checkable: false
                 onClicked: sketchCircularDialog.open()
+            }
+            RailButton {
+                objectName: "sketchParametricText"
+                iconName: "script"
+                text: qsTr("Текст*")
+                checkable: false
+                onClicked: sketchParametricTextDialog.open()
             }
             RailButton {
                 objectName: "sketchParametricMirror"
