@@ -29,8 +29,10 @@ https://github.com/Artem535/SketchCAD/issues/142[#142].
 == Порядок
 
 1. #140 — параметрический SketchPattern: core/rebuild/формат v21 готовы;
-   добавлены `PartController::add_parametric_pattern` и
-   `set_pattern_parameters`; UI-редактор и AI-обёртка — следующий инкремент.
+   добавлены `PartController::add_parametric_pattern`,
+   `set_pattern_parameters`, кнопка «Круг*» в эскизе (создаёт фичу из
+   выделенного контура и открывает «Деталь») и редактор count/step в
+   панели «Деталь». AI-обёртка — следующий инкремент.
 2. #141 — параметрический текст/зеркало.
 3. #142 — слои/группы и видимость.
 4. Миграция старых одноразовых копий.

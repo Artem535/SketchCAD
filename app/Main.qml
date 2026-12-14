@@ -224,6 +224,43 @@ ApplicationWindow {
         }
     }
     Dialog {
+        id: sketchParametricDialog
+        objectName: "sketchParametricDialog"
+        title: qsTr("Параметрический круговой массив")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: qsTr("Создаёт редактируемую фичу из выделенного контура"); color: theme.muted }
+            GridLayout {
+                columns: 2
+                Label { text: qsTr("Количество") }
+                TextField { id: parametricCount; objectName: "parametricCount"; text: "6" }
+                Label { text: qsTr("Шаг, °") }
+                TextField { id: parametricStep; objectName: "parametricStep"; text: "60" }
+            }
+            CheckBox { id: parametricFull; objectName: "parametricFull"; text: qsTr("Полный круг (360°)"); checked: true }
+            RowLayout {
+                Button {
+                    objectName: "parametricApply"
+                    text: qsTr("Создать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const count = Number(parametricCount.text)
+                        const step = parametricFull.checked
+                            ? 360 / count : Number(parametricStep.text)
+                        if (part.add_parametric_pattern(count, step)) {
+                            sketchParametricDialog.close()
+                            window.enterPartMode()
+                        }
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: sketchParametricDialog.close() }
+            }
+        }
+    }
+    Dialog {
         id: sketchCircularDialog
         objectName: "sketchCircularDialog"
         title: qsTr("Круговой массив выделенного")
@@ -995,6 +1032,13 @@ ApplicationWindow {
                 text: qsTr("Круг")
                 checkable: false
                 onClicked: sketchCircularDialog.open()
+            }
+            RailButton {
+                objectName: "sketchParametricPattern"
+                iconName: "arc"
+                text: qsTr("Круг*")
+                checkable: false
+                onClicked: sketchParametricDialog.open()
             }
             RailButton {
                 objectName: "sketchMirror"
