@@ -1,6 +1,7 @@
 #include "part_controller.h"
 
 #include <QColor>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
@@ -20,6 +21,7 @@
 #include "sketchcad/script_rebuild.h"
 #include "sketchcad/shape_export.h"
 #include "sketchcad/sketch_profile.h"
+#include "sketchcad/sketch_view.h"
 #include "sketchcad/solver.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
@@ -32,6 +34,19 @@ void rectangle(SketchController& controller) {
     controller.press(p.x(), p.y());
     controller.release(p.x(), p.y());
   }
+}
+
+QString system_ttf_font() {
+  const QStringList paths{
+      QStringLiteral("/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"),
+      QStringLiteral("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+      QStringLiteral("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+      QStringLiteral("/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf"),
+      QStringLiteral("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+  };
+  for (const QString& path : paths)
+    if (QFileInfo::exists(path)) return path;
+  return {};
 }
 }
 
@@ -605,6 +620,67 @@ class PartControllerTest : public QObject {
                             .arg(part.volume())
                             .arg(expected)));
     QVERIFY(part.volume() < before);
+  }
+
+  void imports_custom_font_text_as_a_new_sketch() {
+    const QString font = system_ttf_font();
+    if (font.isEmpty()) QSKIP("No system TTF font for the custom-font test");
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([60,40,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    const auto support = part.active_sketch();
+    QVERIFY2(part.add_font_sketch(font, QStringLiteral("A"), 8.0),
+             qPrintable(part.error()));
+    const auto glyph = part.active_sketch();
+    QVERIFY(glyph != support);
+    const auto& definition = *sketch.document().part_definition();
+    const auto* font_sketch =
+        std::get_if<sketchcad::PartSketch>(&definition.features.back().operation);
+    QVERIFY(font_sketch);
+    const auto profiles = sketchcad::analyze_profiles(font_sketch->sketch);
+    QVERIFY(profiles.ready_for_extrude());
+    QCOMPARE(profiles.faces.size(), std::size_t(1));
+    QCOMPARE(profiles.faces.front().holes.size(), std::size_t(1));
+    const auto box = sketchcad::bounds(font_sketch->sketch);
+    QVERIFY(box);
+    QVERIFY(std::abs((box->max.y - box->min.y) - 8.0) < 1e-6);
+  }
+
+  void imports_custom_font_wordmark_and_debosses_it() {
+    const QString font = system_ttf_font();
+    if (font.isEmpty()) QSKIP("No system TTF font for the custom-font test");
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([80,60,12]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    QVERIFY2(part.add_font_sketch(font, QStringLiteral("Galaxy"), 8.0),
+             qPrintable(part.error()));
+    const auto word = part.active_sketch();
+    const double before = part.volume();
+    QVERIFY2(part.begin_cut_depth(word, 0.5), qPrintable(part.error()));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < before);
+  }
+
+  void rejects_bad_custom_font_imports() {
+    const QString font = system_ttf_font();
+    if (font.isEmpty()) QSKIP("No system TTF font for the custom-font test");
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([60,40,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    const auto before = part.active_sketch();
+    QTemporaryDir dir;
+    QFile invalid(dir.filePath("not-a-font.ttf"));
+    QVERIFY(invalid.open(QIODevice::WriteOnly));
+    invalid.write("not a font file");
+    invalid.close();
+    QVERIFY(!part.add_font_sketch(font, QString(), 8.0));
+    QVERIFY(!part.add_font_sketch(font, QStringLiteral("A"), 0.0));
+    QVERIFY(!part.add_font_sketch(dir.filePath("missing.ttf"), QStringLiteral("A"), 8.0));
+    QVERIFY(!part.add_font_sketch(invalid.fileName(), QStringLiteral("A"), 8.0));
+    QCOMPARE(part.active_sketch(), before);
   }
 
   void edits_parametric_text() {

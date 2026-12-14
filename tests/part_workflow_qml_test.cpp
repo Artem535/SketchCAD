@@ -1,4 +1,5 @@
 #include <QColor>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -18,6 +19,19 @@
 #include "recovery_coordinator.h"
 #include "script_controller.h"
 #include "sketch_controller.h"
+
+QString system_ttf_font() {
+  const QStringList paths{
+      QStringLiteral("/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"),
+      QStringLiteral("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+      QStringLiteral("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+      QStringLiteral("/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf"),
+      QStringLiteral("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+  };
+  for (const QString& path : paths)
+    if (QFileInfo::exists(path)) return path;
+  return {};
+}
 
 class PartWorkflowQmlTest : public QObject {
   Q_OBJECT
@@ -972,6 +986,80 @@ class PartWorkflowQmlTest : public QObject {
       return updated;
     })());
     QVERIFY(updated);
+  }
+
+  void custom_font_dialog_imports_text_outlines() {
+    const QString font = system_ttf_font();
+    if (font.isEmpty()) QSKIP("No system TTF font for the custom-font test");
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([60,40,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(80);
+    };
+    QTRY_VERIFY(item("sketchFont"));
+    QVERIFY(item("sketchFont")->isEnabled());
+    if (auto* flick = item("toolRailFlick")) {
+      flick->setProperty("contentY",
+                         std::max(0.0, flick->property("contentHeight").toDouble() -
+                                           flick->height()));
+      QTest::qWait(80);
+    }
+    const auto before = part.active_sketch();
+    click("sketchFont");
+    auto* dialog = window->findChild<QObject*>("sketchFontDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    window->findChild<QObject*>("fontFile")->setProperty("text", font);
+    window->findChild<QObject*>("fontText")->setProperty("text", "A");
+    window->findChild<QObject*>("fontHeight")->setProperty("text", "8");
+    click("fontApply");
+    QTRY_VERIFY(part.active_sketch() != before);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    const auto& definition = *sketch.document().part_definition();
+    const auto* sketch_feature =
+        std::get_if<sketchcad::PartSketch>(&definition.features.back().operation);
+    QVERIFY(sketch_feature);
+    const auto profiles = sketchcad::analyze_profiles(sketch_feature->sketch);
+    QVERIFY(profiles.ready_for_extrude());
+    QVERIFY(!profiles.faces.empty());
+    QVERIFY(!profiles.faces.front().holes.empty());
   }
 
   void parameter_panel_adds_and_removes_values() {

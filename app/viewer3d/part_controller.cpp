@@ -25,6 +25,7 @@
 
 #include "cad_view.h"
 #include "drawing_image.h"
+#include "font_outline.h"
 #include "sketch_controller.h"
 
 namespace {
@@ -1423,6 +1424,54 @@ bool PartController::add_honeycomb_fill_sketch(double cell, double wall,
   controller_.prepare_file_operation();
   if (!document_.set_part(std::move(part), "Honeycomb fill sketch"))
     return false;
+  if (!document_.select_sketch(*id)) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+bool PartController::add_font_sketch(const QString& font_path,
+                                     const QString& text, double height) {
+  clear_selection_state();
+  if (!document_.part_definition()) {
+    error_ = tr("Сначала постройте тело, затем сделайте эскиз на его грани.");
+    emit changed();
+    return false;
+  }
+  const auto active = document_.active_sketch();
+  auto part = definition();
+  const sketchcad::PartSketch* source = nullptr;
+  for (const auto& feature : part.features)
+    if (feature.id == active)
+      if (const auto* sketch =
+              std::get_if<sketchcad::PartSketch>(&feature.operation))
+        source = sketch;
+  if (!source) {
+    error_ = tr("Импорт шрифта доступен в эскизе на грани тела или плоскости.");
+    emit changed();
+    return false;
+  }
+  const auto outline = sketchcad::font_text_sketch(font_path, text, height);
+  if (!outline) {
+    error_ = tr("Не удалось прочитать шрифт или построить текст. Проверьте TTF/OTF, текст и высоту.");
+    emit changed();
+    return false;
+  }
+  const auto support = source->support;
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartSketch{std::move(*outline), support}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Импорт шрифта нельзя разместить на этой опоре.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Custom font sketch")) return false;
   if (!document_.select_sketch(*id)) return false;
   revision_seen_.reset();
   notify_document();

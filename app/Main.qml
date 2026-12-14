@@ -225,6 +225,78 @@ ApplicationWindow {
             }
         }
     }
+    FileDialogs.FileDialog {
+        id: fontFileDialog
+        objectName: "fontFileDialog"
+        title: qsTr("Файл шрифта")
+        nameFilters: [qsTr("Шрифты (*.ttf *.otf)")]
+        onAccepted: fontFile.text = selectedFile.toLocalFile()
+    }
+    Dialog {
+        id: sketchFontDialog
+        objectName: "sketchFontDialog"
+        title: qsTr("Текст кастомного шрифта")
+        modal: true
+        width: 380
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Контуры TTF/OTF добавляются в новый эскиз на опоре активного эскиза. Исходный эскиз остаётся.")
+                color: theme.muted
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                TextField {
+                    id: fontFile
+                    objectName: "fontFile"
+                    placeholderText: qsTr("Путь к TTF/OTF")
+                    Layout.fillWidth: true
+                }
+                Button {
+                    objectName: "fontBrowse"
+                    text: qsTr("…")
+                    onClicked: fontFileDialog.open()
+                }
+            }
+            GridLayout {
+                columns: 2
+                Label { text: qsTr("Текст") }
+                TextField { id: fontText; objectName: "fontText"; text: "Galaxy"; Layout.fillWidth: true }
+                Label { text: qsTr("Высота, мм") }
+                TextField { id: fontHeight; objectName: "fontHeight"; text: "12"; Layout.fillWidth: true }
+            }
+            Label {
+                id: fontDialogError
+                objectName: "fontDialogError"
+                Layout.fillWidth: true
+                color: theme.err
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                text: ""
+            }
+            RowLayout {
+                Button {
+                    objectName: "fontApply"
+                    text: qsTr("Импортировать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (part.add_font_sketch(fontFile.text,
+                                                 fontText.text,
+                                                 Number(fontHeight.text))) {
+                            sketchFontDialog.close()
+                        } else {
+                            fontDialogError.text = part.error
+                        }
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: sketchFontDialog.close() }
+            }
+        }
+        onOpened: fontDialogError.text = ""
+    }
     Dialog {
         id: sketchPatternDialog
         objectName: "sketchPatternDialog"
@@ -1324,6 +1396,17 @@ ApplicationWindow {
                 text: qsTr("Текст")
                 checkable: false
                 onClicked: sketchTextDialog.open()
+            }
+            RailButton {
+                objectName: "sketchFont"
+                iconName: "script"
+                text: qsTr("Шрифт")
+                checkable: false
+                enabled: sketch.has_support_reference
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Импортировать TTF/OTF-текст в новый эскиз на опоре")
+                onClicked: sketchFontDialog.open()
             }
             RailButton {
                 objectName: "sketchPattern"

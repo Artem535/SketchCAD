@@ -116,6 +116,9 @@ class PartController : public QObject {
   // boundary of the active body/fixed-plane sketch.
   Q_INVOKABLE bool add_honeycomb_fill_sketch(double cell, double wall,
                                              double margin, bool flat_top);
+  // Creates a new sketch on the active support with TTF/OTF text outlines.
+  Q_INVOKABLE bool add_font_sketch(const QString& font_path,
+                                   const QString& text, double height);
   Q_INVOKABLE bool set_mirror_axis(const QString& id, bool mirror_x);
   Q_INVOKABLE bool add_parametric_text(const QString& text, double height,
                                        double depth, bool raised = false,

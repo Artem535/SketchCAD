@@ -72,6 +72,8 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
  if(SKETCHCAD_BUILD_APP)
   add_library(sketchcad_part ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.h
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/font_outline.cpp
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/font_outline.h
     ${PROJECT_SOURCE_DIR}/app/viewer3d/part_assembly.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.h
