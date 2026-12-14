@@ -1,0 +1,99 @@
+#include "sketchcad/assembly_geometry.h"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <string>
+#include <utility>
+#include <variant>
+
+#include "sketchcad/script_model.h"
+#include "sketchcad/script_rebuild.h"
+
+namespace sketchcad {
+namespace {
+TopoDS_Shape number_block() {
+  const auto parsed = parse_script("cube([10, 20, 30]);");
+  if (!std::holds_alternative<ScriptProgram>(parsed)) return {};
+  const auto result = build_script_model(std::get<ScriptProgram>(parsed));
+  if (!std::holds_alternative<ScriptBuild>(result)) return {};
+  return std::get<ScriptBuild>(result).shape;
+}
+}  // namespace
+
+TEST(AssemblyGeometry, RotatesAroundTheComponentCentreAndThenTranslates) {
+  const TopoDS_Shape block = number_block();
+  ASSERT_FALSE(block.IsNull());
+  const auto before = shape_bounds(block);
+  ASSERT_TRUE(before);
+  const auto placed =
+      place_assembly_shape(block, *before, {100, 0, 0}, {0, 0, 90});
+  ASSERT_TRUE(placed);
+  const auto after = shape_bounds(*placed);
+  ASSERT_TRUE(after);
+  EXPECT_NEAR((*after)[0], 95.0, 1e-4);
+  EXPECT_NEAR((*after)[3], 115.0, 1e-4);
+  EXPECT_NEAR((*after)[1], 5.0, 1e-4);
+  EXPECT_NEAR((*after)[4], 15.0, 1e-4);
+  EXPECT_NEAR((*after)[2], 0.0, 1e-4);
+  EXPECT_NEAR((*after)[5], 30.0, 1e-4);
+}
+
+TEST(AssemblyGeometry, RejectsNonFinitePlacements) {
+  const TopoDS_Shape block = number_block();
+  ASSERT_FALSE(block.IsNull());
+  const auto before = shape_bounds(block);
+  ASSERT_TRUE(before);
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(place_assembly_shape(block, *before, {nan, 0, 0}, {0, 0, 0}));
+  EXPECT_FALSE(place_assembly_shape(block, *before, {0, 0, 0}, {nan, 0, 0}));
+}
+
+TEST(AssemblyGeometry, SplitsAnStlIntoConnectedShells) {
+  const auto parsed = parse_script(
+      "cube([10, 10, 10]); translate([20, 0, 0]) cube([10, 10, 10]);");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto built = build_script_model(std::get<ScriptProgram>(parsed));
+  ASSERT_TRUE(std::holds_alternative<ScriptBuild>(built));
+  const auto& shape = std::get<ScriptBuild>(built).shape;
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-assembly-two-cubes.stl";
+  ASSERT_TRUE(write_stl(shape, path.string()));
+  const auto imported = read_stl_shells(path.string());
+  ASSERT_TRUE(imported.error.empty()) << imported.error;
+  ASSERT_EQ(imported.shells.size(), 2u);
+  auto first = imported.shells[0].bounds;
+  auto second = imported.shells[1].bounds;
+  if (first[0] > second[0]) std::swap(first, second);
+  EXPECT_NEAR(first[0], 0.0, 1e-4);
+  EXPECT_NEAR(first[3], 10.0, 1e-4);
+  EXPECT_NEAR(second[0], 20.0, 1e-4);
+  EXPECT_NEAR(second[3], 30.0, 1e-4);
+  EXPECT_FALSE(imported.shells[0].shape.IsNull());
+  EXPECT_FALSE(imported.shells[1].shape.IsNull());
+  std::error_code ignored;
+  std::filesystem::remove(path, ignored);
+}
+
+TEST(AssemblyGeometry, ReportsMissingAndInvalidStl) {
+  const auto missing =
+      read_stl_shells("/tmp/sketchcad-no-such-assembly-file.stl");
+  EXPECT_FALSE(missing.error.empty());
+  EXPECT_TRUE(missing.shells.empty());
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-assembly-empty.stl";
+  {
+    std::ofstream file(path, std::ios::binary);
+    file.write("not an stl", 10);
+  }
+  const auto invalid = read_stl_shells(path.string());
+  EXPECT_FALSE(invalid.error.empty());
+  EXPECT_TRUE(invalid.shells.empty());
+  std::error_code ignored;
+  std::filesystem::remove(path, ignored);
+}
+}  // namespace sketchcad

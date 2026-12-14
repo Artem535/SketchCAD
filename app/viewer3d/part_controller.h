@@ -5,6 +5,9 @@
 #include <QVariant>
 #include <QVariantList>
 
+#include <map>
+
+#include "sketchcad/assembly_geometry.h"
 #include "sketchcad/document.h"
 #include "sketchcad/extrusion.h"
 #include "sketchcad/part_rebuild.h"
@@ -31,6 +34,11 @@ class PartController : public QObject {
   Q_PROPERTY(QVariantList selected_edges READ selected_edges NOTIFY changed)
   Q_PROPERTY(double cut_depth READ cut_depth NOTIFY changed)
   Q_PROPERTY(bool extrusion_reversed READ extrusion_reversed NOTIFY changed)
+  Q_PROPERTY(bool assembly_mode READ assembly_mode NOTIFY changed)
+  Q_PROPERTY(bool assembly_available READ assembly_available NOTIFY changed)
+  Q_PROPERTY(QVariantList assembly_components READ assembly_components NOTIFY changed)
+  Q_PROPERTY(QString assembly_message READ assembly_message NOTIFY changed)
+  Q_PROPERTY(QStringList assembly_conflicts READ assembly_conflicts NOTIFY changed)
  public:
   explicit PartController(SketchController&, QObject* parent = nullptr);
   ~PartController() override;
@@ -56,6 +64,11 @@ class PartController : public QObject {
   }
   double cut_depth() const { return input_cut_depth_; }
   bool extrusion_reversed() const { return extrusion_reversed_; }
+  bool assembly_mode() const { return assembly_mode_; }
+  bool assembly_available() const;
+  QVariantList assembly_components() const;
+  QString assembly_message() const { return assembly_message_; }
+  QStringList assembly_conflicts() const { return assembly_conflicts_; }
   int selected_edge_count() const { return int(selected_edges_.size()); }
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
@@ -128,6 +141,15 @@ class PartController : public QObject {
   Q_INVOKABLE bool preview_fillet(double radius);
   Q_INVOKABLE bool preview_height(const QVariant& height);
   Q_INVOKABLE bool set_extrusion_direction(bool inward);
+  Q_INVOKABLE bool enter_assembly_mode();
+  Q_INVOKABLE void leave_assembly_mode();
+  Q_INVOKABLE bool set_assembly_placement(const QString& component, double tx,
+                                          double ty, double tz, double rx,
+                                          double ry, double rz, bool visible);
+  Q_INVOKABLE bool set_assembly_visibility(const QString& component,
+                                           bool visible);
+  Q_INVOKABLE bool reset_assembly_placement(const QString& component);
+  Q_INVOKABLE bool import_assembly_stl(const QString& path);
   Q_INVOKABLE bool confirm();
   Q_INVOKABLE void cancel();
   Q_INVOKABLE bool remove();
@@ -164,6 +186,8 @@ class PartController : public QObject {
   void publish_selection();
   void notify_document();
   void apply_layer_visibility();
+  void update_assembly_geometry();
+  void clear_assembly_state();
   SketchController& controller_;
   sketchcad::Document& document_;
   QPointer<CadView> view_;
@@ -186,4 +210,9 @@ class PartController : public QObject {
   std::optional<sketchcad::PartDefinition> candidate_definition_;
   std::vector<sketchcad::EdgeReference> selected_edges_;
   std::optional<sketchcad::FeatureId> selected_body_;
+  bool assembly_mode_ = false;
+  QString assembly_message_;
+  QStringList assembly_conflicts_;
+  std::optional<TopoDS_Shape> assembly_shape_;
+  std::map<std::string, sketchcad::StlImportResult> assembly_stl_cache_;
 };

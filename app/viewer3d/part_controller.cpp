@@ -272,6 +272,8 @@ void PartController::update_sketch_support_reference() {
 
 void PartController::refresh() {
   if (document_.gesture_active()) return;
+  if (assembly_mode_ && !document_.part_definition())
+    clear_assembly_state();
   if (revision_seen_ == document_.revision()) return;
   // Edge references belong to the body that existed when they were picked.
   // Any document revision may have replaced it, so the selection cannot be
@@ -294,6 +296,7 @@ void PartController::refresh() {
     if (const auto height = document_.extrusion_height()) input_height_ = *height;
     committed_ = build(*document_.part_definition());
     apply_layer_visibility();
+    if (assembly_mode_) update_assembly_geometry();
     publish();
     update_sketch_support_reference();
     emit changed();
@@ -670,6 +673,7 @@ bool PartController::remove() {
 
 void PartController::reset() {
   clear_selection_state();
+  clear_assembly_state();
   cancel();
   revision_seen_.reset();
   refresh();
@@ -887,6 +891,10 @@ void PartController::attach_view(QObject* view) {
 void PartController::publish() {
   if (!view_) return;
   publish_selection();
+  if (assembly_mode_) {
+    view_->show_shape(assembly_shape_ ? *assembly_shape_ : TopoDS_Shape{});
+    return;
+  }
   const auto& body = previewing_ && candidate_ ? candidate_ : committed_;
   view_->show_shape(body ? body->shape : TopoDS_Shape{});
 }

@@ -109,6 +109,13 @@ bool erase_feature(PartDefinition& definition, FeatureId id) {
                        return removed.contains(feature.id);
                      }),
       definition.features.end());
+  definition.assembly.bodies.erase(
+      std::remove_if(definition.assembly.bodies.begin(),
+                     definition.assembly.bodies.end(),
+                     [&removed](const AssemblyPlacement& placement) {
+                       return removed.contains(placement.body);
+                     }),
+      definition.assembly.bodies.end());
   return true;
 }
 
@@ -436,6 +443,25 @@ bool valid_part_definition(const PartDefinition& definition) {
       return false;
     }
   }
+  const auto valid_assembly = [&]() {
+    std::set<FeatureId> placed_bodies;
+    for (const auto& placement : definition.assembly.bodies) {
+      if (!placement.body || !ids.contains(placement.body) ||
+          !placed_bodies.insert(placement.body).second ||
+          !finite3(placement.translation) || !finite3(placement.rotation))
+        return false;
+    }
+    std::set<std::uint64_t> mesh_ids;
+    std::uint64_t largest_mesh_id = 0;
+    for (const auto& mesh : definition.assembly.meshes) {
+      if (!mesh.id || !mesh_ids.insert(mesh.id).second || mesh.path.empty() ||
+          !finite3(mesh.translation) || !finite3(mesh.rotation))
+        return false;
+      largest_mesh_id = std::max(largest_mesh_id, mesh.id);
+    }
+    return definition.assembly.next_mesh_id > largest_mesh_id;
+  }();
+  if (!valid_assembly) return false;
   if (!tips.empty()) return true;
   // Sketch-only parts are allowed while editing: all features must be
   // sketches or derived sketch patterns, so an extrusion can be added later.

@@ -21,6 +21,83 @@
 class PartWorkflowQmlTest : public QObject {
   Q_OBJECT
  private slots:
+  void assembly_pane_places_and_resets_a_body() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    auto item = [&](const char* name) {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(50);
+    };
+    auto* mode = item("mode_assembly");
+    QVERIFY(mode);
+    QVERIFY2(mode->isEnabled(), "assembly tab must be enabled for a part");
+    click("mode_assembly");
+    QTRY_VERIFY(window->property("assemblyMode").toBool());
+    QVERIFY(part.assembly_mode());
+    QTRY_VERIFY(item("assemblyPane"));
+    QTRY_VERIFY(item("assemblyComponents"));
+    QTRY_VERIFY(item("assemblyTx"));
+    QVERIFY(item("assemblyImport"));
+    QVERIFY(item("assemblyApply"));
+    QVERIFY(item("assemblyReset"));
+    QVERIFY(item("assemblyVisibility"));
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/assembly_mode.png"));
+    // The first body is selected automatically; moving it creates one
+    // document command and the pane shows the committed value.
+    item("assemblyTx")->setProperty("text", QStringLiteral("12.5"));
+    click("assemblyApply");
+    QTRY_COMPARE(part.assembly_components().at(0).toMap()
+                     .value("translation").toList().at(0).toDouble(),
+                 12.5);
+    click("assemblyReset");
+    QTRY_COMPARE(part.assembly_components().at(0).toMap()
+                     .value("translation").toList().at(0).toDouble(),
+                 0.0);
+    click("mode_part");
+    QTRY_VERIFY(window->property("partMode").toBool());
+    QVERIFY(!window->property("assemblyMode").toBool());
+    QVERIFY(!part.assembly_mode());
+  }
+
   void main_shell_preview_cancel_confirm_and_history() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

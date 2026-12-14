@@ -47,7 +47,7 @@ if(SKETCHCAD_BUILD_APP)
  set(CMAKE_AUTOMOC ON)
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
-   app/PartPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml)
+   app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
   app/sketch_controller.h)

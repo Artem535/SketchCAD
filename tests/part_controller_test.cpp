@@ -12,7 +12,11 @@
 #include "project_file.h"
 #include "project_session.h"
 #include "sketchcad/constraint.h"
+#include "sketchcad/assembly_geometry.h"
 #include "sketchcad/part_definition.h"
+#include "sketchcad/script_model.h"
+#include "sketchcad/script_rebuild.h"
+#include "sketchcad/shape_export.h"
 #include "sketchcad/sketch_profile.h"
 #include "sketchcad/solver.h"
 #include "recovery_coordinator.h"
@@ -32,6 +36,175 @@ void rectangle(SketchController& controller) {
 class PartControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void assembly_places_bodies_and_undoes() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QVERIFY(part.assembly_available());
+    QVERIFY(!part.assembly_mode());
+    QVERIFY(part.enter_assembly_mode());
+    QVERIFY(part.assembly_mode());
+    QVariantList components = part.assembly_components();
+    QCOMPARE(components.size(), 2);
+    const QString body = components.at(0).toMap().value("id").toString();
+    QVERIFY(body.startsWith(QStringLiteral("body:")));
+    QVERIFY(part.set_assembly_placement(body, 5, 0, 0, 0, 0, 90, true));
+    components = part.assembly_components();
+    QCOMPARE(components.at(0).toMap().value("translation").toList().at(0).toDouble(), 5.0);
+    QCOMPARE(components.at(0).toMap().value("rotation").toList().at(2).toDouble(), 90.0);
+    QVERIFY(sketch.undo());
+    QVERIFY(part.assembly_mode());
+    components = part.assembly_components();
+    QCOMPARE(components.at(0).toMap().value("translation").toList().at(0).toDouble(), 0.0);
+    QVERIFY(sketch.redo());
+    components = part.assembly_components();
+    QCOMPARE(components.at(0).toMap().value("translation").toList().at(0).toDouble(), 5.0);
+    QVERIFY(part.set_assembly_visibility(body, false));
+    components = part.assembly_components();
+    QCOMPARE(components.at(0).toMap().value("visible").toBool(), false);
+    QVERIFY(part.reset_assembly_placement(body));
+    components = part.assembly_components();
+    QCOMPARE(components.at(0).toMap().value("translation").toList().at(0).toDouble(), 0.0);
+    QCOMPARE(components.at(0).toMap().value("visible").toBool(), true);
+    part.leave_assembly_mode();
+    QVERIFY(!part.assembly_mode());
+  }
+
+  void assembly_imports_stl_shells_and_reports_missing_files() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString script = QStringLiteral("cube([10, 10, 10]);");
+    const auto parsed = sketchcad::parse_script(script.toStdString());
+    QVERIFY(std::holds_alternative<sketchcad::ScriptProgram>(parsed));
+    const auto built =
+        sketchcad::build_script_model(std::get<sketchcad::ScriptProgram>(parsed));
+    QVERIFY(std::holds_alternative<sketchcad::ScriptBuild>(built));
+    const auto& shape = std::get<sketchcad::ScriptBuild>(built).shape;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("parts.stl");
+    QVERIFY(sketchcad::write_stl(shape, path.toStdString()));
+    QVERIFY(part.import_script_all(script, 1));
+    QVERIFY(part.enter_assembly_mode());
+    QVERIFY(part.import_assembly_stl(path));
+    QVERIFY(part.assembly_message().isEmpty());
+    QVariantList components = part.assembly_components();
+    QCOMPARE(components.size(), 2);
+    const QString mesh = components.at(1).toMap().value("id").toString();
+    QVERIFY(mesh.startsWith(QStringLiteral("mesh:")));
+    QVERIFY(components.at(1).toMap().value("present").toBool());
+    QVERIFY(part.set_assembly_placement(mesh, 0, 0, 30, 0, 0, 0, true));
+    QVERIFY(part.set_assembly_visibility(mesh, false));
+    components = part.assembly_components();
+    QCOMPARE(components.at(1).toMap().value("visible").toBool(), false);
+    QVERIFY(part.import_assembly_stl(path));
+    QCOMPARE(part.assembly_components().size(), 3);
+    QVERIFY(!part.import_assembly_stl(dir.filePath("missing.stl")));
+    QVERIFY(!part.assembly_message().isEmpty());
+    // A deleted source is diagnosed on the next assembly entry, but the
+    // component stays in the list.
+    const QString second = part.assembly_components().at(2).toMap().value("id").toString();
+    QVERIFY(part.set_assembly_placement(second, 0, 0, 0, 0, 0, 0, true));
+    QVERIFY(QFile::remove(path));
+    part.leave_assembly_mode();
+    QVERIFY(part.enter_assembly_mode());
+    components = part.assembly_components();
+    bool found_missing = false;
+    for (const auto& row : components) {
+      const auto map = row.toMap();
+      if (map.value("source").toString() == QStringLiteral("mesh") &&
+          !map.value("present").toBool()) {
+        found_missing = true;
+        QVERIFY(!map.value("message").toString().isEmpty());
+      }
+    }
+    QVERIFY(found_missing);
+  }
+
+  void assembly_survives_save_and_reopen() {
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    const QString script = QStringLiteral(
+        "cube([10, 10, 10]);\ntranslate([20, 0, 0]) cube([10, 10, 10]);\n");
+    const auto parsed = sketchcad::parse_script(script.toStdString());
+    QVERIFY(std::holds_alternative<sketchcad::ScriptProgram>(parsed));
+    const auto built =
+        sketchcad::build_script_model(std::get<sketchcad::ScriptProgram>(parsed));
+    QVERIFY(std::holds_alternative<sketchcad::ScriptBuild>(built));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString stl = dir.filePath("two-parts.stl");
+    QVERIFY(sketchcad::write_stl(std::get<sketchcad::ScriptBuild>(built).shape,
+                                 stl.toStdString()));
+    QVERIFY(part.import_script_all(script, 2));
+    QVERIFY(part.enter_assembly_mode());
+    const QString body = part.assembly_components().at(0).toMap().value("id").toString();
+    QVERIFY(part.set_assembly_placement(body, 5, 0, 0, 0, 0, 90, false));
+    QVERIFY(part.import_assembly_stl(stl));
+    QVariantList components = part.assembly_components();
+    QCOMPARE(components.size(), 4);
+    const QString mesh = components.at(2).toMap().value("id").toString();
+    QVERIFY(mesh.startsWith(QStringLiteral("mesh:")));
+    QVERIFY(part.set_assembly_placement(mesh, 0, 0, 42, 0, 0, 0, true));
+    const auto url = QUrl::fromLocalFile(dir.filePath("assembly.sketchcad"));
+    session.request_save_as();
+    session.accept_file(url);
+    QVERIFY(!session.dirty());
+
+    SketchController reopened;
+    PartController reopened_part(reopened);
+    ProjectSession reopened_session(reopened);
+    reopened_session.request_open();
+    reopened_session.accept_file(url);
+    QVERIFY(reopened_part.assembly_available());
+    QVERIFY(reopened_part.enter_assembly_mode());
+    components = reopened_part.assembly_components();
+    QCOMPARE(components.size(), 4);
+    const auto body_row = components.at(0).toMap();
+    QCOMPARE(body_row.value("id").toString(), body);
+    QCOMPARE(body_row.value("translation").toList().at(0).toDouble(), 5.0);
+    QCOMPARE(body_row.value("rotation").toList().at(2).toDouble(), 90.0);
+    QCOMPARE(body_row.value("visible").toBool(), false);
+    bool found_mesh = false;
+    for (const auto& row : components) {
+      const auto map = row.toMap();
+      if (map.value("id").toString() != mesh) continue;
+      found_mesh = true;
+      QCOMPARE(map.value("translation").toList().at(2).toDouble(), 42.0);
+      QVERIFY(map.value("present").toBool());
+    }
+    QVERIFY(found_mesh);
+  }
+
+  void assembly_reports_gross_aabb_overlaps() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QVERIFY(part.enter_assembly_mode());
+    QVERIFY(part.assembly_conflicts().isEmpty());
+    const QString first = part.assembly_components().at(0).toMap()
+                              .value("id").toString();
+    QVERIFY(part.set_assembly_placement(first, 25, 0, 0, 0, 0, 0, true));
+    QVERIFY(!part.assembly_conflicts().isEmpty());
+    QVERIFY(sketch.undo());
+    QVERIFY(part.assembly_conflicts().isEmpty());
+  }
+
+  void assembly_mode_is_native_to_the_current_project() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(!part.assembly_available());
+    QVERIFY(!part.enter_assembly_mode());
+    QVERIFY(!part.assembly_mode());
+  }
+
   void undo_promotion_save_reopen_retains_feature_watermark() {
     SketchController sketch;
     PartController part(sketch);

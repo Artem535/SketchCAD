@@ -263,6 +263,39 @@ struct PartFeature {
   bool operator==(const PartFeature&) const = default;
 };
 
+// One assembled body: its presentation transform is relative to the body's
+// current bounds centre. Rotation is XYZ in degrees about that centre; the
+// translation is applied afterwards, in model millimetres. Identity placement
+// leaves the body in its normal (print) position.
+struct AssemblyPlacement {
+  FeatureId body = 0;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
+  bool visible = true;
+  bool operator==(const AssemblyPlacement&) const = default;
+};
+
+// One imported STL shell. `shell` selects a connected component of the STL;
+// the file is re-read on demand and may be missing (the component then has no
+// geometry). Identity placement is relative to the shell's bounds centre.
+struct AssemblyMesh {
+  std::uint64_t id = 0;
+  std::string name;
+  std::string path;
+  std::uint64_t shell = 0;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
+  bool visible = true;
+  bool operator==(const AssemblyMesh&) const = default;
+};
+
+struct PartAssembly {
+  std::vector<AssemblyPlacement> bodies;
+  std::vector<AssemblyMesh> meshes;
+  std::uint64_t next_mesh_id = 1;
+  bool operator==(const PartAssembly&) const = default;
+};
+
 // Value definition only: no kernel objects, UI state or independent history.
 // Caller owns ID allocation and must retain IDs across parameter edits.
 struct PartDefinition {
@@ -278,6 +311,7 @@ struct PartDefinition {
   // Global radial clearance for circular cuts (mm); 0 disables it.
   double clearance = 0;
   std::vector<PartLayer> layers;
+  PartAssembly assembly;
   bool operator==(const PartDefinition&) const = default;
 };
 

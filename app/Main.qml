@@ -13,12 +13,14 @@ ApplicationWindow {
     // property is set there and only there (part-workflow.adoc).
     readonly property bool partAvailable: typeof part !== "undefined"
     property bool partMode: false
+    property bool assemblyMode: false
     property bool drawingMode: false
-    // Sketch-only overlays, rails and shortcuts are hidden in both 3D modes.
-    readonly property bool sketchMode: !partMode && !drawingMode
+    // Sketch-only overlays, rails and shortcuts are hidden in all 3D modes.
+    readonly property bool sketchMode: !partMode && !drawingMode && !assemblyMode
 
     function enterPartMode() {
         if (!window.partAvailable) return
+        window.leaveAssemblyMode()
         editor.close()
         sketch.prepare_file_operation()
         window.drawingMode = false
@@ -28,10 +30,25 @@ ApplicationWindow {
         if (window.partMode && partAvailable && part.previewing) part.cancel()
         window.partMode = false
     }
+    function enterAssemblyMode() {
+        if (!window.partAvailable || !part.assembly_available) return
+        editor.close()
+        window.leavePartMode()
+        window.leaveDrawingMode()
+        sketch.prepare_file_operation()
+        if (!part.enter_assembly_mode()) return
+        window.assemblyMode = true
+    }
+    function leaveAssemblyMode() {
+        if (!window.assemblyMode) return
+        if (window.partAvailable) part.leave_assembly_mode()
+        window.assemblyMode = false
+    }
     function enterDrawingMode() {
         if (!window.partAvailable) return
         editor.close()
         window.leavePartMode()
+        window.leaveAssemblyMode()
         sketch.prepare_file_operation()
         window.drawingMode = true
     }
@@ -152,7 +169,11 @@ ApplicationWindow {
             projectSaveDialog.open()
         }
         function onClose_ready() { window.closeAuthorized = true; window.close() }
-        function onDocument_replaced() { editor.close(); window.leavePartMode() }
+        function onDocument_replaced() {
+            editor.close()
+            window.leaveAssemblyMode()
+            window.leavePartMode()
+        }
         function onChanged() {
             if (!project.busy) {
                 window.syncingFileDialogs = true
@@ -791,6 +812,7 @@ ApplicationWindow {
                         checked: window.sketchMode
                         onClicked: {
                             window.leavePartMode()
+                            window.leaveAssemblyMode()
                             window.leaveDrawingMode()
                         }
                     }
@@ -804,7 +826,16 @@ ApplicationWindow {
                             ? qsTr("Обзор детали и построений")
                             : help.hint("modes")
                     }
-                    ModeButton { objectName: "mode_assembly"; text: qsTr("Сборка"); caption: "1.0"; enabled: false }
+                    ModeButton {
+                        objectName: "mode_assembly"; text: qsTr("Сборка")
+                        caption: window.partAvailable && part.assembly_available ? "MVP" : "1.0"
+                        enabled: window.partAvailable && part.assembly_available
+                        checked: window.assemblyMode
+                        onClicked: window.enterAssemblyMode()
+                        ToolTip.text: window.partAvailable && part.assembly_available
+                            ? qsTr("Размещение тел детали и импортированных STL")
+                            : help.hint("modes")
+                    }
                     ModeButton {
                         objectName: "mode_drawing"; text: qsTr("Чертёж")
                         caption: window.partAvailable ? "" : "1.0"
@@ -870,6 +901,7 @@ ApplicationWindow {
             AbstractButton {
                 id: dof
                 objectName: "dofStatus"
+                visible: !window.assemblyMode
                 readonly property string state: sketch.diagnosis === "conflicting"
                                                 || sketch.diagnosis === "unknown" ? "err"
                                               : sketch.diagnosis === "redundant" ? "warn"
@@ -915,6 +947,7 @@ ApplicationWindow {
             }
             IconButton {
                 objectName: "help_dof"
+                visible: !window.assemblyMode
                 iconName: "help"
                 icon.color: theme.muted
                 onClicked: helpPopup.show("dof", window.dofState())
@@ -1062,7 +1095,8 @@ ApplicationWindow {
         id: partPane
         objectName: "partPane"
         anchors.fill: parent
-        active: window.partMode && window.partAvailable && !window.drawingMode
+        active: window.partMode && window.partAvailable && !window.drawingMode &&
+                !window.assemblyMode
         source: "PartPane.qml"
         // One theme for the whole shell; the pane must not pick the system
         // scheme on its own (it diverged from the user's in-app choice).
@@ -1072,6 +1106,17 @@ ApplicationWindow {
                 if (scriptLoader.item) scriptLoader.item.open()
             })
         }
+    }
+
+    // Assembly workspace: places bodies and imported STL components. The
+    // same controller owns the 3D view; only one 3D pane is loaded at a time.
+    Loader {
+        id: assemblyPane
+        objectName: "assemblyPane"
+        anchors.fill: parent
+        active: window.assemblyMode && window.partAvailable
+        source: "AssemblyPane.qml"
+        onLoaded: item.theme = theme
     }
 
     // Read-only drawing mode: an automatic dimensioned sheet of the current

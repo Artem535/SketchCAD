@@ -135,13 +135,24 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
-      version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27)
+      version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
   const bool layers_field = version >= 24;
+  const bool assembly_field = version >= 28;
   bool root_shape = false;
-  if (layers_field) {
+  if (assembly_field) {
+    root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                              {"units", T::kString}, {"revision", T::kString},
+                              {"next_feature_id", T::kString},
+                              {"parameters", T::kArray},
+                              {"features", T::kArray},
+                              {"clearance", T::kNumber},
+                              {"layers", T::kArray},
+                              {"feature_layers", T::kObject},
+                              {"assembly", T::kObject}});
+  } else if (layers_field) {
     root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
                               {"units", T::kString}, {"revision", T::kString},
                               {"next_feature_id", T::kString},
@@ -714,6 +725,60 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
         if (feature.id == *feature_id) feature.layer = text(value);
     }
   }
+  if (assembly_field) {
+    yyjson_val* assembly = yyjson_obj_get(root, "assembly");
+    if (!shape(assembly, {{"bodies", T::kArray}, {"meshes", T::kArray},
+                          {"next_mesh_id", T::kString}}))
+      return invalid;
+    yyjson_val* entry = nullptr;
+    size_t index = 0, count = 0;
+    yyjson_arr_foreach(yyjson_obj_get(assembly, "bodies"), index, count, entry) {
+      if (!shape(entry, {{"body", T::kString},
+                         {"translation", T::kArray},
+                         {"rotation", T::kArray},
+                         {"visible", T::kBoolean}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(entry, "body")));
+      AssemblyPlacement placement;
+      if (!body || !read_vec3(entry, "translation", placement.translation) ||
+          !read_vec3(entry, "rotation", placement.rotation))
+        return invalid;
+      placement.body = *body;
+      placement.visible = yyjson_get_bool(yyjson_obj_get(entry, "visible"));
+      part.assembly.bodies.push_back(placement);
+    }
+    yyjson_arr_foreach(yyjson_obj_get(assembly, "meshes"), index, count, entry) {
+      if (!shape(entry, {{"id", T::kString},
+                         {"name", T::kString},
+                         {"path", T::kString},
+                         {"shell", T::kInteger},
+                         {"translation", T::kArray},
+                         {"rotation", T::kArray},
+                         {"visible", T::kBoolean}}))
+        return invalid;
+      const auto id = decimal(text(yyjson_obj_get(entry, "id")));
+      std::array<double, 3> translation{};
+      std::array<double, 3> rotation{};
+      if (!id || !read_vec3(entry, "translation", translation) ||
+          !read_vec3(entry, "rotation", rotation))
+        return invalid;
+      yyjson_val* shell = yyjson_obj_get(entry, "shell");
+      if (!yyjson_is_uint(shell)) return invalid;
+      AssemblyMesh component;
+      component.id = *id;
+      component.name = text(yyjson_obj_get(entry, "name"));
+      component.path = text(yyjson_obj_get(entry, "path"));
+      component.shell = yyjson_get_uint(shell);
+      component.translation = translation;
+      component.rotation = rotation;
+      component.visible = yyjson_get_bool(yyjson_obj_get(entry, "visible"));
+      part.assembly.meshes.push_back(std::move(component));
+    }
+    const auto next_mesh_id =
+        decimal(text(yyjson_obj_get(assembly, "next_mesh_id")));
+    if (!next_mesh_id) return invalid;
+    part.assembly.next_mesh_id = *next_mesh_id;
+  }
   if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
   Sketch base;
   if (const auto* first_sketch =
@@ -823,6 +888,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         const auto* extrusion = std::get_if<PartExtrusion>(&f.operation);
         return extrusion && extrusion->reversed;
       });
+  const bool has_assembly = !project.part->assembly.bodies.empty() ||
+                            !project.part->assembly.meshes.empty();
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -887,7 +954,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_reversed_extrusion
+      std::string(has_assembly
+                      ? "28"
+                      : has_reversed_extrusion
                       ? "27"
                       : has_text_face
                       ? "26"
@@ -928,7 +997,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       std::to_string(project.next_feature_id) + "\"";
   if (has_clearance || has_emboss || has_boolean || has_helix_profile ||
       has_sketch_pattern || has_sketch_mirror || has_sketch_text ||
-      has_layers || has_reversed_extrusion) {
+      has_layers || has_reversed_extrusion || has_assembly) {
     const auto clearance = number_text(project.part->clearance);
     if (!clearance) return std::nullopt;
     bytes += ",\"clearance\":" + *clearance;
@@ -961,13 +1030,14 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (!append_json_string(bytes, feature.layer)) return std::nullopt;
     }
     bytes += "}";
-  } else if (has_text_face || has_layer_parent || has_reversed_extrusion) {
+  } else if (has_text_face || has_layer_parent || has_reversed_extrusion ||
+             has_assembly) {
     bytes += ",\"layers\":[],\"feature_layers\":{}";
   }
   if (has_parameters || has_expression || has_fixed_plane ||
       has_script_body || has_helix || has_clearance || has_emboss ||
       has_boolean || has_helix_profile || has_sketch_pattern ||
-      has_reversed_extrusion) {
+      has_reversed_extrusion || has_assembly) {
     bytes += ",\"parameters\":[";
     bool first_parameter = true;
     for (const auto& parameter : project.part->parameters) {
@@ -980,6 +1050,53 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       bytes += '}';
     }
     bytes += ']';
+  }
+  if (has_assembly) {
+    const auto append_vec3 = [&bytes](const std::array<double, 3>& values) {
+      bytes += '[';
+      for (std::size_t index = 0; index < 3; ++index) {
+        const auto number = number_text(values[index]);
+        if (!number) return false;
+        if (index) bytes += ',';
+        bytes += *number;
+      }
+      bytes += ']';
+      return true;
+    };
+    bytes += ",\"assembly\":{\"bodies\":[";
+    bool first_body = true;
+    for (const auto& placement : project.part->assembly.bodies) {
+      if (!first_body) bytes += ',';
+      first_body = false;
+      bytes += "{\"body\":\"" + std::to_string(placement.body) +
+               "\",\"translation\":";
+      if (!append_vec3(placement.translation)) return std::nullopt;
+      bytes += ",\"rotation\":";
+      if (!append_vec3(placement.rotation)) return std::nullopt;
+      bytes += ",\"visible\":";
+      bytes += placement.visible ? "true" : "false";
+      bytes += '}';
+    }
+    bytes += "],\"meshes\":[";
+    bool first_mesh = true;
+    for (const auto& component : project.part->assembly.meshes) {
+      if (!first_mesh) bytes += ',';
+      first_mesh = false;
+      bytes += "{\"id\":\"" + std::to_string(component.id) + "\",\"name\":";
+      if (!append_json_string(bytes, component.name)) return std::nullopt;
+      bytes += ",\"path\":";
+      if (!append_json_string(bytes, component.path)) return std::nullopt;
+      bytes += ",\"shell\":" + std::to_string(component.shell);
+      bytes += ",\"translation\":";
+      if (!append_vec3(component.translation)) return std::nullopt;
+      bytes += ",\"rotation\":";
+      if (!append_vec3(component.rotation)) return std::nullopt;
+      bytes += ",\"visible\":";
+      bytes += component.visible ? "true" : "false";
+      bytes += '}';
+    }
+    bytes += "],\"next_mesh_id\":\"" +
+             std::to_string(project.part->assembly.next_mesh_id) + "\"}";
   }
   bytes += ",\"features\":[";
   const bool writes_rotation = has_rotation || has_duplicate;

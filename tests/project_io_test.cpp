@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <locale>
 #include <numbers>
 
@@ -938,6 +939,57 @@ TEST(ProjectIo, NestedLayersRoundTripAtVersionTwentyFive) {
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, AssemblyComponentsRoundTripAtVersionTwentyEight) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  part.assembly.bodies.push_back({1, {5, -2, 0}, {0, 0, 90}, true});
+  part.assembly.meshes.push_back(
+      {3, "port", "/tmp/port.stl", 2, {0, 10, 0}, {0, 90, 0}, false});
+  part.assembly.next_mesh_id = 4;
+  ASSERT_TRUE(valid_part_definition(part));
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 2});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":28"), std::string::npos);
+  EXPECT_NE(encoded->find("\"assembly\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, AssemblyValidationRejectsBadComponents) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  part.assembly.bodies.push_back({1, {0, 0, 0}, {0, 0, 0}, true});
+  EXPECT_TRUE(valid_part_definition(part));
+  part.assembly.bodies.front().translation[0] =
+      std::numeric_limits<double>::quiet_NaN();
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.bodies.front().translation[0] = 0;
+  part.assembly.bodies.front().body = 99;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.bodies.front().body = 1;
+  part.assembly.bodies.push_back({1, {0, 0, 0}, {0, 0, 0}, true});
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.bodies.pop_back();
+  part.assembly.meshes.push_back(
+      {1, "a", "/tmp/a.stl", 0, {0, 0, 0}, {0, 0, 0}, true});
+  part.assembly.meshes.push_back(
+      {1, "b", "/tmp/b.stl", 0, {0, 0, 0}, {0, 0, 0}, true});
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.meshes[1].id = 2;
+  part.assembly.next_mesh_id = 2;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.next_mesh_id = 3;
+  part.assembly.meshes[1].path.clear();
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
+TEST(ProjectIo, ErasingABodyDropsItsAssemblyPlacement) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  part.assembly.bodies.push_back({1, {0, 0, 0}, {0, 0, 0}, true});
+  ASSERT_TRUE(erase_feature(part, 1));
+  EXPECT_TRUE(part.assembly.bodies.empty());
 }
 
 TEST(ProjectIo, ReversedExtrusionRoundTripsAtVersionTwentySeven) {

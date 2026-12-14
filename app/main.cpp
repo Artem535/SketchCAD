@@ -261,6 +261,131 @@ int main(int argc, char** argv) {
       });
     });
   }
+  // Real-GL harness for the assembly workspace (#160): two script bodies,
+  // one moved through the assembly placement API, then the assembly CadView
+  // must render frames. Offscreen QML tests exercise the same controls without
+  // a real framebuffer.
+  const int assembly_at = app.arguments().indexOf("--assembly-smoke");
+  if (assembly_at >= 0 && assembly_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[assembly_at + 1];
+    QTimer::singleShot(500, &app, [&, shot] {
+      const bool imported = part.import_script_all(
+          QStringLiteral("cube([10, 10, 10]);\n"
+                         "translate([20, 0, 0]) cube([10, 10, 10]);\n"),
+          2);
+      const bool entered =
+          imported &&
+          QMetaObject::invokeMethod(main_window, "enterAssemblyMode") &&
+          main_window->property("assemblyMode").toBool();
+      QTimer::singleShot(1200, &app, [&, shot, imported, entered] {
+        auto* loader = main_window->findChild<QObject*>("assemblyPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane
+                         ? pane->findChild<CadView*>("assemblyCadView")
+                         : nullptr;
+        bool moved = false;
+        if (entered) {
+          const auto components = part.assembly_components();
+          if (!components.isEmpty()) {
+            const QString key =
+                components.at(0).toMap().value("id").toString();
+            moved = part.set_assembly_placement(key, 8, 0, 0, 0, 0, 0, true);
+          }
+        }
+        QTimer::singleShot(900, &app,
+                           [&, shot, imported, entered, moved, view] {
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const bool assembly = part.assembly_mode();
+          const bool ok = imported && entered && moved && frames && saved &&
+                          assembly;
+          std::fprintf(stderr,
+                       "assembly smoke: import=%d enter=%d moved=%d frames=%d "
+                       "assembly=%d saved=%d error=%s\n",
+                       imported, entered, moved, frames, assembly, saved,
+                       view ? view->error().toUtf8().constData() : "no view");
+          app.exit(ok ? 0 : 11);
+        });
+      });
+    });
+  }
+
+  // Real-GL harness for imported STL shells (#160): import two mesh shells,
+  // hide the native body and verify that the assembly view renders the mesh
+  // shapes without an error.
+  const int assembly_stl_at = app.arguments().indexOf("--assembly-stl-smoke");
+  if (assembly_stl_at >= 0 && assembly_stl_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[assembly_stl_at + 1];
+    const QString stl_path = "/tmp/sketchcad-assembly-stl-smoke.stl";
+    QTimer::singleShot(500, &app, [&, shot, stl_path] {
+      ScriptController exporter;
+      const bool imported = part.import_script_all(
+          QStringLiteral("cube([10, 10, 10]);"), 1);
+      const bool stl_ready = exporter.export_stl(
+          QStringLiteral("cube([10, 10, 10]);\n"
+                         "translate([30, 0, 0]) cube([10, 10, 10]);\n"),
+          stl_path);
+      const bool entered =
+          imported &&
+          QMetaObject::invokeMethod(main_window, "enterAssemblyMode") &&
+          main_window->property("assemblyMode").toBool();
+      QTimer::singleShot(1200, &app, [&, shot, stl_path, imported, stl_ready,
+                                      entered] {
+        const bool stl_imported = entered && stl_ready &&
+                                  part.import_assembly_stl(stl_path);
+        auto rows = part.assembly_components();
+        int mesh_count = 0;
+        bool all_mesh_present = true;
+        for (const auto& row : rows) {
+          const auto map = row.toMap();
+          if (map.value("source").toString() != QStringLiteral("mesh")) continue;
+          ++mesh_count;
+          all_mesh_present =
+              all_mesh_present && map.value("present").toBool();
+        }
+        bool hidden = true;
+        for (const auto& row : rows) {
+          const auto map = row.toMap();
+          if (map.value("source").toString() != QStringLiteral("body")) continue;
+          hidden = hidden && part.set_assembly_visibility(
+                                 map.value("id").toString(), false);
+        }
+        auto* loader = main_window->findChild<QObject*>("assemblyPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane
+                         ? pane->findChild<CadView*>("assemblyCadView")
+                         : nullptr;
+        if (view) QMetaObject::invokeMethod(view, "fit_all");
+        QTimer::singleShot(1000, &app,
+                           [&, shot, imported, stl_ready, entered,
+                            stl_imported, mesh_count, all_mesh_present, hidden,
+                            view] {
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const bool ok = imported && stl_ready && entered && stl_imported &&
+                          hidden && mesh_count == 2 && all_mesh_present &&
+                          frames && saved;
+          std::fprintf(stderr,
+                       "assembly STL smoke: import=%d stl=%d enter=%d "
+                       "stl_import=%d meshes=%d present=%d hidden=%d "
+                       "frames=%d saved=%d error=%s\n",
+                       imported, stl_ready, entered, stl_imported, mesh_count,
+                       all_mesh_present, hidden, frames, saved,
+                       view ? view->error().toUtf8().constData() : "no view");
+          app.exit(ok ? 0 : 12);
+        });
+      });
+    });
+  }
+
   // Real-GL harness for picking a planar face on a 1 mm rim (#158): a ring
   // frame 20x20x5 with an 18x18 hole; "Плоскость" in top view, then a tap on
   // the top rim. The tap is 0.3 mm inside the outer edge so it also covers the

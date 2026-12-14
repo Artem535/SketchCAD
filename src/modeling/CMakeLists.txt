@@ -8,14 +8,15 @@ set(SKETCHCAD_OCCT_COMPONENTS FoundationClasses ModelingData ModelingAlgorithms)
  # in, so link the archive directly.
  find_library(TKDESTEP_LIBRARY NAMES TKDESTEP HINTS ${OpenCASCADE_LIBRARY_DIR} NO_DEFAULT_PATH)
  find_library(TKXSBASE_LIBRARY NAMES TKXSBase HINTS ${OpenCASCADE_LIBRARY_DIR} NO_DEFAULT_PATH)
- add_library(sketchcad_modeling extrusion.cpp part_rebuild.cpp script_build.cpp three_mf.cpp)
+ find_library(TKDESTL_LIBRARY NAMES TKDESTL HINTS ${OpenCASCADE_LIBRARY_DIR} NO_DEFAULT_PATH)
+ add_library(sketchcad_modeling extrusion.cpp part_rebuild.cpp script_build.cpp three_mf.cpp assembly_geometry.cpp)
  target_include_directories(sketchcad_modeling PUBLIC ${PROJECT_SOURCE_DIR}/include)
  target_include_directories(sketchcad_modeling SYSTEM PUBLIC ${OpenCASCADE_INCLUDE_DIR})
  if(TKDESTEP_LIBRARY AND TKXSBASE_LIBRARY)
   target_compile_definitions(sketchcad_modeling PRIVATE SKETCHCAD_HAS_STEP=1)
 endif()
 target_link_libraries(sketchcad_modeling PUBLIC sketchcad_core
-   ${TKDESTEP_LIBRARY} ${TKXSBASE_LIBRARY}
+   ${TKDESTEP_LIBRARY} ${TKXSBASE_LIBRARY} ${TKDESTL_LIBRARY}
    TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO
    TKBool TKFillet TKOffset TKMesh TKShHealing)
  add_executable(extrusion_test ${PROJECT_SOURCE_DIR}/tests/extrusion_test.cpp)
@@ -36,6 +37,9 @@ target_link_libraries(sketchcad_modeling PUBLIC sketchcad_core
  add_executable(script_build_test ${PROJECT_SOURCE_DIR}/tests/script_build_test.cpp)
  target_link_libraries(script_build_test PRIVATE sketchcad_modeling GTest::gtest_main)
  gtest_discover_tests(script_build_test)
+ add_executable(assembly_geometry_test ${PROJECT_SOURCE_DIR}/tests/assembly_geometry_test.cpp)
+ target_link_libraries(assembly_geometry_test PRIVATE sketchcad_modeling GTest::gtest_main)
+ gtest_discover_tests(assembly_geometry_test)
 add_executable(ai_hidden_eval_test ${PROJECT_SOURCE_DIR}/tests/ai_hidden_eval_test.cpp)
 target_link_libraries(ai_hidden_eval_test PRIVATE sketchcad_modeling GTest::gtest_main)
 target_compile_definitions(ai_hidden_eval_test PRIVATE
@@ -68,6 +72,7 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
  if(SKETCHCAD_BUILD_APP)
   add_library(sketchcad_part ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.h
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/part_assembly.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.h
     ${PROJECT_SOURCE_DIR}/app/script_controller.cpp
