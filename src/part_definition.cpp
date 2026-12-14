@@ -26,6 +26,9 @@ void collect_references(const PartFeature& feature,
                  std::get_if<PartBoundedCut>(&feature.operation)) {
     references.push_back(cut->sketch);
     references.push_back(cut->body);
+  } else if (const auto* pattern =
+                 std::get_if<PartSketchPattern>(&feature.operation)) {
+    references.push_back(pattern->source);
   } else if (const auto* boolean =
                  std::get_if<PartBoolean>(&feature.operation)) {
     references.push_back(boolean->body_a);
@@ -193,6 +196,26 @@ bool valid_part_definition(const PartDefinition& definition) {
         return false;
       if (!expressions_ok(*s)) return false;
       sketches.emplace(f.id, s);
+    } else if (const auto* pattern =
+                   std::get_if<PartSketchPattern>(&f.operation)) {
+      const auto source = sketches.find(pattern->source);
+      if (source == sketches.end() || pattern->seeds.empty() ||
+          pattern->count < 1 || pattern->count > 500 ||
+          pattern->count_y < 1 || pattern->count_y > 500)
+        return false;
+      if (pattern->circular) {
+        if (!std::isfinite(pattern->step_degrees) ||
+            pattern->step_degrees == 0)
+          return false;
+      } else if (!std::isfinite(pattern->step_x) ||
+                 !std::isfinite(pattern->step_y) ||
+                 (pattern->count > 1 && pattern->step_x == 0 &&
+                  pattern->count_y > 1 && pattern->step_y == 0)) {
+        return false;
+      }
+      for (const EntityId seed : pattern->seeds)
+        if (!source->second->sketch.entity(seed)) return false;
+      sketches.emplace(f.id, source->second);
     } else if (const auto* helix =
                    std::get_if<PartHelixSweep>(&f.operation)) {
       const auto positive = [](double value) {

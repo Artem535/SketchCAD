@@ -857,3 +857,23 @@ TEST(ProjectIo, HelixProfileRoundTripsAtVersionTwenty) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, ParametricSketchPatternRoundTripsAtVersionTwentyOne) {
+  Sketch source;
+  ASSERT_TRUE(source.create_rectangle({3, -1}, 2, 2));
+  std::vector<EntityId> seeds;
+  for (const auto& [id, entity] : source.entities())
+    if (std::holds_alternative<SketchLine>(entity)) seeds.push_back(id);
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([20, 20, 10]);", 0}},
+       {2, PartSketch{source, SketchSupport::body(1, BodyFace::kTop)}},
+       {3, PartSketchPattern{2, seeds, true, 4, 1, 0, 0, 90, {0, 0}}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, std::nullopt,
+                                                  part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":21"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

@@ -1,6 +1,7 @@
 #include "sketchcad/part_rebuild.h"
 
 #include "sketchcad/script_rebuild.h"
+#include "sketchcad/sketch_pattern.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -626,6 +627,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   PartBuild result;
   std::map<FeatureId, SketchFrame> frames;
   std::map<std::string, ScriptBuild> script_models;
+  std::vector<std::unique_ptr<PartSketch>> owned_sketches;
   const PartDefinition ordered = coat_last_order(definition);
   for (const auto& feature : ordered.features) {
     const auto fail = [&](PartError reason,
@@ -713,6 +715,28 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         sketches.emplace(feature.id, sketch);
         frames.emplace(feature.id, *frame);
         result.sketch_origins.emplace(feature.id, frame->origin);
+      } else if (const auto* pattern =
+                     std::get_if<PartSketchPattern>(&feature.operation)) {
+        const auto source = sketches.find(pattern->source);
+        if (source == sketches.end()) return fail(PartError::kInvalidReference);
+        Sketch derived = source->second->sketch;
+        const bool ok =
+            pattern->circular
+                ? pattern_circular(derived, pattern->seeds, pattern->count,
+                                   pattern->center, pattern->step_degrees)
+                      .has_value()
+                : pattern_linear_seeded(derived, pattern->seeds,
+                                        pattern->count, pattern->count_y,
+                                        pattern->step_x, pattern->step_y)
+                      .has_value();
+        if (!ok) return fail(PartError::kInvalidSketch);
+        auto owned = std::make_unique<PartSketch>(
+            PartSketch{std::move(derived), source->second->support});
+        sketches.emplace(feature.id, owned.get());
+        frames.emplace(feature.id, frames.at(pattern->source));
+        result.sketch_origins.emplace(feature.id,
+                                      frames.at(pattern->source).origin);
+        owned_sketches.push_back(std::move(owned));
       } else if (const auto* extrusion =
                      std::get_if<PartExtrusion>(&feature.operation)) {
         const auto source = sketches.find(extrusion->sketch);

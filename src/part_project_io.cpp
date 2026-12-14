@@ -97,6 +97,18 @@ bool read_vec3(yyjson_val* object, const char* key,
   return true;
 }
 
+struct PatternSpecData {
+  FeatureId source = 0;
+  std::vector<EntityId> seeds;
+  bool circular = true;
+  int count = 2;
+  int count_y = 1;
+  double step_x = 0;
+  double step_y = 0;
+  double step_degrees = 0;
+  Position center{0, 0};
+};
+
 bool valid_watermark(const PartDefinition& part, FeatureId next) {
   for (const auto& f : part.features)
     if (next && f.id >= next) return false;
@@ -123,7 +135,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
-      version != 20)
+      version != 20 && version != 21)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -516,6 +528,44 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_bool(
                          yyjson_obj_get(f, "right_handed")),
                      profile}});
+    } else if (kind == "sketch_pattern" && version >= 21) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"source", T::kString}, {"circular", T::kBoolean},
+                     {"count", T::kInteger}, {"count_y", T::kInteger},
+                     {"step_x", T::kNumber}, {"step_y", T::kNumber},
+                     {"step_degrees", T::kNumber}, {"center", T::kArray},
+                     {"seeds", T::kArray}}))
+        return invalid;
+      const auto source = decimal(text(yyjson_obj_get(f, "source")));
+      if (!source) return invalid;
+      PatternSpecData data;
+      data.source = *source;
+      data.circular = yyjson_get_bool(yyjson_obj_get(f, "circular"));
+      data.count = static_cast<int>(yyjson_get_int(yyjson_obj_get(f, "count")));
+      data.count_y =
+          static_cast<int>(yyjson_get_int(yyjson_obj_get(f, "count_y")));
+      data.step_x = yyjson_get_num(yyjson_obj_get(f, "step_x"));
+      data.step_y = yyjson_get_num(yyjson_obj_get(f, "step_y"));
+      data.step_degrees = yyjson_get_num(yyjson_obj_get(f, "step_degrees"));
+      yyjson_val* center = yyjson_obj_get(f, "center");
+      if (!yyjson_is_arr(center) || yyjson_arr_size(center) != 2)
+        return invalid;
+      data.center = {yyjson_get_num(yyjson_arr_get(center, 0)),
+                     yyjson_get_num(yyjson_arr_get(center, 1))};
+      std::size_t seed_index, seed_count;
+      yyjson_val* seed;
+      yyjson_arr_foreach(yyjson_obj_get(f, "seeds"), seed_index, seed_count,
+                         seed) {
+        if (!yyjson_is_str(seed)) return invalid;
+        const auto id_value = decimal(text(seed));
+        if (!id_value) return invalid;
+        data.seeds.push_back(*id_value);
+      }
+      part.features.push_back(
+          {*id, PartSketchPattern{data.source, data.seeds, data.circular,
+                                  data.count, data.count_y, data.step_x,
+                                  data.step_y, data.step_degrees,
+                                  data.center}});
     } else if (kind == "boolean" && version >= 19) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"operation", T::kString}, {"body_a", T::kString},
@@ -664,6 +714,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_sketch_pattern = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartSketchPattern>(f.operation);
+      });
   const bool has_helix_profile = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -703,7 +758,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_helix_profile
+      std::string(has_sketch_pattern
+                      ? "21"
+                      : has_helix_profile
                       ? "20"
                       : has_boolean
                       ? "19"
@@ -728,13 +785,15 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
-  if (has_clearance || has_emboss || has_boolean || has_helix_profile) {
+  if (has_clearance || has_emboss || has_boolean || has_helix_profile ||
+      has_sketch_pattern) {
     const auto clearance = number_text(project.part->clearance);
     if (!clearance) return std::nullopt;
     bytes += ",\"clearance\":" + *clearance;
   }
   if (has_parameters || has_expression || has_fixed_plane ||
-      has_script_body || has_helix || has_clearance) {
+      has_script_body || has_helix || has_clearance || has_emboss ||
+      has_boolean || has_helix_profile || has_sketch_pattern) {
     bytes += ",\"parameters\":[";
     bool first_parameter = true;
     for (const auto& parameter : project.part->parameters) {
@@ -936,6 +995,25 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (has_helix_profile)
         bytes += ",\"profile\":\"" + std::to_string(helix->profile) + "\"";
       bytes += "}";
+    } else if (const auto* pattern =
+                   std::get_if<PartSketchPattern>(&f.operation)) {
+      bytes += "sketch_pattern\",\"source\":\"" +
+               std::to_string(pattern->source) + "\",\"circular\":" +
+               (pattern->circular ? "true" : "false") +
+               ",\"count\":" + std::to_string(pattern->count) +
+               ",\"count_y\":" + std::to_string(pattern->count_y) +
+               ",\"step_x\":" + *number_text(pattern->step_x) +
+               ",\"step_y\":" + *number_text(pattern->step_y) +
+               ",\"step_degrees\":" + *number_text(pattern->step_degrees) +
+               ",\"center\":[" + *number_text(pattern->center.x) + "," +
+               *number_text(pattern->center.y) + "],\"seeds\":[";
+      bool first_seed = true;
+      for (const EntityId seed : pattern->seeds) {
+        if (!first_seed) bytes += ',';
+        first_seed = false;
+        bytes += "\"" + std::to_string(seed) + "\"";
+      }
+      bytes += "]}";
     } else if (const auto* boolean = std::get_if<PartBoolean>(&f.operation)) {
       bytes += "boolean\",\"operation\":\"" +
                std::string(boolean->operation == BooleanOperation::kCut

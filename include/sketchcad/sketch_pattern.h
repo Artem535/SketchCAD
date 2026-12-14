@@ -21,6 +21,11 @@ struct LinearPattern {
 std::optional<std::vector<EntityId>> pattern_linear(Sketch& sketch,
                                                     const LinearPattern& pattern);
 
+// Translates the connected component containing any seed entity along a grid.
+std::optional<std::vector<EntityId>> pattern_linear_seeded(
+    Sketch& sketch, std::span<const EntityId> seeds, int count_x, int count_y,
+    double step_x, double step_y);
+
 // Rotates the connected component containing any seed entity around `center`.
 std::optional<std::vector<EntityId>> pattern_circular(
     Sketch& sketch, std::span<const EntityId> seeds, int count,

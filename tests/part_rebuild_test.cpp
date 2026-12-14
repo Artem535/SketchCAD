@@ -845,5 +845,33 @@ TEST(PartRebuild, HelixUsesASketchProfile) {
   EXPECT_NEAR(std::get<PartBuild>(result).body.volume, expected,
               expected * 0.03);
 }
+
+TEST(PartRebuild, ParametricSketchPatternRebuildsFromCount) {
+  Sketch source;
+  ASSERT_TRUE(source.create_rectangle({3, -1}, 2, 2));
+  std::vector<EntityId> seeds;
+  for (const auto& [id, entity] : source.entities())
+    if (std::holds_alternative<SketchLine>(entity)) seeds.push_back(id);
+  ASSERT_FALSE(seeds.empty());
+  PartSketchPattern pattern;
+  pattern.source = 2;
+  pattern.seeds = seeds;
+  pattern.circular = true;
+  pattern.count = 2;
+  pattern.step_degrees = 180;
+  PartDefinition part{{{1, PartScriptBody{"cube([20, 20, 10]);", 0}},
+                       {2, PartSketch{source,
+                                      SketchSupport::body(1, BodyFace::kTop)}},
+                       {3, pattern},
+                       {4, PartBoundedCut{3, 1, 1.0}}}};
+  const auto two = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(two));
+  const double two_volume = std::get<PartBuild>(two).body.volume;
+  std::get<PartSketchPattern>(part.features[2].operation).count = 4;
+  std::get<PartSketchPattern>(part.features[2].operation).step_degrees = 90;
+  const auto four = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(four));
+  EXPECT_LT(std::get<PartBuild>(four).body.volume, two_volume);
+}
 }  // namespace
 }  // namespace sketchcad

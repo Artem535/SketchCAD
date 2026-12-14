@@ -61,6 +61,19 @@ struct PartSketch {
   bool operator==(const PartSketch&) const = default;
 };
 
+struct PartSketchPattern {
+  FeatureId source = 0;
+  std::vector<EntityId> seeds;
+  bool circular = true;
+  int count = 2;
+  int count_y = 1;
+  double step_x = 0;
+  double step_y = 0;
+  double step_degrees = 0;
+  Position center{0, 0};
+  bool operator==(const PartSketchPattern&) const = default;
+};
+
 struct PartExtrusion {
   FeatureId sketch;
   Length height;
@@ -214,7 +227,8 @@ struct PartHelixSweep {
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
-               PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoolean, PartBoxPrimitive,
+               PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoolean,
+               PartSketchPattern, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
                PartScriptBody, PartHelixSweep>
