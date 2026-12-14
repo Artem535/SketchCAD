@@ -314,6 +314,13 @@ Rectangle {
                 onClicked: patternDialog.open()
             }
             PartToolButton {
+                objectName: "layersOpen"
+                iconName: "select"
+                text: qsTr("Слои")
+                Layout.preferredWidth: 64
+                onClicked: layersDialog.open()
+            }
+            PartToolButton {
                 objectName: "booleanBodies"
                 iconName: "select"
                 visible: part.bodyCount > 1
@@ -1234,6 +1241,59 @@ Rectangle {
 
 
 
+    Dialog {
+        id: layersDialog
+        objectName: "layersDialog"
+        title: qsTr("Слои")
+        modal: true
+        width: 360
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Repeater {
+                model: part.layers
+                RowLayout {
+                    required property var modelData
+                    CheckBox {
+                        checked: modelData.visible
+                        onClicked: part.set_layer_visible(modelData.name, checked)
+                    }
+                    Label { text: modelData.name; Layout.fillWidth: true }
+                }
+            }
+            RowLayout {
+                TextField { id: newLayerName; objectName: "newLayerName"; placeholderText: qsTr("Новый слой"); Layout.fillWidth: true }
+                Button {
+                    objectName: "addLayer"
+                    text: qsTr("Добавить")
+                    onClicked: {
+                        if (part.add_layer(newLayerName.text, "#22C55EFF"))
+                            newLayerName.text = ""
+                    }
+                }
+            }
+            Label { text: qsTr("Слой выбранной фичи"); color: pane.mutedC }
+            RowLayout {
+                ComboBox {
+                    id: featureLayer
+                    objectName: "featureLayer"
+                    Layout.fillWidth: true
+                    model: part.layers
+                    textRole: "name"
+                }
+                Button {
+                    objectName: "assignLayer"
+                    text: qsTr("Назначить")
+                    onClicked: {
+                        if (featureLayer.currentIndex >= 0)
+                            part.set_feature_layer(pane.selectedId,
+                                featureLayer.model[featureLayer.currentIndex].name)
+                    }
+                }
+            }
+            Button { text: qsTr("Закрыть"); Layout.fillWidth: true; onClicked: layersDialog.close() }
+        }
+    }
     Dialog {
         id: booleanDialog
         objectName: "booleanDialog"

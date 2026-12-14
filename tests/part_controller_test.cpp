@@ -188,6 +188,24 @@ class PartControllerTest : public QObject {
     QVERIFY(part.volume() > 1400.0);
   }
 
+  void hides_bodies_by_layer() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]); translate([20,0,0]) cube([10,10,10]);"),
+        2));
+    QVERIFY(part.add_layer("decor", "#22C55EFF"));
+    const auto rows = part.features();
+    QVERIFY(rows.size() >= 2);
+    QVERIFY(part.set_feature_layer(rows.at(0).toMap().value("id").toString(),
+                                   "decor"));
+    const double before = part.volume();
+    QVERIFY(part.set_layer_visible("decor", false));
+    QVERIFY(part.volume() < before);
+    QVERIFY(part.set_layer_visible("decor", true));
+    QVERIFY(part.volume() == before || part.volume() > before);
+  }
+
   void exports_an_stl_set_for_multiple_bodies() {
     SketchController sketch;
     PartController part(sketch);

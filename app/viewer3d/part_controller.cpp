@@ -4,6 +4,9 @@
 #include <cmath>
 #include <optional>
 
+#include <BRep_Builder.hxx>
+#include <TopoDS_Compound.hxx>
+
 #include <QFile>
 #include <QFileInfo>
 #include <utility>
@@ -149,6 +152,7 @@ void PartController::refresh() {
   if (document_.part_definition()) {
     if (const auto height = document_.extrusion_height()) input_height_ = *height;
     committed_ = build(*document_.part_definition());
+    apply_layer_visibility();
     publish();
     emit changed();
     return;
@@ -506,6 +510,117 @@ double PartController::volume() const {
   return body ? body->volume : 0;
 }
 
+QVariantList PartController::layers() const {
+  QVariantList rows;
+  const auto part = document_.part_definition();
+  if (!part) return rows;
+  for (const auto& layer : part->layers)
+    rows.push_back(QVariantMap{{"name", QString::fromStdString(layer.name)},
+                                {"color", QString::fromStdString(layer.color)},
+                                {"visible", layer.visible}});
+  return rows;
+}
+
+void PartController::apply_layer_visibility() {
+  const auto part = document_.part_definition();
+  if (!part || bodies_.empty()) return;
+  std::map<std::string, bool> visible_layers;
+  for (const auto& layer : part->layers)
+    visible_layers[layer.name] = layer.visible;
+  std::vector<sketchcad::Extrusion> visible_bodies;
+  for (std::size_t index = 0; index < bodies_.size(); ++index) {
+    std::string layer_name = "main";
+    if (index < body_feature_ids_.size())
+      for (const auto& feature : part->features)
+        if (feature.id == body_feature_ids_[index]) {
+          layer_name = feature.layer;
+          break;
+        }
+    const auto found = visible_layers.find(layer_name);
+    if (found == visible_layers.end() || found->second)
+      visible_bodies.push_back(bodies_[index]);
+  }
+  if (visible_bodies.size() == bodies_.size()) return;
+  if (visible_bodies.empty()) {
+    committed_.reset();
+    return;
+  }
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  double volume = 0;
+  std::array<double, 6> bounds = visible_bodies.front().bounds;
+  for (const auto& body : visible_bodies) {
+    builder.Add(compound, body.shape);
+    volume += body.volume;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      bounds[axis] = std::min(bounds[axis], body.bounds[axis]);
+      bounds[axis + 3] = std::max(bounds[axis + 3], body.bounds[axis + 3]);
+    }
+  }
+  if (committed_) {
+    committed_->shape = compound;
+    committed_->volume = volume;
+    committed_->bounds = bounds;
+  }
+}
+
+bool PartController::add_layer(const QString& name, const QString& color) {
+  clear_selection_state();
+  if (!document_.part_definition() || name.trimmed().isEmpty()) return false;
+  auto part = definition();
+  for (const auto& layer : part.layers)
+    if (layer.name == name.toStdString()) return false;
+  part.layers.push_back(
+      {name.toStdString(), color.toStdString(), true});
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Add layer")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_layer_visible(const QString& name, bool visible) {
+  clear_selection_state();
+  if (!document_.part_definition()) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& layer : part.layers)
+    if (layer.name == name.toStdString()) {
+      layer.visible = visible;
+      found = true;
+    }
+  if (!found) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), visible ? "Show layer" : "Hide layer"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_feature_layer(const QString& id,
+                                       const QString& layer) {
+  clear_selection_state();
+  if (!document_.part_definition() || layer.trimmed().isEmpty()) return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features)
+    if (feature.id == requested) {
+      feature.layer = layer.toStdString();
+      found = true;
+    }
+  if (!found) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Assign layer")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 int PartController::bodyCount() const {
   return static_cast<int>(bodies_.size());
 }
@@ -536,6 +651,7 @@ std::optional<sketchcad::Extrusion> PartController::build(
   auto result = sketchcad::rebuild_part(definition);
   if (auto* built = std::get_if<sketchcad::PartBuild>(&result)) {
     bodies_ = built->bodies;
+    body_feature_ids_ = built->body_ids;
     return built->body;
   }
   const auto& error = std::get<sketchcad::PartFailure>(result);
@@ -1784,7 +1900,8 @@ QVariantList PartController::features() const {
     }
     QVariantMap row{{"id", QString::number(f.id)}, {"kind", kind},
                     {"title", title}, {"supported", supported},
-                    {"consumed", consumed}};
+                    {"consumed", consumed},
+                    {"layer", QString::fromStdString(f.layer)}};
     if (const auto* pattern =
             std::get_if<sketchcad::PartSketchPattern>(&f.operation)) {
       row.insert("count", pattern->count);

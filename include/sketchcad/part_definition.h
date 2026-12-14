@@ -238,6 +238,13 @@ struct PartHelixSweep {
   bool operator==(const PartHelixSweep&) const = default;
 };
 
+struct PartLayer {
+  std::string name = "main";
+  std::string color = "#3B82F6FF";
+  bool visible = true;
+  bool operator==(const PartLayer&) const = default;
+};
+
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
@@ -247,6 +254,7 @@ struct PartFeature {
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
                PartScriptBody, PartHelixSweep>
       operation;
+  std::string layer = "main";
   bool operator==(const PartFeature&) const = default;
 };
 
@@ -264,6 +272,7 @@ struct PartDefinition {
   std::vector<PartParameter> parameters;
   // Global radial clearance for circular cuts (mm); 0 disables it.
   double clearance = 0;
+  std::vector<PartLayer> layers;
   bool operator==(const PartDefinition&) const = default;
 };
 

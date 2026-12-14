@@ -21,6 +21,7 @@ class PartController : public QObject {
   Q_PROPERTY(double volume READ volume NOTIFY changed)
   Q_PROPERTY(double clearance READ clearance NOTIFY changed)
   Q_PROPERTY(int bodyCount READ bodyCount NOTIFY changed)
+  Q_PROPERTY(QVariantList layers READ layers NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(QString active_sketch READ active_sketch NOTIFY changed)
   Q_PROPERTY(QVariantList features READ features NOTIFY changed)
@@ -41,6 +42,7 @@ class PartController : public QObject {
   double volume() const;
   double clearance() const;
   int bodyCount() const;
+  QVariantList layers() const;
   QString error() const { return error_; }
   QString active_sketch() const { return QString::number(document_.active_sketch()); }
   QVariantList features() const;
@@ -70,6 +72,9 @@ class PartController : public QObject {
                             double depth, bool raised = false);
   Q_INVOKABLE bool boolean_bodies(const QString& body_a,
                                   const QString& body_b, bool cut);
+  Q_INVOKABLE bool add_layer(const QString& name, const QString& color);
+  Q_INVOKABLE bool set_layer_visible(const QString& name, bool visible);
+  Q_INVOKABLE bool set_feature_layer(const QString& id, const QString& layer);
   Q_INVOKABLE bool add_parametric_pattern(int count, double step_degrees);
   Q_INVOKABLE bool set_pattern_parameters(const QString& id, int count,
                                           double step_degrees);
@@ -139,11 +144,13 @@ class PartController : public QObject {
   void publish();
   void publish_selection();
   void notify_document();
+  void apply_layer_visibility();
   SketchController& controller_;
   sketchcad::Document& document_;
   QPointer<CadView> view_;
   std::optional<sketchcad::Extrusion> committed_;
   std::vector<sketchcad::Extrusion> bodies_;
+  std::vector<sketchcad::FeatureId> body_feature_ids_;
   std::optional<sketchcad::Extrusion> candidate_;
   std::optional<std::uint64_t> revision_seen_;
   std::uint64_t preview_revision_ = 0;
