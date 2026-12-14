@@ -26,6 +26,10 @@ void collect_references(const PartFeature& feature,
                  std::get_if<PartBoundedCut>(&feature.operation)) {
     references.push_back(cut->sketch);
     references.push_back(cut->body);
+  } else if (const auto* boolean =
+                 std::get_if<PartBoolean>(&feature.operation)) {
+    references.push_back(boolean->body_a);
+    references.push_back(boolean->body_b);
   } else if (const auto* emboss =
                  std::get_if<PartEmboss>(&feature.operation)) {
     references.push_back(emboss->sketch);
@@ -248,6 +252,14 @@ bool valid_part_definition(const PartDefinition& definition) {
           !profiles_ready(it->second->sketch))
         return false;
       tips.erase(c->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* boolean = std::get_if<PartBoolean>(&f.operation)) {
+      if (boolean->body_a == boolean->body_b ||
+          !tips.contains(boolean->body_a) || !tips.contains(boolean->body_b))
+        return false;
+      tips.erase(boolean->body_a);
+      tips.erase(boolean->body_b);
       tips.insert(f.id);
       duplicable[f.id] = false;
     } else if (const auto* emboss = std::get_if<PartEmboss>(&f.operation)) {

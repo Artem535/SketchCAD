@@ -140,6 +140,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kSetClearance: return "set_clearance";
     case ModelToolKind::kSketchImport: return "sketch_import";
     case ModelToolKind::kText: return "feature_text";
+    case ModelToolKind::kBoolean: return "solid_boolean";
   }
   return {};
 }
@@ -171,6 +172,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"set_clearance", {"millimetres"}},
       {"sketch_import", {"sketch", "path"}},
       {"feature_text", {"text", "height", "depth"}},
+      {"solid_boolean", {"operation", "body_a", "body_b"}},
   };
 }
 
@@ -251,7 +253,22 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
   return std::visit(
       [&](const auto& value) -> ToolResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, TextTool>) {
+        if constexpr (std::is_same_v<T, BooleanTool>) {
+          const auto a = find(value.body_a);
+          const auto b = find(value.body_b);
+          if (!a || !b || *a == *b) return fail("boolean needs two bodies");
+          const auto id = allocate();
+          if (!id) return fail("feature id exhausted");
+          const auto name = auto_name("Bool");
+          part_.features.push_back(
+              {*id, PartBoolean{*a, *b, value.cut ? BooleanOperation::kCut
+                                                  : BooleanOperation::kUnion}});
+          if (!valid_part_definition(part_)) return fail("invalid boolean order");
+          names_[name] = *id;
+          names_by_id_[*id] = name;
+          tip_ = *id;
+          return finish(*id, name);
+        } else if constexpr (std::is_same_v<T, TextTool>) {
           if (value.text.empty() || !(value.height > 0) ||
               !(value.depth > 0) || tip_ == 0)
             return fail("invalid text parameters");

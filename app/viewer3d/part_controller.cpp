@@ -737,6 +737,44 @@ bool PartController::set_clearance(double millimetres) {
   return true;
 }
 
+bool PartController::boolean_bodies(const QString& body_a,
+                                    const QString& body_b, bool cut) {
+  clear_selection_state();
+  if (!document_.part_definition()) return false;
+  auto part = definition();
+  bool first_valid = false;
+  bool second_valid = false;
+  const auto a = body_a.toULongLong(&first_valid);
+  const auto b = body_b.toULongLong(&second_valid);
+  if (!first_valid || !second_valid || a == b) return false;
+  bool has_a = false;
+  bool has_b = false;
+  for (const auto& feature : part.features) {
+    has_a = has_a || feature.id == a;
+    has_b = has_b || feature.id == b;
+  }
+  if (!has_a || !has_b) return false;
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartBoolean{
+                a, b, cut ? sketchcad::BooleanOperation::kCut
+                          : sketchcad::BooleanOperation::kUnion}});
+  if (!sketchcad::valid_part_definition(part) ||
+      std::holds_alternative<sketchcad::PartFailure>(
+          sketchcad::rebuild_part(part))) {
+    error_ = tr("Булева операция не построилась: проверьте два тела.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), cut ? "Cut bodies" : "Union bodies"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 bool PartController::add_text(const QString& text, double height,
                               double depth, bool raised) {
   clear_selection_state();

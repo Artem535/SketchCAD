@@ -812,5 +812,20 @@ TEST(PartRebuild, RaisedTextEmbossAddsVolume) {
   EXPECT_GT(std::get<PartBuild>(result).body.volume, 40.0 * 20.0 * 10.0);
   EXPECT_GT(std::get<PartBuild>(result).body.bounds[5], 10.0);
 }
+
+TEST(PartRebuild, BooleanUnionAndCutOfTwoBodies) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+                       {2, PartScriptBody{
+                              "translate([5, 0, 0]) cube([10, 10, 10]);", 0}},
+                       {3, PartBoolean{1, 2, BooleanOperation::kUnion}}}};
+  const auto union_result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(union_result));
+  EXPECT_NEAR(std::get<PartBuild>(union_result).body.volume, 1500.0, 1e-3);
+  part.features.back().operation =
+      PartBoolean{1, 2, BooleanOperation::kCut};
+  const auto cut_result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(cut_result));
+  EXPECT_NEAR(std::get<PartBuild>(cut_result).body.volume, 500.0, 1e-3);
+}
 }  // namespace
 }  // namespace sketchcad

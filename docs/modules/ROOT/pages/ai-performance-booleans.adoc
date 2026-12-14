@@ -19,9 +19,9 @@ reasoning и tool-loop перегружали event loop и GL-рендер.
 
 == 2. Multi-body булевы
 
-`PartBoolean {operation, body_a, body_b}`: union/cut двух независимых
-тел, результат — новое тело. Валидация: оба тела — текущие tips.
-UI: выбор двух тел и операции. AI: `solid_boolean`. Формат v19.
+Реализовано: `PartBoolean {operation, body_a, body_b}` — union/cut двух
+независимых тел; результат заменяет оба. UI «Булева» с выбором двух тел,
+AI `solid_boolean`, формат v19 (#137).
 
 == 3. Спираль по эскизу
 

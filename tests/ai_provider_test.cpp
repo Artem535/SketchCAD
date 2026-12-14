@@ -841,5 +841,25 @@ TEST(AiProvider, ParsesRaisedTextFlag) {
   EXPECT_TRUE(text->raised);
 }
 
+
+TEST(AiProvider, ParsesAndAppliesBodyBoolean) {
+  auto parsed = parse_tool_call(
+      "solid_boolean",
+      R"({"operation":"union","body_a":"A","body_b":"B"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* boolean = std::get_if<BooleanTool>(&*parsed.tool);
+  ASSERT_TRUE(boolean);
+  EXPECT_FALSE(boolean->cut);
+  ModelSession session;
+  const std::string script =
+      "cube([10,10,10]); translate([5,0,0]) cube([10,10,10]);";
+  ASSERT_TRUE(session.apply(ScriptImportTool{script, 0, true, 2}).ok);
+  const auto applied =
+      session.apply(BooleanTool{"S1", "S2", false});
+  ASSERT_TRUE(applied.ok) << applied.error;
+  EXPECT_EQ(session.definition().features.size(), std::size_t(3));
+  EXPECT_TRUE(sketchcad::valid_part_definition(session.definition()));
+}
+
 }  // namespace
 }  // namespace sketchcad

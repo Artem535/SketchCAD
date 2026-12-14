@@ -215,6 +215,12 @@ struct ScriptImportArgs {
   rfl::Field<"count", std::optional<int>> count;
 };
 
+struct BooleanArgs {
+  rfl::Field<"operation", std::string> operation;
+  rfl::Field<"body_a", std::string> body_a;
+  rfl::Field<"body_b", std::string> body_b;
+};
+
 struct TextArgs {
   rfl::Field<"text", std::string> text;
   rfl::Field<"height", double> height;
@@ -729,6 +735,14 @@ ToolParseResult parse_tool_call(std::string_view name,
       return fail(failure->message);
     return success(ScriptReviseTool{script, solid});
   }
+  if (name == "solid_boolean") {
+    const auto args = read_args<BooleanArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (args->operation.get() != "union" && args->operation.get() != "cut")
+      return fail("operation must be union or cut");
+    return success(BooleanTool{args->body_a.get(), args->body_b.get(),
+                               args->operation.get() == "cut"});
+  }
   if (name == "feature_text") {
     const auto args = read_args<TextArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -851,6 +865,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"set_clearance", rfl::json::to_schema<SetClearanceArgs>()},
       {"sketch_import", rfl::json::to_schema<SketchImportArgs>()},
       {"feature_text", rfl::json::to_schema<TextArgs>()},
+      {"solid_boolean", rfl::json::to_schema<BooleanArgs>()},
       {"script_import", rfl::json::to_schema<ScriptImportArgs>()},
       {"script_revise", rfl::json::to_schema<ScriptImportArgs>()},
   };

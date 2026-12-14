@@ -310,6 +310,14 @@ Rectangle {
                 onClicked: patternDialog.open()
             }
             PartToolButton {
+                objectName: "booleanBodies"
+                iconName: "select"
+                visible: part.bodyCount > 1
+                text: qsTr("Булева")
+                Layout.preferredWidth: 64
+                onClicked: booleanDialog.open()
+            }
+            PartToolButton {
                 objectName: "addText"
                 iconName: "script"
                 visible: part.volume > 0
@@ -1157,6 +1165,60 @@ Rectangle {
     }
 
 
+
+    Dialog {
+        id: booleanDialog
+        objectName: "booleanDialog"
+        title: qsTr("Булева операция")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: qsTr("Первое тело"); color: pane.mutedC }
+            ComboBox {
+                id: booleanA
+                objectName: "booleanA"
+                Layout.fillWidth: true
+                model: part.features
+                textRole: "title"
+            }
+            Label { text: qsTr("Второе тело"); color: pane.mutedC }
+            ComboBox {
+                id: booleanB
+                objectName: "booleanB"
+                Layout.fillWidth: true
+                model: part.features
+                textRole: "title"
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "booleanUnion"
+                    text: qsTr("Объединить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const a = part.features[booleanA.currentIndex]
+                        const b = part.features[booleanB.currentIndex]
+                        if (a && b && part.boolean_bodies(a.id, b.id, false))
+                            booleanDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "booleanCut"
+                    text: qsTr("Вычесть")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const a = part.features[booleanA.currentIndex]
+                        const b = part.features[booleanB.currentIndex]
+                        if (a && b && part.boolean_bodies(a.id, b.id, true))
+                            booleanDialog.close()
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: booleanDialog.close() }
+            }
+        }
+    }
 
     Dialog {
         id: textDialog

@@ -828,3 +828,17 @@ TEST(ProjectIo, EmbossRoundTripsAtVersionEighteen) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, BooleanRoundTripsAtVersionNineteen) {
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartScriptBody{"translate([5, 0, 0]) cube([10, 10, 10]);", 0}},
+       {3, PartBoolean{1, 2, BooleanOperation::kUnion}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 10, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":19"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

@@ -924,6 +924,36 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*candidate);
         commit_body(cut->body);
+      } else if (const auto* boolean =
+                     std::get_if<PartBoolean>(&feature.operation)) {
+        auto* first = target_body(boolean->body_a);
+        auto* second = target_body(boolean->body_b);
+        if (!first || !second || boolean->body_a == boolean->body_b)
+          return fail(PartError::kInvalidReference);
+        result.body = *first;
+        TopoDS_Shape combined;
+        if (boolean->operation == BooleanOperation::kUnion) {
+          BRepAlgoAPI_Fuse operation(first->shape, second->shape);
+          operation.SetNonDestructive(true);
+          operation.Build();
+          if (!operation.IsDone() || operation.HasErrors())
+            return fail(PartError::kKernelFailure);
+          combined = operation.Shape();
+        } else {
+          BRepAlgoAPI_Cut operation(first->shape, second->shape);
+          operation.SetNonDestructive(true);
+          operation.Build();
+          if (!operation.IsDone() || operation.HasErrors())
+            return fail(PartError::kKernelFailure);
+          combined = operation.Shape();
+        }
+        auto candidate = inspect_solid(combined);
+        if (!candidate) return fail(PartError::kInvalidSolid);
+        bodies.erase(boolean->body_a);
+        bodies.erase(boolean->body_b);
+        result.body = std::move(*candidate);
+        result.tip = feature.id;
+        bodies[feature.id] = result.body;
       } else if (const auto* emboss =
                      std::get_if<PartEmboss>(&feature.operation)) {
         const auto source = sketches.find(emboss->sketch);

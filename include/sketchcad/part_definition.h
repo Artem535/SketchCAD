@@ -81,6 +81,15 @@ struct PartBoundedCut {
   bool operator==(const PartBoundedCut&) const = default;
 };;
 
+enum class BooleanOperation { kUnion, kCut };
+
+struct PartBoolean {
+  FeatureId body_a = 0;
+  FeatureId body_b = 0;
+  BooleanOperation operation = BooleanOperation::kUnion;
+  bool operator==(const PartBoolean&) const = default;
+};
+
 struct PartEmboss {
   FeatureId sketch;
   FeatureId body;
@@ -202,7 +211,7 @@ struct PartHelixSweep {
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
-               PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoxPrimitive,
+               PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoolean, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
                PartScriptBody, PartHelixSweep>

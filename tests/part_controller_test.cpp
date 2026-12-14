@@ -154,6 +154,22 @@ class PartControllerTest : public QObject {
     QVERIFY(part.volume() < before);
   }
 
+  void unions_two_bodies() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]); translate([5,0,0]) cube([10,10,10]);"),
+        2));
+    const auto rows = part.features();
+    QVERIFY(rows.size() >= 2);
+    const auto a = rows.at(0).toMap().value("id").toString();
+    const auto b = rows.at(1).toMap().value("id").toString();
+    QVERIFY2(part.boolean_bodies(a, b, false),
+             qPrintable(part.property("error").toString()));
+    QVERIFY(part.bodyCount() == 1);
+    QVERIFY(part.volume() > 1400.0);
+  }
+
   void exports_an_stl_set_for_multiple_bodies() {
     SketchController sketch;
     PartController part(sketch);

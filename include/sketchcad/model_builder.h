@@ -143,6 +143,12 @@ struct SetParameterTool {
   std::string name;
   std::string expression;
 };
+struct BooleanTool {
+  std::string body_a;
+  std::string body_b;
+  bool cut = false;
+};
+
 struct TextTool {
   std::string text;
   double height = 0;
@@ -217,7 +223,7 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                MirrorTool, PatternTool, SetParameterTool,
                                ScriptImportTool, ScriptReviseTool, HelixTool,
                                SketchPatternTool, SetClearanceTool,
-                               SketchImportTool, TextTool>;
+                               SketchImportTool, TextTool, BooleanTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -247,7 +253,8 @@ enum class ModelToolKind {
   kSketchPattern,
   kSetClearance,
   kSketchImport,
-  kText
+  kText,
+  kBoolean
 };
 
 std::string_view model_tool_name(ModelToolKind kind);

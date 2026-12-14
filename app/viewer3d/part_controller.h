@@ -67,6 +67,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool import_contour(const QString& id, const QString& path);
   Q_INVOKABLE bool add_text(const QString& text, double height,
                             double depth, bool raised = false);
+  Q_INVOKABLE bool boolean_bodies(const QString& body_a,
+                                  const QString& body_b, bool cut);
   // Creates a sketch on a world plane reported by CadView::face_picked.
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool edit_sketch(const QString& id);
