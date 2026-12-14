@@ -76,6 +76,7 @@
 ** xref:ai-performance-booleans.adoc[AI performance, booleans and profile helix]
 ** xref:parametric-sketch-features.adoc[Parametric sketch features and layers]
 ** xref:parametric-ci-and-layers.adoc[Parametric UI, AI and nested layers]
+* xref:assembly.adoc[Сборка]
 * xref:drawing-mode.adoc[Drawing mode and dimensions for AI]
 * xref:sketch-support-reference.adoc[Sketch support reference]
 * xref:diamond-fill.adoc[Diamond perforation fill]
