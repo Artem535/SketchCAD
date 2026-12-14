@@ -232,6 +232,37 @@ class PartControllerTest : public QObject {
     }
     QVERIFY(found);
   }
+  void cuts_with_a_parametric_pattern() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([40,40,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(2, 2), sketch.screen_of(4, 4)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    sketch.set_tool("select");
+    const auto p = sketch.screen_of(3, 2);
+    sketch.press(p.x(), p.y());
+    sketch.release(p.x(), p.y());
+    QVERIFY(sketch.has_selection());
+    QVERIFY2(part.add_parametric_pattern(4, 90),
+             qPrintable(part.property("error").toString()));
+    QString pattern_id;
+    for (const auto& row : part.features()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == "pattern")
+        pattern_id = map.value("id").toString();
+    }
+    QVERIFY(!pattern_id.isEmpty());
+    const double before = part.volume();
+    QVERIFY2(part.begin_cut(pattern_id), qPrintable(part.property("error").toString()));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < before);
+  }
+
   void creates_and_edits_parametric_pattern() {
     SketchController sketch;
     PartController part(sketch);

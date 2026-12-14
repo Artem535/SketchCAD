@@ -211,6 +211,9 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря: круговой pattern-фича используется как источник выреза
+(through/bounded); редактор count/step в «Детали».
+
 14 декабря: «Круг*» в эскизе создаёт PartSketchPattern из выделенного
 контура и открывает «Деталь»; редактор count/step там же.
 

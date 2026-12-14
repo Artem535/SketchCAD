@@ -17,7 +17,10 @@ Rectangle {
             if (rows[i].id === selectedId) return rows[i]
         return rows.length ? rows[0] : null
     }
-    readonly property string selectedConstruction: selectedFeature ? selectedFeature.kind : "sketch"
+    readonly property string selectedConstruction: selectedFeature
+                                                      ? (selectedFeature.kind === "pattern"
+                                                         ? "sketch" : selectedFeature.kind)
+                                                      : "sketch"
     property bool wasPreviewing: false
     property bool aiOpen: false
     property string aiImagePath: ""

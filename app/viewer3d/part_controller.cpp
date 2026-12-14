@@ -1180,6 +1180,23 @@ bool PartController::begin_cut_impl(const QString& id,
         found = true;
         if (sketch->support.is_body()) sketch_body = sketch->support.support;
       }
+    } else if (const auto* pattern =
+                   std::get_if<sketchcad::PartSketchPattern>(&feature.operation)) {
+      if (feature.id == source) {
+        for (const auto& other : part.features) {
+          if (other.id != pattern->source) continue;
+          if (const auto* source_sketch =
+                  std::get_if<sketchcad::PartSketch>(&other.operation)) {
+            if (source_sketch->support.is_body() ||
+                source_sketch->support.is_fixed()) {
+              found = true;
+              if (source_sketch->support.is_body())
+                sketch_body = source_sketch->support.support;
+            }
+          }
+          break;
+        }
+      }
     } else tip = feature.id;
   }
   if (!found) return false;

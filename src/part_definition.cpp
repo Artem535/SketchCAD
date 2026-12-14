@@ -375,7 +375,7 @@ bool valid_part_definition(const PartDefinition& definition) {
            !it->second->support.is_fixed()) ||
           (it->second->support.is_body() &&
            it->second->support.support != through->body) ||
-          !profile(it->second->sketch))
+          !profiles_ready(it->second->sketch))
         return false;
       tips.erase(through->body);
       tips.insert(f.id);
