@@ -238,6 +238,11 @@ struct SetClearanceArgs {
   rfl::Field<"millimetres", double> millimetres;
 };
 
+struct SketchMirrorArgs {
+  rfl::Field<"sketch", std::string> sketch;
+  rfl::Field<"axis", std::string> axis;
+};
+
 struct SketchPatternArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"count_x", int> count_x;
@@ -765,6 +770,13 @@ ToolParseResult parse_tool_call(std::string_view name,
     if (!args) return fail(error);
     return success(SetClearanceTool{args->millimetres.get()});
   }
+  if (name == "sketch_mirror") {
+    const auto args = read_args<SketchMirrorArgs>(arguments_json, error);
+    if (!args) return fail(error);
+    if (args->axis.get() != "x" && args->axis.get() != "y")
+      return fail("axis must be x or y");
+    return success(SketchMirrorTool{args->sketch.get(), args->axis.get()});
+  }
   if (name == "sketch_pattern") {
     const auto args = read_args<SketchPatternArgs>(arguments_json, error);
     if (!args) return fail(error);
@@ -865,6 +877,7 @@ std::vector<ToolDefinition> tool_definitions() {
       {"set_parameter", rfl::json::to_schema<SetParameterArgs>()},
       {"solid_helix", rfl::json::to_schema<HelixArgs>()},
       {"sketch_pattern", rfl::json::to_schema<SketchPatternArgs>()},
+      {"sketch_mirror", rfl::json::to_schema<SketchMirrorArgs>()},
       {"set_clearance", rfl::json::to_schema<SetClearanceArgs>()},
       {"sketch_import", rfl::json::to_schema<SketchImportArgs>()},
       {"feature_text", rfl::json::to_schema<TextArgs>()},

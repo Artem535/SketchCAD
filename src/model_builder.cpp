@@ -137,6 +137,7 @@ std::string_view model_tool_name(ModelToolKind kind) {
     case ModelToolKind::kScriptRevise: return "script_revise";
     case ModelToolKind::kHelix: return "solid_helix";
     case ModelToolKind::kSketchPattern: return "sketch_pattern";
+    case ModelToolKind::kSketchMirror: return "sketch_mirror";
     case ModelToolKind::kSetClearance: return "set_clearance";
     case ModelToolKind::kSketchImport: return "sketch_import";
     case ModelToolKind::kText: return "feature_text";
@@ -169,6 +170,7 @@ std::vector<ToolSchema> model_tool_schema() {
       {"script_revise", {"script"}},
       {"solid_helix", {"radius", "pitch", "height", "width", "thickness"}},
       {"sketch_pattern", {"sketch", "count_x", "step_x", "count_y", "step_y"}},
+      {"sketch_mirror", {"sketch", "axis"}},
       {"set_clearance", {"millimetres"}},
       {"sketch_import", {"sketch", "path"}},
       {"feature_text", {"text", "height", "depth"}},
@@ -272,8 +274,6 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (value.text.empty() || !(value.height > 0) ||
               !(value.depth > 0) || tip_ == 0)
             return fail("invalid text parameters");
-          auto text_sketch = make_text_sketch(value.text, value.height);
-          if (!text_sketch) return fail("text produced no contours");
           const auto sketch_id = allocate();
           if (!sketch_id) return fail("feature id exhausted");
           const auto cut_id = allocate();
@@ -283,9 +283,9 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           names_["Text" + std::to_string(*cut_id)] = *cut_id;
           names_by_id_[*cut_id] = "Text" + std::to_string(*cut_id);
           part_.features.push_back(
-              {*sketch_id, PartSketch{std::move(*text_sketch),
-                                      SketchSupport::body(tip_,
-                                                          BodyFace::kTop)}});
+              {*sketch_id, PartSketchText{tip_, value.text, value.height}});
+          if (!valid_part_definition(part_))
+            return fail("invalid text feature");
           if (value.raised)
             part_.features.push_back(
                 {*cut_id, PartEmboss{*sketch_id, tip_, Length(value.depth)}});
@@ -329,12 +329,46 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           auto* sketch = sketch_named(value.sketch);
           const auto id = find(value.sketch);
           if (!sketch || !id) return fail("unknown sketch");
-          if (!pattern_linear(sketch->sketch,
-                              {value.count_x, value.count_y, value.step_x,
-                               value.step_y}))
+          std::vector<EntityId> seeds;
+          for (const auto& [entity_id, entity] : sketch->sketch.entities()) {
+            (void)entity;
+            seeds.push_back(entity_id);
+          }
+          if (seeds.empty()) return fail("empty sketch");
+          const auto feature = allocate();
+          if (!feature) return fail("feature id exhausted");
+          const auto name = auto_name("SP");
+          part_.features.push_back(
+              {*feature, PartSketchPattern{*id, seeds, false, value.count_x,
+                                           value.count_y, value.step_x,
+                                           value.step_y, 0, {0, 0}}});
+          if (!valid_part_definition(part_))
             return fail("invalid sketch pattern");
-          touched_ = true;
-          return ToolResult{true, {}, value.sketch, *id};
+          names_[name] = *feature;
+          names_by_id_[*feature] = name;
+          return finish(*feature, name);
+        } else if constexpr (std::is_same_v<T, SketchMirrorTool>) {
+          auto* sketch = sketch_named(value.sketch);
+          const auto id = find(value.sketch);
+          if (!sketch || !id) return fail("unknown sketch");
+          if (value.axis != "x" && value.axis != "y")
+            return fail("axis must be x or y");
+          std::vector<EntityId> seeds;
+          for (const auto& [entity_id, entity] : sketch->sketch.entities()) {
+            (void)entity;
+            seeds.push_back(entity_id);
+          }
+          if (seeds.empty()) return fail("empty sketch");
+          const auto feature = allocate();
+          if (!feature) return fail("feature id exhausted");
+          const auto name = auto_name("SM");
+          part_.features.push_back(
+              {*feature, PartSketchMirror{*id, seeds, value.axis == "x"}});
+          if (!valid_part_definition(part_))
+            return fail("invalid sketch mirror");
+          names_[name] = *feature;
+          names_by_id_[*feature] = name;
+          return finish(*feature, name);
         } else if constexpr (std::is_same_v<T, HelixTool>) {
           const bool has_body = std::any_of(
               part_.features.begin(), part_.features.end(),

@@ -18,9 +18,9 @@ https://github.com/Artem535/SketchCAD/issues/145[#145].
 
 == 2. AI-обёртки
 
-* `sketch_pattern` → `PartSketchPattern` (source/seeds).
-* `sketch_mirror` → `PartSketchMirror`.
-* `feature_text` → `PartSketchText` + cut/emboss.
+Реализовано: `sketch_pattern` создаёт `PartSketchPattern` (source +
+все сущности эскиза как seeds), `sketch_mirror` — `PartSketchMirror`,
+`feature_text` — `PartSketchText` + cut/emboss. Промпт обновлён.
 
 == 3. Вложенные слои
 

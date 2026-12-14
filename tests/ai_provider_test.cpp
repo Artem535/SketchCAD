@@ -772,10 +772,12 @@ TEST(AiProvider, ParsesAndAppliesSketchPattern) {
                   .ok);
   const auto applied = session.apply(*parsed.tool);
   ASSERT_TRUE(applied.ok) << applied.error;
-  const auto* sketch = std::get_if<PartSketch>(
-      &session.definition().features.front().operation);
-  ASSERT_TRUE(sketch);
-  EXPECT_EQ(sketch->sketch.entities().size(), std::size_t(32));
+  ASSERT_EQ(session.definition().features.size(), std::size_t(2));
+  const auto* pattern_feature = std::get_if<PartSketchPattern>(
+      &session.definition().features.back().operation);
+  ASSERT_TRUE(pattern_feature);
+  EXPECT_EQ(pattern_feature->source, 1u);
+  EXPECT_EQ(pattern_feature->seeds.size(), std::size_t(8));
 }
 
 
@@ -878,6 +880,24 @@ TEST(AiProvider, ParsesHelixWithProfileSketch) {
   ASSERT_TRUE(applied.ok) << applied.error;
   EXPECT_EQ(session.definition().features.size(), std::size_t(2));
 }
+
+
+TEST(AiProvider, ParsesAndAppliesSketchMirrorFeature) {
+  auto parsed = parse_tool_call(
+      "sketch_mirror", R"({"sketch":"S1","axis":"y"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 10, 5}).ok);
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  const auto* mirror = std::get_if<PartSketchMirror>(
+      &session.definition().features.back().operation);
+  ASSERT_TRUE(mirror);
+  EXPECT_FALSE(mirror->mirror_x);
+}
+
 
 }  // namespace
 }  // namespace sketchcad

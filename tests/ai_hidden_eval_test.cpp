@@ -153,10 +153,11 @@ TEST(HiddenEval, PatternDuplicatesHoleProfiles) {
       "S2", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
   ASSERT_TRUE(session.apply(AddCircleTool{"S2", 0, 0, 2}).ok);
   ASSERT_TRUE(session.apply(SketchPatternTool{"S2", 2, 2, 10, 8}).ok);
-  const auto* sketch = std::get_if<PartSketch>(
-      &session.definition().features[2].operation);
-  ASSERT_TRUE(sketch);
-  EXPECT_EQ(sketch->sketch.entities().size(), std::size_t(8));
+  ASSERT_EQ(session.definition().features.size(), std::size_t(4));
+  const auto* pattern = std::get_if<PartSketchPattern>(
+      &session.definition().features.back().operation);
+  ASSERT_TRUE(pattern);
+  EXPECT_EQ(pattern->seeds.size(), std::size_t(2));
 }
 
 TEST(HiddenEval, ClearanceChangesCutVolume) {

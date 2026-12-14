@@ -211,6 +211,9 @@ JSON-схема и правило в системном промпте; набл
 видима (#121). Проверки: 518/518 (`build/fixui-ctest.log`), core-only 411/411
 (`build/fixui-core-ctest.log`), Debug/Werror (`build/fixui-werror.log`).
 
+14 декабря: AI tools `sketch_pattern`/`sketch_mirror`/`feature_text`
+создают параметрические фичи; проверки 592/592, Werror.
+
 14 декабря: старые sketch-кнопки «Массив»/«Круг»/«Симметр.» и «Текст»
 на теле перенаправлены на параметрические фичи; дубли * убраны.
 

@@ -166,6 +166,11 @@ struct SetClearanceTool {
   double millimetres = 0;
 };
 
+struct SketchMirrorTool {
+  std::string sketch;
+  std::string axis;
+};
+
 struct SketchPatternTool {
   std::string sketch;
   int count_x = 1;
@@ -224,7 +229,8 @@ using ModelTool = std::variant<CreateSketchTool, AddRectangleTool, AddCircleTool
                                MirrorTool, PatternTool, SetParameterTool,
                                ScriptImportTool, ScriptReviseTool, HelixTool,
                                SketchPatternTool, SetClearanceTool,
-                               SketchImportTool, TextTool, BooleanTool>;
+                               SketchImportTool, TextTool, BooleanTool,
+                               SketchMirrorTool>;
 
 enum class ModelToolKind {
   kCreateSketch,
@@ -252,6 +258,7 @@ enum class ModelToolKind {
   kScriptRevise,
   kHelix,
   kSketchPattern,
+  kSketchMirror,
   kSetClearance,
   kSketchImport,
   kText,
