@@ -226,6 +226,7 @@ struct TextArgs {
   rfl::Field<"height", double> height;
   rfl::Field<"depth", double> depth;
   rfl::Field<"raised", std::optional<bool>> raised;
+  rfl::Field<"face", std::optional<std::string>> face;
 };
 
 struct SketchImportArgs {
@@ -757,9 +758,18 @@ ToolParseResult parse_tool_call(std::string_view name,
     if (args->text.get().empty() || !(args->height.get() > 0) ||
         !(args->depth.get() > 0))
       return fail("invalid text parameters");
+    BodyFace face = BodyFace::kTop;
+    const std::string face_name = args->face.get().value_or("top");
+    if (face_name == "top") face = BodyFace::kTop;
+    else if (face_name == "bottom") face = BodyFace::kBottom;
+    else if (face_name == "front") face = BodyFace::kFront;
+    else if (face_name == "back") face = BodyFace::kBack;
+    else if (face_name == "right") face = BodyFace::kRight;
+    else if (face_name == "left") face = BodyFace::kLeft;
+    else return fail("face must be top/bottom/front/back/left/right");
     return success(TextTool{args->text.get(), args->height.get(),
                             args->depth.get(),
-                            args->raised.get().value_or(false)});
+                            args->raised.get().value_or(false), face});
   }
   if (name == "sketch_import") {
     const auto args = read_args<SketchImportArgs>(arguments_json, error);

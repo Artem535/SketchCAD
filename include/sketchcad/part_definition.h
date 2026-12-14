@@ -65,6 +65,7 @@ struct PartSketchText {
   FeatureId body = 0;
   std::string text;
   double height = 0;
+  BodyFace face = BodyFace::kTop;
   bool operator==(const PartSketchText&) const = default;
 };
 

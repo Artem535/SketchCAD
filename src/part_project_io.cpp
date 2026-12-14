@@ -135,7 +135,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
-      version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25)
+      version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -539,15 +539,31 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                          yyjson_obj_get(f, "right_handed")),
                      profile}});
     } else if (kind == "sketch_text" && version >= 23) {
-      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"body", T::kString}, {"text", T::kString},
-                     {"height", T::kNumber}}))
+      const bool face_field = version >= 26;
+      if (face_field
+              ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"text", T::kString},
+                           {"height", T::kNumber}, {"face", T::kString}})
+              : !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"body", T::kString}, {"text", T::kString},
+                           {"height", T::kNumber}}))
         return invalid;
       const auto body = decimal(text(yyjson_obj_get(f, "body")));
       if (!body) return invalid;
+      BodyFace face = BodyFace::kTop;
+      if (face_field) {
+        const auto value = text(yyjson_obj_get(f, "face"));
+        if (value == "bottom") face = BodyFace::kBottom;
+        else if (value == "front") face = BodyFace::kFront;
+        else if (value == "back") face = BodyFace::kBack;
+        else if (value == "right") face = BodyFace::kRight;
+        else if (value == "left") face = BodyFace::kLeft;
+        else if (value != "top") return invalid;
+      }
       part.features.push_back(
           {*id, PartSketchText{*body, std::string(text(yyjson_obj_get(f, "text"))),
-                               yyjson_get_num(yyjson_obj_get(f, "height"))}});
+                               yyjson_get_num(yyjson_obj_get(f, "height")),
+                               face}});
     } else if (kind == "sketch_mirror" && version >= 22) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"source", T::kString}, {"mirror_x", T::kBoolean},
@@ -791,6 +807,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
   const bool has_layer_parent = std::any_of(
       project.part->layers.begin(), project.part->layers.end(),
       [](const PartLayer& layer) { return !layer.parent.empty(); });
+  const bool has_text_face = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        const auto* text = std::get_if<PartSketchText>(&f.operation);
+        return text && text->face != BodyFace::kTop;
+      });
   const bool has_layers = !project.part->layers.empty() ||
       std::any_of(project.part->features.begin(),
                   project.part->features.end(),
@@ -849,7 +871,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_layer_parent
+      std::string(has_text_face
+                      ? "26"
+                      : has_layer_parent
                       ? "25"
                       : has_layers
                       ? "24"
@@ -919,6 +943,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (!append_json_string(bytes, feature.layer)) return std::nullopt;
     }
     bytes += "}";
+  } else if (has_text_face || has_layer_parent) {
+    bytes += ",\"layers\":[],\"feature_layers\":{}";
   }
   if (has_parameters || has_expression || has_fixed_plane ||
       has_script_body || has_helix || has_clearance || has_emboss ||
@@ -1128,7 +1154,17 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       bytes += "sketch_text\",\"body\":\"" + std::to_string(text->body) +
                "\",\"text\":";
       if (!append_json_string(bytes, text->text)) return std::nullopt;
-      bytes += ",\"height\":" + *number_text(text->height) + "}";
+      bytes += ",\"height\":" + *number_text(text->height);
+      if (has_text_face) {
+        bytes += ",\"face\":\"";
+        bytes += text->face == BodyFace::kBottom ? "bottom"
+                 : text->face == BodyFace::kFront ? "front"
+                 : text->face == BodyFace::kBack ? "back"
+                 : text->face == BodyFace::kRight ? "right"
+                 : text->face == BodyFace::kLeft ? "left" : "top";
+        bytes += "\"";
+      }
+      bytes += "}";
     } else if (const auto* mirror =
                    std::get_if<PartSketchMirror>(&f.operation)) {
       bytes += "sketch_mirror\",\"source\":\"" +

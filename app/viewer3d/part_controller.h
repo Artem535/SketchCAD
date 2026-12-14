@@ -85,7 +85,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_parametric_mirror(bool mirror_x);
   Q_INVOKABLE bool set_mirror_axis(const QString& id, bool mirror_x);
   Q_INVOKABLE bool add_parametric_text(const QString& text, double height,
-                                       double depth, bool raised = false);
+                                       double depth, bool raised = false,
+                                       const QString& face = QString());
   Q_INVOKABLE bool set_text_parameters(const QString& id, const QString& text,
                                        double height);
   // Creates a sketch on a world plane reported by CadView::face_picked.

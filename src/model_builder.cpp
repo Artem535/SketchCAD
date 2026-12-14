@@ -285,7 +285,8 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           names_["Text" + std::to_string(*cut_id)] = *cut_id;
           names_by_id_[*cut_id] = "Text" + std::to_string(*cut_id);
           part_.features.push_back(
-              {*sketch_id, PartSketchText{tip_, value.text, value.height}});
+              {*sketch_id, PartSketchText{tip_, value.text, value.height,
+                                          value.face}});
           if (!valid_part_definition(part_))
             return fail("invalid text feature");
           if (value.raised)

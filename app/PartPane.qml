@@ -1412,6 +1412,12 @@ Rectangle {
                 objectName: "textRaised"
                 text: qsTr("Выступающая (emboss)")
             }
+            ComboBox {
+                id: textFace
+                objectName: "textFace"
+                Layout.fillWidth: true
+                model: ["top", "front", "back", "left", "right", "bottom"]
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Button {
@@ -1423,7 +1429,8 @@ Rectangle {
                         const depth = Number(textDepth.text)
                         if (!Number.isFinite(height) || !Number.isFinite(depth)) return
                         if (part.add_parametric_text(textValue.text, height,
-                                                     depth, textRaised.checked))
+                                                     depth, textRaised.checked,
+                                                     textFace.currentText))
                             textDialog.close()
                     }
                 }

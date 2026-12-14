@@ -154,6 +154,7 @@ struct TextTool {
   double height = 0;
   double depth = 0;
   bool raised = false;
+  BodyFace face = BodyFace::kTop;
 };
 
 struct SketchImportTool {

@@ -964,7 +964,8 @@ bool PartController::set_clearance(double millimetres) {
 }
 
 bool PartController::add_parametric_text(const QString& text, double height,
-                                         double depth, bool raised) {
+                                         double depth, bool raised,
+                                         const QString& face) {
   clear_selection_state();
   if (!document_.part_definition() || text.trimmed().isEmpty() ||
       !(height > 0) || !(depth > 0))
@@ -982,8 +983,15 @@ bool PartController::add_parametric_text(const QString& text, double height,
   if (!text_id) return false;
   const auto cut_id = document_.allocate_feature_id();
   if (!cut_id) return false;
+  sketchcad::BodyFace face_value = sketchcad::BodyFace::kTop;
+  if (face == QStringLiteral("bottom")) face_value = sketchcad::BodyFace::kBottom;
+  else if (face == QStringLiteral("front")) face_value = sketchcad::BodyFace::kFront;
+  else if (face == QStringLiteral("back")) face_value = sketchcad::BodyFace::kBack;
+  else if (face == QStringLiteral("right")) face_value = sketchcad::BodyFace::kRight;
+  else if (face == QStringLiteral("left")) face_value = sketchcad::BodyFace::kLeft;
   part.features.push_back(
-      {*text_id, sketchcad::PartSketchText{tip, text.toStdString(), height}});
+      {*text_id, sketchcad::PartSketchText{tip, text.toStdString(), height,
+                                           face_value}});
   if (raised)
     part.features.push_back(
         {*cut_id, sketchcad::PartEmboss{*text_id, tip,

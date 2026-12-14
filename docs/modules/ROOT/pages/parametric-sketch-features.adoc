@@ -47,3 +47,8 @@ https://github.com/Artem535/SketchCAD/issues/142[#142].
 * изменение размеров источника обновляет производную геометрию;
 * один Undo на правку параметра;
 * файл хранит параметры, а не только копии.
+
+== Грань текста
+
+`PartSketchText.face` и `feature_text` с `face` (top/front/back/left/right) —
+например, `GALAXY` на правой боковой грани; формат v26.

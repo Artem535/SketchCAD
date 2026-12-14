@@ -214,7 +214,7 @@ bool valid_part_definition(const PartDefinition& definition) {
       auto generated = make_text_sketch(text->text, text->height);
       if (!generated) return false;
       SketchSupport support = SketchSupport::plane(SketchPlane::kXy);
-      if (text->body) support = SketchSupport::body(text->body, BodyFace::kTop);
+      if (text->body) support = SketchSupport::body(text->body, text->face);
       derived_sketches.push_back(
           PartSketch{std::move(*generated), support});
       sketches.emplace(f.id, &derived_sketches.back());

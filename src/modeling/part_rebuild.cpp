@@ -725,8 +725,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (text->body) {
           auto* body = target_body(text->body);
           if (!body) return fail(PartError::kInvalidReference);
-          support = SketchSupport::body(text->body, BodyFace::kTop);
-          frame = body_frame(body->bounds, BodyFace::kTop);
+          support = SketchSupport::body(text->body, text->face);
+          frame = body_frame(body->bounds, text->face);
           if (!frame) return fail(PartError::kKernelFailure);
         } else {
           frame = plane_frame(SketchPlane::kXy);

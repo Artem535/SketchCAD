@@ -144,6 +144,17 @@ class PartControllerTest : public QObject {
 
 
 
+  void writes_text_on_a_side_face() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([40,40,40]);"), 0));
+    const auto before = part.volume();
+    QVERIFY2(part.add_parametric_text(QStringLiteral("GALAXY"), 6, 1, true,
+                                      QStringLiteral("right")),
+             qPrintable(part.property("error").toString()));
+    QVERIFY(part.volume() > before);
+  }
+
   void edits_parametric_text() {
     SketchController sketch;
     PartController part(sketch);

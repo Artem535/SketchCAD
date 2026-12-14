@@ -939,3 +939,17 @@ TEST(ProjectIo, NestedLayersRoundTripAtVersionTwentyFive) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, TextFaceRoundTripsAtVersionTwentySix) {
+  PartDefinition part{{{1, PartScriptBody{"cube([40, 40, 20]);", 0}},
+                       {2, PartSketchText{1, "GALAXY", 6, BodyFace::kRight}},
+                       {3, PartBoundedCut{2, 1, 1.0}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":26"), std::string::npos);
+  EXPECT_NE(encoded->find("\"face\":\"right\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
