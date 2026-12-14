@@ -164,6 +164,94 @@ ApplicationWindow {
             projectErrorDialog.open()
         }
     }
+    Dialog {
+        id: sketchTextDialog
+        objectName: "sketchTextDialog"
+        title: qsTr("Текст в эскиз")
+        modal: true
+        width: 320
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            TextField { id: sketchTextValue; objectName: "sketchTextValue"; text: "PASTA" }
+            TextField { id: sketchTextHeight; objectName: "sketchTextHeight"; text: "12" }
+            RowLayout {
+                Button {
+                    objectName: "sketchTextAdd"
+                    text: qsTr("Добавить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (sketch.sketch_text(sketchTextValue.text,
+                                               Number(sketchTextHeight.text)))
+                            sketchTextDialog.close()
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: sketchTextDialog.close() }
+            }
+        }
+    }
+    Dialog {
+        id: sketchPatternDialog
+        objectName: "sketchPatternDialog"
+        title: qsTr("Массив эскиза")
+        modal: true
+        width: 320
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            GridLayout {
+                columns: 2
+                TextField { id: sketchPatternCountX; objectName: "sketchPatternCountX"; text: "2" }
+                TextField { id: sketchPatternStepX; objectName: "sketchPatternStepX"; text: "20" }
+                TextField { id: sketchPatternCountY; objectName: "sketchPatternCountY"; text: "1" }
+                TextField { id: sketchPatternStepY; objectName: "sketchPatternStepY"; text: "0" }
+            }
+            RowLayout {
+                Button {
+                    objectName: "sketchPatternAdd"
+                    text: qsTr("Размножить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (sketch.sketch_pattern(Number(sketchPatternCountX.text),
+                                                  Number(sketchPatternStepX.text),
+                                                  Number(sketchPatternCountY.text),
+                                                  Number(sketchPatternStepY.text)))
+                            sketchPatternDialog.close()
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: sketchPatternDialog.close() }
+            }
+        }
+    }
+    Dialog {
+        id: sketchMirrorDialog
+        objectName: "sketchMirrorDialog"
+        title: qsTr("Симметрия эскиза")
+        modal: true
+        width: 300
+        standardButtons: Dialog.NoButton
+        contentItem: RowLayout {
+            spacing: 8
+            Button {
+                objectName: "sketchMirrorX"
+                text: qsTr("По X")
+                Layout.fillWidth: true
+                onClicked: {
+                    if (sketch.sketch_mirror("x")) sketchMirrorDialog.close()
+                }
+            }
+            Button {
+                objectName: "sketchMirrorY"
+                text: qsTr("По Y")
+                Layout.fillWidth: true
+                onClicked: {
+                    if (sketch.sketch_mirror("y")) sketchMirrorDialog.close()
+                }
+            }
+            Button { text: qsTr("Отмена"); onClicked: sketchMirrorDialog.close() }
+        }
+    }
+
     RecoveryDialog { id: recoveryDialog; theme: theme }
     // Startup check for copies left by a crash (autosave-recovery.adoc).
     Component.onCompleted: Qt.callLater(function() {
@@ -844,6 +932,27 @@ ApplicationWindow {
                     checked: sketch.tool === modelData.name
                     onClicked: sketch.tool = modelData.name
                 }
+            }
+            RailButton {
+                objectName: "sketchText"
+                iconName: "script"
+                text: qsTr("Текст")
+                checkable: false
+                onClicked: sketchTextDialog.open()
+            }
+            RailButton {
+                objectName: "sketchPattern"
+                iconName: "select"
+                text: qsTr("Массив")
+                checkable: false
+                onClicked: sketchPatternDialog.open()
+            }
+            RailButton {
+                objectName: "sketchMirror"
+                iconName: "mirror"
+                text: qsTr("Симметр.")
+                checkable: false
+                onClicked: sketchMirrorDialog.open()
             }
         }
         }

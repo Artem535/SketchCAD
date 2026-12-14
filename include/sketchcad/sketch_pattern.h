@@ -20,4 +20,10 @@ struct LinearPattern {
 std::optional<std::vector<EntityId>> pattern_linear(Sketch& sketch,
                                                     const LinearPattern& pattern);
 
+enum class MirrorAxis { kX, kY };
+
+// Adds mirrored copies of every entity: kX flips Y, kY flips X.
+std::optional<std::vector<EntityId>> mirror_sketch(Sketch& sketch,
+                                                   MirrorAxis axis);
+
 }  // namespace sketchcad

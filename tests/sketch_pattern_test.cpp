@@ -39,5 +39,21 @@ TEST(SketchPattern, RejectsInvalidCountsWithoutChangingTheSketch) {
   EXPECT_TRUE(sketch == before);
 }
 
+
+TEST(SketchPattern, MirrorAddsGeometryAcrossYAxis) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({5, 0}, 10, 5));
+  const auto before = sketch.entities().size();
+  const auto created = mirror_sketch(sketch, MirrorAxis::kY);
+  ASSERT_TRUE(created);
+  EXPECT_EQ(sketch.entities().size(), before * 2);
+  bool has_negative = false;
+  for (const auto& [id, entity] : sketch.entities()) {
+    (void)id;
+    if (const auto* point = std::get_if<SketchPoint>(&entity))
+      has_negative = has_negative || point->position.x < -4.0;
+  }
+  EXPECT_TRUE(has_negative);
+}
 }  // namespace
 }  // namespace sketchcad

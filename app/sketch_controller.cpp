@@ -1,5 +1,9 @@
 #include "sketch_controller.h"
 
+#include "sketchcad/sketch_import.h"
+#include "sketchcad/sketch_pattern.h"
+#include "sketchcad/sketch_text.h"
+
 #include "sketchcad/spline.h"
 
 #include "sketchcad/dimension_layout.h"
@@ -396,6 +400,52 @@ void SketchController::clear_selection() {
   message_.clear();
   refresh_scene();
   emit changed();
+}
+
+bool SketchController::sketch_pattern(int count_x, double step_x,
+                                      int count_y, double step_y) {
+  const bool ok = document_.execute("Pattern sketch", [&](Sketch& s) {
+    return sketchcad::pattern_linear(s, {count_x, count_y, step_x, step_y})
+        .has_value();
+  });
+  if (ok) {
+    session_.cancel();
+    session_.clear_selection();
+  }
+  refresh_scene();
+  emit changed();
+  return ok;
+}
+
+bool SketchController::sketch_mirror(const QString& axis) {
+  const auto direction = axis == QStringLiteral("x")
+                             ? sketchcad::MirrorAxis::kX
+                             : sketchcad::MirrorAxis::kY;
+  const bool ok = document_.execute("Mirror sketch", [&](Sketch& s) {
+    return sketchcad::mirror_sketch(s, direction).has_value();
+  });
+  if (ok) {
+    session_.cancel();
+    session_.clear_selection();
+  }
+  refresh_scene();
+  emit changed();
+  return ok;
+}
+
+bool SketchController::sketch_text(const QString& text, double height) {
+  auto contours = sketchcad::make_text_sketch(text.toStdString(), height);
+  if (!contours) return false;
+  const bool ok = document_.execute("Sketch text", [&](Sketch& s) {
+    return sketchcad::append_sketch(s, *contours);
+  });
+  if (ok) {
+    session_.cancel();
+    session_.clear_selection();
+  }
+  refresh_scene();
+  emit changed();
+  return ok;
 }
 
 bool SketchController::delete_selection() {

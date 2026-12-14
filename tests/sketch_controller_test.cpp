@@ -53,6 +53,18 @@ class SketchControllerTest : public QObject {
     return c->dimensions().value(index).toMap();
   }
  private slots:
+  void sketch_mode_text_pattern_and_mirror() {
+    auto* c = make();
+    line(c);
+    const auto initial = c->document().sketch().entities().size();
+    QVERIFY(c->sketch_pattern(2, 20, 1, 0));
+    QCOMPARE(c->document().sketch().entities().size(), initial * 2);
+    QVERIFY(c->sketch_mirror(QStringLiteral("y")));
+    QCOMPARE(c->document().sketch().entities().size(), initial * 4);
+    QVERIFY(c->sketch_text(QStringLiteral("P"), 6));
+    QVERIFY(c->document().sketch().entities().size() > initial * 4);
+  }
+
   void viewport_frames_default_area_and_draws_grid() {
     auto* c = make();
     QVERIFY(c->scale() > 0);

@@ -1,6 +1,7 @@
 #include "sketchcad/sketch_pattern.h"
 
 #include <cmath>
+#include <numbers>
 #include <map>
 
 namespace sketchcad {
@@ -11,6 +12,65 @@ constexpr int kMaxPatternCount = 1000;
 bool finite(double value) { return std::isfinite(value); }
 
 }  // namespace
+
+std::optional<std::vector<EntityId>> mirror_sketch(Sketch& sketch,
+                                                   MirrorAxis axis) {
+  Sketch candidate = sketch;
+  std::map<EntityId, EntityId> points;
+  std::vector<EntityId> created;
+  const auto transform = [axis](Position position) {
+    if (axis == MirrorAxis::kX) position.y = -position.y;
+    else position.x = -position.x;
+    return position;
+  };
+  const auto angle = [axis](double value) {
+    return axis == MirrorAxis::kX ? -value : std::numbers::pi - value;
+  };
+  for (const auto& [id, entity] : sketch.entities()) {
+    const auto* point = std::get_if<SketchPoint>(&entity);
+    if (!point) continue;
+    const auto next =
+        candidate.create_point(transform(point->position), point->construction);
+    if (!next) return std::nullopt;
+    points[id] = *next;
+    created.push_back(*next);
+  }
+  for (const auto& [id, entity] : sketch.entities()) {
+    (void)id;
+    std::optional<EntityId> next;
+    if (const auto* line = std::get_if<SketchLine>(&entity)) {
+      const auto start = points.find(line->start);
+      const auto end = points.find(line->end);
+      if (start == points.end() || end == points.end()) return std::nullopt;
+      next = candidate.create_line(start->second, end->second,
+                                   line->construction);
+    } else if (const auto* circle = std::get_if<SketchCircle>(&entity)) {
+      const auto center = points.find(circle->center);
+      if (center == points.end()) return std::nullopt;
+      next = candidate.create_circle(center->second, circle->radius,
+                                     circle->construction);
+    } else if (const auto* arc = std::get_if<SketchArc>(&entity)) {
+      const auto center = points.find(arc->center);
+      if (center == points.end()) return std::nullopt;
+      next = candidate.create_arc(center->second, arc->radius,
+                                  angle(arc->start_angle), -arc->sweep_angle,
+                                  arc->construction);
+    } else if (const auto* spline = std::get_if<SketchSpline>(&entity)) {
+      std::vector<EntityId> mapped;
+      for (const EntityId point : spline->points) {
+        const auto found = points.find(point);
+        if (found == points.end()) return std::nullopt;
+        mapped.push_back(found->second);
+      }
+      next = candidate.create_spline_from_points(mapped, spline->closed,
+                                                 spline->construction);
+    }
+    if (next) created.push_back(*next);
+  }
+  if (created.empty()) return std::nullopt;
+  sketch = std::move(candidate);
+  return created;
+}
 
 std::optional<std::vector<EntityId>> pattern_linear(
     Sketch& sketch, const LinearPattern& pattern) {
