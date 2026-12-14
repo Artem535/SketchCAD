@@ -135,7 +135,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
-      version != 20 && version != 21 && version != 22 && version != 23 && version != 24)
+      version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -660,12 +660,21 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
     std::size_t layer_index, layer_count;
     yyjson_val* layer;
     yyjson_arr_foreach(layers, layer_index, layer_count, layer) {
-      if (!shape(layer, {{"name", T::kString}, {"color", T::kString},
-                         {"visible", T::kBoolean}}))
+      const bool parent_field = version >= 25;
+      if (parent_field
+              ? !shape(layer, {{"name", T::kString}, {"color", T::kString},
+                               {"visible", T::kBoolean},
+                               {"parent", T::kString}})
+              : !shape(layer, {{"name", T::kString}, {"color", T::kString},
+                               {"visible", T::kBoolean}}))
         return invalid;
+      std::string parent;
+      if (parent_field)
+        parent = std::string(text(yyjson_obj_get(layer, "parent")));
       part.layers.push_back({std::string(text(yyjson_obj_get(layer, "name"))),
                              std::string(text(yyjson_obj_get(layer, "color"))),
-                             yyjson_get_bool(yyjson_obj_get(layer, "visible"))});
+                             yyjson_get_bool(yyjson_obj_get(layer, "visible")),
+                             parent});
     }
     yyjson_val* feature_layers = yyjson_obj_get(root, "feature_layers");
     yyjson_val* key = nullptr;
@@ -779,6 +788,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_layer_parent = std::any_of(
+      project.part->layers.begin(), project.part->layers.end(),
+      [](const PartLayer& layer) { return !layer.parent.empty(); });
   const bool has_layers = !project.part->layers.empty() ||
       std::any_of(project.part->features.begin(),
                   project.part->features.end(),
@@ -837,7 +849,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_layers
+      std::string(has_layer_parent
+                      ? "25"
+                      : has_layers
                       ? "24"
                       : has_sketch_text
                       ? "23"
@@ -889,6 +903,10 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (!append_json_string(bytes, layer.color)) return std::nullopt;
       bytes += ",\"visible\":";
       bytes += layer.visible ? "true" : "false";
+      if (has_layer_parent) {
+        bytes += ",\"parent\":";
+        if (!append_json_string(bytes, layer.parent)) return std::nullopt;
+      }
       bytes += "}";
     }
     bytes += "],\"feature_layers\":{";

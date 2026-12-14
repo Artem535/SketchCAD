@@ -242,6 +242,7 @@ struct PartLayer {
   std::string name = "main";
   std::string color = "#3B82F6FF";
   bool visible = true;
+  std::string parent;
   bool operator==(const PartLayer&) const = default;
 };
 

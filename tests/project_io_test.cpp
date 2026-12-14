@@ -912,12 +912,28 @@ TEST(ProjectIo, ParametricTextRoundTripsAtVersionTwentyThree) {
 TEST(ProjectIo, LayersRoundTripAtVersionTwentyFour) {
   PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
   part.features.front().layer = "decor";
-  part.layers = {{"main", "#3B82F6FF", true},
-                 {"decor", "#F59E0BFF", false}};
+  part.layers = {{"main", "#3B82F6FF", true, ""},
+                 {"decor", "#F59E0BFF", false, ""}};
   const auto encoded = encode_project(ProjectData{Sketch{}, 0, 10, part, 2});
   ASSERT_TRUE(encoded);
   EXPECT_NE(encoded->find("\"version\":24"), std::string::npos);
   EXPECT_NE(encoded->find("\"feature_layers\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, NestedLayersRoundTripAtVersionTwentyFive) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  part.features.front().layer = "decor";
+  part.layers = {{"main", "#3B82F6FF", true, ""},
+                 {"group", "#22C55EFF", true, "main"},
+                 {"decor", "#F59E0BFF", true, "group"}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 10, part, 2});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":25"), std::string::npos);
+  EXPECT_NE(encoded->find("\"parent\":\"group\""), std::string::npos);
   const auto decoded = decode_project(*encoded);
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);

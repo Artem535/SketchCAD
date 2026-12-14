@@ -72,8 +72,10 @@ class PartController : public QObject {
                             double depth, bool raised = false);
   Q_INVOKABLE bool boolean_bodies(const QString& body_a,
                                   const QString& body_b, bool cut);
-  Q_INVOKABLE bool add_layer(const QString& name, const QString& color);
+  Q_INVOKABLE bool add_layer(const QString& name, const QString& color,
+                             const QString& parent = QString());
   Q_INVOKABLE bool set_layer_visible(const QString& name, bool visible);
+  Q_INVOKABLE bool set_layer_parent(const QString& name, const QString& parent);
   Q_INVOKABLE bool set_feature_layer(const QString& id, const QString& layer);
   Q_INVOKABLE bool add_parametric_pattern(int count, double step_degrees);
   Q_INVOKABLE bool add_parametric_linear_pattern(int count_x, double step_x,

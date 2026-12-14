@@ -510,14 +510,48 @@ double PartController::volume() const {
   return body ? body->volume : 0;
 }
 
+namespace {
+bool layer_effective_visible(
+    const std::vector<sketchcad::PartLayer>& layers, const std::string& name,
+    std::set<std::string> seen = {}) {
+  if (!seen.insert(name).second) return true;
+  for (const auto& layer : layers)
+    if (layer.name == name) {
+      if (!layer.visible) return false;
+      if (layer.parent.empty()) return true;
+      return layer_effective_visible(layers, layer.parent, std::move(seen));
+    }
+  return true;
+}
+}  // namespace
+
 QVariantList PartController::layers() const {
   QVariantList rows;
   const auto part = document_.part_definition();
   if (!part) return rows;
-  for (const auto& layer : part->layers)
+  for (const auto& layer : part->layers) {
+    int depth = 0;
+    std::string parent = layer.parent;
+    std::set<std::string> seen;
+    while (!parent.empty() && seen.insert(parent).second) {
+      ++depth;
+      std::string next;
+      for (const auto& candidate : part->layers)
+        if (candidate.name == parent) {
+          next = candidate.parent;
+          break;
+        }
+      parent = next;
+    }
     rows.push_back(QVariantMap{{"name", QString::fromStdString(layer.name)},
                                 {"color", QString::fromStdString(layer.color)},
-                                {"visible", layer.visible}});
+                                {"visible", layer.visible},
+                                {"parent", QString::fromStdString(layer.parent)},
+                                {"depth", depth},
+                                {"effectiveVisible",
+                                 layer_effective_visible(part->layers,
+                                                         layer.name)}});
+  }
   return rows;
 }
 
@@ -536,8 +570,7 @@ void PartController::apply_layer_visibility() {
           layer_name = feature.layer;
           break;
         }
-    const auto found = visible_layers.find(layer_name);
-    if (found == visible_layers.end() || found->second)
+    if (layer_effective_visible(part->layers, layer_name))
       visible_bodies.push_back(bodies_[index]);
   }
   if (visible_bodies.size() == bodies_.size()) return;
@@ -565,16 +598,47 @@ void PartController::apply_layer_visibility() {
   }
 }
 
-bool PartController::add_layer(const QString& name, const QString& color) {
+bool PartController::add_layer(const QString& name, const QString& color,
+                               const QString& parent) {
   clear_selection_state();
   if (!document_.part_definition() || name.trimmed().isEmpty()) return false;
   auto part = definition();
   for (const auto& layer : part.layers)
     if (layer.name == name.toStdString()) return false;
-  part.layers.push_back(
-      {name.toStdString(), color.toStdString(), true});
+  if (!parent.isEmpty()) {
+    bool parent_found = false;
+    for (const auto& layer : part.layers)
+      if (layer.name == parent.toStdString()) parent_found = true;
+    if (!parent_found) return false;
+  }
+  sketchcad::PartLayer layer;
+  layer.name = name.toStdString();
+  layer.color = color.toStdString();
+  layer.parent = parent.toStdString();
+  part.layers.push_back(layer);
   controller_.prepare_file_operation();
   if (!document_.set_part(std::move(part), "Add layer")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_layer_parent(const QString& name,
+                                      const QString& parent) {
+  clear_selection_state();
+  if (!document_.part_definition()) return false;
+  if (name == parent) return false;
+  auto part = definition();
+  bool found = false;
+  bool parent_found = parent.isEmpty();
+  for (const auto& layer : part.layers)
+    if (layer.name == name) found = true;
+    else if (layer.name == parent.toStdString()) parent_found = true;
+  if (!found || !parent_found) return false;
+  for (auto& layer : part.layers)
+    if (layer.name == name.toStdString()) layer.parent = parent.toStdString();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Reparent layer")) return false;
   revision_seen_.reset();
   notify_document();
   return true;

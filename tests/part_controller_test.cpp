@@ -188,6 +188,22 @@ class PartControllerTest : public QObject {
     QVERIFY(part.volume() > 1400.0);
   }
 
+  void nested_layers_inherit_visibility() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]); translate([20,0,0]) cube([10,10,10]);"),
+        2));
+    QVERIFY(part.add_layer("group", "#22C55EFF", QString()));
+    QVERIFY(part.add_layer("decor", "#F59E0BFF", "group"));
+    const auto rows = part.features();
+    QVERIFY(part.set_feature_layer(rows.at(0).toMap().value("id").toString(),
+                                   "decor"));
+    const double before = part.volume();
+    QVERIFY(part.set_layer_visible("group", false));
+    QVERIFY(part.volume() < before);
+  }
+
   void hides_bodies_by_layer() {
     SketchController sketch;
     PartController part(sketch);

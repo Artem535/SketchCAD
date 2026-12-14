@@ -1245,29 +1245,69 @@ Rectangle {
         id: layersDialog
         objectName: "layersDialog"
         title: qsTr("Слои")
-        modal: true
-        width: 360
+        modal: false
+        width: 320
         standardButtons: Dialog.NoButton
         contentItem: ColumnLayout {
-            spacing: 8
-            Repeater {
-                model: part.layers
-                RowLayout {
-                    required property var modelData
-                    CheckBox {
-                        checked: modelData.visible
-                        onClicked: part.set_layer_visible(modelData.name, checked)
+            id: layersColumn
+            spacing: 6
+            Label { text: qsTr("Слои · видимость и вложенность"); color: pane.mutedC }
+            ColumnLayout {
+                id: layersList
+                Layout.fillWidth: true
+                spacing: 2
+                Repeater {
+                    model: part.layers
+                    delegate: Item {
+                        required property var modelData
+                        width: layersList.width
+                        height: 30
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: modelData.depth * 16
+                            spacing: 4
+                            ToolButton {
+                                objectName: "layerEye_" + modelData.name
+                                text: modelData.effectiveVisible ? "◉" : "○"
+                                onClicked: part.set_layer_visible(modelData.name,
+                                                                 !modelData.visible)
+                            }
+                            Rectangle {
+                                width: 14
+                                height: 14
+                                radius: 3
+                                color: modelData.color
+                            }
+                            Label {
+                                text: modelData.name
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
+                        }
                     }
-                    Label { text: modelData.name; Layout.fillWidth: true }
                 }
             }
             RowLayout {
-                TextField { id: newLayerName; objectName: "newLayerName"; placeholderText: qsTr("Новый слой"); Layout.fillWidth: true }
+                TextField {
+                    id: newLayerName
+                    objectName: "newLayerName"
+                    placeholderText: qsTr("Новый слой")
+                    Layout.fillWidth: true
+                }
+                ComboBox {
+                    id: layerParent
+                    objectName: "layerParent"
+                    Layout.preferredWidth: 110
+                    model: part.layers
+                    textRole: "name"
+                }
                 Button {
                     objectName: "addLayer"
-                    text: qsTr("Добавить")
+                    text: qsTr("+")
                     onClicked: {
-                        if (part.add_layer(newLayerName.text, "#22C55EFF"))
+                        const parent = layerParent.currentIndex >= 0
+                            ? layerParent.model[layerParent.currentIndex].name : ""
+                        if (part.add_layer(newLayerName.text, "#22C55EFF", parent))
                             newLayerName.text = ""
                     }
                 }
