@@ -49,7 +49,7 @@ term_boss_h = 5;          // внутренний бобышка под длин
 driver_d = 147;
 flange_d = 166;           // корзина Ø165 + 0.5 мм зазор на сторону
 flange_depth = 4;
-screw_dist = 156;         // квадрат винтов динамика
+driver_bolt_circle = 156; // 4-Ø4.5 на окружности Ø156 через 45° (DL Audio Anaconda 165 Coax)
 driver_screw_d = 4.5;
 perimeter_hole = 15;      // отверстия баффла/передней рамки
 
@@ -181,14 +181,14 @@ module baffle() {
         // зенковка корзины снаружи (сверху)
         translate([outer/2, outer/2, wall - flange_depth])
             cylinder(h = flange_depth + over, d = flange_d, $fn = 128);
-        // 4 винта динамика, квадрат 156: сквозные + углубление под головку
-        for (x = [outer/2 - screw_dist/2, outer/2 + screw_dist/2])
-            for (y = [outer/2 - screw_dist/2, outer/2 + screw_dist/2]) {
-                translate([x, y, -over])
-                    cylinder(h = wall + 2*over, d = driver_screw_d, $fn = 32);
-                translate([x, y, wall - head_h])
-                    cylinder(h = head_h + over, d = head_d, $fn = 32);
-            }
+        // 4 винта динамика: 4-Ø4.5 на окружности Ø156 через 45°.
+        // Отверстия внутри посадочной цековки Ø166; головки остаются на
+        // фланце динамика, поэтому углубления в баффле не нужны.
+        for (a = [45, 135, 225, 315])
+            translate([outer/2, outer/2, 0])
+                rotate([0, 0, a])
+                    translate([driver_bolt_circle/2, 0, -over])
+                        cylinder(h = wall + 2*over, d = driver_screw_d, $fn = 32);
         // 8 отверстий крепления баффла к секции 1: сквозные + головка
         for (x = [perimeter_hole, outer/2, outer - perimeter_hole])
             for (y = [perimeter_hole, outer - perimeter_hole]) {
@@ -234,12 +234,14 @@ module port_tube() {
 // Печатная раскладка: детали в ряд, без пересечений.
 // Для печати каждая деталь экспортируется отдельно.
 // ------------------------------------------------------------
+port_gap = port_flange_d + 5;       // фланец Ø60 + 5 мм зазор
+port_row_x = 3*(outer + 30) + 5;    // 5 мм после баффла
 section1();
 translate([outer + 30, 0, 0]) section2();
 translate([2*(outer + 30), 0, 0]) baffle();
 port_len = 110;
-translate([3*(outer + 30), 0, 0]) port_tube();
+translate([port_row_x, 0, 0]) port_tube();
 port_len = 120;
-translate([3*(outer + 30) + 55, 0, 0]) port_tube();
+translate([port_row_x + port_gap, 0, 0]) port_tube();
 port_len = 135;
-translate([3*(outer + 30) + 110, 0, 0]) port_tube();
+translate([port_row_x + 2*port_gap, 0, 0]) port_tube();

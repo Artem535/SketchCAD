@@ -86,6 +86,8 @@ TEST(OpenAiCompatibleProvider, PromptExplainsDrawingAndExactDimensions) {
   EXPECT_NE(transport.body.find("not for measuring pixels"),
             std::string::npos);
   EXPECT_NE(transport.body.find("sketch_fill"), std::string::npos);
+  EXPECT_NE(transport.body.find("mounting circle"), std::string::npos);
+  EXPECT_NE(transport.body.find("bounding boxes"), std::string::npos);
 }
 
 TEST(OpenAiCompatibleProvider, UsesConfiguredBaseUrlAndModel) {

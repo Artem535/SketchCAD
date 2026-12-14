@@ -2,10 +2,18 @@
 #include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/script_model.h"
+#include "sketchcad/script_rebuild.h"
+
+#include <BRepBndLib.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <Bnd_Box.hxx>
+#include <gp_Pnt.hxx>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -47,6 +55,79 @@ std::string escape_json(const std::string& text) {
     }
   }
   return result;
+}
+
+std::array<double, 6> shape_bounds(const TopoDS_Shape& shape) {
+  Bnd_Box box;
+  BRepBndLib::Add(shape, box);
+  std::array<double, 6> bounds{};
+  box.Get(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]);
+  return bounds;
+}
+
+bool boxes_overlap(const std::array<double, 6>& a,
+                   const std::array<double, 6>& b) {
+  constexpr double kSeparation = 1e-4;
+  return a[3] > b[0] + kSeparation && b[3] > a[0] + kSeparation &&
+         a[4] > b[1] + kSeparation && b[4] > a[1] + kSeparation &&
+         a[5] > b[2] + kSeparation && b[5] > a[2] + kSeparation;
+}
+
+bool fixture_build(const std::string& script, ScriptBuild& build) {
+  const auto parsed = parse_script(script);
+  if (!std::holds_alternative<ScriptProgram>(parsed)) return false;
+  const auto result = build_script_model(std::get<ScriptProgram>(parsed));
+  if (!std::holds_alternative<ScriptBuild>(result)) return false;
+  build = std::get<ScriptBuild>(result);
+  return true;
+}
+
+TEST(HiddenEval, SpeakerBaffleDriverHolesSitOnTheRecessedBoltCircle) {
+  std::ifstream input(std::string(SKETCHCAD_SOURCE_DIR) +
+                      "/tests/fixtures/enclosure-v3.scad");
+  ASSERT_TRUE(input);
+  const std::string script((std::istreambuf_iterator<char>(input)),
+                           std::istreambuf_iterator<char>());
+  ScriptBuild build;
+  ASSERT_TRUE(fixture_build(script, build));
+  ASSERT_EQ(build.solids.size(), std::size_t(6));
+  const auto& baffle = build.solids[2];
+  const auto bounds = shape_bounds(baffle);
+  const double cx = (bounds[0] + bounds[3]) / 2.0;
+  const double cy = (bounds[1] + bounds[4]) / 2.0;
+  const double z = bounds[2] + 4.0;
+  BRepClass3d_SolidClassifier classifier(baffle);
+  const auto inside = [&](double dx, double dy) {
+    classifier.Perform(gp_Pnt(cx + dx, cy + dy, z), 1e-6);
+    return classifier.State() == TopAbs_IN;
+  };
+  const double radius = 156.0 / 2.0;
+  const double diagonal = radius / std::sqrt(2.0);
+  for (const double sx : {-1.0, 1.0}) {
+    for (const double sy : {-1.0, 1.0}) {
+      EXPECT_FALSE(inside(sx * diagonal, sy * diagonal))
+          << "driver hole must be on the recessed 156 mm bolt circle";
+      EXPECT_TRUE(inside(sx * radius, sy * radius))
+          << "old square position must be solid after the fix";
+    }
+  }
+}
+
+TEST(HiddenEval, SpeakerPrintLayoutHasNoOverlappingBodies) {
+  std::ifstream input(std::string(SKETCHCAD_SOURCE_DIR) +
+                      "/tests/fixtures/enclosure-v3.scad");
+  ASSERT_TRUE(input);
+  const std::string script((std::istreambuf_iterator<char>(input)),
+                           std::istreambuf_iterator<char>());
+  ScriptBuild build;
+  ASSERT_TRUE(fixture_build(script, build));
+  ASSERT_EQ(build.solids.size(), std::size_t(6));
+  std::vector<std::array<double, 6>> boxes;
+  for (const auto& solid : build.solids) boxes.push_back(shape_bounds(solid));
+  for (std::size_t i = 0; i < boxes.size(); ++i)
+    for (std::size_t j = i + 1; j < boxes.size(); ++j)
+      EXPECT_FALSE(boxes_overlap(boxes[i], boxes[j]))
+          << "parts " << i << " and " << j << " overlap in the print row";
 }
 
 TEST(HiddenEval, SpeakerEnclosureGeometry) {
