@@ -181,6 +181,7 @@ struct HelixTool {
   double width = 0;
   double thickness = 0;
   bool right_handed = true;
+  std::string profile;
 };
 
 // Imports an OpenSCAD-subset script as the base body (ADR-0006). The session

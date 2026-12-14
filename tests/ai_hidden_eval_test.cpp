@@ -186,7 +186,7 @@ namespace {
 
 TEST(HiddenEval, HelixToolBuildsASolid) {
   ModelSession session;
-  const auto applied = session.apply(HelixTool{10, 12, 60, 8, 3, true});
+  const auto applied = session.apply(HelixTool{10, 12, 60, 8, 3, true, ""});
   ASSERT_TRUE(applied.ok) << applied.error;
   const auto built = rebuild_part(session.definition());
   ASSERT_TRUE(std::holds_alternative<PartBuild>(built));

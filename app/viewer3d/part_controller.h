@@ -60,7 +60,8 @@ class PartController : public QObject {
                                    const QString& body = QString());
   Q_INVOKABLE bool add_helix(double radius, double pitch, double height,
                              double width, double thickness,
-                             bool right_handed = true);
+                             bool right_handed = true,
+                             const QString& profile = QString());
   Q_INVOKABLE bool set_clearance(double millimetres);
   Q_INVOKABLE bool pattern_sketch(const QString& id, int count_x,
                                   double step_x, int count_y, double step_y);

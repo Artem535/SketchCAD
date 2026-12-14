@@ -6,6 +6,7 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRep_Tool.hxx>
+#include <BRepTools.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -99,16 +100,41 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   return result;
 }
 
-std::optional<Extrusion> build_helix(const PartHelixSweep& helix) {
-  if (!(helix.radius > 0) || !(helix.pitch > 0) || !(helix.height > 0) ||
-      !(helix.width > 0) || !(helix.thickness > 0))
+std::optional<Extrusion> build_helix(const PartHelixSweep& helix,
+                                     const Sketch* profile) {
+  const auto positive = [](double value) {
+    return std::isfinite(value) && value > 0;
+  };
+  if (!positive(helix.radius) || !positive(helix.pitch) ||
+      !positive(helix.height))
     return std::nullopt;
+  if (!profile && (!positive(helix.width) || !positive(helix.thickness)))
+    return std::nullopt;
+  TopoDS_Wire base_wire;
+  if (profile) {
+    const auto unit = extrude(*profile, 1.0, false);
+    if (std::holds_alternative<ExtrusionError>(unit))
+      return std::nullopt;
+    const TopoDS_Face face = lower_profile(std::get<Extrusion>(unit));
+    if (face.IsNull()) return std::nullopt;
+    base_wire = BRepTools::OuterWire(face);
+    if (base_wire.IsNull()) return std::nullopt;
+  } else {
+    BRepBuilderAPI_MakePolygon polygon;
+    const double half_width = helix.width / 2.0;
+    const double half_thickness = helix.thickness / 2.0;
+    polygon.Add(gp_Pnt(-half_width, -half_thickness, 0.0));
+    polygon.Add(gp_Pnt(half_width, -half_thickness, 0.0));
+    polygon.Add(gp_Pnt(half_width, half_thickness, 0.0));
+    polygon.Add(gp_Pnt(-half_width, half_thickness, 0.0));
+    polygon.Close();
+    base_wire = polygon.Wire();
+  }
+  if (base_wire.IsNull()) return std::nullopt;
   const double turns = helix.height / helix.pitch;
   const int sections =
       std::max(16, static_cast<int>(std::ceil(turns * 48.0)) + 1);
   const double sign = helix.right_handed ? 1.0 : -1.0;
-  const double half_width = helix.width / 2.0;
-  const double half_thickness = helix.thickness / 2.0;
   BRepOffsetAPI_ThruSections loft(true, true, 1.0e-6);
   for (int index = 0; index < sections; ++index) {
     const double t = turns * static_cast<double>(index) /
@@ -119,29 +145,23 @@ std::optional<Extrusion> build_helix(const PartHelixSweep& helix) {
                         sign * helix.pitch * t);
     const gp_Vec tangent(-std::sin(angle), std::cos(angle), 0.0);
     const gp_Vec axial(0.0, 0.0, sign);
-    // Radial width is deliberately kept in the horizontal plane so the ribbon
-    // does not tumble around the tangent like a Frenet frame would.
-    gp_Vec width_dir = axial.Crossed(tangent);
-    if (width_dir.SquareMagnitude() <= 1e-12) return std::nullopt;
-    width_dir.Normalize();
-    gp_Vec thickness_dir = width_dir.Crossed(tangent);
-    if (thickness_dir.SquareMagnitude() <= 1e-12) return std::nullopt;
-    thickness_dir.Normalize();
-    BRepBuilderAPI_MakePolygon polygon;
-    // width is the broad axial ribbon; thickness stays radial.
-    const gp_Vec w = thickness_dir * half_width;
-    const gp_Vec h = width_dir * half_thickness;
-    const auto corner = [&](double sw, double sh) {
-      return gp_Pnt(center.X() + sw * w.X() + sh * h.X(),
-                    center.Y() + sw * w.Y() + sh * h.Y(),
-                    center.Z() + sw * w.Z() + sh * h.Z());
-    };
-    polygon.Add(corner(-1, -1));
-    polygon.Add(corner(1, -1));
-    polygon.Add(corner(1, 1));
-    polygon.Add(corner(-1, 1));
-    polygon.Close();
-    loft.AddWire(polygon.Wire());
+    gp_Vec radial = axial.Crossed(tangent);
+    if (radial.SquareMagnitude() <= 1e-12) return std::nullopt;
+    radial.Normalize();
+    // Profile local X -> helix axis, local Y -> radial, local Z -> tangent.
+    gp_Trsf section;
+    section.SetValues(axial.X(), radial.X(), tangent.X(), center.X(),
+                      axial.Y(), radial.Y(), tangent.Y(), center.Y(),
+                      axial.Z(), radial.Z(), tangent.Z(), center.Z());
+    BRepBuilderAPI_Transform moved(base_wire, section, true);
+    if (!moved.IsDone() || moved.Shape().IsNull()) return std::nullopt;
+    TopoDS_Wire wire;
+    try {
+      wire = TopoDS::Wire(moved.Shape());
+    } catch (const Standard_Failure&) {
+      return std::nullopt;
+    }
+    loft.AddWire(wire);
   }
   loft.Build();
   if (!loft.IsDone() || loft.Shape().IsNull()) return std::nullopt;
@@ -623,7 +643,13 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
     };
     try {
       if (const auto* helix = std::get_if<PartHelixSweep>(&feature.operation)) {
-        auto candidate = build_helix(*helix);
+        const Sketch* profile_sketch = nullptr;
+        if (helix->profile != 0) {
+          const auto profile = sketches.find(helix->profile);
+          if (profile == sketches.end()) return fail(PartError::kInvalidReference);
+          profile_sketch = &profile->second->sketch;
+        }
+        auto candidate = build_helix(*helix, profile_sketch);
         if (!candidate) return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
         result.tip = feature.id;

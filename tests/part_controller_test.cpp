@@ -232,6 +232,22 @@ class PartControllerTest : public QObject {
     }
     QVERIFY(found);
   }
+  void builds_helix_from_a_sketch_profile() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.add_base_sketch(QStringLiteral("xy")));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-1, -1), sketch.screen_of(1, 1)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    QVERIFY2(part.add_helix(10, 12, 60, 0, 0, true, QStringLiteral("current")),
+             qPrintable(part.property("error").toString()));
+    QVERIFY(part.volume() > 1000.0);
+
+  }
+
   void adds_helix_body() {
     SketchController sketch;
     PartController part(sketch);

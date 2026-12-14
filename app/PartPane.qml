@@ -1329,6 +1329,16 @@ Rectangle {
         contentItem: ColumnLayout {
             spacing: 8
             Label { text: qsTr("Радиус, шаг, высота, ширина, толщина"); color: pane.mutedC }
+            Label { text: qsTr("Профиль"); color: pane.mutedC }
+            ComboBox {
+                id: helixProfile
+                objectName: "helixProfile"
+                Layout.fillWidth: true
+                textRole: "title"
+                model: [{id: "", title: qsTr("Прямоугольник")},
+                        {id: "current", title: qsTr("Текущий эскиз")}].concat(
+                    part.features.filter(feature => feature.kind === "sketch"))
+            }
             GridLayout {
                 columns: 2
                 Layout.fillWidth: true
@@ -1355,8 +1365,11 @@ Rectangle {
                             field => Number(field.text))
                         if (values.some(value => !Number.isFinite(value) || value <= 0))
                             return
+                        const profileModel = helixProfile.model
+                        const profile = helixProfile.currentIndex >= 0
+                            ? profileModel[helixProfile.currentIndex].id : ""
                         if (part.add_helix(values[0], values[1], values[2],
-                                           values[3], values[4], true))
+                                           values[3], values[4], true, profile))
                             helixDialog.close()
                     }
                 }

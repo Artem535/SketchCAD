@@ -336,22 +336,34 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           touched_ = true;
           return ToolResult{true, {}, value.sketch, *id};
         } else if constexpr (std::is_same_v<T, HelixTool>) {
-          if (!part_.features.empty())
-            return fail("solid_helix must start an empty part");
+          const bool has_body = std::any_of(
+              part_.features.begin(), part_.features.end(),
+              [](const PartFeature& feature) {
+                return !std::holds_alternative<PartSketch>(feature.operation);
+              });
+          if (has_body)
+            return fail("solid_helix must start before any body");
           const auto positive = [](double value) {
             return std::isfinite(value) && value > 0;
           };
           if (!positive(value.radius) || !positive(value.pitch) ||
-              !positive(value.height) || !positive(value.width) ||
-              !positive(value.thickness))
+              !positive(value.height) ||
+              (value.profile.empty() &&
+               (!positive(value.width) || !positive(value.thickness))))
             return fail("helix dimensions must be positive");
+          FeatureId profile_id = 0;
+          if (!value.profile.empty()) {
+            const auto found = find(value.profile);
+            if (!found) return fail("unknown helix profile sketch");
+            profile_id = *found;
+          }
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name = auto_name("H");
           part_.features.push_back(
               {*id, PartHelixSweep{value.radius, value.pitch, value.height,
                                    value.width, value.thickness,
-                                   value.right_handed}});
+                                   value.right_handed, profile_id}});
           names_[name] = *id;
           names_by_id_[*id] = name;
           tip_ = *id;

@@ -250,9 +250,10 @@ struct HelixArgs {
   rfl::Field<"radius", double> radius;
   rfl::Field<"pitch", double> pitch;
   rfl::Field<"height", double> height;
-  rfl::Field<"width", double> width;
-  rfl::Field<"thickness", double> thickness;
+  rfl::Field<"width", std::optional<double>> width;
+  rfl::Field<"thickness", std::optional<double>> thickness;
   rfl::Field<"right_handed", std::optional<bool>> right_handed;
+  rfl::Field<"profile", std::optional<std::string>> profile;
 };;
 
 struct FilletAllArgs {
@@ -779,14 +780,16 @@ ToolParseResult parse_tool_call(std::string_view name,
     const auto positive = [](double value) {
       return std::isfinite(value) && value > 0;
     };
+    const std::string profile = args->profile.get().value_or("");
+    const double width = args->width.get().value_or(0);
+    const double thickness = args->thickness.get().value_or(0);
     if (!positive(args->radius.get()) || !positive(args->pitch.get()) ||
-        !positive(args->height.get()) || !positive(args->width.get()) ||
-        !positive(args->thickness.get()))
+        !positive(args->height.get()) ||
+        (profile.empty() && (!positive(width) || !positive(thickness))))
       return fail("helix dimensions must be positive");
     return success(HelixTool{
-        args->radius.get(), args->pitch.get(), args->height.get(),
-        args->width.get(), args->thickness.get(),
-        args->right_handed.get().value_or(true)});
+        args->radius.get(), args->pitch.get(), args->height.get(), width,
+        thickness, args->right_handed.get().value_or(true), profile});
   }
   if (name == "script_import") {
     const auto args = read_args<ScriptImportArgs>(arguments_json, error);

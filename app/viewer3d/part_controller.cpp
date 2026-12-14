@@ -905,15 +905,60 @@ bool PartController::pattern_sketch(const QString& id, int count_x,
 
 bool PartController::add_helix(double radius, double pitch, double height,
                                double width, double thickness,
-                               bool right_handed) {
+                               bool right_handed, const QString& profile) {
   clear_selection_state();
   auto part = document_.part_definition().value_or(
       sketchcad::PartDefinition{});
+  sketchcad::FeatureId profile_id = 0;
+  if (profile == QStringLiteral("current")) {
+    if (part.features.empty() && !document_.sketch().entities().empty()) {
+      const auto sketch_id = document_.allocate_feature_id();
+      if (!sketch_id) return false;
+      part.features.push_back(
+          {*sketch_id, sketchcad::PartSketch{
+                           document_.sketch(),
+                           sketchcad::SketchSupport::plane(
+                               sketchcad::SketchPlane::kXy)}});
+      profile_id = *sketch_id;
+    } else {
+      const auto active = document_.active_sketch();
+      if (!active) {
+        error_ = tr("Нет текущего эскиза для профиля.");
+        emit changed();
+        return false;
+      }
+      for (const auto& feature : part.features)
+        if (feature.id == active &&
+            std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+          profile_id = active;
+      if (!profile_id) {
+        error_ = tr("Текущий эскиз не найден.");
+        emit changed();
+        return false;
+      }
+    }
+  } else if (!profile.isEmpty()) {
+    bool valid = false;
+    const auto requested = profile.toULongLong(&valid);
+    if (!valid) return false;
+    bool found = false;
+    for (const auto& feature : part.features) {
+      if (feature.id != requested) continue;
+      found = std::holds_alternative<sketchcad::PartSketch>(feature.operation);
+      break;
+    }
+    if (!found) {
+      error_ = tr("Профиль спирали должен быть эскизом.");
+      emit changed();
+      return false;
+    }
+    profile_id = requested;
+  }
   const auto id = document_.allocate_feature_id();
   if (!id) return false;
   part.features.push_back(
       {*id, sketchcad::PartHelixSweep{radius, pitch, height, width,
-                                      thickness, right_handed}});
+                                      thickness, right_handed, profile_id}});
   if (!sketchcad::valid_part_definition(part)) {
     error_ = tr("Некорректные параметры спирали.");
     emit changed();

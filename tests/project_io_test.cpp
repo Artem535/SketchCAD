@@ -842,3 +842,18 @@ TEST(ProjectIo, BooleanRoundTripsAtVersionNineteen) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, HelixProfileRoundTripsAtVersionTwenty) {
+  Sketch profile;
+  ASSERT_TRUE(profile.create_rectangle({-1, -1}, 2, 2));
+  PartDefinition part{{{1, PartSketch{profile, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartHelixSweep{10, 12, 60, 0, 0, true, 1}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 60, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":20"), std::string::npos);
+  EXPECT_NE(encoded->find("\"profile\":\"1\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

@@ -861,5 +861,23 @@ TEST(AiProvider, ParsesAndAppliesBodyBoolean) {
   EXPECT_TRUE(sketchcad::valid_part_definition(session.definition()));
 }
 
+
+TEST(AiProvider, ParsesHelixWithProfileSketch) {
+  auto parsed = parse_tool_call(
+      "solid_helix",
+      R"({"radius":10,"pitch":12,"height":60,"profile":"S1"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* helix = std::get_if<HelixTool>(&*parsed.tool);
+  ASSERT_TRUE(helix);
+  EXPECT_EQ(helix->profile, "S1");
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -1, -1, 2, 2}).ok);
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  EXPECT_EQ(session.definition().features.size(), std::size_t(2));
+}
+
 }  // namespace
 }  // namespace sketchcad

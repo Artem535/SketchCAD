@@ -199,9 +199,17 @@ bool valid_part_definition(const PartDefinition& definition) {
         return std::isfinite(value) && value > 0;
       };
       if (!positive(helix->radius) || !positive(helix->pitch) ||
-          !positive(helix->height) || !positive(helix->width) ||
-          !positive(helix->thickness))
+          !positive(helix->height))
         return false;
+      if (helix->profile == 0 &&
+          (!positive(helix->width) || !positive(helix->thickness)))
+        return false;
+      if (helix->profile != 0) {
+        const auto profile_it = sketches.find(helix->profile);
+        if (profile_it == sketches.end() ||
+            !profile(profile_it->second->sketch))
+          return false;
+      }
       tips.insert(f.id);
       duplicable[f.id] = false;
     } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {

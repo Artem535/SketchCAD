@@ -122,7 +122,8 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   if (version != 4 && version != 5 && version != 6 && version != 7 &&
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
-      version != 16 && version != 17 && version != 18 && version != 19)
+      version != 16 && version != 17 && version != 18 && version != 19 &&
+      version != 20)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -485,12 +486,26 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      axis_from_text(axis),
                      yyjson_get_bool(yyjson_obj_get(f, "cut")), rotation}});
     } else if (kind == "helix" && version >= 16) {
-      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
-                     {"radius", T::kNumber}, {"pitch", T::kNumber},
-                     {"height", T::kNumber}, {"width", T::kNumber},
-                     {"thickness", T::kNumber},
-                     {"right_handed", T::kBoolean}}))
+      const bool has_profile_field = version >= 20;
+      if (has_profile_field
+              ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"radius", T::kNumber}, {"pitch", T::kNumber},
+                           {"height", T::kNumber}, {"width", T::kNumber},
+                           {"thickness", T::kNumber},
+                           {"right_handed", T::kBoolean},
+                           {"profile", T::kString}})
+              : !shape(f, {{"id", T::kString}, {"kind", T::kString},
+                           {"radius", T::kNumber}, {"pitch", T::kNumber},
+                           {"height", T::kNumber}, {"width", T::kNumber},
+                           {"thickness", T::kNumber},
+                           {"right_handed", T::kBoolean}}))
         return invalid;
+      FeatureId profile = 0;
+      if (has_profile_field) {
+        const auto value = decimal(text(yyjson_obj_get(f, "profile")));
+        if (!value) return invalid;
+        profile = *value;
+      }
       part.features.push_back(
           {*id, PartHelixSweep{
                      yyjson_get_num(yyjson_obj_get(f, "radius")),
@@ -499,7 +514,8 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_num(yyjson_obj_get(f, "width")),
                      yyjson_get_num(yyjson_obj_get(f, "thickness")),
                      yyjson_get_bool(
-                         yyjson_obj_get(f, "right_handed"))}});
+                         yyjson_obj_get(f, "right_handed")),
+                     profile}});
     } else if (kind == "boolean" && version >= 19) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"operation", T::kString}, {"body_a", T::kString},
@@ -648,6 +664,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_helix_profile = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        const auto* helix = std::get_if<PartHelixSweep>(&f.operation);
+        return helix && helix->profile != 0;
+      });
   const bool has_boolean = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -681,7 +703,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_boolean
+      std::string(has_helix_profile
+                      ? "20"
+                      : has_boolean
                       ? "19"
                       : has_emboss
                       ? "18"
@@ -704,7 +728,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       ",\"units\":\"mm\",\"revision\":\"" +
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
-  if (has_clearance || has_emboss || has_boolean) {
+  if (has_clearance || has_emboss || has_boolean || has_helix_profile) {
     const auto clearance = number_text(project.part->clearance);
     if (!clearance) return std::nullopt;
     bytes += ",\"clearance\":" + *clearance;
@@ -908,7 +932,10 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                ",\"height\":" + *height + ",\"width\":" + *width +
                ",\"thickness\":" + *thickness +
                ",\"right_handed\":" +
-               (helix->right_handed ? "true" : "false") + "}";
+               (helix->right_handed ? "true" : "false");
+      if (has_helix_profile)
+        bytes += ",\"profile\":\"" + std::to_string(helix->profile) + "\"";
+      bytes += "}";
     } else if (const auto* boolean = std::get_if<PartBoolean>(&f.operation)) {
       bytes += "boolean\",\"operation\":\"" +
                std::string(boolean->operation == BooleanOperation::kCut

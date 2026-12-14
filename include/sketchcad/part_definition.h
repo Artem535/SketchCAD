@@ -205,6 +205,9 @@ struct PartHelixSweep {
   double width = 0;      // profile extent along the local binormal
   double thickness = 0;  // profile extent along the local normal
   bool right_handed = true;
+  // Optional closed sketch profile (X -> axis, Y -> radial). Zero uses the
+  // rectangle width/thickness profile.
+  FeatureId profile = 0;
   bool operator==(const PartHelixSweep&) const = default;
 };
 

@@ -827,5 +827,23 @@ TEST(PartRebuild, BooleanUnionAndCutOfTwoBodies) {
   ASSERT_TRUE(std::holds_alternative<PartBuild>(cut_result));
   EXPECT_NEAR(std::get<PartBuild>(cut_result).body.volume, 500.0, 1e-3);
 }
+
+TEST(PartRebuild, HelixUsesASketchProfile) {
+  Sketch profile;
+  ASSERT_TRUE(profile.create_rectangle({-1, -1}, 2, 2));
+  PartDefinition part{{{1, PartSketch{profile,
+                                      SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartHelixSweep{10, 12, 60, 0, 0, true, 1}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const double turns = 60.0 / 12.0;
+  const double length =
+      turns * std::sqrt(std::pow(2.0 * std::numbers::pi * 10.0, 2.0) +
+                        12.0 * 12.0);
+  const double expected = 4.0 * length;
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume, expected,
+              expected * 0.03);
+}
 }  // namespace
 }  // namespace sketchcad
