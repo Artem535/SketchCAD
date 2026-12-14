@@ -227,6 +227,7 @@ struct TextArgs {
   rfl::Field<"depth", double> depth;
   rfl::Field<"raised", std::optional<bool>> raised;
   rfl::Field<"face", std::optional<std::string>> face;
+  rfl::Field<"body", std::optional<std::string>> body;
 };
 
 struct SketchImportArgs {
@@ -769,7 +770,8 @@ ToolParseResult parse_tool_call(std::string_view name,
     else return fail("face must be top/bottom/front/back/left/right");
     return success(TextTool{args->text.get(), args->height.get(),
                             args->depth.get(),
-                            args->raised.get().value_or(false), face});
+                            args->raised.get().value_or(false), face,
+                            args->body.get().value_or("")});
   }
   if (name == "sketch_import") {
     const auto args = read_args<SketchImportArgs>(arguments_json, error);

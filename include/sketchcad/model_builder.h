@@ -155,6 +155,7 @@ struct TextTool {
   double depth = 0;
   bool raised = false;
   BodyFace face = BodyFace::kTop;
+  std::string body;
 };
 
 struct SketchImportTool {
@@ -369,6 +370,9 @@ class ModelSession {
   bool available(const std::string& name) const;
   std::string auto_name(std::string_view prefix);
   PartSketch* sketch_named(const std::string& name);
+  // Cuts accept any profile-producing node: a plain sketch or a parametric
+  // pattern/mirror/text feature.
+  bool profile_named(const std::string& name) const;
 
   PartDefinition part_;
   FeatureId next_id_ = 1;

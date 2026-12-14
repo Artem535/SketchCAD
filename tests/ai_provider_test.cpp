@@ -469,6 +469,13 @@ TEST(AiProvider, SchemaJsonContainsScriptImport) {
   EXPECT_NE(schema.find("\"script_import\""), std::string::npos);
 }
 
+TEST(AiProvider, TextSchemaExposesAnOptionalBody) {
+  const std::string schema = tool_schema_json();
+  const auto text = schema.find("\"feature_text\"");
+  ASSERT_NE(text, std::string::npos);
+  EXPECT_NE(schema.find("\"body\"", text), std::string::npos);
+}
+
 TEST(AiProvider, ParsesScriptImport) {
   const auto parsed = parse_tool_call(
       "script_import",
@@ -781,6 +788,32 @@ TEST(AiProvider, ParsesAndAppliesSketchPattern) {
 }
 
 
+TEST(AiProvider, CutsWithParametricPatternFeature) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -40, -30, 80, 60}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 20}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "Holes", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddCircleTool{"Holes", -20, -10, 4}).ok);
+  const auto pattern =
+      session.apply(SketchPatternTool{"Holes", 3, 2, 20, 20});
+  ASSERT_TRUE(pattern.ok) << pattern.error;
+  ASSERT_TRUE(pattern.name == "SP1");
+  const auto cut = session.apply(CutThroughTool{pattern.name, "VentCut"});
+  ASSERT_TRUE(cut.ok) << cut.error;
+  const auto pattern_id = session.find(pattern.name);
+  ASSERT_TRUE(pattern_id);
+  const auto& features = session.definition().features;
+  ASSERT_EQ(features.size(), std::size_t(5));
+  const auto* through = std::get_if<PartThroughCut>(
+      &features.back().operation);
+  ASSERT_TRUE(through);
+  EXPECT_EQ(through->sketch, *pattern_id);
+  EXPECT_TRUE(valid_part_definition(session.definition()));
+}
+
 TEST(AiProvider, ParsesSketchImportTool) {
   auto parsed = parse_tool_call(
       "sketch_import",
@@ -843,6 +876,49 @@ TEST(AiProvider, ParsesRaisedTextFlag) {
   EXPECT_TRUE(text->raised);
 }
 
+
+TEST(AiProvider, TextTargetsANamedBody) {
+  const std::string script =
+      "cube([40,30,20]); translate([50,0,0]) cube([40,30,20]);";
+  ModelSession session;
+  ASSERT_TRUE(session.apply(ScriptImportTool{script, 0, true, 2}).ok);
+  const auto s1 = session.find("S1");
+  const auto s2 = session.find("S2");
+  ASSERT_TRUE(s1);
+  ASSERT_TRUE(s2);
+  auto parsed = parse_tool_call(
+      "feature_text",
+      R"({"text":"AIR","height":6,"depth":1,"face":"front","body":"S1"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto* text = std::get_if<TextTool>(&*parsed.tool);
+  ASSERT_TRUE(text);
+  EXPECT_EQ(text->body, "S1");
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_TRUE(applied.ok) << applied.error;
+  const auto& features = session.definition().features;
+  ASSERT_EQ(features.size(), std::size_t(4));
+  const auto* sketch = std::get_if<PartSketchText>(
+      &features[2].operation);
+  ASSERT_TRUE(sketch);
+  EXPECT_EQ(sketch->body, *s1);
+  const auto* cut = std::get_if<PartBoundedCut>(&features[3].operation);
+  ASSERT_TRUE(cut);
+  EXPECT_EQ(cut->body, *s1);
+  EXPECT_TRUE(valid_part_definition(session.definition()));
+}
+
+TEST(AiProvider, RejectsUnknownTextBody) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(ScriptImportTool{"cube([20, 20, 10]);", 0}).ok);
+  const auto parsed = parse_tool_call(
+      "feature_text",
+      R"({"text":"AIR","height":6,"depth":1,"body":"S9"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  const auto applied = session.apply(*parsed.tool);
+  ASSERT_FALSE(applied.ok);
+  EXPECT_EQ(applied.error, "unknown text body");
+  EXPECT_EQ(session.definition().features.size(), std::size_t(1));
+}
 
 TEST(AiProvider, ParsesAndAppliesBodyBoolean) {
   auto parsed = parse_tool_call(

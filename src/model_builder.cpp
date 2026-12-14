@@ -206,6 +206,18 @@ PartSketch* ModelSession::sketch_named(const std::string& name) {
   return nullptr;
 }
 
+bool ModelSession::profile_named(const std::string& name) const {
+  const auto found = names_.find(name);
+  if (found == names_.end()) return false;
+  for (const auto& feature : part_.features) {
+    if (feature.id != found->second) continue;
+    return std::holds_alternative<PartSketch>(feature.operation) ||
+           std::holds_alternative<PartSketchPattern>(feature.operation) ||
+           std::holds_alternative<PartSketchMirror>(feature.operation);
+  }
+  return false;
+}
+
 void ModelSession::seed(const PartDefinition& definition) {
   part_ = definition;
   names_.clear();
@@ -276,6 +288,12 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (value.text.empty() || !(value.height > 0) ||
               !(value.depth > 0) || tip_ == 0)
             return fail("invalid text parameters");
+          FeatureId target = tip_;
+          if (!value.body.empty()) {
+            const auto found = names_.find(value.body);
+            if (found == names_.end()) return fail("unknown text body");
+            target = found->second;
+          }
           const auto sketch_id = allocate();
           if (!sketch_id) return fail("feature id exhausted");
           const auto cut_id = allocate();
@@ -285,16 +303,18 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           names_["Text" + std::to_string(*cut_id)] = *cut_id;
           names_by_id_[*cut_id] = "Text" + std::to_string(*cut_id);
           part_.features.push_back(
-              {*sketch_id, PartSketchText{tip_, value.text, value.height,
+              {*sketch_id, PartSketchText{target, value.text, value.height,
                                           value.face}});
           if (!valid_part_definition(part_))
-            return fail("invalid text feature");
+            return fail("invalid text body or face");
           if (value.raised)
             part_.features.push_back(
-                {*cut_id, PartEmboss{*sketch_id, tip_, Length(value.depth)}});
+                {*cut_id, PartEmboss{*sketch_id, target, Length(value.depth)}});
           else
             part_.features.push_back(
-                {*cut_id, PartBoundedCut{*sketch_id, tip_, Length(value.depth)}});
+                {*cut_id, PartBoundedCut{*sketch_id, target, Length(value.depth)}});
+          if (!valid_part_definition(part_))
+            return fail("invalid text feature");
           tip_ = *cut_id;
           return finish(*cut_id, "Text" + std::to_string(*cut_id));
         } else if constexpr (std::is_same_v<T, SketchImportTool>) {
@@ -651,7 +671,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           return finish(*id, name);
         } else if constexpr (std::is_same_v<T, CutThroughTool>) {
           if (!tip_) return fail("no body for cut");
-          if (!sketch_named(value.sketch)) return fail("unknown sketch");
+          if (!profile_named(value.sketch)) return fail("unknown sketch");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name =
@@ -676,7 +696,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
             return fail(parameter_error_text(*failure));
           if (!valid_length(std::get<double>(resolved)))
             return fail("depth must be a positive length");
-          if (!sketch_named(value.sketch)) return fail("unknown sketch");
+          if (!profile_named(value.sketch)) return fail("unknown sketch");
           const auto id = allocate();
           if (!id) return fail("feature id exhausted");
           const auto name =

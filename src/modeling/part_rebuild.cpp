@@ -42,7 +42,9 @@
 #include <NCollection_IndexedMap.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <BRep_Builder.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Quaternion.hxx>
 #include <gp_Dir.hxx>
@@ -79,6 +81,29 @@ TopoDS_Face lower_profile(const Extrusion& unit) {
       return TopoDS::Face(it.Current().Oriented(TopAbs_FORWARD));
   }
   return {};
+}
+
+// A sketch may contain several disjoint profiles (a pattern grid or a word).
+// The unit extrusion is then a compound whose lower faces must all become
+// cutting/embossing tools; taking only the first face removes/embosses just
+// one glyph or one hole.
+TopoDS_Shape lower_profiles(const Extrusion& unit) {
+  TopoDS_Compound compound;
+  BRep_Builder builder;
+  builder.MakeCompound(compound);
+  int count = 0;
+  for (TopExp_Explorer it(unit.shape, TopAbs_FACE); it.More(); it.Next()) {
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(it.Current(), box, false, false);
+    double xmin, ymin, zmin, xmax, ymax, zmax;
+    box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    if (std::abs(zmin) <= 1e-7 && std::abs(zmax) <= 1e-7) {
+      builder.Add(compound, it.Current().Oriented(TopAbs_FORWARD));
+      ++count;
+    }
+  }
+  if (count == 0) return {};
+  return compound;
 }
 
 std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
@@ -399,7 +424,7 @@ std::optional<Extrusion> boolean_body(const Extrusion& body,
 // Z-aligned body is being cut.
 TopoDS_Shape through_tool(const Extrusion& unit, const SketchFrame& frame,
                           const Extrusion& body) {
-  const TopoDS_Face profile = lower_profile(unit);
+  const TopoDS_Shape profile = lower_profiles(unit);
   if (profile.IsNull()) return {};
   // Extent of the body measured along the cutting direction.
   double low = std::numeric_limits<double>::infinity();
@@ -444,7 +469,7 @@ TopoDS_Shape through_tool(const Extrusion& unit, const SketchFrame& frame,
 TopoDS_Shape emboss_tool(const Extrusion& unit, const SketchFrame& frame,
                         double height) {
   if (!std::isfinite(height) || height <= 0) return {};
-  const TopoDS_Face profile = lower_profile(unit);
+  const TopoDS_Shape profile = lower_profiles(unit);
   if (profile.IsNull()) return {};
   BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, height), true);
   if (!prism.IsDone()) return {};
@@ -462,7 +487,7 @@ TopoDS_Shape emboss_tool(const Extrusion& unit, const SketchFrame& frame,
 TopoDS_Shape bounded_tool(const Extrusion& unit, const SketchFrame& frame,
                           double depth) {
   if (!std::isfinite(depth) || depth <= 0) return {};
-  const TopoDS_Face profile = lower_profile(unit);
+  const TopoDS_Shape profile = lower_profiles(unit);
   if (profile.IsNull()) return {};
   const double span = depth + kThroughPadding;
   BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, span), true);

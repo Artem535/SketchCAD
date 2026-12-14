@@ -1,4 +1,5 @@
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/extrusion.h"
 #include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_text.h"
 
@@ -744,6 +745,55 @@ TEST(PartRebuild, AiScriptImportBuildsAValidBody) {
 }
 
 
+TEST(PartRebuild, AiPatternCutBuildsTheWholeHoleGrid) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -40, -30, 80, 60}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 20}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "Holes", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddCircleTool{"Holes", -20, -10, 4}).ok);
+  const auto pattern =
+      session.apply(SketchPatternTool{"Holes", 3, 2, 20, 20});
+  ASSERT_TRUE(pattern.ok) << pattern.error;
+  const auto cut = session.apply(CutThroughTool{pattern.name, "VentCut"});
+  ASSERT_TRUE(cut.ok) << cut.error;
+  const auto result = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  const double expected =
+      80.0 * 60.0 * 20.0 - 6.0 * std::numbers::pi_v<double> * 16.0 * 20.0;
+  EXPECT_NEAR(build.body.volume, expected, 1.0);
+  EXPECT_EQ(build.body_ids.size(), std::size_t(1));
+}
+
+TEST(PartRebuild, AiTextTargetsANamedBody) {
+  const std::string script =
+      "cube([40,30,20]); translate([50,0,0]) cube([40,30,20]);";
+  ModelSession session;
+  ASSERT_TRUE(session.apply(ScriptImportTool{script, 0, true, 2}).ok);
+  const auto applied = session.apply(
+      TextTool{"AIR", 6, 1, false, BodyFace::kFront, "S1"});
+  ASSERT_TRUE(applied.ok) << applied.error;
+  const auto glyphs = make_text_sketch("AIR", 6);
+  ASSERT_TRUE(glyphs);
+  const auto unit = extrude(*glyphs, 1.0, true);
+  ASSERT_TRUE(std::holds_alternative<Extrusion>(unit));
+  const double removed = std::get<Extrusion>(unit).volume;
+  const auto result = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  EXPECT_EQ(build.bodies.size(), std::size_t(2));
+  EXPECT_NEAR(build.body.volume, 2.0 * 40.0 * 30.0 * 20.0 - removed, 1e-2);
+  const auto cut = session.find(applied.name);
+  ASSERT_TRUE(cut);
+  EXPECT_NE(std::find(build.body_ids.begin(), build.body_ids.end(), *cut),
+            build.body_ids.end());
+}
+
 TEST(PartRebuild, EraseFeatureRemovesTransitiveDependents) {
   const auto part = drilled_part();
   auto only_cut = part;
@@ -799,9 +849,12 @@ TEST(PartRebuild, ClearanceEnlargesCircularCuts) {
   EXPECT_FALSE(valid_part_definition(part));
 }
 
-TEST(PartRebuild, RaisedTextEmbossAddsVolume) {
-  auto text = make_text_sketch("P", 4);
+TEST(PartRebuild, RaisedTextEmbossAddsEveryGlyph) {
+  auto text = make_text_sketch("AIR", 4);
   ASSERT_TRUE(text);
+  const auto unit = extrude(*text, 1.0, true);
+  ASSERT_TRUE(std::holds_alternative<Extrusion>(unit));
+  const double added = std::get<Extrusion>(unit).volume;
   PartDefinition part{{{1, PartScriptBody{"cube([40, 20, 10]);", 0}},
                        {2, PartSketch{std::move(*text),
                                       SketchSupport::body(1, BodyFace::kTop)}},
@@ -809,7 +862,8 @@ TEST(PartRebuild, RaisedTextEmbossAddsVolume) {
   const auto result = rebuild_part(part);
   ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
       << int(std::get<PartFailure>(result).reason);
-  EXPECT_GT(std::get<PartBuild>(result).body.volume, 40.0 * 20.0 * 10.0);
+  EXPECT_NEAR(std::get<PartBuild>(result).body.volume,
+              40.0 * 20.0 * 10.0 + added, 1e-2);
   EXPECT_GT(std::get<PartBuild>(result).body.bounds[5], 10.0);
 }
 
