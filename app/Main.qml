@@ -13,16 +13,30 @@ ApplicationWindow {
     // property is set there and only there (part-workflow.adoc).
     readonly property bool partAvailable: typeof part !== "undefined"
     property bool partMode: false
+    property bool drawingMode: false
+    // Sketch-only overlays, rails and shortcuts are hidden in both 3D modes.
+    readonly property bool sketchMode: !partMode && !drawingMode
 
     function enterPartMode() {
         if (!window.partAvailable) return
         editor.close()
         sketch.prepare_file_operation()
+        window.drawingMode = false
         window.partMode = true
     }
     function leavePartMode() {
         if (window.partMode && partAvailable && part.previewing) part.cancel()
         window.partMode = false
+    }
+    function enterDrawingMode() {
+        if (!window.partAvailable) return
+        editor.close()
+        window.leavePartMode()
+        sketch.prepare_file_operation()
+        window.drawingMode = true
+    }
+    function leaveDrawingMode() {
+        window.drawingMode = false
     }
     function undoDocument() {
         if (partAvailable && part.previewing) part.cancel()
@@ -706,8 +720,11 @@ ApplicationWindow {
                     spacing: 2
                     ModeButton {
                         objectName: "mode_sketch"; text: qsTr("Эскиз")
-                        checked: !window.partMode
-                        onClicked: window.leavePartMode()
+                        checked: window.sketchMode
+                        onClicked: {
+                            window.leavePartMode()
+                            window.leaveDrawingMode()
+                        }
                     }
                     ModeButton {
                         objectName: "mode_part"; text: qsTr("Деталь")
@@ -720,7 +737,16 @@ ApplicationWindow {
                             : help.hint("modes")
                     }
                     ModeButton { objectName: "mode_assembly"; text: qsTr("Сборка"); caption: "1.0"; enabled: false }
-                    ModeButton { objectName: "mode_drawing"; text: qsTr("Чертёж"); caption: "1.0"; enabled: false }
+                    ModeButton {
+                        objectName: "mode_drawing"; text: qsTr("Чертёж")
+                        caption: window.partAvailable ? "" : "1.0"
+                        enabled: window.partAvailable
+                        checked: window.drawingMode
+                        onClicked: window.enterDrawingMode()
+                        ToolTip.text: window.partAvailable
+                            ? qsTr("Автоматический лист и размеры детали")
+                            : help.hint("modes")
+                    }
                 }
             }
             Item { Layout.fillWidth: true }
@@ -744,7 +770,7 @@ ApplicationWindow {
                 implicitHeight: 40
                 leftPadding: 10
                 rightPadding: 14
-                onClicked: !window.partMode && sketch.open_endpoint_count > 0 ? editor.openMergeTolerance()
+                onClicked: window.sketchMode && sketch.open_endpoint_count > 0 ? editor.openMergeTolerance()
                                                           : helpPopup.show("profiles")
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
@@ -863,7 +889,10 @@ ApplicationWindow {
                     }
                     MenuItem {
                         visible: window.partAvailable
-                        text: window.partMode ? qsTr("Редактировать эскиз") : qsTr("Обзор детали")
+                        text: window.drawingMode
+                              ? qsTr("Редактировать деталь")
+                              : window.partMode ? qsTr("Редактировать эскиз")
+                                                : qsTr("Обзор детали")
                         onTriggered: window.partMode ? window.leavePartMode() : window.enterPartMode()
                     }
                     MenuItem {
@@ -900,13 +929,13 @@ ApplicationWindow {
                     MenuItem {
                         objectName: "referenceImageAction"
                         text: qsTr("Подложка…")
-                        enabled: !window.partMode && !project.busy
+                        enabled: window.sketchMode && !project.busy
                         onTriggered: referenceImageDialog.open()
                     }
                     MenuItem {
                         objectName: "mergeVerticesAction"
                         text: qsTr("Объединить вершины…")
-                        enabled: !window.partMode && !project.busy
+                        enabled: window.sketchMode && !project.busy
                         onTriggered: editor.openMergeTolerance()
                     }
                     MenuSeparator {}
@@ -949,8 +978,10 @@ ApplicationWindow {
     SketchViewport {
         id: viewport
         anchors.fill: parent
-        visible: !window.partMode || (window.partAvailable && !part.has_extrusion && !part.previewing)
-        enabled: !window.partMode
+        visible: window.sketchMode ||
+                 (window.partMode && window.partAvailable &&
+                  !part.has_extrusion && !part.previewing)
+        enabled: window.sketchMode
         controller: sketch
         theme: theme
         onDimensionClicked: (id) => editor.edit(id)
@@ -963,7 +994,7 @@ ApplicationWindow {
         id: partPane
         objectName: "partPane"
         anchors.fill: parent
-        active: window.partMode && window.partAvailable
+        active: window.partMode && window.partAvailable && !window.drawingMode
         source: "PartPane.qml"
         // One theme for the whole shell; the pane must not pick the system
         // scheme on its own (it diverged from the user's in-app choice).
@@ -975,9 +1006,20 @@ ApplicationWindow {
         }
     }
 
+    // Read-only drawing mode: an automatic dimensioned sheet of the current
+    // part. It is loaded only when the OCCT backend is present.
+    Loader {
+        id: drawingPane
+        objectName: "drawingPane"
+        anchors.fill: parent
+        active: window.drawingMode && window.partAvailable
+        source: "DrawingPane.qml"
+        onLoaded: item.theme = theme
+    }
+
     Button {
         objectName: "finishSketch"
-        visible: window.partAvailable && !window.partMode
+        visible: window.partAvailable && window.sketchMode
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 12
@@ -989,7 +1031,7 @@ ApplicationWindow {
 
     Label {
         objectName: sketch.tool === "fillet" ? "filletPrompt" : "chamferPrompt"
-        visible: !window.partMode && window.cornerTool
+        visible: window.sketchMode && window.cornerTool
         anchors.left: parent.left
         anchors.leftMargin: 96
         anchors.top: parent.top
@@ -1010,7 +1052,7 @@ ApplicationWindow {
 
     Button {
         objectName: sketch.tool === "fillet" ? "filletRadius" : "chamferDistance"
-        visible: !window.partMode && (window.cornerStep === "distance" || window.cornerStep === "radius")
+        visible: window.sketchMode && (window.cornerStep === "distance" || window.cornerStep === "radius")
         anchors.left: parent.left
         anchors.leftMargin: 96
         anchors.top: parent.top
@@ -1043,7 +1085,7 @@ ApplicationWindow {
     Rectangle {
         id: rail
         objectName: "toolRail"
-        visible: !window.partMode
+        visible: window.sketchMode
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -1222,7 +1264,7 @@ ApplicationWindow {
         anchors.leftMargin: 12
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
-        visible: !window.partMode && (!contextBar.visible || contextBar.x > x + width + 8)
+        visible: window.sketchMode && (!contextBar.visible || contextBar.x > x + width + 8)
         width: statusLabel.implicitWidth + 24
         height: 28
         radius: 14
@@ -1239,7 +1281,7 @@ ApplicationWindow {
 
     Inspector {
         id: inspector
-        visible: !window.partMode
+        visible: window.sketchMode
         controller: sketch
         theme: theme
         help: help
@@ -1276,7 +1318,7 @@ ApplicationWindow {
         // Centred in the free space between the rail and the zoom control.
         readonly property real freeLeft: rail.x + rail.width + 12
         readonly property real freeRight: zoomControl.x - 12
-        visible: !window.partMode && (sketch.has_selection || sketch.in_progress)
+        visible: window.sketchMode && (sketch.has_selection || sketch.in_progress)
         x: Math.max(freeLeft, (freeLeft + freeRight - width) / 2)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
@@ -1359,7 +1401,7 @@ ApplicationWindow {
     Rectangle {
         id: zoomControl
         objectName: "zoomControl"
-        visible: !window.partMode
+        visible: window.sketchMode
         x: parent.width - width - 16 - (inspector.open ? inspector.width + 8 : 0)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 14
@@ -1442,7 +1484,7 @@ ApplicationWindow {
         model: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ","]
         delegate: Shortcut {
             required property string modelData
-            enabled: !window.partMode && sketch.input_field !== "" && !editor.opened && !helpPopup.opened
+            enabled: window.sketchMode && sketch.input_field !== "" && !editor.opened && !helpPopup.opened
             sequence: modelData
             onActivated: editor.input(sketch.input_field, modelData === "," ? "." : modelData)
         }
@@ -1458,12 +1500,12 @@ ApplicationWindow {
     }
     // Disabled while the dimension editor owns the keyboard.
     Shortcut {
-        enabled: !editor.opened && !helpPopup.opened && !window.partMode
+        enabled: !editor.opened && !helpPopup.opened && window.sketchMode
         sequences: ["Escape"]
         onActivated: sketch.cancel() || sketch.clear_selection()
     }
     Shortcut {
-        enabled: !window.partMode && !editor.opened
+        enabled: window.sketchMode && !editor.opened
         sequences: [StandardKey.Delete, "Backspace"]
         onActivated: {
             if (inspector.open && sketch.selected_constraint !== 0)
@@ -1473,7 +1515,7 @@ ApplicationWindow {
         }
     }
     Shortcut {
-        enabled: !window.partMode && !editor.opened
+        enabled: window.sketchMode && !editor.opened
         sequences: ["Return", "Enter"]
         onActivated: sketch.finish()
     }

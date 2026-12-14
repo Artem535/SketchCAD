@@ -278,6 +278,62 @@ TEST(AiProvider, ObservationJsonUsesDotUnderCommaLocale) {
   EXPECT_EQ(json.find("1,5"), std::string::npos) << json;
 }
 
+TEST(AiProvider, ObservationJsonIncludesExactDimensions) {
+  ModelSession session;
+  const GeometryObservation geometry{96000.0, {0, 0, 0, 80, 60, 20}, 1};
+  const auto json = observation_json(session.observe(geometry));
+  EXPECT_NE(json.find("\"dimensions\""), std::string::npos) << json;
+  EXPECT_NE(json.find("\"overall_x\""), std::string::npos) << json;
+  EXPECT_NE(json.find("\"value\":80"), std::string::npos) << json;
+}
+
+TEST(AiProvider, InitialGeometrySeedsTheFirstRequestDimensions) {
+  ProviderResponse done;
+  done.done = true;
+  done.text = "done";
+  ScriptedProvider provider({done});
+  ModelSession session;
+  ASSERT_TRUE(session.apply(ScriptImportTool{"cube([80,60,20]);", 0}).ok);
+  AiModelAgent agent(provider, session);
+  agent.set_initial_geometry(
+      GeometryObservation{96000.0, {0, 0, 0, 80, 60, 20}, 1});
+  const auto result = agent.run("inspect", 2);
+  ASSERT_TRUE(result.ok) << result.text;
+  ASSERT_EQ(provider.requests.size(), 1u);
+  const auto& observation = provider.requests[0].observation_json;
+  EXPECT_NE(observation.find("\"overall_x\""), std::string::npos)
+      << observation;
+  EXPECT_NE(observation.find("\"value\":80"), std::string::npos)
+      << observation;
+}
+
+TEST(AiProvider, AgentAttachesDrawingBeforeShadedRender) {
+  ProviderResponse first;
+  first.calls = {
+      {"solid_primitive",
+       R"({"shape":"ellipsoid","x":0,"y":0,"z":10,"rx":5,"ry":4,"rz":3})"}};
+  ProviderResponse done;
+  done.done = true;
+  done.text = "done";
+  ScriptedProvider provider({first, done});
+  ModelSession session;
+  AiModelAgent agent(provider, session);
+  agent.set_drawing_provider([]() -> std::optional<std::string> {
+    return std::string("data:image/png;base64,DRAW");
+  });
+  agent.set_snapshot_provider([]() -> std::optional<std::string> {
+    return std::string("data:image/png;base64,RENDER");
+  });
+  const auto result = agent.run("build an ellipsoid", 4);
+  ASSERT_TRUE(result.ok) << result.text;
+  ASSERT_EQ(provider.requests.size(), 2u);
+  for (const auto& request : provider.requests) {
+    ASSERT_EQ(request.images.size(), 2u);
+    EXPECT_EQ(request.images[0], "data:image/png;base64,DRAW");
+    EXPECT_EQ(request.images[1], "data:image/png;base64,RENDER");
+  }
+}
+
 TEST(AiProvider, AgentBuildsPlateFromOneMockResponse) {
   ScriptedProvider provider({plate_response()});
   ModelSession session;

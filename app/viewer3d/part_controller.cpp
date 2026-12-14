@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "sketchcad/dimension_parameters.h"
+#include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_import.h"
 #include "sketchcad/sketch_text.h"
 #include "sketchcad/sketch_frame.h"
@@ -19,6 +20,7 @@
 #include "sketchcad/shape_export.h"
 
 #include "cad_view.h"
+#include "drawing_image.h"
 #include "sketch_controller.h"
 
 namespace {
@@ -770,6 +772,30 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
   const bool ok = build(definition).has_value();
   if (!ok) emit changed();
   return ok;
+}
+
+QString PartController::render_drawing_sheet(int width, int height) const {
+  if (!committed_) return {};
+  const auto url =
+      sketchcad::render_part_drawing_data_url(definition(), width, height);
+  return url ? QString::fromStdString(*url) : QString();
+}
+
+QVariantList PartController::drawing_dimensions() const {
+  QVariantList rows;
+  if (!committed_) return rows;
+  const auto dimensions =
+      sketchcad::collect_dimensions(definition(), {}, committed_->bounds);
+  for (const auto& dimension : dimensions) {
+    rows.push_back(QVariantMap{
+        {"kind", QString::fromStdString(dimension.kind)},
+        {"label", QString::fromStdString(dimension.label)},
+        {"value", dimension.value},
+        {"unit", QString::fromStdString(dimension.unit)},
+        {"feature", QString::fromStdString(dimension.feature)},
+        {"detail", QString::fromStdString(dimension.detail)}});
+  }
+  return rows;
 }
 
 sketchcad::PartDefinition PartController::current_definition() const {

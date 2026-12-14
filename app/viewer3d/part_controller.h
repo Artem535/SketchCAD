@@ -126,6 +126,10 @@ class PartController : public QObject {
   Q_INVOKABLE void attach_view(QObject* view);
   // Target body for a fixed-plane cut; cleared when the document changes.
   Q_INVOKABLE void select_body(const QString& id);
+  // Automatic read-only drawing sheet for the current committed part, as a
+  // PNG data URL, and the exact dimension list that the AI also receives.
+  Q_INVOKABLE QString render_drawing_sheet(int width, int height) const;
+  Q_INVOKABLE QVariantList drawing_dimensions() const;
   // Current part (or the implicit 2D extrusion) for AI chat context.
   sketchcad::PartDefinition current_definition() const;
   void reset();

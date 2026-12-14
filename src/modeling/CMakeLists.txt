@@ -68,6 +68,8 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
  if(SKETCHCAD_BUILD_APP)
   add_library(sketchcad_part ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.h
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.cpp
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.h
     ${PROJECT_SOURCE_DIR}/app/script_controller.cpp
     ${PROJECT_SOURCE_DIR}/app/script_controller.h)
   target_link_libraries(sketchcad_part PUBLIC sketchcad_viewer3d sketchcad_controller)
@@ -75,6 +77,11 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
   target_link_libraries(part_controller_test PRIVATE sketchcad_part Qt6::Test)
   add_test(NAME part_controller_test COMMAND part_controller_test)
   set_tests_properties(part_controller_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+  add_executable(drawing_image_test ${PROJECT_SOURCE_DIR}/tests/drawing_image_test.cpp)
+  target_link_libraries(drawing_image_test PRIVATE sketchcad_part Qt6::Test)
+  add_test(NAME drawing_image_test COMMAND drawing_image_test)
+  set_tests_properties(drawing_image_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
   add_executable(script_controller_test ${PROJECT_SOURCE_DIR}/tests/script_controller_test.cpp)
   target_link_libraries(script_controller_test PRIVATE sketchcad_part Qt6::Test)

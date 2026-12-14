@@ -133,6 +133,39 @@ TEST(ModelBuilder, ScriptedCubeUsesFilletCutsAndDepth) {
   EXPECT_EQ(*observation.tip, session.find("C2"));
 }
 
+TEST(ModelBuilder, ObservationCoversPatternTextAndEmboss) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", -40, -30, 80, 60}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 20}).ok);
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "Holes", SketchSupportRef::body_face("B1", BodyFace::kTop)}).ok);
+  ASSERT_TRUE(session.apply(AddCircleTool{"Holes", -20, -10, 4}).ok);
+  const auto pattern =
+      session.apply(SketchPatternTool{"Holes", 3, 2, 20, 20});
+  ASSERT_TRUE(pattern.ok) << pattern.error;
+  ASSERT_TRUE(
+      session.apply(CutThroughTool{pattern.name, "VentCut"}).ok);
+  const auto text =
+      session.apply(TextTool{"AIR", 6, 1, false, BodyFace::kFront, ""});
+  ASSERT_TRUE(text.ok) << text.error;
+  const auto observation = session.observe();
+  ASSERT_TRUE(observation.structurally_valid);
+  ASSERT_EQ(observation.features.size(), std::size_t(7));
+  std::map<std::string, int> counts;
+  for (const auto& feature : observation.features) ++counts[feature.kind];
+  EXPECT_EQ(counts["sketch"], 2);
+  EXPECT_EQ(counts["extrusion"], 1);
+  EXPECT_EQ(counts["sketch_pattern"], 1);
+  EXPECT_EQ(counts["cut_through"], 1);
+  EXPECT_EQ(counts["text"], 1);
+  EXPECT_EQ(counts["cut_depth"], 1);
+  EXPECT_EQ(observation.tip, session.find(text.name));
+  EXPECT_FALSE(observation.features.back().name.empty());
+  EXPECT_NEAR(observation.features.back().parameters.at("depth"), 1.0, 1e-9);
+}
+
 TEST(ModelBuilder, SelectedEdgeToolAddsFeature) {
   ModelSession session;
   ASSERT_TRUE(session.apply(CreateSketchTool{
@@ -166,6 +199,26 @@ TEST(ModelBuilder, ObservationReportsTheParameterTable) {
   ASSERT_FALSE(observation.features.empty());
   const auto& extrusion = observation.features.back();
   EXPECT_NEAR(extrusion.parameters.at("height"), 30, 1e-9);
+}
+
+TEST(ModelBuilder, ObservationReportsExactDimensions) {
+  const auto session = make_plate_with_hole();
+  const GeometryObservation geometry{
+      60.0 * 40.0 * 16.0 - 36.0 * std::numbers::pi_v<double> * 16.0,
+      {0, 0, 0, 60, 40, 16}, 1};
+  const auto observation = session.observe(geometry);
+  const auto find = [&](std::string_view kind, std::string_view label) {
+    for (const auto& dimension : observation.dimensions)
+      if (dimension.kind == kind && dimension.label == label)
+        return dimension.value;
+    return -1.0;
+  };
+  EXPECT_NEAR(find("overall_x", "X"), 60.0, 1e-9);
+  EXPECT_NEAR(find("overall_y", "Y"), 40.0, 1e-9);
+  EXPECT_NEAR(find("overall_z", "Z"), 16.0, 1e-9);
+  EXPECT_NEAR(find("extrusion", "height"), 16.0, 1e-9);
+  EXPECT_NEAR(find("circle", "diameter"), 12.0, 1e-9);
+  EXPECT_GE(observation.dimensions.size(), std::size_t(5));
 }
 
 TEST(ModelBuilder, AcceptanceChecksGeometryAndFeatures) {

@@ -170,6 +170,27 @@ class PartWorkflowQmlTest : public QObject {
     click("confirmExtrusion");
     QTRY_VERIFY(part.has_extrusion());
     QVERIFY(!part.previewing());
+    // Drawing mode: the automatic read-only sheet appears and is refreshed
+    // from the committed part without leaving a sketch behind.
+    auto* drawing_mode = item("mode_drawing");
+    QVERIFY(drawing_mode);
+    QVERIFY(drawing_mode->isEnabled());
+    click("mode_drawing");
+    QTRY_VERIFY(window->property("drawingMode").toBool());
+    QVERIFY(!window->property("partMode").toBool());
+    QTRY_VERIFY(item("drawingImage"));
+    auto* sheet = item("drawingImage");
+    QTRY_VERIFY(!sheet->property("source").toString().isEmpty());
+    QVERIFY(sheet->property("source").toString().startsWith(
+        QStringLiteral("data:image/png;base64,")));
+    QVERIFY(item("drawingDimensionsPanel"));
+    QTRY_VERIFY(item("drawingDimensions"));
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/drawing_mode.png"));
+    click("mode_part");
+    QTRY_VERIFY(window->property("partMode").toBool());
+    QVERIFY(!window->property("drawingMode").toBool());
+    QTRY_VERIFY(item("startExtrusion"));
     // Selected-edge workflow: the pick itself needs the GL renderer, so this
     // offscreen test drives the same controller state that a tap produces.
     const auto revision_after_base = sketch.document().revision();

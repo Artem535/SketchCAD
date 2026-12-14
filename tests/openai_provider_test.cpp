@@ -73,6 +73,20 @@ TEST(OpenAiCompatibleProvider, BuildsRequestAndParsesMultipleToolCalls) {
   EXPECT_EQ(transport.body.find("sk-test-secret"), std::string::npos);
 }
 
+TEST(OpenAiCompatibleProvider, PromptExplainsDrawingAndExactDimensions) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat",
+                                "https://api.deepseek.com", ""};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_NE(transport.body.find("Drawing context"), std::string::npos);
+  EXPECT_NE(transport.body.find("observation.dimensions"), std::string::npos);
+  EXPECT_NE(transport.body.find("not for measuring pixels"),
+            std::string::npos);
+}
+
 TEST(OpenAiCompatibleProvider, UsesConfiguredBaseUrlAndModel) {
   FakeTransport transport;
   transport.response = {200, stop_response(), {}};

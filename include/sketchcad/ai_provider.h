@@ -128,6 +128,15 @@ class AiModelAgent {
   void set_snapshot_provider(SnapshotProvider provider) {
     snapshot_provider_ = std::move(provider);
   }
+  // The dimensioned drawing sheet is attached before the shaded render, so
+  // the last image stays the visual-validation render.
+  void set_drawing_provider(SnapshotProvider provider) {
+    drawing_provider_ = std::move(provider);
+  }
+  // Seeds geometry for the first request of a chat over an existing part.
+  void set_initial_geometry(std::optional<GeometryObservation> geometry) {
+    geometry_ = std::move(geometry);
+  }
   // Adds one final request with the rendered model attached: the model must
   // either confirm DONE or fix defects with tools before the run is accepted.
   void set_visual_validation(bool enabled) {
@@ -147,6 +156,7 @@ class AiModelAgent {
   GeometryValidator validator_;
   AgentProgress progress_;
   SnapshotProvider snapshot_provider_;
+  SnapshotProvider drawing_provider_;
   bool visual_validation_ = false;
   TokenCallback token_callback_;
   std::optional<GeometryObservation> geometry_;

@@ -311,14 +311,31 @@ struct GeometryObservation {
   int solids = 0;
 };
 
+struct DimensionObservation {
+  std::string kind;     // overall_x, extrusion, cut_depth, circle, ...
+  std::string label;    // X, height, depth, diameter, length, angle, ...
+  double value = 0;
+  std::string unit = "mm";
+  std::string feature;  // symbolic feature/sketch name, when known
+  std::string detail;   // count, expression, or other compact note
+};
+
 struct ModelObservation {
   std::map<std::string, std::string> parameters;
   std::vector<FeatureObservation> features;
   std::vector<SketchObservation> sketches;
+  std::vector<DimensionObservation> dimensions;
   std::optional<FeatureId> tip;
   std::optional<GeometryObservation> geometry;
   bool structurally_valid = false;
 };
+
+// Exact dimensions available to the AI and the drawing panel: overall bounds,
+// feature sizes, circle diameters and driving sketch dimensions.
+std::vector<DimensionObservation> collect_dimensions(
+    const PartDefinition& definition,
+    const std::map<FeatureId, std::string>& names = {},
+    std::optional<std::array<double, 6>> bounds = std::nullopt);
 
 ModelObservation observe_model(
     const PartDefinition& definition,

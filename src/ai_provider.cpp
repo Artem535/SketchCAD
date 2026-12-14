@@ -302,11 +302,21 @@ struct WireGeometry {
   int solids;
 };
 
+struct WireDimension {
+  std::string kind;
+  std::string label;
+  double value;
+  std::string unit;
+  std::string feature;
+  std::string detail;
+};
+
 struct WireObservation {
   std::map<std::string, std::string> parameters;
   bool structurally_valid;
   std::vector<WireFeature> features;
   std::vector<WireSketch> sketches;
+  std::vector<WireDimension> dimensions;
   std::optional<uint64_t> tip;
   std::optional<WireGeometry> geometry;
 };
@@ -401,6 +411,11 @@ WireObservation to_wire(const ModelObservation& observation) {
                              sketch.constraints, sketch.dof, sketch.solved,
                              sketch.profile_ready, sketch.profiles,
                              sketch.data});
+  }
+  for (const auto& dimension : observation.dimensions) {
+    wire.dimensions.push_back(
+        {dimension.kind, dimension.label, dimension.value, dimension.unit,
+         dimension.feature, dimension.detail});
   }
   wire.tip = observation.tip;
   if (observation.geometry)
@@ -937,6 +952,10 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
   int tool_step = 0;
   for (int step = 0; step < max_steps; ++step) {
     std::vector<std::string> request_images = images;
+    if (drawing_provider_) {
+      if (auto drawing = drawing_provider_())
+        request_images.push_back(std::move(*drawing));
+    }
     if (snapshot_provider_) {
       if (auto snapshot = snapshot_provider_())
         request_images.push_back(std::move(*snapshot));

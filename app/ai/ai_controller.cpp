@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "ai_key.h"
+#include "drawing_image.h"
 #include "part_snapshot.h"
 #include "reference_trace.h"
 #include "part_controller.h"
@@ -150,6 +151,20 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   };
   constexpr int kMaxAgentSteps = 60;
   sketchcad::AiModelAgent agent(provider, session, check_geometry, on_step);
+  if (!session.definition().features.empty()) {
+    const auto initial = check_geometry(session.definition());
+    if (initial.ok) agent.set_initial_geometry(initial.observation);
+  }
+  std::optional<sketchcad::PartDefinition> drawing_definition;
+  std::optional<std::string> drawing_url;
+  agent.set_drawing_provider([&]() -> std::optional<std::string> {
+    const auto& definition = session.definition();
+    if (!drawing_definition || !(*drawing_definition == definition)) {
+      drawing_definition = definition;
+      drawing_url = render_part_drawing_data_url(definition, 1200, 850);
+    }
+    return drawing_url;
+  });
   agent.set_snapshot_provider([&session]() {
     return render_part_snapshot(session.definition());
   });

@@ -983,6 +983,127 @@ std::string describe_sketch(const Sketch& sketch) {
 
 }  // namespace
 
+std::vector<DimensionObservation> collect_dimensions(
+    const PartDefinition& definition,
+    const std::map<FeatureId, std::string>& names,
+    std::optional<std::array<double, 6>> bounds) {
+  std::vector<DimensionObservation> dimensions;
+  const auto add = [&](std::string kind, std::string label, double value,
+                       std::string unit, std::string feature,
+                       std::string detail = {}) {
+    dimensions.push_back({std::move(kind), std::move(label), value,
+                          std::move(unit), std::move(feature),
+                          std::move(detail)});
+  };
+  const auto name_of = [&](FeatureId id) {
+    const auto found = names.find(id);
+    return found == names.end() ? "F" + std::to_string(id) : found->second;
+  };
+  if (bounds) {
+    add("overall_x", "X", (*bounds)[3] - (*bounds)[0], "mm", "part");
+    add("overall_y", "Y", (*bounds)[4] - (*bounds)[1], "mm", "part");
+    add("overall_z", "Z", (*bounds)[5] - (*bounds)[2], "mm", "part");
+  }
+  const auto evaluated = evaluate_parameters(definition.parameters);
+  const auto resolved_length = [&](const Length& value) {
+    if (const auto* values = std::get_if<ParameterValues>(&evaluated)) {
+      const auto resolved = value.resolve(*values);
+      if (const auto* number = std::get_if<double>(&resolved)) return *number;
+    }
+    return value.millimetres();
+  };
+  for (const auto& feature : definition.features) {
+    const auto feature_name = name_of(feature.id);
+    if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
+      std::map<double, int> circles;
+      std::map<double, int> arcs;
+      for (const auto& [entity_id, entity] : sketch->sketch.entities()) {
+        (void)entity_id;
+        if (const auto* circle = std::get_if<SketchCircle>(&entity))
+          ++circles[2.0 * circle->radius];
+        else if (const auto* arc = std::get_if<SketchArc>(&entity))
+          ++arcs[arc->radius];
+      }
+      for (const auto& [diameter, count] : circles) {
+        add("circle", "diameter", diameter, "mm", feature_name,
+            count > 1 ? "count=" + std::to_string(count) : "");
+      }
+      for (const auto& [radius, count] : arcs) {
+        add("arc", "radius", radius, "mm", feature_name,
+            count > 1 ? "count=" + std::to_string(count) : "");
+      }
+      for (const auto& [constraint_id, constraint] :
+           sketch->sketch.constraints()) {
+        if (!is_dimension(constraint.kind)) continue;
+        const bool angle = constraint.kind == ConstraintKind::kAngle;
+        const double value = angle
+                                 ? constraint.value * 180.0 /
+                                       std::numbers::pi_v<double>
+                                 : constraint.value;
+        add("sketch", constraint_kind_name(constraint.kind), value,
+            angle ? "deg" : "mm", feature_name,
+            "constraint#" + std::to_string(constraint_id));
+      }
+    } else if (const auto* text =
+                   std::get_if<PartSketchText>(&feature.operation)) {
+      add("text", "height", text->height, "mm", feature_name);
+    } else if (const auto* extrusion =
+                   std::get_if<PartExtrusion>(&feature.operation)) {
+      add("extrusion", "height", resolved_length(extrusion->height), "mm",
+          feature_name);
+    } else if (const auto* cut =
+                   std::get_if<PartBoundedCut>(&feature.operation)) {
+      add("cut_depth", "depth", resolved_length(cut->depth), "mm",
+          feature_name);
+    } else if (const auto* emboss =
+                   std::get_if<PartEmboss>(&feature.operation)) {
+      add("emboss", "height", resolved_length(emboss->height), "mm",
+          feature_name);
+    } else if (const auto* fillet =
+                   std::get_if<PartFilletAllEdges>(&feature.operation)) {
+      add("fillet", "radius", fillet->radius, "mm", feature_name);
+    } else if (const auto* fillet =
+                   std::get_if<PartFilletEdges>(&feature.operation)) {
+      add("fillet", "radius", fillet->radius, "mm", feature_name,
+          "edges=" + std::to_string(fillet->edges.size()));
+    } else if (const auto* box =
+                   std::get_if<PartBoxPrimitive>(&feature.operation)) {
+      add("box", "width", 2.0 * box->half_extents[0], "mm", feature_name);
+      add("box", "depth", 2.0 * box->half_extents[1], "mm", feature_name);
+      add("box", "height", 2.0 * box->half_extents[2], "mm", feature_name);
+    } else if (const auto* ellipsoid =
+                   std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
+      add("ellipsoid", "rx", ellipsoid->radii[0], "mm", feature_name);
+      add("ellipsoid", "ry", ellipsoid->radii[1], "mm", feature_name);
+      add("ellipsoid", "rz", ellipsoid->radii[2], "mm", feature_name);
+    } else if (const auto* cylinder =
+                   std::get_if<PartCylinderPrimitive>(&feature.operation)) {
+      add("cylinder", "diameter", 2.0 * cylinder->radius, "mm", feature_name);
+      add("cylinder", "height", cylinder->height, "mm", feature_name);
+    } else if (const auto* torus =
+                   std::get_if<PartTorusPrimitive>(&feature.operation)) {
+      add("torus", "major_diameter", 2.0 * torus->major_radius, "mm",
+          feature_name);
+      add("torus", "minor_diameter", 2.0 * torus->minor_radius, "mm",
+          feature_name);
+    } else if (const auto* wool =
+                   std::get_if<PartWoolPrimitive>(&feature.operation)) {
+      add("wool", "rx", wool->radii[0], "mm", feature_name);
+      add("wool", "ry", wool->radii[1], "mm", feature_name);
+      add("wool", "rz", wool->radii[2], "mm", feature_name);
+      add("wool", "bump_radius", wool->bump_radius, "mm", feature_name);
+    } else if (const auto* helix =
+                   std::get_if<PartHelixSweep>(&feature.operation)) {
+      add("helix", "radius", helix->radius, "mm", feature_name);
+      add("helix", "pitch", helix->pitch, "mm", feature_name);
+      add("helix", "height", helix->height, "mm", feature_name);
+      add("helix", "width", helix->width, "mm", feature_name);
+      add("helix", "thickness", helix->thickness, "mm", feature_name);
+    }
+  }
+  return dimensions;
+}
+
 ModelObservation observe_model(
     const PartDefinition& definition,
     const std::map<FeatureId, std::string>& names,
@@ -992,6 +1113,11 @@ ModelObservation observe_model(
   for (const auto& parameter : definition.parameters)
     result.parameters[parameter.name] = parameter.expression;
   result.geometry = std::move(geometry);
+  result.dimensions = collect_dimensions(
+      definition, names,
+      result.geometry ? std::optional<std::array<double, 6>>(
+                            result.geometry->bounds)
+                      : std::nullopt);
   const auto parameter_values = evaluate_parameters(definition.parameters);
   const auto resolved_length = [&](const Length& value) {
     if (const auto* values = std::get_if<ParameterValues>(&parameter_values)) {
@@ -1138,6 +1264,56 @@ ModelObservation observe_model(
       row.parameters["rot_x"] = wool->rotation[0];
       row.parameters["rot_y"] = wool->rotation[1];
       row.parameters["rot_z"] = wool->rotation[2];
+      result.tip = feature.id;
+    } else if (const auto* text =
+                   std::get_if<PartSketchText>(&feature.operation)) {
+      row.kind = "text";
+      row.support = "body:" + face_name(text->face);
+      row.parameters["body"] = double(text->body);
+      row.parameters["height"] = text->height;
+    } else if (const auto* mirror =
+                   std::get_if<PartSketchMirror>(&feature.operation)) {
+      row.kind = "sketch_mirror";
+      row.parameters["source"] = double(mirror->source);
+      row.parameters["mirror_x"] = mirror->mirror_x ? 1 : 0;
+      row.parameters["seeds"] = double(mirror->seeds.size());
+    } else if (const auto* pattern =
+                   std::get_if<PartSketchPattern>(&feature.operation)) {
+      row.kind = "sketch_pattern";
+      row.parameters["source"] = double(pattern->source);
+      row.parameters["seeds"] = double(pattern->seeds.size());
+      row.parameters["circular"] = pattern->circular ? 1 : 0;
+      row.parameters["count"] = pattern->count;
+      row.parameters["count_y"] = pattern->count_y;
+      row.parameters["step_x"] = pattern->step_x;
+      row.parameters["step_y"] = pattern->step_y;
+      row.parameters["step_degrees"] = pattern->step_degrees;
+      row.parameters["center_x"] = pattern->center.x;
+      row.parameters["center_y"] = pattern->center.y;
+    } else if (const auto* boolean =
+                   std::get_if<PartBoolean>(&feature.operation)) {
+      row.kind = "boolean";
+      row.parameters["body_a"] = double(boolean->body_a);
+      row.parameters["body_b"] = double(boolean->body_b);
+      row.parameters["cut"] =
+          boolean->operation == BooleanOperation::kCut ? 1 : 0;
+      result.tip = feature.id;
+    } else if (const auto* emboss =
+                   std::get_if<PartEmboss>(&feature.operation)) {
+      row.kind = "emboss";
+      row.parameters["body"] = double(emboss->body);
+      row.parameters["height"] = resolved_length(emboss->height);
+      result.tip = feature.id;
+    } else if (const auto* helix =
+                   std::get_if<PartHelixSweep>(&feature.operation)) {
+      row.kind = "helix";
+      row.parameters["radius"] = helix->radius;
+      row.parameters["pitch"] = helix->pitch;
+      row.parameters["height"] = helix->height;
+      row.parameters["width"] = helix->width;
+      row.parameters["thickness"] = helix->thickness;
+      row.parameters["right_handed"] = helix->right_handed ? 1 : 0;
+      row.parameters["profile"] = double(helix->profile);
       result.tip = feature.id;
     } else {
       return result;

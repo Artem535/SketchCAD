@@ -155,6 +155,26 @@ class PartControllerTest : public QObject {
     QVERIFY(part.volume() > before);
   }
 
+  void draws_the_current_part_with_exact_dimensions() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([80, 60, 20]);"), 0));
+    const auto image = part.render_drawing_sheet(800, 600);
+    QVERIFY(image.startsWith(QStringLiteral("data:image/png;base64,")));
+    bool x = false, y = false, z = false;
+    for (const auto& row : part.drawing_dimensions()) {
+      const auto map = row.toMap();
+      const auto kind = map.value("kind").toString();
+      if (kind == "overall_x" && qAbs(map.value("value").toDouble() - 80.0) < 1e-9)
+        x = true;
+      if (kind == "overall_y" && qAbs(map.value("value").toDouble() - 60.0) < 1e-9)
+        y = true;
+      if (kind == "overall_z" && qAbs(map.value("value").toDouble() - 20.0) < 1e-9)
+        z = true;
+    }
+    QVERIFY(x && y && z);
+  }
+
   void edits_parametric_text() {
     SketchController sketch;
     PartController part(sketch);
