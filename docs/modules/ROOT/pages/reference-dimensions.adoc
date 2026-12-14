@@ -1,22 +1,23 @@
 = U10: Reference dimensions and the dimension tool
 :toc:
 
-Issue: https://github.com/Artem535/SketchCAD/issues/49[#49]. Requirements: S01-DIM, S01-UI. Depends on S02 (xref:dimensions.adoc[]), U06 (xref:dimension-style.adoc[]),
-U09 (xref:dimension-placement.adoc[]).
+Issue: https://github.com/Artem535/SketchCAD/issues/49[#49], extended by
+https://github.com/Artem535/SketchCAD/issues/156[#156]. Requirements: S01-DIM, S01-UI. Depends on S02
+(xref:dimensions.adoc[]), U06 (xref:dimension-style.adoc[]), U09 (xref:dimension-placement.adoc[]).
 
 Origin: after U04 testing the user asked for a separate "Размер" tool that draws a dimension from point to point, and
 chose a *reference* dimension (it only shows the current distance, as in nanoCAD) over a driving one. It also shows
 lengths that U04 no longer dimensions automatically (a line whose end sits on a curve stretches with it).
 
-Not in this increment: angle reference dimensions, point–line reference distances, converting between driving and
+Not in this increment: angle reference dimensions, driving line–line distances, converting between driving and
 reference, dimensioning free positions that are not points of the sketch, the ESKD footnote "* Размеры для справок"
-(drawings are 1.0).
+(drawings are 1.0). Point–line and line–line reference distances were added in #156.
 
 == Model (core)
-* `Constraint` gains `bool reference = false`. A reference dimension is a dimension constraint (`kLength`, point–point
-  `kDistance`, `kRadius`) with `reference = true`, created with
-  `Sketch::add_dimension(kind, first, second, value, /*reference=*/true)`; validation as for driving dimensions, and
-  point–line `kDistance` and `kAngle` are rejected as references.
+* `Constraint` gains `bool reference = false`. A reference dimension is a dimension constraint (`kLength`,
+  point–point/point–line/line–line `kDistance`, `kRadius`) with `reference = true`, created with
+  `Sketch::add_dimension(kind, first, second, value, /*reference=*/true)`; validation as for driving dimensions.
+  `kAngle` is rejected as a reference; line–line distance references require parallel lines (#156).
 * Reference dimensions are not solver input: `solve`, `drag_point(s)` and `diagnose` ignore them (no residual, no DOF
   change, never dependent or violated). They still reference their geometry: erasing it is blocked as for any
   constraint, and the select-tool Delete removes them with the geometry (U01/S02 rule).
@@ -36,7 +37,9 @@ the text is never `err`.
 * Taps pick like the select tool (`pick`: points win over curves within the pick tolerance), independent of the snap
   toggle:
   . a tap on an existing point picks it; a second tap on another point completes a point–point distance;
-  . a tap on a line (no point under it) completes its length; on a circle or arc, its radius;
+  . a tap on a line (no point under it) completes its length; on a circle or arc, its radius; if the first pick is
+    a line and the next tap hits another line or a point, that tap becomes the second pick for a wall distance
+    (#156), and a later tap places it;
   . once complete, the preview shows the reference dimension following the pointer (hover), placed through the raw
     pointer position with `dimension_placement_at`; the next tap places it: one command "Reference dimension" adding the dimension with its
     placement, one undo step;
@@ -52,8 +55,8 @@ the text is never `err`.
 * Help (U07) gains `reference` ("Справочный размер"); the `dimension` entry mentions the difference.
 
 == Acceptance / test cases
-Core (`dimension_test`): a reference length/distance/radius is accepted, point–line distance and angle are rejected
-as references; `set_dimension` rejects a reference; a reference that contradicts a driving dimension does not make
+Core (`dimension_test`): a reference length/distance/radius is accepted, angle is rejected as a reference;
+`set_dimension` rejects a reference; a reference that contradicts a driving dimension does not make
 `solve` fail or `diagnose` report it, and DOF is unchanged by adding it; after solving the geometry to a new length,
 the laid-out value is the new length with `*`.
 Core (`dimension_layout_test`): `reference` and the measured value in `DimensionGraphic`; `dimension_placement_at`
@@ -87,3 +90,41 @@ Found during GREEN:
 GREEN: Release 174/174 (`build/issue49-green.log`); Debug `-Werror` + ASan/UBSan 174/174 (`build/issue49-werror.log`).
 Screenshot `sketch_u10_reference.png` inspected: a muted "50*" above a 50 mm line, DOF unchanged at 4.
 Desktop only.
+
+== Размер стенки по линиям (#156)
+
+Инструмент «Размер» должен уметь измерять расстояние до линии, когда
+пользователь выбирает две стороны контура, а не две вершины.
+
+Расширение поведения U10:
+
+* `measure(kDistance)` поддерживает пару:
+  - точка–точка (как раньше);
+  - точка–линия (расстояние от точки до бесконечной прямой);
+  - две параллельные линии — перпендикулярное расстояние между ними;
+    непараллельные линии расстоянием не считаются (`nullopt`).
+* Справочный размер (`reference=true`) разрешён для point–point,
+  point–line и line–line. Параллельность line–line проверяется по
+  текущей геометрии с угловым допуском.
+* Размерная линия point–line и line–line автоматическая: ручное
+  положение для них не поддерживается (как у point–line).
+* Инструмент «Размер»: два выбора дают справочный размер, в том числе
+  две линии (стенка) или точка и линия. Предпросмотр копирует обе
+  выбранные сущности; третий тап ставит размер. Для pair, где
+  `measure` не определён, размер не создаётся.
+* Layout: для line–line рисуется перпендикулярная размерная линия со
+  стрелками между двумя линиями; текст с `*`, как у справочного.
+  Driving-размер line–line в этот инкремент не входит.
+
+Критерии приёмки:
+
+* две параллельные стороны вложенных квадратов дают справочный размер
+  стенки; на листе он виден с `*`;
+* `Sketch::add_dimension(kDistance, line1, line2, value, true)`
+  принимается только для параллельных линий; `measure` возвращает
+  расстояние, непараллельные — `nullopt`;
+* точка и линия дают справочный distance;
+* `ToolSession` с `Tool::kDimension` по двум линиям создаёт одну
+  reference-констрейнт с расстоянием;
+* существующие point–point/length/radius reference-размеры не меняются;
+* QML-сценарий вложенных квадратов создаёт размер стенки.

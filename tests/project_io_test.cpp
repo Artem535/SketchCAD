@@ -940,6 +940,23 @@ TEST(ProjectIo, NestedLayersRoundTripAtVersionTwentyFive) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, ReversedExtrusionRoundTripsAtVersionTwentySeven) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20, true}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":27"), std::string::npos);
+  EXPECT_NE(encoded->find("\"reversed\":true"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(
+      changed(*encoded, "\"reversed\":true", "\"reversed\":1"))));
+}
+
 TEST(ProjectIo, TextFaceRoundTripsAtVersionTwentySix) {
   PartDefinition part{{{1, PartScriptBody{"cube([40, 40, 20]);", 0}},
                        {2, PartSketchText{1, "GALAXY", 6, BodyFace::kRight}},

@@ -30,6 +30,7 @@ class PartController : public QObject {
   Q_PROPERTY(int selected_edge_count READ selected_edge_count NOTIFY changed)
   Q_PROPERTY(QVariantList selected_edges READ selected_edges NOTIFY changed)
   Q_PROPERTY(double cut_depth READ cut_depth NOTIFY changed)
+  Q_PROPERTY(bool extrusion_reversed READ extrusion_reversed NOTIFY changed)
  public:
   explicit PartController(SketchController&, QObject* parent = nullptr);
   ~PartController() override;
@@ -54,6 +55,7 @@ class PartController : public QObject {
     return "extrusion";
   }
   double cut_depth() const { return input_cut_depth_; }
+  bool extrusion_reversed() const { return extrusion_reversed_; }
   int selected_edge_count() const { return int(selected_edges_.size()); }
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
@@ -125,6 +127,7 @@ class PartController : public QObject {
                         std::string label = "AI build");
   Q_INVOKABLE bool preview_fillet(double radius);
   Q_INVOKABLE bool preview_height(const QVariant& height);
+  Q_INVOKABLE bool set_extrusion_direction(bool inward);
   Q_INVOKABLE bool confirm();
   Q_INVOKABLE void cancel();
   Q_INVOKABLE bool remove();
@@ -155,6 +158,7 @@ class PartController : public QObject {
       const QVariantList& values);
   void clear_selection_state();
   void refresh();
+  void sync_extrusion_direction();
   void update_sketch_support_reference();
   void publish();
   void publish_selection();
@@ -178,6 +182,7 @@ class PartController : public QObject {
   std::string preview_label_;
   bool preview_fillet_ = false;
   double input_cut_depth_ = 1;
+  bool extrusion_reversed_ = false;
   std::optional<sketchcad::PartDefinition> candidate_definition_;
   std::vector<sketchcad::EdgeReference> selected_edges_;
   std::optional<sketchcad::FeatureId> selected_body_;

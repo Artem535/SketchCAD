@@ -386,14 +386,37 @@ TEST(ReferenceDimension, KindsAreValidatedAndValueIsNotAnInput) {
   EXPECT_TRUE(s.constraint(length)->reference);
   EXPECT_TRUE(s.add_dimension(K::kDistance, a, b, 50, true));
   EXPECT_TRUE(s.add_dimension(K::kRadius, c, 0, 5, true));
+  // Point-line and parallel line-line distances are valid references (#156).
+  const auto point_line = s.add_dimension(K::kDistance, a, other, 5, true);
+  ASSERT_TRUE(point_line);
+  EXPECT_TRUE(s.constraint(*point_line)->reference);
   const Sketch before = s;
-  EXPECT_FALSE(s.add_dimension(K::kDistance, a, other, 5, true));
   EXPECT_FALSE(s.add_dimension(K::kAngle, l, other, 0.3, true));
   EXPECT_FALSE(s.set_dimension(length, 60));
   EXPECT_TRUE(s == before);
   EXPECT_TRUE(s.set_dimension_placement(length, DimensionPlacement{5, 0.5, 0}));
   // Driving dimensions are unchanged.
   EXPECT_FALSE(s.constraint(*s.add_dimension(K::kLength, other, 0, 14))->reference);
+}
+
+TEST(ReferenceDimension, LineToLineDistanceNeedsParallelLines) {
+  Sketch s;
+  const EntityId lower = *s.create_line(*s.create_point({0, 0}),
+                                        *s.create_point({20, 0}));
+  const EntityId upper = *s.create_line(*s.create_point({5, 4}),
+                                        *s.create_point({25, 4}));
+  const EntityId slanted = *s.create_line(*s.create_point({0, 8}),
+                                          *s.create_point({20, 12}));
+  const auto distance = measure(s, K::kDistance, lower, upper);
+  ASSERT_TRUE(distance);
+  EXPECT_NEAR(*distance, 4, 1e-9);
+  const auto reference = s.add_dimension(K::kDistance, lower, upper, 4, true);
+  ASSERT_TRUE(reference);
+  EXPECT_TRUE(s.constraint(*reference)->reference);
+  EXPECT_FALSE(measure(s, K::kDistance, lower, slanted));
+  EXPECT_FALSE(s.add_dimension(K::kDistance, lower, slanted, 4, true));
+  // This increment only adds the reference wall dimension.
+  EXPECT_FALSE(s.add_dimension(K::kDistance, lower, upper, 4));
 }
 
 TEST(ReferenceDimension, IsNotSolverInput) {

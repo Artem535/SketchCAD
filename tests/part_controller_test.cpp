@@ -800,6 +800,30 @@ class PartControllerTest : public QObject {
     QVERIFY(other_part.confirm());
     QVERIFY(other.document().part_definition()->features.back().id >= watermark);
   }
+  void extrusion_direction_toggles_and_persists() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(20));
+    QVERIFY(part.set_extrusion_direction(true));
+    QVERIFY(part.extrusion_reversed());
+    QVERIFY(part.can_confirm());
+    part.cancel();
+    QVERIFY(!sketch.document().part_definition());
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.preview_height(20));
+    QVERIFY(part.set_extrusion_direction(true));
+    QVERIFY(part.confirm());
+    const auto part_definition = sketch.document().part_definition();
+    QVERIFY(part_definition);
+    const auto* extrusion = std::get_if<sketchcad::PartExtrusion>(
+        &part_definition->features.back().operation);
+    QVERIFY(extrusion);
+    QVERIFY(extrusion->reversed);
+    QVERIFY(std::abs(part.volume() - 20000) < 1e-4);
+  }
+
   void preview_confirmation_history_and_rollback() {
     SketchController sketch;
     PartController part(sketch);

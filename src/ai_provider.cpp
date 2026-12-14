@@ -190,6 +190,7 @@ struct ExtrudeArgs {
   rfl::Field<"sketch", std::string> sketch;
   rfl::Field<"height", LengthArg> height;
   rfl::Field<"name", std::optional<std::string>> name;
+  rfl::Field<"inward", std::optional<bool>> inward;
 };
 
 struct CutThroughArgs {
@@ -729,7 +730,7 @@ ToolParseResult parse_tool_call(std::string_view name,
     if (!height)
       return fail("height must be a positive length or a parameter formula");
     return success(ExtrudeTool{args->sketch.get(), args->name.get().value_or(""),
-                               *height});
+                               *height, args->inward.get().value_or(false)});
   }
   if (name == "feature_cut_through") {
     const auto args = read_args<CutThroughArgs>(arguments_json, error);

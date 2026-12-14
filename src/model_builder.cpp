@@ -688,7 +688,8 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
               value.name.empty() ? auto_name("B") : value.name;
           if (!available(name)) return fail("duplicate feature name");
           part_.features.push_back(
-              {*id, PartExtrusion{names_.at(value.sketch), value.height}});
+              {*id, PartExtrusion{names_.at(value.sketch), value.height,
+                                  value.inward}});
           names_[name] = *id;
           names_by_id_[*id] = name;
           tip_ = *id;
@@ -1094,7 +1095,7 @@ std::vector<DimensionObservation> collect_dimensions(
     } else if (const auto* extrusion =
                    std::get_if<PartExtrusion>(&feature.operation)) {
       add("extrusion", "height", resolved_length(extrusion->height), "mm",
-          feature_name);
+          feature_name, extrusion->reversed ? "direction=inward" : "");
     } else if (const auto* cut =
                    std::get_if<PartBoundedCut>(&feature.operation)) {
       add("cut_depth", "depth", resolved_length(cut->depth), "mm",

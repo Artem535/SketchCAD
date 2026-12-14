@@ -63,6 +63,18 @@ TEST(PartRebuild, AllEdgesFilletRebuildsAndRejectsInvalidRadius) {
   EXPECT_EQ(model.snapshot(), previous);
 }
 
+TEST(PartRebuild, ReversedExtrusionBuildsBelowTheSupportPlane) {
+  PartDefinition part{{{1, PartSketch{rectangle(20, 20),
+                                       SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20, true}}}};
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.bounds[2], -20, 1e-6);
+  EXPECT_NEAR(body.bounds[5], 0, 1e-6);
+  EXPECT_NEAR(body.volume, 8000, 1e-4);
+}
+
 TEST(PartRebuild, StraightEdgeReferenceFollowsBoxResize) {
   PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
                        {2, PartExtrusion{1, 20}}}};

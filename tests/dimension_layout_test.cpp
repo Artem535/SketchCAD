@@ -260,6 +260,20 @@ TEST(DimensionLayout, ReferenceShowsTheMeasuredValue) {
   EXPECT_NEAR(g.value, 80, 1e-12);
 }
 
+TEST(DimensionLayout, LineToLineReferenceIsPerpendicular) {
+  Sketch s;
+  const EntityId lower = line(s, {0, 0}, {20, 0});
+  const EntityId upper = line(s, {5, 4}, {25, 4});
+  ASSERT_TRUE(s.add_dimension(K::kDistance, lower, upper, 4, true));
+  const DimensionGraphic g =
+      only(layout_dimensions(s, ViewTransform{}));
+  EXPECT_TRUE(g.reference);
+  EXPECT_EQ(g.kind, K::kDistance);
+  EXPECT_NEAR(g.value, 4, 1e-12);
+  EXPECT_GE(g.arrows.size(), 2u);
+  EXPECT_FALSE(g.segments.empty());
+}
+
 TEST(DimensionLayout, PlacementAtFollowsTheU09Formulas) {
   Sketch s;
   const EntityId l = line(s, {0, 0}, {50, 0});

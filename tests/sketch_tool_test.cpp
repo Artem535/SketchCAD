@@ -1469,6 +1469,47 @@ TEST_F(Snaps, DimensionToolMeasuresALineAndACircle) {
   EXPECT_NEAR(refs[1].value, 5, 1e-9);
 }
 
+TEST_F(Snaps, DimensionToolMeasuresWallBetweenTwoLines) {
+  const EntityId lower = add_line({0, 0}, {20, 0});
+  const EntityId upper = add_line({5, 4}, {25, 4});
+  const auto revision = doc.revision();
+  session.set_tool(Tool::kDimension);
+  session.press({10, 0.1});   // Lower line, away from its endpoints.
+  session.press({15, 4.1});   // Upper line.
+  session.hover({15, 2});
+  EXPECT_EQ(references(session.preview()).size(), 1u);
+  session.press({15, 2});     // Place.
+  EXPECT_EQ(doc.revision(), revision + 1);
+  const auto refs = references(sketch());
+  ASSERT_EQ(refs.size(), 1u);
+  EXPECT_EQ(refs[0].kind, ConstraintKind::kDistance);
+  EXPECT_EQ(refs[0].first, lower);
+  EXPECT_EQ(refs[0].second, upper);
+  EXPECT_NEAR(refs[0].value, 4, 1e-9);
+  EXPECT_FALSE(refs[0].placement);
+  ASSERT_TRUE(doc.undo());
+  EXPECT_TRUE(references(sketch()).empty());
+}
+
+TEST_F(Snaps, DimensionToolMeasuresAPointToLineDistance) {
+  const EntityId lower = add_line({0, 0}, {20, 0});
+  const EntityId point = add([](Sketch& s) { return *s.create_point({5, 6}); });
+  const auto revision = doc.revision();
+  session.set_tool(Tool::kDimension);
+  session.press({10, 0.1});   // Line first.
+  session.press({5.1, 6.1});  // Point becomes the second pick (points win).
+  session.hover({5, 3});
+  EXPECT_EQ(references(session.preview()).size(), 1u);
+  session.press({5, 3});
+  EXPECT_EQ(doc.revision(), revision + 1);
+  const auto refs = references(sketch());
+  ASSERT_EQ(refs.size(), 1u);
+  EXPECT_EQ(refs[0].kind, ConstraintKind::kDistance);
+  EXPECT_EQ(refs[0].first, point);
+  EXPECT_EQ(refs[0].second, lower);
+  EXPECT_NEAR(refs[0].value, 6, 1e-9);
+}
+
 TEST_F(Snaps, DimensionToolEscapeDropsThePicks) {
   add_line({0, 0}, {10, 0});
   session.set_tool(Tool::kDimension);

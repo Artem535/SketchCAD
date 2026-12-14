@@ -233,6 +233,18 @@ std::vector<DimensionGraphic> layout_dimensions(const Sketch& sketch,
         break;
       }
       case ConstraintKind::kDistance: {
+        if (is_line(c.first) && is_line(c.second)) {
+          const auto [a0, a1] = ends(c.first);
+          const auto [b0, b1] = ends(c.second);
+          const P p = mid(a0, a1);
+          const P d = b1 - b0;
+          if (norm(d) < kEps) break;
+          const double t = dot(p - b0, d) / dot(d, d);
+          const P foot = b0 + d * t;
+          if (norm(foot - p) < kEps) b.text(p, 0);
+          else b.dimension_line(p, foot);
+          break;
+        }
         const P p = point(c.first);
         if (!is_line(c.second)) {
           const P q = point(c.second);

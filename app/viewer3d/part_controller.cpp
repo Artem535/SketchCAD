@@ -289,6 +289,7 @@ void PartController::refresh() {
   committed_.reset();
   bodies_.clear();
   error_.clear();
+  sync_extrusion_direction();
   if (document_.part_definition()) {
     if (const auto height = document_.extrusion_height()) input_height_ = *height;
     committed_ = build(*document_.part_definition());
@@ -489,6 +490,7 @@ bool PartController::begin_preview() {
   preview_bounded_cut_ = false;
   preview_fillet_ = false;
   previewing_ = true;
+  sync_extrusion_direction();
   input_height_ = document_.extrusion_height().value_or(10);
   if (const auto part = document_.part_definition()) {
     candidate_definition_ = *part;
@@ -504,7 +506,7 @@ bool PartController::begin_preview() {
         candidate_definition_->features.push_back(
             {*id, sketchcad::PartExtrusion{
                       candidate_definition_->features.front().id,
-                      input_height_}});
+                      input_height_, extrusion_reversed_}});
       } else {
         previewing_ = false;
         publish();
@@ -543,17 +545,24 @@ bool PartController::preview_height(const QVariant& height) {
     emit changed();
     return false;
   }
-  if (document_.part_definition()) {
-    if (!candidate_definition_) candidate_definition_ = *document_.part_definition();
+  const bool part_candidate =
+      document_.part_definition().has_value() || extrusion_reversed_;
+  if (part_candidate) {
+    if (!candidate_definition_) {
+      candidate_definition_ = document_.part_definition().value_or(definition());
+    }
     if (!sketchcad::part_height(*candidate_definition_)) {
       const auto id = document_.allocate_feature_id();
       if (!id) return false;
       candidate_definition_->features.push_back({*id, sketchcad::PartExtrusion{
-          candidate_definition_->features.front().id, *length}});
+          candidate_definition_->features.front().id, *length,
+          extrusion_reversed_}});
     }
     for (auto& feature : candidate_definition_->features)
-      if (auto* e = std::get_if<sketchcad::PartExtrusion>(&feature.operation))
+      if (auto* e = std::get_if<sketchcad::PartExtrusion>(&feature.operation)) {
         e->height = *length;
+        e->reversed = extrusion_reversed_;
+      }
     error_.clear();
     candidate_ = build(*candidate_definition_);
     if (candidate_) {
@@ -564,6 +573,7 @@ bool PartController::preview_height(const QVariant& height) {
     emit changed();
     return candidate_.has_value();
   }
+  candidate_definition_.reset();
   if (length->is_expression()) {
     error_ = tr("Выражения доступны в режиме «Деталь» после добавления параметров.");
     emit changed();
@@ -579,6 +589,28 @@ bool PartController::preview_height(const QVariant& height) {
   publish();
   emit changed();
   return candidate_.has_value();
+}
+
+bool PartController::set_extrusion_direction(bool inward) {
+  if (!previewing_ || preview_cut_ || preview_fillet_ || preview_ai_ ||
+      document_.revision() != preview_revision_)
+    return false;
+  if (extrusion_reversed_ == inward) return true;
+  extrusion_reversed_ = inward;
+  return preview_height(input_height_);
+}
+
+void PartController::sync_extrusion_direction() {
+  extrusion_reversed_ = false;
+  const auto part = document_.part_definition();
+  if (!part) return;
+  for (const auto& feature : part->features) {
+    if (const auto* extrusion =
+            std::get_if<sketchcad::PartExtrusion>(&feature.operation)) {
+      extrusion_reversed_ = extrusion->reversed;
+      return;
+    }
+  }
 }
 
 bool PartController::can_confirm() const {
@@ -618,6 +650,7 @@ void PartController::cancel() {
   candidate_definition_.reset();
   candidate_.reset();
   error_.clear();
+  sync_extrusion_direction();
   input_height_ = document_.extrusion_height().value_or(10);
   publish();
   emit changed();

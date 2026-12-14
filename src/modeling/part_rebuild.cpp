@@ -813,8 +813,15 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             extrude(source->second->sketch, std::get<double>(height));
         if (const auto* error = std::get_if<ExtrusionError>(&candidate))
           return fail(PartError::kInvalidSketch, *error);
+        const double resolved_height = std::get<double>(height);
+        auto placement = frames.at(extrusion->sketch);
+        if (extrusion->reversed) {
+          for (std::size_t axis = 0; axis < 3; ++axis)
+            placement.origin[axis] -=
+                placement.normal[axis] * resolved_height;
+        }
         auto placed = place_extrusion(std::get<Extrusion>(std::move(candidate)),
-                                      frames.at(extrusion->sketch));
+                                      placement);
         if (const auto* error = std::get_if<ExtrusionError>(&placed))
           return fail(PartError::kKernelFailure, *error);
         result.body = std::get<Extrusion>(std::move(placed));

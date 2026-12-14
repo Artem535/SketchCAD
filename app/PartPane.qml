@@ -273,7 +273,7 @@ Rectangle {
                     visible: pane.selectedConstruction === "sketch"
                              && pane.selectedFeature && pane.selectedFeature.supported
                              && !pane.selectedFeature.consumed
-                    text: qsTr("Глубина")
+                    text: qsTr("Внутрь")
                     Layout.preferredWidth: 64
                     onClicked: part.begin_cut_depth(pane.selectedId, 1)
                 }
@@ -859,6 +859,15 @@ Rectangle {
                     onTextEdited: part.preview_height(text)
                     onAccepted: part.previewing && part.can_confirm ? confirmExtrusion.clicked()
                                                                     : changeHeight.clicked()
+                }
+                Button {
+                    objectName: "extrusionDirection"
+                    visible: part.previewing && part.preview_kind === "extrusion"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: part.extrusion_reversed ? qsTr("Направление: внутрь")
+                                                  : qsTr("Направление: наружу")
+                    onClicked: part.set_extrusion_direction(!part.extrusion_reversed)
                 }
                 Button {
                     id: confirmExtrusion

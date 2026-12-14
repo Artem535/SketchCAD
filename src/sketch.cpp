@@ -1,6 +1,7 @@
 #include "sketchcad/sketch.h"
 
 #include "sketchcad/parameters.h"
+#include "sketchcad/solver.h"
 #include "sketchcad/spline.h"
 
 #include <algorithm>
@@ -629,6 +630,9 @@ std::optional<EntityId> Sketch::add_dimension(ConstraintKind kind,
         const double cross =
             (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
         c.side = cross < 0 ? -1 : 1;
+      } else if (line(c.first) && line(c.second)) {
+        if (!reference || !measure(*this, kind, c.first, c.second))
+          return std::nullopt;
       } else if (!is_point(first) || !is_point(second)) {
         return std::nullopt;
       }
@@ -644,10 +648,8 @@ std::optional<EntityId> Sketch::add_dimension(ConstraintKind kind,
       return std::nullopt;
   }
   if (!valid_dimension(c, value)) return std::nullopt;
-  // References: length, point-point distance and radius only (U10).
-  if (reference && (kind == ConstraintKind::kAngle ||
-                    (kind == ConstraintKind::kDistance && !is_point(c.second))))
-    return std::nullopt;
+  // References: length, radius and distances between points/lines (#156).
+  if (reference && kind == ConstraintKind::kAngle) return std::nullopt;
   c.reference = reference;
   const auto id = allocate();
   if (!id) return std::nullopt;

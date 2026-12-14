@@ -10,6 +10,18 @@
 namespace sketchcad {
 namespace {
 
+TEST(ModelBuilder, ExtrudeToolCanBuildInward) {
+  ModelSession session;
+  ASSERT_TRUE(session.apply(CreateSketchTool{
+      "S1", SketchSupportRef::plane(SketchPlane::kXy)}).ok);
+  ASSERT_TRUE(session.apply(AddRectangleTool{"S1", 0, 0, 20, 10}).ok);
+  ASSERT_TRUE(session.apply(ExtrudeTool{"S1", "B1", 5, true}).ok);
+  const auto* extrusion = std::get_if<PartExtrusion>(
+      &session.definition().features.back().operation);
+  ASSERT_TRUE(extrusion);
+  EXPECT_TRUE(extrusion->reversed);
+}
+
 ModelSession make_plate_with_hole() {
   ModelSession session;
   EXPECT_TRUE(session.apply(CreateSketchTool{

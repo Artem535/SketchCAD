@@ -166,6 +166,14 @@ TEST(AiProvider, ParsesEveryToolCall) {
   ASSERT_TRUE(extrusion);
   EXPECT_EQ(extrusion->name, "B1");
   EXPECT_DOUBLE_EQ(extrusion->height.millimetres(), 10);
+  EXPECT_FALSE(extrusion->inward);
+
+  auto inward = parse_tool_call(
+      "feature_extrude", R"({"sketch":"S1","height":10,"inward":true})");
+  ASSERT_TRUE(inward.ok) << inward.error;
+  const auto* inward_extrusion = std::get_if<ExtrudeTool>(&*inward.tool);
+  ASSERT_TRUE(inward_extrusion);
+  EXPECT_TRUE(inward_extrusion->inward);
 
   auto anonymous = parse_tool_call("feature_extrude",
                                    R"({"sketch":"S1","height":10})");

@@ -92,6 +92,9 @@ struct PartSketchPattern {
 struct PartExtrusion {
   FeatureId sketch;
   Length height;
+  // Sweep opposite the support normal (from the plane inward). Height stays
+  // positive; the flag is persisted as format v27.
+  bool reversed = false;
   bool operator==(const PartExtrusion&) const = default;
 };
 

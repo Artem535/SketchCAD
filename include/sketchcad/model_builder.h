@@ -127,6 +127,7 @@ struct ExtrudeTool {
   std::string sketch;
   std::string name;
   Length height;
+  bool inward = false;
 };
 struct CutThroughTool {
   std::string sketch;

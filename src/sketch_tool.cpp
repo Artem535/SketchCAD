@@ -265,6 +265,22 @@ void ToolSession::press_dimension(Position p) {
   std::erase_if(dimension_picks_,
                 [&](EntityId id) { return !document_.sketch().entity(id); });
   if (const auto d = dimension_pick()) {
+    // A single line pick can still grow into a wall distance: if this tap
+    // hits another line or a point, pick it instead of placing the length.
+    if (dimension_picks_.size() == 1 &&
+        std::holds_alternative<SketchLine>(
+            *document_.sketch().entity(dimension_picks_.front()))) {
+      const auto hit = pick(document_.sketch(), p, pick_tolerance_mm_);
+      if (hit && *hit != dimension_picks_.front() &&
+          (std::holds_alternative<SketchPoint>(
+               *document_.sketch().entity(*hit)) ||
+           std::holds_alternative<SketchLine>(
+               *document_.sketch().entity(*hit)))) {
+        dimension_picks_.push_back(*hit);
+        update_preview(p);
+        return;
+      }
+    }
     // Complete: this tap places the reference through `p`.
     if (document_.execute("Reference dimension", [&](Sketch& sk) {
           const auto value = measure(sk, d->kind, d->first, d->second);
@@ -297,24 +313,27 @@ void ToolSession::preview_reference(Position cursor) {
   const auto at = [&](EntityId id) {
     return std::get<SketchPoint>(*sk.entity(id)).position;
   };
+  const auto copy = [&](EntityId id) -> std::optional<EntityId> {
+    const Entity e = *sk.entity(id);
+    if (const auto* p = std::get_if<SketchPoint>(&e))
+      return preview_.create_point(p->position);
+    if (const auto* l = std::get_if<SketchLine>(&e))
+      return preview_.create_line(*preview_.create_point(at(l->start)),
+                                  *preview_.create_point(at(l->end)));
+    if (const auto* c = std::get_if<SketchCircle>(&e))
+      return preview_.create_circle(*preview_.create_point(at(c->center)),
+                                    c->radius);
+    if (const auto* a = std::get_if<SketchArc>(&e))
+      return preview_.create_arc(*preview_.create_point(at(a->center)),
+                                 a->radius, a->start_angle, a->sweep_angle);
+    return std::nullopt;
+  };
   const auto d = dimension_pick();
   if (!d) return;
-  std::optional<EntityId> first, second;
-  const Entity e = *sk.entity(d->first);
-  if (d->kind == ConstraintKind::kDistance) {
-    first = preview_.create_point(at(d->first));
-    second = preview_.create_point(at(d->second));
-  } else if (const auto* l = std::get_if<SketchLine>(&e)) {
-    first = preview_.create_line(*preview_.create_point(at(l->start)),
-                                 *preview_.create_point(at(l->end)));
-  } else if (const auto* c = std::get_if<SketchCircle>(&e)) {
-    first = preview_.create_circle(*preview_.create_point(at(c->center)),
-                                   c->radius);
-  } else if (const auto* a = std::get_if<SketchArc>(&e)) {
-    first = preview_.create_arc(*preview_.create_point(at(a->center)),
-                                a->radius, a->start_angle, a->sweep_angle);
-  }
-  if (!first) return;
+  const auto first = copy(d->first);
+  std::optional<EntityId> second;
+  if (d->kind == ConstraintKind::kDistance) second = copy(d->second);
+  if (!first || (d->kind == ConstraintKind::kDistance && !second)) return;
   const auto value = measure(preview_, d->kind, *first, second.value_or(0));
   const auto id = value ? preview_.add_dimension(d->kind, *first,
                                                  second.value_or(0), *value,

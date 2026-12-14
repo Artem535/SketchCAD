@@ -818,6 +818,31 @@ class QmlTest : public QObject {
     QVERIFY(window_->grabWindow().save(QCoreApplication::applicationDirPath() +
                                        "/sketch_u04_snaps.png"));
   }
+  void wall_dimension_between_nested_rectangles() {
+    SketchController controller;
+    QQmlApplicationEngine engine;
+    open(engine, controller);
+    click(item("tool_rectangle"));
+    tap(controller, 10, 10);
+    tap(controller, 60, 60);
+    click(item("tool_rectangle"));
+    tap(controller, 20, 20);
+    tap(controller, 50, 50);
+    click(item("tool_dimension"));
+    tap(controller, 35, 60);
+    tap(controller, 35, 50);
+    tap(controller, 35, 55);
+    QTRY_COMPARE(controller.dimensions().size(), 1);
+    const QVariantMap d = controller.dimensions().front().toMap();
+    QVERIFY(d["reference"].toBool());
+    QCOMPARE(d["kind"].toString(), QString("distance"));
+    QVERIFY(std::abs(d["value"].toDouble() - 10) < 1e-9);
+    QCOMPARE(controller.dimension_labels().front().toMap()["text"].toString(),
+             QString("10*"));
+    QVERIFY(window_->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/wall_dimension.png"));
+  }
+
   void dimension_is_moved_with_the_mouse() {
     SketchController controller;
     QQmlApplicationEngine engine;

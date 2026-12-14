@@ -138,15 +138,24 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(part.previewing());
     window->resize(720, 480);
     QTest::qWait(50);
-    for (const auto* name : {"heightInput", "confirmExtrusion", "cancelExtrusion"}) {
+    for (const auto* name : {"heightInput", "extrusionDirection",
+                             "confirmExtrusion", "cancelExtrusion"}) {
       auto* control = item(name);
-      QVERIFY(control);
+      QVERIFY2(control, name);
       const auto right = control->mapToScene(QPointF(control->width(), 0)).x();
       const auto manager_right = manager->mapToScene(QPointF(manager->width(), 0)).x();
       QVERIFY2(right <= manager_right, name);
     }
     window->resize(1280, 800);
     QTest::qWait(50);
+    QTRY_VERIFY(item("extrusionDirection"));
+    QVERIFY(!part.extrusion_reversed());
+    click("extrusionDirection");
+    QTRY_VERIFY(part.extrusion_reversed());
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/extrusion_inward.png"));
+    click("extrusionDirection");
+    QTRY_VERIFY(!part.extrusion_reversed());
     QTRY_VERIFY(item("cancelExtrusion"));
     click("cancelExtrusion");
     QTRY_VERIFY(!part.previewing());
@@ -326,6 +335,8 @@ class PartWorkflowQmlTest : public QObject {
     // Bounded-depth cut: preview, edit the depth, check compact layout and
     // commit; undo it before the existing through-cut path.
     QTRY_VERIFY(item("startBoundedCut"));
+    QCOMPARE(item("startBoundedCut")->property("text").toString(),
+             QStringLiteral("Внутрь"));
     const double before_bounded = part.volume();
     click("startBoundedCut");
     QVERIFY(part.previewing());
@@ -405,6 +416,112 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(!item("startExtrusion")->isEnabled());
     QVERIFY(!part.previewing());
   }
+  void dimension_tool_works_on_a_support_sketch() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([100,80,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    sketch.set_snap_enabled(false);
+    sketch.set_auto_dimensions(false);
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      if (auto* flick = item("toolRailFlick")) {
+        bool in_rail = false;
+        for (auto* parent = target->parentItem(); parent;
+             parent = parent->parentItem())
+          in_rail = in_rail || parent == flick;
+        if (in_rail) {
+          const auto local = target->mapToItem(flick, QPointF(0, 0));
+          double offset = flick->property("contentY").toDouble();
+          if (local.y() < 0)
+            offset += local.y();
+          else if (local.y() + target->height() > flick->height())
+            offset += local.y() + target->height() - flick->height();
+          flick->setProperty("contentY", offset);
+          QTest::qWait(30);
+        }
+      }
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(80);
+    };
+    auto tap = [&](double x, double y) {
+      const auto point = item("sketchCanvas")
+                             ->mapToScene(sketch.screen_of(x, y))
+                             .toPoint();
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+      QTest::qWait(80);
+    };
+    const auto before = sketch.dimensions().size();
+    click("tool_line");
+    tap(-20, -10);
+    tap(20, -10);
+    click("tool_dimension");
+    tap(-20, -10);
+    tap(20, -10);
+    tap(0, -16);
+    QTRY_VERIFY(sketch.dimensions().size() > before);
+    QTRY_VERIFY(item("dimensionLabel_0"));
+    auto* editor = window->findChild<QObject*>("dimensionEditorPopup");
+    QVERIFY(editor);
+    click("dimensionLabel_0");
+    QTest::qWait(150);
+    // The manual dimension tool creates a reference dimension (U10): it is
+    // deliberately not editable.
+    QVERIFY(!editor->property("visible").toBool());
+    // A driving dimension created by the line tool must still be editable.
+    sketch.set_auto_dimensions(true);
+    click("tool_line");
+    tap(-20, 10);
+    tap(20, 10);
+    QTRY_VERIFY(sketch.dimensions().size() > before + 1);
+    unsigned long long driving_id = 0;
+    for (const auto& row : sketch.dimensions()) {
+      if (!row.toMap().value("reference").toBool())
+        driving_id = row.toMap().value("id").toULongLong();
+    }
+    QVERIFY(driving_id != 0);
+    QTRY_VERIFY(item("dimensionLabel_1"));
+    click("dimensionLabel_1");
+    QTRY_VERIFY(editor->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!editor->property("visible").toBool());
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/dimension_on_support.png"));
+  }
+
   void diamond_fill_dialog_creates_a_new_sketch() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

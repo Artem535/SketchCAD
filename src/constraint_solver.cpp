@@ -31,6 +31,18 @@ std::optional<double> measure(const Sketch& sketch, ConstraintKind kind,
       return std::nullopt;
     case ConstraintKind::kDistance: {
       if (line(first) && point(second)) std::swap(first, second);
+      if (line(first) && line(second)) {
+        if (first == second) return std::nullopt;
+        const auto [a, d1] = *line(first);
+        const auto [b, d2] = *line(second);
+        const double n1 = std::hypot(d1.x, d1.y);
+        const double n2 = std::hypot(d2.x, d2.y);
+        if (n1 <= kLengthTolerance || n2 <= kLengthTolerance) return std::nullopt;
+        if (std::abs(d1.x * d2.y - d1.y * d2.x) / (n1 * n2) >
+            kAngleTolerance)
+          return std::nullopt;
+        return std::abs(d2.x * (a.y - b.y) - d2.y * (a.x - b.x)) / n2;
+      }
       const auto p = point(first);
       if (!p || first == second) return std::nullopt;
       if (const auto q = point(second)) return std::hypot(q->x - p->x, q->y - p->y);
