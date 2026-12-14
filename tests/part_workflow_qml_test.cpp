@@ -480,6 +480,25 @@ class PartWorkflowQmlTest : public QObject {
     QTest::qWait(100);
     QVERIFY(window->grabWindow().save(
         QCoreApplication::applicationDirPath() + "/diamond_fill_sketch.png"));
+    const auto fill = part.active_sketch();
+    QVERIFY(part.begin_cut(fill));
+    QVERIFY(part.confirm());
+    bool diamond_width = false;
+    for (const auto& row : part.drawing_dimensions()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == "diamond" &&
+          map.value("label").toString() == "width" &&
+          std::abs(map.value("value").toDouble() - 8.0) < 1e-9)
+        diamond_width = true;
+    }
+    QVERIFY(diamond_width);
+    click("mode_drawing");
+    QTRY_VERIFY(window->property("drawingMode").toBool());
+    QTRY_VERIFY(item("drawingImage"));
+    QTRY_VERIFY(!item("drawingImage")->property("source").toString().isEmpty());
+    QTest::qWait(150);
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/drawing_cover_ui.png"));
   }
 
   void parameter_panel_adds_and_removes_values() {

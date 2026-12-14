@@ -23,4 +23,17 @@ std::optional<Sketch> diamond_fill(const Sketch& boundary,
                                    std::span<const EntityId> seeds,
                                    const DiamondFillParams& params);
 
+// Axis-aligned rhombi found in the sketch (closed four-line profiles whose
+// area is half of their bounding box). The centres and the centre-grid pitch
+// are returned per equal size so the drawing can dimension one rhombus and
+// the AI can quote its size.
+struct DiamondGroup {
+  double width = 0;
+  double height = 0;
+  double pitch_x = 0;
+  double pitch_y = 0;
+  std::vector<Position> centers;
+};
+std::vector<DiamondGroup> detect_diamond_groups(const Sketch& sketch);
+
 }  // namespace sketchcad

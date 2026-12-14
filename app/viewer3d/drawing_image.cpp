@@ -26,9 +26,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
+#include "sketchcad/model_builder.h"
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/sketch_fill.h"
 
 namespace sketchcad {
 namespace {
@@ -274,6 +277,217 @@ void draw_title_block(QPainter& painter, const QRectF& sheet, const QRectF& area
 
 }  // namespace
 
+
+QString dimension_kind_title(const std::string& kind) {
+  if (kind == "extrusion") return "Extrusion";
+  if (kind == "cut_depth") return "Cut depth";
+  if (kind == "emboss") return "Emboss";
+  if (kind == "fillet") return "Fillet";
+  if (kind == "text") return "Text";
+  if (kind == "circle") return "Hole";
+  if (kind == "arc") return "Arc";
+  if (kind == "diamond") return "Rhombus";
+  if (kind == "helix") return "Helix";
+  if (kind == "box") return "Box";
+  if (kind == "ellipsoid") return "Ellipsoid";
+  if (kind == "cylinder") return "Cylinder";
+  if (kind == "torus") return "Torus";
+  if (kind == "wool") return "Wool";
+  return QString::fromStdString(kind);
+}
+
+QString dimension_note(const DimensionObservation& dimension) {
+  const QString kind = dimension_kind_title(dimension.kind);
+  const QString label = QString::fromStdString(dimension.label);
+  const QString unit = QString::fromStdString(dimension.unit);
+  QString text = kind + " " + label + " " +
+                 QString::number(dimension.value, 'f', 1);
+  if (!unit.isEmpty()) text += " " + unit;
+  if (!dimension.detail.empty())
+    text += " · " + QString::fromStdString(dimension.detail);
+  return text;
+}
+
+QString gost_number(double value) {
+  const double rounded = std::round(value * 100.0) / 100.0;
+  if (std::abs(rounded - std::round(rounded)) < 1e-9)
+    return QString::number(static_cast<long long>(std::llround(rounded)));
+  QString text = QString::number(rounded, 'f', 2);
+  while (text.endsWith('0')) text.chop(1);
+  if (text.endsWith('.')) text.chop(1);
+  return text.replace('.', ',');
+}
+
+void draw_local_horizontal_dimension(QPainter& painter,
+                                     const QPointF& left_vertex,
+                                     const QPointF& right_vertex,
+                                     double dimension_y, const QString& text,
+                                     const QFont& font) {
+  constexpr double kOvershoot = 5.0;
+  QPen extension(kDimension);
+  extension.setWidthF(0.8);
+  painter.setPen(extension);
+  painter.drawLine(left_vertex,
+                   QPointF(left_vertex.x(), dimension_y - kOvershoot));
+  painter.drawLine(right_vertex,
+                   QPointF(right_vertex.x(), dimension_y - kOvershoot));
+  QPen pen(kDimension);
+  pen.setWidthF(1.1);
+  painter.setPen(pen);
+  const QPointF left(left_vertex.x(), dimension_y);
+  const QPointF right(right_vertex.x(), dimension_y);
+  painter.drawLine(left, right);
+  draw_arrow_head(painter, left, right, 7.0);
+  draw_arrow_head(painter, right, left, 7.0);
+  painter.setFont(font);
+  const double middle = (left.x() + right.x()) / 2.0;
+  painter.drawText(QRectF(middle - 40, dimension_y - 27, 80, 20),
+                   Qt::AlignCenter, text);
+}
+
+void draw_local_vertical_dimension(QPainter& painter,
+                                   const QPointF& top_vertex,
+                                   const QPointF& bottom_vertex,
+                                   double dimension_x, const QString& text,
+                                   const QFont& font) {
+  constexpr double kOvershoot = 5.0;
+  QPen extension(kDimension);
+  extension.setWidthF(0.8);
+  painter.setPen(extension);
+  painter.drawLine(top_vertex,
+                   QPointF(dimension_x - kOvershoot, top_vertex.y()));
+  painter.drawLine(bottom_vertex,
+                   QPointF(dimension_x - kOvershoot, bottom_vertex.y()));
+  QPen pen(kDimension);
+  pen.setWidthF(1.1);
+  painter.setPen(pen);
+  const QPointF top(dimension_x, top_vertex.y());
+  const QPointF bottom(dimension_x, bottom_vertex.y());
+  painter.drawLine(top, bottom);
+  draw_arrow_head(painter, top, bottom, 7.0);
+  draw_arrow_head(painter, bottom, top, 7.0);
+  painter.save();
+  painter.translate(dimension_x - 16, (top.y() + bottom.y()) / 2.0);
+  painter.rotate(-90);
+  painter.setFont(font);
+  painter.drawText(QRectF(-40, -11, 80, 22), Qt::AlignCenter, text);
+  painter.restore();
+}
+
+void draw_diamond_dimensions(QPainter& painter, const PartDefinition& definition,
+                             const PartBuild& build, double scale,
+                             const QRectF& front_box, const QRectF& top_box,
+                             const QRectF& right_box,
+                             std::vector<std::string>& dimensions) {
+  if (build.bodies.size() != 1) return;
+  QFont font;
+  font.setPixelSize(15);
+  for (const auto& feature : definition.features) {
+    const auto* polygon = std::get_if<PartSketch>(&feature.operation);
+    if (!polygon || !polygon->support.is_body()) continue;
+    QRectF box;
+    double sign_x = 1.0;
+    double sign_y = 1.0;
+    switch (polygon->support.face) {
+      case BodyFace::kTop:
+        box = top_box;
+        break;
+      case BodyFace::kBottom:
+        box = top_box;
+        sign_y = -1.0;
+        break;
+      case BodyFace::kFront:
+        box = front_box;
+        break;
+      case BodyFace::kBack:
+        box = front_box;
+        sign_y = -1.0;
+        break;
+      case BodyFace::kRight:
+        box = right_box;
+        break;
+      case BodyFace::kLeft:
+        box = right_box;
+        sign_x = -1.0;
+        break;
+      default:
+        continue;
+    }
+    const auto groups = detect_diamond_groups(polygon->sketch);
+    double extra = 0.0;
+    for (const auto& group : groups) {
+      if (group.centers.empty()) continue;
+      const auto map = [&](Position local) {
+        return QPointF(box.center().x() + sign_x * local.x * scale,
+                       box.center().y() - sign_y * local.y * scale);
+      };
+      QPointF chosen;
+      double best_y = std::numeric_limits<double>::infinity();
+      double best_x = std::numeric_limits<double>::infinity();
+      for (const auto& center : group.centers) {
+        const QPointF point = map(center);
+        if (point.y() < best_y - 0.5 ||
+            (std::abs(point.y() - best_y) <= 0.5 && point.x() < best_x)) {
+          chosen = point;
+          best_y = point.y();
+          best_x = point.x();
+        }
+      }
+      const double half_width = group.width / 2.0 * scale;
+      const double half_height = group.height / 2.0 * scale;
+      const double dimension_y = chosen.y() - half_height - 20.0 - extra;
+      draw_local_horizontal_dimension(
+          painter, QPointF(chosen.x() - half_width, chosen.y()),
+          QPointF(chosen.x() + half_width, chosen.y()), dimension_y,
+          gost_number(group.width), font);
+      const double dimension_x = chosen.x() - half_width - 20.0 - extra;
+      draw_local_vertical_dimension(
+          painter, QPointF(chosen.x(), chosen.y() - half_height),
+          QPointF(chosen.x(), chosen.y() + half_height), dimension_x,
+          gost_number(group.height), font);
+      dimensions.push_back(gost_number(group.width).toStdString());
+      dimensions.push_back(gost_number(group.height).toStdString());
+      extra += 26.0;
+    }
+  }
+}
+
+void draw_feature_dimensions(QPainter& painter, const QRectF& box,
+                             const std::vector<std::string>& notes,
+                             const QFont& base_font) {
+  if (notes.empty()) return;
+  constexpr std::size_t kMaxLines = 6;
+  const std::size_t shown = notes.size() > kMaxLines ? kMaxLines - 1
+                                                     : notes.size();
+  const bool more = notes.size() > kMaxLines;
+  const int lines = static_cast<int>(shown) + (more ? 1 : 0);
+  painter.save();
+  painter.setPen(QPen(kInk, 1.1));
+  painter.setBrush(kPaper);
+  painter.drawRect(box);
+  QFont title = base_font;
+  title.setPixelSize(14);
+  title.setBold(true);
+  painter.setFont(title);
+  painter.setPen(kInk);
+  painter.drawText(QRectF(box.left() + 10, box.top() + 4, box.width() - 20,
+                          20),
+                   Qt::AlignLeft | Qt::AlignVCenter, "FEATURE DIMENSIONS");
+  QFont line_font = base_font;
+  line_font.setPixelSize(13);
+  painter.setFont(line_font);
+  for (int index = 0; index < lines; ++index) {
+    const QString line =
+        (more && index == static_cast<int>(shown))
+            ? QStringLiteral("…")
+            : QString::fromStdString(notes[static_cast<std::size_t>(index)]);
+    painter.drawText(QRectF(box.left() + 10, box.top() + 28 + index * 16,
+                            box.width() - 20, 16),
+                     Qt::AlignLeft | Qt::AlignVCenter, line);
+  }
+  painter.restore();
+}
+
 std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
                                                int width, int height) {
   if (width < 640 || height < 480 || width > 4096 || height > 4096)
@@ -306,6 +520,15 @@ std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
     if (front.bounds.isEmpty() || top.bounds.isEmpty() ||
         right.bounds.isEmpty())
       return std::nullopt;
+    std::vector<std::string> notes;
+    std::vector<std::string> view_dimensions;
+    for (const auto& dimension :
+         collect_dimensions(definition, {}, bounds)) {
+      if (dimension.kind == "overall_x" || dimension.kind == "overall_y" ||
+          dimension.kind == "overall_z" || dimension.kind == "sketch")
+        continue;
+      notes.push_back(dimension_note(dimension).toStdString());
+    }
 
     QImage image(width, height, QImage::Format_RGB32);
     image.fill(kPaper);
@@ -321,11 +544,11 @@ std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
     painter.drawRect(sheet);
 
     const double x0 = sheet.left() + width * 0.04;
-    const double y0 = sheet.top() + height * 0.05;
+    const double y0 = sheet.top() + height * 0.045;
     const double left_width = width * 0.38;
-    const double ortho_height = height * 0.33;
+    const double ortho_height = height * 0.27;
     const QRectF front_box(x0, y0, left_width, ortho_height);
-    const QRectF top_box(x0, y0 + ortho_height + height * 0.11, left_width,
+    const QRectF top_box(x0, y0 + ortho_height + height * 0.08, left_width,
                          ortho_height);
     const QRectF right_box(x0 + left_width + width * 0.06, y0,
                            width * 0.24, ortho_height);
@@ -390,9 +613,19 @@ std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
     draw_orthographic_dimensions(
         painter, top_box, top.bounds.center(), ortho_scale, bounds[0],
         bounds[3], bounds[1], bounds[4], "X", "Y", dim_font, true);
+    draw_diamond_dimensions(painter, definition, build, ortho_scale, front_box,
+                            top_box, right_box, view_dimensions);
     draw_title_block(painter, sheet, title_box, bounds, base_font);
+    if (!notes.empty()) {
+      const int visible = std::min<int>(6, static_cast<int>(notes.size()));
+      const QRectF notes_box(x0,
+                             sheet.bottom() - height * 0.02 -
+                                 (32.0 + visible * 16.0),
+                             width * 0.58, 32.0 + visible * 16.0);
+      draw_feature_dimensions(painter, notes_box, notes, base_font);
+    }
     painter.end();
-    return PartDrawing{image, bounds};
+    return PartDrawing{image, bounds, notes, view_dimensions};
   } catch (const Standard_Failure&) {
     return std::nullopt;
   }

@@ -117,6 +117,32 @@ class DrawingImageTest : public QObject {
     QVERIFY(drawing->bounds[3] - drawing->bounds[0] > 79.0);
     QVERIFY(drawing->bounds[4] - drawing->bounds[1] > 60.0);
     QVERIFY(drawing->bounds[5] - drawing->bounds[2] > 5.9);
+    bool diamond_width = false, diamond_height = false;
+    for (const auto& dimension : sketchcad::collect_dimensions(
+             session.definition(), {}, drawing->bounds)) {
+      if (dimension.kind != "diamond") continue;
+      if (dimension.label == "width" &&
+          std::abs(dimension.value - 6.0) < 1e-9) {
+        diamond_width = true;
+        QVERIFY(dimension.detail.find("count=15") != std::string::npos);
+        QVERIFY(dimension.detail.find("pitch_x=12") != std::string::npos);
+        QVERIFY(dimension.detail.find("pitch_y=12") != std::string::npos);
+      }
+      if (dimension.label == "height" &&
+          std::abs(dimension.value - 6.0) < 1e-9)
+        diamond_height = true;
+    }
+    QVERIFY(diamond_width);
+    QVERIFY(diamond_height);
+    const auto has_rhombus_note = std::any_of(
+        drawing->notes.begin(), drawing->notes.end(), [](const auto& note) {
+          return note.find("Rhombus width 6.0 mm") != std::string::npos &&
+                 note.find("count=15") != std::string::npos;
+        });
+    QVERIFY(has_rhombus_note);
+    QCOMPARE(drawing->view_dimensions.size(), std::size_t(2));
+    QCOMPARE(drawing->view_dimensions[0], std::string("6"));
+    QCOMPARE(drawing->view_dimensions[1], std::string("6"));
   }
 
   void returns_a_png_data_url() {

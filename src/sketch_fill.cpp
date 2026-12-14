@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <map>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "sketchcad/sketch_profile.h"
@@ -87,7 +90,106 @@ bool face_matches_seeds(const ProfileFace& face,
   return false;
 }
 
+
+bool near_value(double a, double b) { return std::abs(a - b) <= 1e-6; }
+
+double pitch_of(std::vector<double> values) {
+  std::sort(values.begin(), values.end());
+  std::vector<double> unique;
+  for (const double value : values)
+    if (unique.empty() || std::abs(unique.back() - value) > 1e-6)
+      unique.push_back(value);
+  if (unique.size() < 2) return 0.0;
+  double smallest = std::numeric_limits<double>::infinity();
+  for (std::size_t index = 1; index < unique.size(); ++index) {
+    const double delta = unique[index] - unique[index - 1];
+    if (delta > 1e-6) smallest = std::min(smallest, delta);
+  }
+  return std::isfinite(smallest) ? smallest : 0.0;
+}
+
 }  // namespace
+
+std::vector<DiamondGroup> detect_diamond_groups(const Sketch& sketch) {
+  struct Group {
+    double width = 0;
+    double height = 0;
+    std::vector<Position> centers;
+  };
+  std::map<std::pair<long long, long long>, Group> groups;
+  const auto profile = analyze_profiles(sketch);
+  for (const auto& face : profile.faces) {
+    if (!face.holes.empty() || face.outer.edges.size() != 4) continue;
+    bool all_lines = true;
+    for (const auto& edge : face.outer.edges)
+      all_lines = all_lines && edge.kind == ProfileEdgeKind::kLine;
+    if (!all_lines) continue;
+    std::vector<Position> vertices;
+    for (const auto& edge : face.outer.edges) {
+      vertices.push_back(edge.start);
+      vertices.push_back(edge.end);
+    }
+    std::sort(vertices.begin(), vertices.end(),
+              [](const Position& a, const Position& b) {
+                return a.x < b.x || (a.x == b.x && a.y < b.y);
+              });
+    vertices.erase(
+        std::unique(vertices.begin(), vertices.end(),
+                    [](const Position& a, const Position& b) {
+                      return near_value(a.x, b.x) && near_value(a.y, b.y);
+                    }),
+        vertices.end());
+    if (vertices.size() != 4) continue;
+    double min_x = vertices.front().x;
+    double max_x = vertices.front().x;
+    double min_y = vertices.front().y;
+    double max_y = vertices.front().y;
+    for (const auto& point : vertices) {
+      min_x = std::min(min_x, point.x);
+      max_x = std::max(max_x, point.x);
+      min_y = std::min(min_y, point.y);
+      max_y = std::max(max_y, point.y);
+    }
+    const double width = max_x - min_x;
+    const double height = max_y - min_y;
+    if (!(width > 0) || !(height > 0)) continue;
+    const double expected_area = width * height / 2.0;
+    if (std::abs(std::abs(face.area) - expected_area) >
+        std::max(1e-4, expected_area * 1e-3))
+      continue;
+    const double cx = (min_x + max_x) / 2.0;
+    const double cy = (min_y + max_y) / 2.0;
+    bool left = false, right = false, bottom = false, top = false;
+    for (const auto& point : vertices) {
+      left = left || (near_value(point.x, min_x) && near_value(point.y, cy));
+      right = right || (near_value(point.x, max_x) && near_value(point.y, cy));
+      bottom =
+          bottom || (near_value(point.x, cx) && near_value(point.y, min_y));
+      top = top || (near_value(point.x, cx) && near_value(point.y, max_y));
+    }
+    if (!(left && right && bottom && top)) continue;
+    const auto key = std::pair{
+        static_cast<long long>(std::llround(width * 1000.0)),
+        static_cast<long long>(std::llround(height * 1000.0))};
+    auto& group = groups[key];
+    group.width = width;
+    group.height = height;
+    group.centers.push_back({cx, cy});
+  }
+  std::vector<DiamondGroup> result;
+  for (const auto& [key, group] : groups) {
+    (void)key;
+    std::vector<double> xs;
+    std::vector<double> ys;
+    for (const auto& center : group.centers) {
+      xs.push_back(center.x);
+      ys.push_back(center.y);
+    }
+    result.push_back({group.width, group.height, pitch_of(xs), pitch_of(ys),
+                      group.centers});
+  }
+  return result;
+}
 
 std::optional<Sketch> diamond_fill(const Sketch& boundary,
                                    std::span<const EntityId> seeds,

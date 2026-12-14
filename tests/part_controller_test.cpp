@@ -224,6 +224,17 @@ class PartControllerTest : public QObject {
                             .arg(part.volume())
                             .arg(expected)));
     QVERIFY(part.volume() < before);
+    bool diamond_width = false;
+    for (const auto& row : part.drawing_dimensions()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == "diamond" &&
+          map.value("label").toString() == "width" &&
+          std::abs(map.value("value").toDouble() - 8.0) < 1e-9) {
+        diamond_width = map.value("detail").toString().contains(
+            QStringLiteral("count=9"));
+      }
+    }
+    QVERIFY(diamond_width);
   }
 
   void edits_parametric_text() {

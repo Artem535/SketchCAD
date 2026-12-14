@@ -37,6 +37,7 @@ Rectangle {
         case "cut_depth": return qsTr("Глубина выреза")
         case "emboss": return qsTr("Рельеф")
         case "circle": return qsTr("Окружность")
+        case "diamond": return qsTr("Ромб")
         case "arc": return qsTr("Дуга")
         case "fillet": return qsTr("Скругление")
         case "text": return qsTr("Текст")

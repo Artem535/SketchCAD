@@ -222,6 +222,14 @@ TEST(HiddenEval, AgentBuildsADiamondPerforatedCover) {
       "and AIR raised on the front", 3);
   ASSERT_TRUE(result.ok) << result.text;
   EXPECT_EQ(session.definition().features.size(), std::size_t(6));
+  bool diamond_width = false;
+  for (const auto& dimension : result.observation.dimensions) {
+    if (dimension.kind == "diamond" && dimension.label == "width" &&
+        std::abs(dimension.value - 6.0) < 1e-9 &&
+        dimension.detail.find("count=15") != std::string::npos)
+      diamond_width = true;
+  }
+  EXPECT_TRUE(diamond_width);
   const auto built = rebuild_part(session.definition());
   ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
   const auto& body = std::get<PartBuild>(built).body;

@@ -1025,6 +1025,14 @@ std::vector<DimensionObservation> collect_dimensions(
     const auto found = names.find(id);
     return found == names.end() ? "F" + std::to_string(id) : found->second;
   };
+  const auto compact_number = [](double value) {
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(3) << value;
+    std::string text = out.str();
+    while (!text.empty() && text.back() == '0') text.pop_back();
+    if (!text.empty() && text.back() == '.') text.pop_back();
+    return text;
+  };
   if (bounds) {
     add("overall_x", "X", (*bounds)[3] - (*bounds)[0], "mm", "part");
     add("overall_y", "Y", (*bounds)[4] - (*bounds)[1], "mm", "part");
@@ -1057,6 +1065,16 @@ std::vector<DimensionObservation> collect_dimensions(
       for (const auto& [radius, count] : arcs) {
         add("arc", "radius", radius, "mm", feature_name,
             count > 1 ? "count=" + std::to_string(count) : "");
+      }
+      for (const auto& group : detect_diamond_groups(sketch->sketch)) {
+        std::string detail =
+            "count=" + std::to_string(group.centers.size());
+        if (group.pitch_x > 0)
+          detail += "; pitch_x=" + compact_number(group.pitch_x);
+        if (group.pitch_y > 0)
+          detail += "; pitch_y=" + compact_number(group.pitch_y);
+        add("diamond", "width", group.width, "mm", feature_name, detail);
+        add("diamond", "height", group.height, "mm", feature_name, detail);
       }
       for (const auto& [constraint_id, constraint] :
            sketch->sketch.constraints()) {

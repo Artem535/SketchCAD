@@ -5,6 +5,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "sketchcad/part_definition.h"
 
@@ -16,6 +17,12 @@ namespace sketchcad {
 struct PartDrawing {
   QImage image;
   std::array<double, 6> bounds{};
+  // Feature dimension lines such as "Rhombus width 6.0 mm · count=15; ...".
+  // The sheet prints up to six of them; the right panel has the full list.
+  std::vector<std::string> notes;
+  // Values actually drawn as dimension lines on orthographic views (GOST
+  // style, without units): e.g. the two diagonals of a dimensioned rhombus.
+  std::vector<std::string> view_dimensions;
 };
 
 std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
