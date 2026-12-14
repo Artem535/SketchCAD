@@ -4,13 +4,18 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sketchcad {
 namespace {
 
 using Glyph = std::array<std::string_view, 7>;
+using CellGrid = std::array<std::array<bool, 5>, 7>;
+using GridPoint = std::pair<int, int>;
+using GridLoop = std::vector<GridPoint>;
 
 const std::map<char, Glyph>& glyphs() {
   static const std::map<char, Glyph> font = {
@@ -46,6 +51,99 @@ const std::map<char, Glyph>& glyphs() {
   return font;
 }
 
+// Filled pixel cells are converted to solid contours. Two cells that only
+// touch at a corner (the usual 5x7 bitmap connection, for example A's top bar
+// and side strokes) are joined by a shared edge, so the glyph becomes one
+// connected solid instead of separate bars. Internal cell seams disappear.
+CellGrid connected_cells(const Glyph& glyph) {
+  CellGrid filled{};
+  for (int row = 0; row < 7; ++row)
+    for (int column = 0; column < 5; ++column)
+      filled[row][column] = glyph[row][column] == '1';
+  bool changed = true;
+  while (changed) {
+    changed = false;
+    CellGrid add{};
+    const int steps[2] = {-1, 1};
+    for (int row = 0; row < 6; ++row) {
+      for (int column = 0; column < 5; ++column) {
+        if (!filled[row][column]) continue;
+        for (const int step : steps) {
+          const int next_column = column + step;
+          if (next_column < 0 || next_column >= 5) continue;
+          if (!filled[row + 1][next_column]) continue;
+          if (filled[row][next_column] || filled[row + 1][column]) continue;
+          add[row + 1][column] = true;
+        }
+      }
+    }
+    for (int row = 0; row < 7; ++row)
+      for (int column = 0; column < 5; ++column)
+        if (add[row][column] && !filled[row][column]) {
+          filled[row][column] = true;
+          changed = true;
+        }
+  }
+  return filled;
+}
+
+std::optional<std::vector<GridLoop>> cell_loops(const CellGrid& filled) {
+  std::map<GridPoint, GridPoint> next;
+  const auto add_edge = [&](GridPoint from, GridPoint to) {
+    return next.emplace(from, to).second;
+  };
+  for (int row = 0; row < 7; ++row) {
+    for (int column = 0; column < 5; ++column) {
+      if (!filled[row][column]) continue;
+      const int bottom = 6 - row;
+      // Edges are directed with the filled area on their left, so outer
+      // contours are counter-clockwise and counters clockwise.
+      if ((row == 6 || !filled[row + 1][column]) &&
+          !add_edge({column, bottom}, {column + 1, bottom}))
+        return std::nullopt;
+      if ((row == 0 || !filled[row - 1][column]) &&
+          !add_edge({column + 1, bottom + 1}, {column, bottom + 1}))
+        return std::nullopt;
+      if ((column == 0 || !filled[row][column - 1]) &&
+          !add_edge({column, bottom + 1}, {column, bottom}))
+        return std::nullopt;
+      if ((column == 4 || !filled[row][column + 1]) &&
+          !add_edge({column + 1, bottom}, {column + 1, bottom + 1}))
+        return std::nullopt;
+    }
+  }
+  std::vector<GridLoop> loops;
+  while (!next.empty()) {
+    const GridPoint start = next.begin()->first;
+    GridPoint current = start;
+    GridLoop loop;
+    do {
+      loop.push_back(current);
+      const auto found = next.find(current);
+      if (found == next.end()) return std::nullopt;
+      current = found->second;
+      next.erase(found);
+      if (loop.size() > 1000) return std::nullopt;
+    } while (current != start);
+    GridLoop simplified;
+    const std::size_t count = loop.size();
+    for (std::size_t index = 0; index < count; ++index) {
+      const GridPoint& previous = loop[(index + count - 1) % count];
+      const GridPoint& point = loop[index];
+      const GridPoint& following = loop[(index + 1) % count];
+      if ((previous.first == point.first &&
+           point.first == following.first) ||
+          (previous.second == point.second &&
+           point.second == following.second))
+        continue;
+      simplified.push_back(point);
+    }
+    if (simplified.size() < 4) return std::nullopt;
+    loops.push_back(std::move(simplified));
+  }
+  return loops;
+}
+
 }  // namespace
 
 std::optional<Sketch> make_text_sketch(std::string_view text, double height) {
@@ -67,27 +165,20 @@ std::optional<Sketch> make_text_sketch(std::string_view text, double height) {
   for (std::size_t glyph_index = 0; glyph_index < upper.size(); ++glyph_index) {
     const auto found = font.find(upper[glyph_index]);
     if (found == font.end()) continue;
-    const auto& rows = found->second;
-    const double glyph_x = left + static_cast<double>(glyph_index) * spaced * cell;
-    for (int row = 0; row < 7; ++row) {
-      int column = 0;
-      while (column < 5) {
-        if (rows[row][static_cast<std::size_t>(column)] == '0') {
-          ++column;
-          continue;
-        }
-        const int start = column;
-        while (column < 5 &&
-               rows[row][static_cast<std::size_t>(column)] == '1')
-          ++column;
-        const double gap = cell * 0.08;
-        const double y = (3.0 - static_cast<double>(row)) * cell - cell / 2.0;
-        if (!sketch.create_rectangle(
-                {glyph_x + start * cell + gap / 2.0, y + gap / 2.0},
-                (column - start) * cell - gap, cell - gap))
-          return std::nullopt;
-        any = true;
+    const auto loops = cell_loops(connected_cells(found->second));
+    if (!loops) return std::nullopt;
+    for (const auto& loop : *loops) {
+      std::vector<Position> positions;
+      positions.reserve(loop.size());
+      for (const auto& [column, row] : loop) {
+        positions.push_back(
+            {left + (static_cast<double>(glyph_index) * spaced +
+                     static_cast<double>(column)) *
+                        cell,
+             (static_cast<double>(row) - 3.5) * cell});
       }
+      if (!sketch.create_polyline(positions, true)) return std::nullopt;
+      any = true;
     }
   }
   if (!any) return std::nullopt;
