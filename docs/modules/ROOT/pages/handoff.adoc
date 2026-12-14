@@ -319,6 +319,20 @@ xref:body-materials.adoc[].
 один face с отверстием, `Galaxy` — несколько профилей и вырез на глубину
 уменьшает объём. Контракт: xref:custom-font-import.adoc[].
 
+15 декабря: импорт SVG по цветовым областям (#166): `import_svg_regions`
+обходит дерево тегов, наследует `fill`, понимает `style`, `translate/scale/
+rotate/matrix/skewX/skewY` на группах и фигурах, пропускает `fill="none"`,
+`defs`, `clipPath`, `mask`, `symbol`, и возвращает области по цветам.
+`PartController::import_artwork_regions` создаёт на опоре выбранного эскиза
+по эскизу на цвет, один Undo, подбирает/создаёт слой `SVG #RRGGBB` и
+назначает его; в Part-режиме есть кнопка «Цвета» и FileDialog. Старый
+`import_svg` не изменён. Ограничения: SVG-дуги, `<use>`, `<text>`, градиенты,
+clip-path и точные Bezier-сущности не поддерживаются; кривые — полилинии с
+шагом 24. Проверки: Release 655/655, core 517/517, Werror-сборка, Antora;
+core-тесты цветов/вложенных трансформаций/`defs`; QML-тест выбирает SVG через
+FileDialog и получает два эскиза и два слоя. Контракт:
+xref:vector-artwork-import.adoc[].
+
 14 декабря: AI получает геометрию/размеры эскизов (Observation.data);
 выбор существующей плоскости открывает её эскиз; промпт запрещает text over
 holes (#146).

@@ -1,4 +1,5 @@
 #include <QColor>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -1060,6 +1061,81 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(profiles.ready_for_extrude());
     QVERIFY(!profiles.faces.empty());
     QVERIFY(!profiles.faces.front().holes.empty());
+  }
+
+  void artwork_dialog_imports_colored_svg() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([60,40,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    QFile svg(dir.filePath("colors.svg"));
+    QVERIFY(svg.open(QIODevice::WriteOnly));
+    svg.write(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\">\n"
+        "<g fill=\"#FF0000\"><path d=\"M -20 -10 L -5 -10 L -5 10 L -20 10 Z\"/></g>\n"
+        "<g fill=\"#0000FF\"><path d=\"M 5 -10 L 20 -10 L 20 10 L 5 10 Z\"/></g>\n"
+        "</svg>\n");
+    svg.close();
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(80);
+    };
+    QTRY_VERIFY(item("importArtwork"));
+    if (auto* flick = item("partToolFlick")) {
+      flick->setProperty("contentY",
+                         std::max(0.0, flick->property("contentHeight").toDouble() -
+                                           flick->height()));
+      QTest::qWait(80);
+    }
+    click("importArtwork");
+    auto* dialog = window->findChild<QObject*>("artworkOpen");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    dialog->setProperty("selectedFile", QUrl::fromLocalFile(svg.fileName()));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+    QMetaObject::invokeMethod(dialog, "close");
+    QTRY_COMPARE(part.layers().size(), 2);
+    const auto rows = part.features();
+    QVERIFY(rows.size() >= 4);
+    QCOMPARE(rows.back().toMap().value("kind").toString(),
+             QStringLiteral("sketch"));
   }
 
   void parameter_panel_adds_and_removes_values() {

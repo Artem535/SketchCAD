@@ -11,6 +11,7 @@
 #include <TopoDS_Compound.hxx>
 
 #include <QFile>
+#include <QUrl>
 #include <QFileInfo>
 #include <utility>
 
@@ -735,6 +736,14 @@ std::string layer_color_rgba(const QColor& color) {
       .arg(color.alpha(), 2, 16, QLatin1Char('0'))
       .toUpper()
       .toStdString();
+}
+
+std::optional<QColor> parse_svg_fill(const std::string& fill) {
+  if (fill.empty()) return std::nullopt;
+  if (const auto hex = parse_layer_color(fill); hex) return *hex;
+  const QColor named(QString::fromStdString(fill));
+  if (named.isValid()) return named;
+  return std::nullopt;
 }
 
 bool layer_effective_visible(
@@ -1790,6 +1799,116 @@ bool PartController::import_contour(const QString& id, const QString& path) {
   notify_document();
   return true;
 }
+
+bool PartController::import_artwork_regions(const QString& id,
+                                            const QString& path) {
+  clear_selection_state();
+  if (!document_.part_definition()) {
+    error_ = tr("Сначала постройте тело, затем выберите эскиз на его грани.");
+    emit changed();
+    return false;
+  }
+  QString local = path;
+  const QUrl url(path);
+  if (url.isLocalFile()) local = url.toLocalFile();
+  if (QFileInfo(local).suffix().toLower() != QStringLiteral("svg")) {
+    error_ = tr("Для импорта по цветам нужен SVG-файл.");
+    emit changed();
+    return false;
+  }
+  QFile file(local);
+  if (!file.open(QIODevice::ReadOnly)) {
+    error_ = tr("Не удалось открыть SVG-файл.");
+    emit changed();
+    return false;
+  }
+  const auto imported =
+      sketchcad::import_svg_regions(file.readAll().toStdString());
+  auto* regions =
+      std::get_if<std::vector<sketchcad::ImportedRegion>>(&imported);
+  if (!regions || regions->empty()) {
+    error_ = tr("SVG не содержит цветовых областей для импорта.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  const std::string requested =
+      id.isEmpty() ? active_sketch().toStdString() : id.toStdString();
+  const sketchcad::PartSketch* source = nullptr;
+  for (const auto& feature : part.features) {
+    if (std::to_string(feature.id) != requested) continue;
+    source = std::get_if<sketchcad::PartSketch>(&feature.operation);
+    break;
+  }
+  if (!source) {
+    error_ = tr("Выберите эскиз на грани тела или плоскости.");
+    emit changed();
+    return false;
+  }
+  const auto support = source->support;
+  std::vector<sketchcad::FeatureId> added;
+  auto layer_for_color = [&](const std::string& fill) -> std::string {
+    const auto color = parse_svg_fill(fill);
+    if (!color) return {};
+    const std::string canonical = layer_color_rgba(*color);
+    for (const auto& layer : part.layers) {
+      const auto existing = parse_layer_color(layer.color);
+      if (existing && layer_color_rgba(*existing) == canonical)
+        return layer.name;
+    }
+    const QString base =
+        QStringLiteral("SVG %1")
+            .arg(color->name(QColor::HexRgb).toUpper());
+    QString candidate = base;
+    int suffix = 2;
+    while (true) {
+      const std::string name = candidate.toStdString();
+      const bool used = std::any_of(
+          part.layers.begin(), part.layers.end(),
+          [&](const sketchcad::PartLayer& layer) { return layer.name == name; });
+      if (!used) break;
+      candidate = base + QStringLiteral(" %1").arg(suffix++);
+    }
+    sketchcad::PartLayer layer;
+    layer.name = candidate.toStdString();
+    layer.color = canonical;
+    layer.visible = true;
+    part.layers.push_back(layer);
+    return layer.name;
+  };
+  for (auto& region : *regions) {
+    if (region.sketch.entities().empty()) continue;
+    const std::string layer = layer_for_color(region.color);
+    const auto feature_id = document_.allocate_feature_id();
+    if (!feature_id) return false;
+    part.features.push_back(
+        {*feature_id,
+         sketchcad::PartSketch{std::move(region.sketch), support},
+         layer.empty() ? std::string("main") : layer});
+    added.push_back(*feature_id);
+  }
+  if (added.empty()) {
+    error_ = tr("SVG не содержит пригодных областей.");
+    emit changed();
+    return false;
+  }
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Импортированные области нельзя разместить на этой опоре.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Import SVG regions"))
+    return false;
+  if (!document_.select_sketch(added.back())) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 
 bool PartController::pattern_sketch(const QString& id, int count_x,
                                     double step_x, int count_y,

@@ -1,14 +1,17 @@
 #include "sketchcad/sketch_import.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <regex>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sketchcad {
@@ -165,24 +168,196 @@ std::string attribute(const std::string& tag, const std::string& name) {
   return match[1].str();
 }
 
+struct Affine {
+  double a = 1;
+  double b = 0;
+  double c = 0;
+  double d = 1;
+  double e = 0;
+  double f = 0;
+
+  Position apply(Position point) const {
+    return {a * point.x + c * point.y + e, b * point.x + d * point.y + f};
+  }
+};
+
+Affine compose(const Affine& outer, const Affine& inner) {
+  return {outer.a * inner.a + outer.c * inner.b,
+          outer.b * inner.a + outer.d * inner.b,
+          outer.a * inner.c + outer.c * inner.d,
+          outer.b * inner.c + outer.d * inner.d,
+          outer.a * inner.e + outer.c * inner.f + outer.e,
+          outer.b * inner.e + outer.d * inner.f + outer.f};
+}
+
+std::vector<double> transform_numbers(std::string text) {
+  std::replace(text.begin(), text.end(), ',', ' ');
+  std::istringstream input(text);
+  std::vector<double> numbers;
+  double value = 0;
+  while (input >> value)
+    if (std::isfinite(value)) numbers.push_back(value);
+  return numbers;
+}
+
+std::optional<Affine> parse_transform(std::string_view text) {
+  Affine result;
+  const std::string source(text);
+  const std::regex function(R"(([A-Za-z]+)\s*\(([^)]*)\))");
+  for (std::sregex_iterator it(source.begin(), source.end(), function), end;
+       it != end; ++it) {
+    const std::string name = (*it)[1].str();
+    const auto values = transform_numbers((*it)[2].str());
+    Affine operation;
+    if (name == "translate" && (values.size() == 1 || values.size() == 2)) {
+      operation.e = values[0];
+      operation.f = values.size() == 2 ? values[1] : 0;
+    } else if (name == "scale" && (values.size() == 1 || values.size() == 2)) {
+      operation.a = values[0];
+      operation.d = values.size() == 2 ? values[1] : values[0];
+    } else if (name == "rotate" && (values.size() == 1 || values.size() == 3)) {
+      const double angle = values[0] * std::numbers::pi / 180.0;
+      const double cx = values.size() == 3 ? values[1] : 0;
+      const double cy = values.size() == 3 ? values[2] : 0;
+      const double cosine = std::cos(angle);
+      const double sine = std::sin(angle);
+      operation = {cosine, sine, -sine, cosine,
+                   cx - cosine * cx + sine * cy,
+                   cy - sine * cx - cosine * cy};
+    } else if (name == "matrix" && values.size() == 6) {
+      operation = {values[0], values[1], values[2],
+                   values[3], values[4], values[5]};
+    } else if (name == "skewX" && values.size() == 1) {
+      operation.c = std::tan(values[0] * std::numbers::pi / 180.0);
+    } else if (name == "skewY" && values.size() == 1) {
+      operation.b = std::tan(values[0] * std::numbers::pi / 180.0);
+    } else {
+      return std::nullopt;
+    }
+    result = compose(result, operation);
+  }
+  return result;
+}
+
+std::string declared_fill(const std::string& attributes) {
+  std::string value;
+  const std::string style = attribute(attributes, "style");
+  std::size_t start = 0;
+  while (start <= style.size()) {
+    const std::size_t end = style.find(';', start);
+    const std::string part =
+        trim(style.substr(start, end == std::string::npos ? std::string::npos
+                                                         : end - start));
+    const std::size_t colon = part.find(':');
+    if (colon != std::string::npos &&
+        trim(part.substr(0, colon)) == "fill") {
+      value = trim(part.substr(colon + 1));
+      break;
+    }
+    if (end == std::string::npos) break;
+    start = end + 1;
+  }
+  if (value.empty()) value = trim(attribute(attributes, "fill"));
+  std::transform(value.begin(), value.end(), value.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  return value;
+}
+
+struct SvgTag {
+  std::string name;
+  std::string attributes;
+  bool closing = false;
+  bool self_closing = false;
+};
+
+std::vector<SvgTag> scan_svg_tags(std::string_view text) {
+  std::vector<SvgTag> tags;
+  std::size_t cursor = 0;
+  while (cursor < text.size()) {
+    const std::size_t open = text.find('<', cursor);
+    if (open == std::string_view::npos) break;
+    if (text.substr(open, 4) == "<!--") {
+      const std::size_t end = text.find("-->", open + 4);
+      if (end == std::string_view::npos) break;
+      cursor = end + 3;
+      continue;
+    }
+    if (text.substr(open, 9) == "<![CDATA[") {
+      const std::size_t end = text.find("]]>", open + 9);
+      if (end == std::string_view::npos) break;
+      cursor = end + 3;
+      continue;
+    }
+    if (open + 1 < text.size() && (text[open + 1] == '?' ||
+                                   text[open + 1] == '!')) {
+      const std::size_t end = text.find('>', open + 2);
+      if (end == std::string_view::npos) break;
+      cursor = end + 1;
+      continue;
+    }
+    bool single = false, quote = false;
+    std::size_t close = open + 1;
+    for (; close < text.size(); ++close) {
+      const char c = text[close];
+      if (c == '\'' && !quote) single = !single;
+      else if (c == '"' && !single) quote = !quote;
+      else if (c == '>' && !single && !quote) break;
+    }
+    if (close >= text.size()) break;
+    std::string raw = trim(std::string(text.substr(open + 1, close - open - 1)));
+    cursor = close + 1;
+    if (raw.empty()) continue;
+    SvgTag tag;
+    if (raw.front() == '/') {
+      tag.closing = true;
+      raw = trim(raw.substr(1));
+    }
+    if (!raw.empty() && raw.back() == '/' && !tag.closing) {
+      tag.self_closing = true;
+      raw = trim(raw.substr(0, raw.size() - 1));
+    }
+    const std::size_t space = raw.find_first_of(" \t\r\n");
+    tag.name = raw.substr(0, space);
+    if (space != std::string::npos) tag.attributes = trim(raw.substr(space + 1));
+    const std::size_t colon = tag.name.find(':');
+    if (colon != std::string::npos) tag.name = tag.name.substr(colon + 1);
+    if (!tag.name.empty()) tags.push_back(std::move(tag));
+  }
+  return tags;
+}
+
 struct SvgBuilder {
   Sketch sketch;
   ImportOptions options;
+  Affine transform;
+
+  Position map_point(Position point) const {
+    const Position mapped = transform.apply(point);
+    return {mapped.x * options.scale,
+            mapped.y * options.scale * (options.flip_y ? -1 : 1)};
+  }
 
   std::optional<EntityId> point(double x, double y) {
-    return sketch.create_point({x * options.scale,
-                                y * options.scale * (options.flip_y ? -1 : 1)});
+    return sketch.create_point(map_point({x, y}));
   }
 
   bool add_polyline(std::vector<Position> points, bool closed) {
     if (points.size() < 2) return true;
-    for (auto& point : points) {
-      point.x *= options.scale;
-      point.y *= options.scale * (options.flip_y ? -1 : 1);
-    }
+    for (auto& point : points) point = map_point(point);
     return sketch.create_polyline(points, closed).has_value();
   }
 };
+
+bool similar_scale(const Affine& transform, double& scale) {
+  const double first = std::hypot(transform.a, transform.b);
+  const double second = std::hypot(transform.c, transform.d);
+  if (!(first > 1e-12) || !(second > 1e-12)) return false;
+  if (std::abs(first - second) > 1e-6 * std::max(first, second)) return false;
+  const double dot = transform.a * transform.c + transform.b * transform.d;
+  if (std::abs(dot) > 1e-6 * first * second) return false;
+  scale = (first + second) / 2.0;
+  return true;
+}
 
 bool svg_path(SvgBuilder& builder, const std::string& data) {
   std::vector<Position> current;
@@ -263,8 +438,8 @@ bool svg_path(SvgBuilder& builder, const std::string& data) {
         if (command == 'q') {
           a += cursor.x; b += cursor.y; c += cursor.x; d += cursor.y;
         }
-        for (int step = 1; step <= 8; ++step) {
-          const double t = step / 8.0;
+        for (int step = 1; step <= 24; ++step) {
+          const double t = step / 24.0;
           const double u = 1 - t;
           current.push_back({u * u * cursor.x + 2 * u * t * a + t * t * c,
                              u * u * cursor.y + 2 * u * t * b + t * t * d});
@@ -280,8 +455,8 @@ bool svg_path(SvgBuilder& builder, const std::string& data) {
           a += cursor.x; b += cursor.y; c += cursor.x; d += cursor.y;
           e += cursor.x; f += cursor.y;
         }
-        for (int step = 1; step <= 8; ++step) {
-          const double t = step / 8.0;
+        for (int step = 1; step <= 24; ++step) {
+          const double t = step / 24.0;
           const double u = 1 - t;
           current.push_back({u * u * u * cursor.x + 3 * u * u * t * a +
                                  3 * u * t * t * c + t * t * t * e,
@@ -346,6 +521,152 @@ ImportResult svg_import(std::string_view text, const ImportOptions& options) {
   return std::move(builder.sketch);
 }
 
+
+bool svg_circle_shape(SvgBuilder& builder, const std::string& attributes) {
+  const auto x = number(attribute(attributes, "cx"));
+  const auto y = number(attribute(attributes, "cy"));
+  const auto radius = number(attribute(attributes, "r"));
+  if (!x || !y || !radius || !finite_positive(*radius)) return false;
+  double scale = 0;
+  if (similar_scale(builder.transform, scale)) {
+    const auto center = builder.point(*x, *y);
+    if (!center) return false;
+    return builder.sketch
+        .create_circle(*center, *radius * scale * builder.options.scale)
+        .has_value();
+  }
+  std::vector<Position> points;
+  points.reserve(96);
+  for (int index = 0; index < 96; ++index) {
+    const double angle = 2.0 * std::numbers::pi * index / 96.0;
+    points.push_back({*x + *radius * std::cos(angle),
+                      *y + *radius * std::sin(angle)});
+  }
+  return builder.add_polyline(std::move(points), true);
+}
+
+bool svg_rect_shape(SvgBuilder& builder, const std::string& attributes) {
+  const auto x = number(attribute(attributes, "x"));
+  const auto y = number(attribute(attributes, "y"));
+  const auto width = number(attribute(attributes, "width"));
+  const auto height = number(attribute(attributes, "height"));
+  if (!x || !y || !width || !height || !finite_positive(*width) ||
+      !finite_positive(*height))
+    return false;
+  return builder.add_polyline({{*x, *y},
+                               {*x + *width, *y},
+                               {*x + *width, *y + *height},
+                               {*x, *y + *height}},
+                              true);
+}
+
+struct SvgContext {
+  Affine transform;
+  std::string fill = "#000000";
+  bool hidden = false;
+};
+
+RegionImportResult svg_regions_import(std::string_view text,
+                                      const ImportOptions& options) {
+  if (!finite_positive(options.scale)) return std::string("invalid scale");
+  const auto tags = scan_svg_tags(text);
+  if (tags.empty()) return std::string("SVG has no tags");
+  std::vector<SvgContext> stack{SvgContext{}};
+  std::map<std::string, Sketch> regions;
+  std::vector<std::string> order;
+  bool any = false;
+  for (const SvgTag& tag : tags) {
+    if (tag.name == "g" || tag.name == "svg") {
+      if (tag.closing) {
+        if (stack.size() > 1) stack.pop_back();
+        continue;
+      }
+      if (tag.self_closing) continue;
+      const SvgContext parent = stack.back();
+      Affine element;
+      if (!tag.attributes.empty()) {
+        const std::string transform = attribute(tag.attributes, "transform");
+        if (!transform.empty()) {
+          const auto parsed = parse_transform(transform);
+          if (!parsed) return std::string("invalid SVG transform");
+          element = *parsed;
+        }
+      }
+      SvgContext child;
+      child.transform = compose(parent.transform, element);
+      child.hidden = parent.hidden;
+      const std::string declared = declared_fill(tag.attributes);
+      child.fill = !declared.empty() && declared != "inherit"
+                       ? declared
+                       : parent.fill;
+      stack.push_back(std::move(child));
+      continue;
+    }
+    if (tag.name == "defs" || tag.name == "clipPath" ||
+        tag.name == "mask" || tag.name == "symbol") {
+      if (tag.closing) {
+        if (stack.size() > 1) stack.pop_back();
+      } else if (!tag.self_closing) {
+        SvgContext child = stack.back();
+        child.hidden = true;
+        stack.push_back(std::move(child));
+      }
+      continue;
+    }
+    if (tag.closing || (tag.name != "path" && tag.name != "circle" &&
+                        tag.name != "rect"))
+      continue;
+    const SvgContext& context = stack.back();
+    if (context.hidden) continue;
+    std::string fill = context.fill;
+    const std::string declared = declared_fill(tag.attributes);
+    if (!declared.empty() && declared != "inherit") fill = declared;
+    if (fill.empty() || fill == "none") continue;
+    Affine element;
+    if (!tag.attributes.empty()) {
+      const std::string transform = attribute(tag.attributes, "transform");
+      if (!transform.empty()) {
+        const auto parsed = parse_transform(transform);
+        if (!parsed) return std::string("invalid SVG transform");
+        element = *parsed;
+      }
+    }
+    SvgBuilder builder;
+    builder.options = options;
+    builder.transform = compose(context.transform, element);
+    bool built = false;
+    if (tag.name == "path") {
+      const std::string data = attribute(tag.attributes, "d");
+      if (data.empty()) continue;
+      if (!svg_path(builder, data)) return std::string("invalid SVG path");
+      built = true;
+    } else if (tag.name == "circle") {
+      if (!svg_circle_shape(builder, tag.attributes))
+        return std::string("invalid SVG circle");
+      built = true;
+    } else {
+      if (!svg_rect_shape(builder, tag.attributes))
+        return std::string("invalid SVG rect");
+      built = true;
+    }
+    if (!built || builder.sketch.entities().empty()) continue;
+    auto [found, inserted] = regions.try_emplace(fill, Sketch{});
+    if (inserted) order.push_back(fill);
+    if (!append_sketch(found->second, builder.sketch))
+      return std::string("cannot combine SVG regions");
+    any = true;
+  }
+  if (!any || order.empty()) return std::string("SVG has no filled shapes");
+  std::vector<ImportedRegion> result;
+  result.reserve(order.size());
+  for (const std::string& color : order) {
+    auto found = regions.find(color);
+    if (found == regions.end()) continue;
+    result.push_back({color, std::move(found->second)});
+  }
+  return result;
+}
+
 }  // namespace
 
 bool append_sketch(Sketch& target, const Sketch& source) {
@@ -400,6 +721,11 @@ ImportResult import_dxf(std::string_view text, const ImportOptions& options) {
 
 ImportResult import_svg(std::string_view text, const ImportOptions& options) {
   return svg_import(text, options);
+}
+
+RegionImportResult import_svg_regions(std::string_view text,
+                                      const ImportOptions& options) {
+  return svg_regions_import(text, options);
 }
 
 }  // namespace sketchcad

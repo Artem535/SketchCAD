@@ -353,6 +353,14 @@ Rectangle {
                 onClicked: contourOpen.open()
             }
             PartToolButton {
+                objectName: "importArtwork"
+                iconName: "script"
+                visible: pane.selectedConstruction === "sketch"
+                text: qsTr("Цвета")
+                Layout.preferredWidth: 64
+                onClicked: artworkOpen.open()
+            }
+            PartToolButton {
                 objectName: "addHelix"
                 iconName: "select"
                 text: qsTr("Спираль")
@@ -1488,6 +1496,15 @@ Rectangle {
         nameFilters: [qsTr("Контуры (*.svg *.dxf)")]
         onAccepted: part.import_contour(pane.selectedId,
                                         selectedFile.toString())
+    }
+    FileDialog {
+        id: artworkOpen
+        objectName: "artworkOpen"
+        title: qsTr("Импорт SVG по цветам")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("SVG (*.svg)")]
+        onAccepted: part.import_artwork_regions(pane.selectedId,
+                                                selectedFile.toString())
     }
 
     Dialog {

@@ -683,6 +683,60 @@ class PartControllerTest : public QObject {
     QCOMPARE(part.active_sketch(), before);
   }
 
+  void imports_colored_svg_as_separate_sketches_and_layers() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([60,40,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    const auto before = part.active_sketch();
+    QTemporaryDir dir;
+    QFile file(dir.filePath("paint.svg"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(R"SVG(<svg xmlns="http://www.w3.org/2000/svg">
+<g fill="#FF0000"><path d="M -20 -10 L -5 -10 L -5 10 L -20 10 Z"/></g>
+<g fill="#0000FF"><path d="M 5 -10 L 20 -10 L 20 10 L 5 10 Z"/></g>
+</svg>)SVG");
+    file.close();
+    const int before_features = part.features().size();
+    QVERIFY2(part.import_artwork_regions(before, file.fileName()),
+             qPrintable(part.error()));
+    QCOMPARE(part.features().size(), before_features + 2);
+    QVERIFY(part.active_sketch() != before);
+    const auto& definition = *sketch.document().part_definition();
+    QVERIFY(definition.features.size() >= 2);
+    const auto& second = definition.features[definition.features.size() - 1];
+    const auto& first = definition.features[definition.features.size() - 2];
+    const auto* first_sketch =
+        std::get_if<sketchcad::PartSketch>(&first.operation);
+    const auto* second_sketch =
+        std::get_if<sketchcad::PartSketch>(&second.operation);
+    QVERIFY(first_sketch && second_sketch);
+    QCOMPARE(first.layer, std::string("SVG #FF0000"));
+    QCOMPARE(second.layer, std::string("SVG #0000FF"));
+    QVERIFY(first_sketch->support.is_body());
+    QVERIFY(second_sketch->support.is_body());
+    bool red = false, blue = false;
+    for (const auto& row : part.layers()) {
+      const auto map = row.toMap();
+      if (map.value("name").toString() == QStringLiteral("SVG #FF0000")) {
+        const QColor color(map.value("color").toString());
+        red = color.isValid() && color.red() == 255 && color.green() == 0 &&
+              color.blue() == 0;
+      }
+      if (map.value("name").toString() == QStringLiteral("SVG #0000FF")) {
+        const QColor color(map.value("color").toString());
+        blue = color.isValid() && color.red() == 0 && color.green() == 0 &&
+               color.blue() == 255;
+      }
+    }
+    QVERIFY(red && blue);
+    QVERIFY(!part.import_artwork_regions(before, dir.filePath("missing.svg")));
+    QCOMPARE(part.features().size(), before_features + 2);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().size(), before_features);
+    QCOMPARE(part.layers().size(), 0);
+  }
+
   void edits_parametric_text() {
     SketchController sketch;
     PartController part(sketch);
