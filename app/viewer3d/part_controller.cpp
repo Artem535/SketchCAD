@@ -14,6 +14,7 @@
 #include "sketchcad/dimension_parameters.h"
 #include "sketchcad/sketch_import.h"
 #include "sketchcad/sketch_text.h"
+#include "sketchcad/sketch_frame.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/shape_export.h"
 
@@ -511,6 +512,16 @@ double PartController::volume() const {
 }
 
 namespace {
+bool same_plane(const sketchcad::SketchFrame& frame,
+                const sketchcad::FixedPlane& plane) {
+  const auto near = [](const auto& a, const auto& b) {
+    return std::abs(a[0] - b[0]) < 1e-4 && std::abs(a[1] - b[1]) < 1e-4 &&
+           std::abs(a[2] - b[2]) < 1e-4;
+  };
+  return near(frame.origin, plane.origin) && near(frame.normal, plane.normal) &&
+         near(frame.u, plane.x_axis);
+}
+
 bool layer_effective_visible(
     const std::vector<sketchcad::PartLayer>& layers, const std::string& name,
     std::set<std::string> seen = {}) {
@@ -795,6 +806,32 @@ bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
     error_ = tr("Сначала постройте тело, затем выберите грань.");
     emit changed();
     return false;
+  }
+  if (document_.part_definition()) {
+    const auto& plane_frame_value = fixed;
+    for (const auto& feature : document_.part_definition()->features) {
+      const auto* sketch = std::get_if<sketchcad::PartSketch>(&feature.operation);
+      if (!sketch) continue;
+      std::optional<sketchcad::SketchFrame> frame;
+      if (sketch->support.is_fixed()) {
+        frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+      } else if (sketch->support.is_body()) {
+        for (std::size_t index = 0; index < bodies_.size(); ++index)
+          if (index < body_feature_ids_.size() &&
+              body_feature_ids_[index] == sketch->support.support) {
+            frame = sketchcad::body_frame(bodies_[index].bounds,
+                                          sketch->support.face);
+            break;
+          }
+      }
+      if (frame && same_plane(*frame, plane_frame_value)) {
+        if (!document_.select_sketch(feature.id)) return false;
+        revision_seen_.reset();
+        notify_document();
+        controller_.fit();
+        return true;
+      }
+    }
   }
   clear_selection_state();
   controller_.prepare_file_operation();

@@ -5,6 +5,8 @@
 #include "sketchcad/sketch_import.h"
 
 #include <fstream>
+#include <sstream>
+#include <iomanip>
 #include <iterator>
 
 #include "sketchcad/sketch_pattern.h"
@@ -903,6 +905,63 @@ bool ModelSession::commit(Document& document, std::string label) const {
   return document.set_part(part_, std::move(label));
 }
 
+namespace {
+
+const char* constraint_kind_name(ConstraintKind kind) {
+  switch (kind) {
+    case ConstraintKind::kCoincident: return "coincident";
+    case ConstraintKind::kHorizontal: return "horizontal";
+    case ConstraintKind::kVertical: return "vertical";
+    case ConstraintKind::kParallel: return "parallel";
+    case ConstraintKind::kPerpendicular: return "perpendicular";
+    case ConstraintKind::kTangent: return "tangent";
+    case ConstraintKind::kTangentStart: return "tangent_start";
+    case ConstraintKind::kTangentEnd: return "tangent_end";
+    case ConstraintKind::kEqual: return "equal";
+    case ConstraintKind::kFix: return "fix";
+    case ConstraintKind::kOnCurve: return "on_curve";
+    case ConstraintKind::kLength: return "length";
+    case ConstraintKind::kDistance: return "distance";
+    case ConstraintKind::kAngle: return "angle";
+    case ConstraintKind::kRadius: return "radius";
+  }
+  return "unknown";
+}
+
+std::string describe_sketch(const Sketch& sketch) {
+  std::ostringstream out;
+  out << std::fixed << std::setprecision(4);
+  out << "entities:";
+  for (const auto& [id, entity] : sketch.entities()) {
+    if (const auto* point = std::get_if<SketchPoint>(&entity))
+      out << " P" << id << "=(" << point->position.x << ","
+          << point->position.y << ")";
+    else if (const auto* line = std::get_if<SketchLine>(&entity))
+      out << " L" << id << "=P" << line->start << "-P" << line->end;
+    else if (const auto* circle = std::get_if<SketchCircle>(&entity))
+      out << " C" << id << "=P" << circle->center << " r=" << circle->radius;
+    else if (const auto* arc = std::get_if<SketchArc>(&entity))
+      out << " A" << id << "=P" << arc->center << " r=" << arc->radius
+          << " start=" << arc->start_angle << " sweep=" << arc->sweep_angle;
+    else if (const auto* spline = std::get_if<SketchSpline>(&entity)) {
+      out << " S" << id << "=[";
+      for (std::size_t index = 0; index < spline->points.size(); ++index) {
+        if (index) out << ",";
+        out << "P" << spline->points[index];
+      }
+      out << "] closed=" << (spline->closed ? "true" : "false");
+    }
+  }
+  out << "\nconstraints:";
+  for (const auto& [id, constraint] : sketch.constraints())
+    out << " " << constraint_kind_name(constraint.kind) << "#" << id
+        << "(" << constraint.first << "," << constraint.second
+        << ") value=" << constraint.value;
+  return out.str();
+}
+
+}  // namespace
+
 ModelObservation observe_model(
     const PartDefinition& definition,
     const std::map<FeatureId, std::string>& names,
@@ -941,6 +1000,7 @@ ModelObservation observe_model(
       const auto profiles = analyze_profiles(sketch->sketch);
       snapshot.profile_ready = profiles.ready_for_extrude();
       snapshot.profiles = profiles.faces.size();
+      snapshot.data = describe_sketch(sketch->sketch);
       result.sketches.push_back(std::move(snapshot));
     } else if (const auto* extrusion =
                    std::get_if<PartExtrusion>(&feature.operation)) {

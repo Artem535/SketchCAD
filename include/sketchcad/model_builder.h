@@ -297,6 +297,9 @@ struct SketchObservation {
   bool solved = false;
   bool profile_ready = false;
   std::size_t profiles = 0;
+  // Compact geometry + dimensions for the model (entities, ids, constraint
+  // values); the AI can reason about the actual sketch instead of counts only.
+  std::string data;
 };
 
 // Supplied by the modeling adapter; the Qt/OCCT-free core never computes it.

@@ -291,6 +291,7 @@ struct WireSketch {
   bool solved;
   bool profile_ready;
   std::size_t profiles;
+  std::string data;
 };
 
 struct WireGeometry {
@@ -396,7 +397,8 @@ WireObservation to_wire(const ModelObservation& observation) {
   for (const auto& sketch : observation.sketches) {
     wire.sketches.push_back({sketch.id, sketch.name, sketch.entities,
                              sketch.constraints, sketch.dof, sketch.solved,
-                             sketch.profile_ready, sketch.profiles});
+                             sketch.profile_ready, sketch.profiles,
+                             sketch.data});
   }
   wire.tip = observation.tip;
   if (observation.geometry)

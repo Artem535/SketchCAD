@@ -372,6 +372,17 @@ class PartControllerTest : public QObject {
     QVERIFY(part.set_pattern_parameters(pattern_id, 6, 60));
   }
 
+  void picking_an_existing_plane_edits_its_sketch() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([40,40,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    const auto before = part.features().size();
+    const QVariantList plane{20.0, 20.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+    QVERIFY(part.add_fixed_plane_sketch(plane));
+    QCOMPARE(part.features().size(), before);
+  }
+
   void builds_helix_from_a_sketch_profile() {
     SketchController sketch;
     PartController part(sketch);

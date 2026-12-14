@@ -901,3 +901,25 @@ TEST(AiProvider, ParsesAndAppliesSketchMirrorFeature) {
 
 }  // namespace
 }  // namespace sketchcad
+
+namespace sketchcad {
+namespace {
+TEST(AiProvider, ObservationIncludesSketchGeometryAndDimensions) {
+  Sketch sketch;
+  const auto center = sketch.create_point({0, 0});
+  ASSERT_TRUE(center);
+  const auto circle = sketch.create_circle(*center, 5);
+  ASSERT_TRUE(circle);
+  ASSERT_TRUE(sketch.add_dimension(ConstraintKind::kRadius, *circle, 0, 5.0));
+  PartDefinition part{{{1, PartSketch{sketch,
+                                      SketchSupport::plane(SketchPlane::kXy)}}}};
+  const auto observation = observe_model(part);
+  ASSERT_EQ(observation.sketches.size(), std::size_t(1));
+  EXPECT_NE(observation.sketches.front().data.find("entities:"),
+            std::string::npos);
+  EXPECT_NE(observation.sketches.front().data.find("radius"),
+            std::string::npos);
+  EXPECT_NE(observation.sketches.front().data.find("value=5"), std::string::npos);
+}
+}  // namespace
+}  // namespace sketchcad
