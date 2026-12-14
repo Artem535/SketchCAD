@@ -26,6 +26,9 @@ void collect_references(const PartFeature& feature,
                  std::get_if<PartBoundedCut>(&feature.operation)) {
     references.push_back(cut->sketch);
     references.push_back(cut->body);
+  } else if (const auto* mirror =
+                 std::get_if<PartSketchMirror>(&feature.operation)) {
+    references.push_back(mirror->source);
   } else if (const auto* pattern =
                  std::get_if<PartSketchPattern>(&feature.operation)) {
     references.push_back(pattern->source);
@@ -196,6 +199,14 @@ bool valid_part_definition(const PartDefinition& definition) {
         return false;
       if (!expressions_ok(*s)) return false;
       sketches.emplace(f.id, s);
+    } else if (const auto* mirror =
+                   std::get_if<PartSketchMirror>(&f.operation)) {
+      const auto source = sketches.find(mirror->source);
+      if (source == sketches.end() || mirror->seeds.empty())
+        return false;
+      for (const EntityId seed : mirror->seeds)
+        if (!source->second->sketch.entity(seed)) return false;
+      sketches.emplace(f.id, source->second);
     } else if (const auto* pattern =
                    std::get_if<PartSketchPattern>(&f.operation)) {
       const auto source = sketches.find(pattern->source);
@@ -411,7 +422,8 @@ bool valid_part_definition(const PartDefinition& definition) {
   // sketches or derived sketch patterns, so an extrusion can be added later.
   for (const auto& feature : definition.features)
     if (!std::holds_alternative<PartSketch>(feature.operation) &&
-        !std::holds_alternative<PartSketchPattern>(feature.operation))
+        !std::holds_alternative<PartSketchPattern>(feature.operation) &&
+        !std::holds_alternative<PartSketchMirror>(feature.operation))
       return false;
   return true;
 }

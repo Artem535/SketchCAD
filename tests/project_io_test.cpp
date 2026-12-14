@@ -877,3 +877,21 @@ TEST(ProjectIo, ParametricSketchPatternRoundTripsAtVersionTwentyOne) {
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
+
+TEST(ProjectIo, ParametricMirrorRoundTripsAtVersionTwentyTwo) {
+  Sketch source;
+  ASSERT_TRUE(source.create_rectangle({2, -1}, 2, 2));
+  std::vector<EntityId> seeds;
+  for (const auto& [id, entity] : source.entities())
+    if (std::holds_alternative<SketchLine>(entity)) seeds.push_back(id);
+  PartDefinition part{{{1, PartScriptBody{"cube([30, 20, 10]);", 0}},
+                       {2, PartSketch{source, SketchSupport::body(1, BodyFace::kTop)}},
+                       {3, PartSketchMirror{2, seeds, false}}}};
+  const auto encoded = encode_project(ProjectData{Sketch{}, 0, 10, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":22"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}

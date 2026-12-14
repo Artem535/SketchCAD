@@ -715,6 +715,20 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         sketches.emplace(feature.id, sketch);
         frames.emplace(feature.id, *frame);
         result.sketch_origins.emplace(feature.id, frame->origin);
+      } else if (const auto* mirror =
+                     std::get_if<PartSketchMirror>(&feature.operation)) {
+        const auto source = sketches.find(mirror->source);
+        if (source == sketches.end()) return fail(PartError::kInvalidReference);
+        Sketch derived = source->second->sketch;
+        if (!mirror_component(derived, mirror->seeds, mirror->mirror_x))
+          return fail(PartError::kInvalidSketch);
+        auto owned = std::make_unique<PartSketch>(
+            PartSketch{std::move(derived), source->second->support});
+        sketches.emplace(feature.id, owned.get());
+        frames.emplace(feature.id, frames.at(mirror->source));
+        result.sketch_origins.emplace(feature.id,
+                                      frames.at(mirror->source).origin);
+        owned_sketches.push_back(std::move(owned));
       } else if (const auto* pattern =
                      std::get_if<PartSketchPattern>(&feature.operation)) {
         const auto source = sketches.find(pattern->source);

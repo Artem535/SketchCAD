@@ -572,7 +572,8 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
   for (const auto& feature : definition.features)
     sketch_only = sketch_only &&
                   (std::holds_alternative<sketchcad::PartSketch>(feature.operation) ||
-                   std::holds_alternative<sketchcad::PartSketchPattern>(feature.operation));
+                   std::holds_alternative<sketchcad::PartSketchPattern>(feature.operation) ||
+                   std::holds_alternative<sketchcad::PartSketchMirror>(feature.operation));
   if (sketch_only) return true;
   const bool ok = build(definition).has_value();
   if (!ok) emit changed();
@@ -739,6 +740,71 @@ bool PartController::set_clearance(double millimetres) {
   if (!sketchcad::valid_part_definition(part)) return false;
   controller_.prepare_file_operation();
   if (!document_.set_part(std::move(part), "Set cut clearance")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::add_parametric_mirror(bool mirror_x) {
+  clear_selection_state();
+  const auto seeds = controller_.selected_entities();
+  if (seeds.empty()) {
+    error_ = tr("Выделите контур в эскизе для зеркала.");
+    emit changed();
+    return false;
+  }
+  auto part = document_.part_definition().value_or(
+      sketchcad::PartDefinition{});
+  sketchcad::FeatureId source = 0;
+  if (part.features.empty()) {
+    const auto id = document_.allocate_feature_id();
+    if (!id) return false;
+    part.features.push_back(
+        {*id, sketchcad::PartSketch{controller_.document().sketch(),
+                                    sketchcad::SketchSupport::plane(
+                                        sketchcad::SketchPlane::kXy)}});
+    source = *id;
+  } else {
+    source = document_.active_sketch();
+    bool found = false;
+    for (const auto& feature : part.features)
+      if (feature.id == source &&
+          std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        found = true;
+    if (!found) return false;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartSketchMirror{source, seeds, mirror_x}});
+  if (!sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Parametric sketch mirror"))
+    return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_mirror_axis(const QString& id, bool mirror_x) {
+  clear_selection_state();
+  if (!document_.part_definition()) return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    auto* mirror = std::get_if<sketchcad::PartSketchMirror>(&feature.operation);
+    if (!mirror) break;
+    mirror->mirror_x = mirror_x;
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit sketch mirror")) return false;
   revision_seen_.reset();
   notify_document();
   return true;
@@ -1197,6 +1263,23 @@ bool PartController::begin_cut_impl(const QString& id,
           break;
         }
       }
+    } else if (const auto* mirror =
+                   std::get_if<sketchcad::PartSketchMirror>(&feature.operation)) {
+      if (feature.id == source) {
+        for (const auto& other : part.features) {
+          if (other.id != mirror->source) continue;
+          if (const auto* source_sketch =
+                  std::get_if<sketchcad::PartSketch>(&other.operation)) {
+            if (source_sketch->support.is_body() ||
+                source_sketch->support.is_fixed()) {
+              found = true;
+              if (source_sketch->support.is_body())
+                sketch_body = source_sketch->support.support;
+            }
+          }
+          break;
+        }
+      }
     } else tip = feature.id;
   }
   if (!found) return false;
@@ -1564,6 +1647,10 @@ QVariantList PartController::features() const {
         if (const auto* c = std::get_if<sketchcad::PartBoundedCut>(&other.operation))
           consumed = consumed || c->sketch == f.id;
       }
+    } else if (const auto* mirror =
+                   std::get_if<sketchcad::PartSketchMirror>(&f.operation)) {
+      kind = "mirror";
+      title = mirror->mirror_x ? tr("Зеркало по X") : tr("Зеркало по Y");
     } else if (const auto* pattern =
                    std::get_if<sketchcad::PartSketchPattern>(&f.operation)) {
       kind = "pattern";
@@ -1626,6 +1713,9 @@ QVariantList PartController::features() const {
       row.insert("count", pattern->count);
       row.insert("step", pattern->step_degrees);
     }
+    if (const auto* mirror =
+            std::get_if<sketchcad::PartSketchMirror>(&f.operation))
+      row.insert("mirrorX", mirror->mirror_x);
     rows.push_back(row);
   }
   return rows;

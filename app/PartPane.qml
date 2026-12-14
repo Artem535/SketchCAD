@@ -18,7 +18,8 @@ Rectangle {
         return rows.length ? rows[0] : null
     }
     readonly property string selectedConstruction: selectedFeature
-                                                      ? (selectedFeature.kind === "pattern"
+                                                      ? ((selectedFeature.kind === "pattern" ||
+                                                          selectedFeature.kind === "mirror")
                                                          ? "sketch" : selectedFeature.kind)
                                                       : "sketch"
     property bool wasPreviewing: false
@@ -787,6 +788,21 @@ Rectangle {
                     onClicked: part.set_pattern_parameters(
                         pane.selectedId, Number(patternCount.text),
                         Number(patternStep.text))
+                }
+            }
+            RowLayout {
+                visible: pane.selectedFeature && pane.selectedFeature.kind === "mirror"
+                Layout.fillWidth: true
+                Label { text: qsTr("Зеркало"); color: pane.mutedC }
+                Button {
+                    objectName: "mirrorX"
+                    text: qsTr("X")
+                    onClicked: part.set_mirror_axis(pane.selectedId, true)
+                }
+                Button {
+                    objectName: "mirrorY"
+                    text: qsTr("Y")
+                    onClicked: part.set_mirror_axis(pane.selectedId, false)
                 }
             }
             Label {

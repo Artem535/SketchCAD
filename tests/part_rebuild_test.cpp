@@ -873,5 +873,21 @@ TEST(PartRebuild, ParametricSketchPatternRebuildsFromCount) {
   ASSERT_TRUE(std::holds_alternative<PartBuild>(four));
   EXPECT_LT(std::get<PartBuild>(four).body.volume, two_volume);
 }
+
+TEST(PartRebuild, ParametricMirrorRebuildsDerivedSketch) {
+  Sketch source;
+  ASSERT_TRUE(source.create_rectangle({2, -1}, 2, 2));
+  std::vector<EntityId> seeds;
+  for (const auto& [id, entity] : source.entities())
+    if (std::holds_alternative<SketchLine>(entity)) seeds.push_back(id);
+  PartDefinition part{{{1, PartScriptBody{"cube([30, 20, 10]);", 0}},
+                       {2, PartSketch{source, SketchSupport::body(1, BodyFace::kTop)}},
+                       {3, PartSketchMirror{2, seeds, false}},
+                       {4, PartBoundedCut{3, 1, 1.0}}}};
+  const auto built = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built))
+      << int(std::get<PartFailure>(built).reason);
+  EXPECT_LT(std::get<PartBuild>(built).body.volume, 30.0 * 20.0 * 10.0);
+}
 }  // namespace
 }  // namespace sketchcad

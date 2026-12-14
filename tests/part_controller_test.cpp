@@ -232,6 +232,32 @@ class PartControllerTest : public QObject {
     }
     QVERIFY(found);
   }
+  void creates_and_edits_parametric_mirror() {
+    SketchController sketch;
+    PartController part(sketch);
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(2, 2), sketch.screen_of(4, 4)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    sketch.set_tool("select");
+    const auto p = sketch.screen_of(3, 2);
+    sketch.press(p.x(), p.y());
+    sketch.release(p.x(), p.y());
+    QVERIFY(sketch.has_selection());
+    QVERIFY2(part.add_parametric_mirror(false),
+             qPrintable(part.property("error").toString()));
+    QString mirror_id;
+    for (const auto& row : part.features()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == "mirror")
+        mirror_id = map.value("id").toString();
+    }
+    QVERIFY(!mirror_id.isEmpty());
+    QVERIFY(part.set_mirror_axis(mirror_id, true));
+  }
+
   void cuts_with_a_parametric_pattern() {
     SketchController sketch;
     PartController part(sketch);

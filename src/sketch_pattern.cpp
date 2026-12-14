@@ -62,6 +62,65 @@ std::vector<EntityId> component_of(const Sketch& sketch,
 
 }  // namespace
 
+std::optional<std::vector<EntityId>> mirror_component(
+    Sketch& sketch, std::span<const EntityId> seeds, bool mirror_x) {
+  const auto component = component_of(sketch, seeds);
+  if (component.empty()) return std::nullopt;
+  Sketch candidate = sketch;
+  std::vector<EntityId> created;
+  std::map<EntityId, EntityId> points;
+  for (const EntityId id : component) {
+    const auto entity = sketch.entity(id);
+    if (!entity) continue;
+    if (const auto* point = std::get_if<SketchPoint>(&*entity)) {
+      Position position = point->position;
+      if (mirror_x) position.y = -position.y;
+      else position.x = -position.x;
+      const auto next = candidate.create_point(position, point->construction);
+      if (!next) return std::nullopt;
+      points[id] = *next;
+      created.push_back(*next);
+    }
+  }
+  for (const EntityId id : component) {
+    const auto entity = sketch.entity(id);
+    if (!entity) continue;
+    std::optional<EntityId> next;
+    if (const auto* line = std::get_if<SketchLine>(&*entity)) {
+      const auto start = points.find(line->start);
+      const auto end = points.find(line->end);
+      if (start == points.end() || end == points.end()) return std::nullopt;
+      next = candidate.create_line(start->second, end->second,
+                                   line->construction);
+    } else if (const auto* circle = std::get_if<SketchCircle>(&*entity)) {
+      const auto center = points.find(circle->center);
+      if (center == points.end()) return std::nullopt;
+      next = candidate.create_circle(center->second, circle->radius,
+                                     circle->construction);
+    } else if (const auto* arc = std::get_if<SketchArc>(&*entity)) {
+      const auto center = points.find(arc->center);
+      if (center == points.end()) return std::nullopt;
+      next = candidate.create_arc(center->second, arc->radius,
+                                  mirror_x ? -arc->start_angle
+                                           : std::numbers::pi - arc->start_angle,
+                                  -arc->sweep_angle, arc->construction);
+    } else if (const auto* spline = std::get_if<SketchSpline>(&*entity)) {
+      std::vector<EntityId> mapped;
+      for (const EntityId point : spline->points) {
+        const auto found = points.find(point);
+        if (found == points.end()) return std::nullopt;
+        mapped.push_back(found->second);
+      }
+      next = candidate.create_spline_from_points(mapped, spline->closed,
+                                                 spline->construction);
+    }
+    if (next) created.push_back(*next);
+  }
+  if (created.empty()) return std::nullopt;
+  sketch = std::move(candidate);
+  return created;
+}
+
 std::optional<std::vector<EntityId>> pattern_linear_seeded(
     Sketch& sketch, std::span<const EntityId> seeds, int count_x, int count_y,
     double step_x, double step_y) {

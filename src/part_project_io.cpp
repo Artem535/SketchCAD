@@ -135,7 +135,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 8 && version != 9 && version != 10 && version != 11 &&
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
-      version != 20 && version != 21)
+      version != 20 && version != 21 && version != 22)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -528,6 +528,27 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                      yyjson_get_bool(
                          yyjson_obj_get(f, "right_handed")),
                      profile}});
+    } else if (kind == "sketch_mirror" && version >= 22) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"source", T::kString}, {"mirror_x", T::kBoolean},
+                     {"seeds", T::kArray}}))
+        return invalid;
+      const auto source = decimal(text(yyjson_obj_get(f, "source")));
+      if (!source) return invalid;
+      std::vector<EntityId> seeds;
+      std::size_t seed_index, seed_count;
+      yyjson_val* seed;
+      yyjson_arr_foreach(yyjson_obj_get(f, "seeds"), seed_index, seed_count,
+                         seed) {
+        if (!yyjson_is_str(seed)) return invalid;
+        const auto value = decimal(text(seed));
+        if (!value) return invalid;
+        seeds.push_back(*value);
+      }
+      part.features.push_back(
+          {*id, PartSketchMirror{*source, std::move(seeds),
+                                 yyjson_get_bool(
+                                     yyjson_obj_get(f, "mirror_x"))}});
     } else if (kind == "sketch_pattern" && version >= 21) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"source", T::kString}, {"circular", T::kBoolean},
@@ -714,6 +735,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     if (std::holds_alternative<PartScriptBody>(f.operation)) ++script_bodies;
   const bool has_script_body = script_bodies > 0;
   const bool multi_body = script_bodies > 1;
+  const bool has_sketch_mirror = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartSketchMirror>(f.operation);
+      });
   const bool has_sketch_pattern = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -758,7 +784,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_sketch_pattern
+      std::string(has_sketch_mirror
+                      ? "22"
+                      : has_sketch_pattern
                       ? "21"
                       : has_helix_profile
                       ? "20"
@@ -786,7 +814,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       std::to_string(project.revision) + "\",\"next_feature_id\":\"" +
       std::to_string(project.next_feature_id) + "\"";
   if (has_clearance || has_emboss || has_boolean || has_helix_profile ||
-      has_sketch_pattern) {
+      has_sketch_pattern || has_sketch_mirror) {
     const auto clearance = number_text(project.part->clearance);
     if (!clearance) return std::nullopt;
     bytes += ",\"clearance\":" + *clearance;
@@ -995,6 +1023,18 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (has_helix_profile)
         bytes += ",\"profile\":\"" + std::to_string(helix->profile) + "\"";
       bytes += "}";
+    } else if (const auto* mirror =
+                   std::get_if<PartSketchMirror>(&f.operation)) {
+      bytes += "sketch_mirror\",\"source\":\"" +
+               std::to_string(mirror->source) + "\",\"mirror_x\":" +
+               (mirror->mirror_x ? "true" : "false") + ",\"seeds\":[";
+      bool first_seed = true;
+      for (const EntityId seed : mirror->seeds) {
+        if (!first_seed) bytes += ',';
+        first_seed = false;
+        bytes += "\"" + std::to_string(seed) + "\"";
+      }
+      bytes += "]}";
     } else if (const auto* pattern =
                    std::get_if<PartSketchPattern>(&f.operation)) {
       bytes += "sketch_pattern\",\"source\":\"" +

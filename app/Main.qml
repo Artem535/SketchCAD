@@ -224,6 +224,40 @@ ApplicationWindow {
         }
     }
     Dialog {
+        id: sketchParametricMirrorDialog
+        objectName: "sketchParametricMirrorDialog"
+        title: qsTr("Параметрическое зеркало")
+        modal: true
+        width: 300
+        standardButtons: Dialog.NoButton
+        contentItem: RowLayout {
+            spacing: 8
+            Button {
+                objectName: "parametricMirrorX"
+                text: qsTr("По X")
+                Layout.fillWidth: true
+                onClicked: {
+                    if (part.add_parametric_mirror(true)) {
+                        sketchParametricMirrorDialog.close()
+                        window.enterPartMode()
+                    }
+                }
+            }
+            Button {
+                objectName: "parametricMirrorY"
+                text: qsTr("По Y")
+                Layout.fillWidth: true
+                onClicked: {
+                    if (part.add_parametric_mirror(false)) {
+                        sketchParametricMirrorDialog.close()
+                        window.enterPartMode()
+                    }
+                }
+            }
+            Button { text: qsTr("Отмена"); onClicked: sketchParametricMirrorDialog.close() }
+        }
+    }
+    Dialog {
         id: sketchParametricDialog
         objectName: "sketchParametricDialog"
         title: qsTr("Параметрический круговой массив")
@@ -1032,6 +1066,13 @@ ApplicationWindow {
                 text: qsTr("Круг")
                 checkable: false
                 onClicked: sketchCircularDialog.open()
+            }
+            RailButton {
+                objectName: "sketchParametricMirror"
+                iconName: "mirror"
+                text: qsTr("Симметр.*")
+                checkable: false
+                onClicked: sketchParametricMirrorDialog.open()
             }
             RailButton {
                 objectName: "sketchParametricPattern"

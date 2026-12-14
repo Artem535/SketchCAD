@@ -21,6 +21,10 @@ struct LinearPattern {
 std::optional<std::vector<EntityId>> pattern_linear(Sketch& sketch,
                                                     const LinearPattern& pattern);
 
+// Mirrors the connected component containing any seed entity across an axis.
+std::optional<std::vector<EntityId>> mirror_component(
+    Sketch& sketch, std::span<const EntityId> seeds, bool mirror_x);
+
 // Translates the connected component containing any seed entity along a grid.
 std::optional<std::vector<EntityId>> pattern_linear_seeded(
     Sketch& sketch, std::span<const EntityId> seeds, int count_x, int count_y,

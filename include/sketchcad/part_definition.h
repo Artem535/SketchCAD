@@ -61,6 +61,13 @@ struct PartSketch {
   bool operator==(const PartSketch&) const = default;
 };
 
+struct PartSketchMirror {
+  FeatureId source = 0;
+  std::vector<EntityId> seeds;
+  bool mirror_x = false;
+  bool operator==(const PartSketchMirror&) const = default;
+};
+
 struct PartSketchPattern {
   FeatureId source = 0;
   std::vector<EntityId> seeds;
@@ -228,7 +235,7 @@ struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
                PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoolean,
-               PartSketchPattern, PartBoxPrimitive,
+               PartSketchPattern, PartSketchMirror, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
                PartScriptBody, PartHelixSweep>
