@@ -55,5 +55,22 @@ TEST(SketchPattern, MirrorAddsGeometryAcrossYAxis) {
   }
   EXPECT_TRUE(has_negative);
 }
+
+TEST(SketchPattern, CircularPatternRotatesSelectedComponent) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({-2, 8}, 4, 2));
+  EntityId seed = 0;
+  for (const auto& [id, entity] : sketch.entities())
+    if (std::holds_alternative<SketchLine>(entity)) {
+      seed = id;
+      break;
+    }
+  ASSERT_TRUE(seed);
+  const auto before = sketch.entities().size();
+  const auto created = pattern_circular(sketch, std::span<const EntityId>(&seed, 1),
+                                        4, {0, 0}, 90.0);
+  ASSERT_TRUE(created);
+  EXPECT_EQ(sketch.entities().size(), before * 4);
+}
 }  // namespace
 }  // namespace sketchcad

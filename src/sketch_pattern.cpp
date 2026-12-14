@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 #include <map>
+#include <set>
 
 namespace sketchcad {
 namespace {
@@ -11,7 +12,129 @@ constexpr int kMaxPatternCount = 1000;
 
 bool finite(double value) { return std::isfinite(value); }
 
+std::vector<EntityId> component_of(const Sketch& sketch,
+                                   std::span<const EntityId> seeds) {
+  std::set<EntityId> entities;
+  std::set<EntityId> points;
+  bool changed = true;
+  for (const EntityId seed : seeds)
+    if (sketch.entity(seed)) entities.insert(seed);
+  while (changed) {
+    changed = false;
+    for (const EntityId id : entities) {
+      const auto entity = sketch.entity(id);
+      if (!entity) continue;
+      std::vector<EntityId> refs;
+      if (const auto* point = std::get_if<SketchPoint>(&*entity)) {
+        refs.push_back(point->id);
+      } else if (const auto* line = std::get_if<SketchLine>(&*entity)) {
+        refs = {line->start, line->end};
+      } else if (const auto* circle = std::get_if<SketchCircle>(&*entity)) {
+        refs = {circle->center};
+      } else if (const auto* arc = std::get_if<SketchArc>(&*entity)) {
+        refs = {arc->center};
+      } else if (const auto* spline = std::get_if<SketchSpline>(&*entity)) {
+        refs = spline->points;
+      }
+      for (const EntityId ref : refs)
+        if (points.insert(ref).second) changed = true;
+    }
+    for (const auto& [id, entity] : sketch.entities()) {
+      if (entities.contains(id)) continue;
+      bool touches = false;
+      if (const auto* line = std::get_if<SketchLine>(&entity))
+        touches = points.contains(line->start) || points.contains(line->end);
+      else if (const auto* circle = std::get_if<SketchCircle>(&entity))
+        touches = points.contains(circle->center);
+      else if (const auto* arc = std::get_if<SketchArc>(&entity))
+        touches = points.contains(arc->center);
+      else if (const auto* spline = std::get_if<SketchSpline>(&entity))
+        for (const EntityId point : spline->points)
+          touches = touches || points.contains(point);
+      if (touches && entities.insert(id).second) changed = true;
+    }
+    if (changed) continue;
+  }
+  for (const EntityId point : points)
+    if (sketch.entity(point)) entities.insert(point);
+  return std::vector<EntityId>(entities.begin(), entities.end());
+}
+
 }  // namespace
+
+std::optional<std::vector<EntityId>> pattern_circular(
+    Sketch& sketch, std::span<const EntityId> seeds, int count,
+    Position center, double step_degrees) {
+  if (count < 2 || count > 500 || !std::isfinite(step_degrees) ||
+      !std::isfinite(center.x) || !std::isfinite(center.y) ||
+      step_degrees == 0)
+    return std::nullopt;
+  const auto component = component_of(sketch, seeds);
+
+  if (component.empty()) return std::nullopt;
+  Sketch candidate = sketch;
+  std::vector<EntityId> created;
+  std::set<EntityId> members(component.begin(), component.end());
+  for (int copy = 1; copy < count; ++copy) {
+    const double angle = step_degrees * copy * std::numbers::pi / 180.0;
+    const double c = std::cos(angle);
+    const double s = std::sin(angle);
+    const auto rotate = [&](Position p) {
+      const double x = p.x - center.x;
+      const double y = p.y - center.y;
+      return Position{center.x + c * x - s * y, center.y + s * x + c * y};
+    };
+    std::map<EntityId, EntityId> points;
+    for (const EntityId id : component) {
+      const auto entity = sketch.entity(id);
+      if (!entity) continue;
+      if (const auto* point = std::get_if<SketchPoint>(&*entity)) {
+        const auto next = candidate.create_point(rotate(point->position),
+                                                 point->construction);
+        if (!next) return std::nullopt;
+        points[id] = *next;
+        created.push_back(*next);
+      }
+    }
+    for (const EntityId id : component) {
+      const auto entity = sketch.entity(id);
+      if (!entity) continue;
+      std::optional<EntityId> next;
+      if (const auto* line = std::get_if<SketchLine>(&*entity)) {
+        const auto start = points.find(line->start);
+        const auto end = points.find(line->end);
+        if (start == points.end() || end == points.end())
+          return std::nullopt;
+        next = candidate.create_line(start->second, end->second,
+                                     line->construction);
+      } else if (const auto* circle = std::get_if<SketchCircle>(&*entity)) {
+        const auto center_id = points.find(circle->center);
+        if (center_id == points.end()) return std::nullopt;
+        next = candidate.create_circle(center_id->second, circle->radius,
+                                       circle->construction);
+      } else if (const auto* arc = std::get_if<SketchArc>(&*entity)) {
+        const auto center_id = points.find(arc->center);
+        if (center_id == points.end()) return std::nullopt;
+        next = candidate.create_arc(center_id->second, arc->radius,
+                                    arc->start_angle + angle, arc->sweep_angle,
+                                    arc->construction);
+      } else if (const auto* spline = std::get_if<SketchSpline>(&*entity)) {
+        std::vector<EntityId> mapped;
+        for (const EntityId point : spline->points) {
+          const auto found = points.find(point);
+          if (found == points.end()) return std::nullopt;
+          mapped.push_back(found->second);
+        }
+        next = candidate.create_spline_from_points(mapped, spline->closed,
+                                                   spline->construction);
+      }
+      if (next) created.push_back(*next);
+    }
+  }
+  if (created.empty()) return std::nullopt;
+  sketch = std::move(candidate);
+  return created;
+}
 
 std::optional<std::vector<EntityId>> mirror_sketch(Sketch& sketch,
                                                    MirrorAxis axis) {

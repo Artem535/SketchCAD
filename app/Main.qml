@@ -224,6 +224,41 @@ ApplicationWindow {
         }
     }
     Dialog {
+        id: sketchCircularDialog
+        objectName: "sketchCircularDialog"
+        title: qsTr("Круговой массив выделенного")
+        modal: true
+        width: 320
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: qsTr("Выделите элемент выреза; повторится весь контур"); color: theme.mutedC }
+            GridLayout {
+                columns: 2
+                Label { text: qsTr("Количество") }
+                TextField { id: circularCount; objectName: "circularCount"; text: "6" }
+                Label { text: qsTr("Шаг, °") }
+                TextField { id: circularStep; objectName: "circularStep"; text: "60" }
+            }
+            CheckBox { id: circularFull; objectName: "circularFull"; text: qsTr("Полный круг (360°)"); checked: true }
+            RowLayout {
+                Button {
+                    objectName: "circularApply"
+                    text: qsTr("Размножить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const count = Number(circularCount.text)
+                        const step = circularFull.checked
+                            ? 360 / count : Number(circularStep.text)
+                        if (sketch.sketch_circular_pattern(count, step))
+                            sketchCircularDialog.close()
+                    }
+                }
+                Button { text: qsTr("Отмена"); onClicked: sketchCircularDialog.close() }
+            }
+        }
+    }
+    Dialog {
         id: sketchMirrorDialog
         objectName: "sketchMirrorDialog"
         title: qsTr("Симметрия эскиза")
@@ -953,6 +988,13 @@ ApplicationWindow {
                 text: qsTr("Массив")
                 checkable: false
                 onClicked: sketchPatternDialog.open()
+            }
+            RailButton {
+                objectName: "sketchCircularPattern"
+                iconName: "arc"
+                text: qsTr("Круг")
+                checkable: false
+                onClicked: sketchCircularDialog.open()
             }
             RailButton {
                 objectName: "sketchMirror"

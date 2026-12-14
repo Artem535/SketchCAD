@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "sketchcad/sketch.h"
@@ -19,6 +20,11 @@ struct LinearPattern {
 // pattern is empty, non-finite or runs out of ids.
 std::optional<std::vector<EntityId>> pattern_linear(Sketch& sketch,
                                                     const LinearPattern& pattern);
+
+// Rotates the connected component containing any seed entity around `center`.
+std::optional<std::vector<EntityId>> pattern_circular(
+    Sketch& sketch, std::span<const EntityId> seeds, int count,
+    Position center, double step_degrees);
 
 enum class MirrorAxis { kX, kY };
 

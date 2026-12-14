@@ -53,6 +53,17 @@ class SketchControllerTest : public QObject {
     return c->dimensions().value(index).toMap();
   }
  private slots:
+  void sketch_mode_circular_pattern_uses_selection() {
+    auto* c = make();
+    line(c);
+    c->set_tool("select");
+    tap(c, 35, 10);
+    QVERIFY(c->has_selection());
+    const auto before = c->document().sketch().entities().size();
+    QVERIFY(c->sketch_circular_pattern(4, 90));
+    QVERIFY(c->document().sketch().entities().size() > before);
+  }
+
   void sketch_mode_text_pattern_and_mirror() {
     auto* c = make();
     line(c);

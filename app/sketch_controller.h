@@ -238,6 +238,7 @@ class SketchController : public QObject {
   Q_INVOKABLE bool delete_selection();
   Q_INVOKABLE bool sketch_pattern(int count_x, double step_x, int count_y,
                                   double step_y);
+  Q_INVOKABLE bool sketch_circular_pattern(int count, double step_degrees);
   Q_INVOKABLE bool sketch_mirror(const QString& axis);
   Q_INVOKABLE bool sketch_text(const QString& text, double height);
   Q_INVOKABLE bool undo();

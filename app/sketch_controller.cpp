@@ -417,6 +417,24 @@ bool SketchController::sketch_pattern(int count_x, double step_x,
   return ok;
 }
 
+bool SketchController::sketch_circular_pattern(int count,
+                                                double step_degrees) {
+  const auto selected = session_.selected();
+  if (selected.empty()) return false;
+  const bool ok = document_.execute("Circular pattern", [&](Sketch& s) {
+    return sketchcad::pattern_circular(s, selected, count, {0, 0},
+                                       step_degrees)
+        .has_value();
+  });
+  if (ok) {
+    session_.cancel();
+    session_.clear_selection();
+  }
+  refresh_scene();
+  emit changed();
+  return ok;
+}
+
 bool SketchController::sketch_mirror(const QString& axis) {
   const auto direction = axis == QStringLiteral("x")
                              ? sketchcad::MirrorAxis::kX
