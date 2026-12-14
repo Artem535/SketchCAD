@@ -70,6 +70,7 @@
 ** xref:body-selection.adoc[Body selection for operations]
 ** xref:part-export.adoc[Export the part to STL and STEP]
 ** xref:part-3mf.adoc[Export the part to 3MF]
+** xref:body-materials.adoc[Body colors and materials for IFS]
 ** xref:workspace-plan.adoc[Workspace, planes and multi-body plan]
 ** xref:professional-cad-roadmap.adoc[Roadmap to professional CAD]
 ** xref:fidget-toy-tools.adoc[Fidget toy toolchain]

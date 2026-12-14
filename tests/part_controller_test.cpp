@@ -1,5 +1,6 @@
 #include "part_controller.h"
 
+#include <QColor>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
@@ -682,6 +683,77 @@ class PartControllerTest : public QObject {
     QVERIFY(part.volume() < before);
     QVERIFY(part.set_layer_visible("decor", true));
     QVERIFY(part.volume() == before || part.volume() > before);
+  }
+
+  void colors_layers_and_uses_them_as_3mf_materials() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]); translate([20,0,0]) cube([10,10,10]);"),
+        2));
+    QVERIFY(part.add_layer("Graphite", "#000000FF"));
+    QVERIFY(part.add_layer("Silver", "#FFFFFFFF"));
+    QVERIFY(part.set_layer_color("Graphite", QColor(27, 31, 36)));
+    QVERIFY(part.set_layer_color("Silver", QColor(232, 230, 227)));
+    const auto rows = part.features();
+    QVERIFY(rows.size() >= 2);
+    QVERIFY(part.set_feature_layer(rows.at(0).toMap().value("id").toString(),
+                                   "Graphite"));
+    QVERIFY(part.set_feature_layer(rows.at(1).toMap().value("id").toString(),
+                                   "Silver"));
+    bool graphite = false;
+    for (const auto& row : part.layers()) {
+      const auto map = row.toMap();
+      if (map.value("name").toString() != QStringLiteral("Graphite")) continue;
+      const QColor color(map.value("color").toString());
+      graphite = color.isValid() && color.red() == 27 && color.green() == 31 &&
+                 color.blue() == 36 && color.alpha() == 255;
+    }
+    QVERIFY(graphite);
+    QTemporaryDir dir;
+    const QString path = dir.filePath("materials.3mf");
+    QVERIFY(part.export_3mf(path));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray bytes = file.readAll();
+    QVERIFY(bytes.contains("name=\"Graphite\" displaycolor=\"#1B1F24FF\""));
+    QVERIFY(bytes.contains("name=\"Silver\" displaycolor=\"#E8E6E3FF\""));
+    QVERIFY(bytes.contains("name=\"Тело из скрипта · №1\""));
+    QVERIFY(bytes.contains("name=\"Тело из скрипта · №2\""));
+    QVERIFY(bytes.contains("pindex=\"0\""));
+    QVERIFY(bytes.contains("pindex=\"1\""));
+    QVERIFY(!part.set_layer_color("missing", QColor(1, 2, 3)));
+    QVERIFY(!part.set_layer_color("Graphite", QColor()));
+    QVERIFY(part.set_layer_color("Graphite", QColor(255, 0, 0)));
+    QVERIFY(sketch.undo());
+    bool restored = false;
+    for (const auto& row : part.layers()) {
+      const auto map = row.toMap();
+      if (map.value("name").toString() != QStringLiteral("Graphite")) continue;
+      const QColor color(map.value("color").toString());
+      restored = color.red() == 27 && color.green() == 31 && color.blue() == 36;
+    }
+    QVERIFY(restored);
+  }
+
+  void exports_a_single_body_with_its_layer_material() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([10,10,10]);"), 0));
+    QVERIFY(part.add_layer("Graphite", "#000000FF"));
+    QVERIFY(part.set_layer_color("Graphite", QColor(27, 31, 36)));
+    const auto rows = part.features();
+    QVERIFY(!rows.isEmpty());
+    QVERIFY(part.set_feature_layer(rows.at(0).toMap().value("id").toString(),
+                                   "Graphite"));
+    QTemporaryDir dir;
+    const QString path = dir.filePath("single-material.3mf");
+    QVERIFY(part.export_3mf(path));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray bytes = file.readAll();
+    QVERIFY(bytes.contains("name=\"Graphite\" displaycolor=\"#1B1F24FF\""));
+    QVERIFY(bytes.contains("pindex=\"0\""));
   }
 
   void exports_an_stl_set_for_multiple_bodies() {

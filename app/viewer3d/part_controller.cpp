@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -700,6 +701,41 @@ bool same_plane(const sketchcad::SketchFrame& frame,
          near(frame.u, plane.x_axis);
 }
 
+std::optional<QColor> parse_layer_color(const std::string& text) {
+  const QString value = QString::fromStdString(text);
+  if ((value.size() != 7 && value.size() != 9) || value.front() != '#')
+    return std::nullopt;
+  bool ok = true;
+  const auto byte = [&](int offset) {
+    bool local = false;
+    const int parsed = value.mid(offset, 2).toInt(&local, 16);
+    ok = ok && local;
+    return parsed;
+  };
+  const int red = byte(1);
+  const int green = byte(3);
+  const int blue = byte(5);
+  const int alpha = value.size() == 9 ? byte(7) : 255;
+  if (!ok) return std::nullopt;
+  return QColor(red, green, blue, alpha);
+}
+
+QString qml_layer_color(const std::string& rgba) {
+  const auto color = parse_layer_color(rgba);
+  if (!color) return QString::fromStdString(rgba);
+  return color->name(QColor::HexArgb);
+}
+
+std::string layer_color_rgba(const QColor& color) {
+  return QStringLiteral("#%1%2%3%4")
+      .arg(color.red(), 2, 16, QLatin1Char('0'))
+      .arg(color.green(), 2, 16, QLatin1Char('0'))
+      .arg(color.blue(), 2, 16, QLatin1Char('0'))
+      .arg(color.alpha(), 2, 16, QLatin1Char('0'))
+      .toUpper()
+      .toStdString();
+}
+
 bool layer_effective_visible(
     const std::vector<sketchcad::PartLayer>& layers, const std::string& name,
     std::set<std::string> seen = {}) {
@@ -733,7 +769,7 @@ QVariantList PartController::layers() const {
       parent = next;
     }
     rows.push_back(QVariantMap{{"name", QString::fromStdString(layer.name)},
-                                {"color", QString::fromStdString(layer.color)},
+                                {"color", qml_layer_color(layer.color)},
                                 {"visible", layer.visible},
                                 {"parent", QString::fromStdString(layer.parent)},
                                 {"depth", depth},
@@ -809,6 +845,36 @@ bool PartController::add_layer(const QString& name, const QString& color,
   if (!document_.set_part(std::move(part), "Add layer")) return false;
   revision_seen_.reset();
   notify_document();
+  return true;
+}
+
+bool PartController::set_layer_color(const QString& name,
+                                     const QColor& color) {
+  if (!document_.part_definition() || name.trimmed().isEmpty() ||
+      !color.isValid()) {
+    error_ = tr("Укажите существующий слой и корректный цвет.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  bool found = false;
+  for (auto& layer : part.layers) {
+    if (layer.name != name.toStdString()) continue;
+    layer.color = layer_color_rgba(color);
+    found = true;
+    break;
+  }
+  if (!found) {
+    error_ = tr("Слой не найден.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Set layer color")) return false;
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
   return true;
 }
 
@@ -2163,24 +2229,68 @@ bool PartController::export_shape(const QString& path, ExportFormat format) {
       ok = sketchcad::write_step(committed_->shape, local.toStdString());
       name = "STEP";
       break;
-    case ExportFormat::kThreeMf:
-      if (bodies_.size() > 1) {
-        std::vector<TopoDS_Shape> shapes;
-        std::vector<std::string> colors;
+    case ExportFormat::kThreeMf: {
+      const auto part = definition();
+      const bool has_layers = !part.layers.empty();
+      const bool multiple = bodies_.size() > 1;
+      if (multiple || has_layers) {
         static const char* palette[] = {
             "#3B82F6FF", "#F5E6C8FF", "#22C55EFF",
             "#F97316FF", "#A855F7FF", "#EF4444FF"};
-        shapes.reserve(bodies_.size());
-        for (std::size_t index = 0; index < bodies_.size(); ++index) {
-          shapes.push_back(bodies_[index].shape);
-          colors.emplace_back(palette[index % std::size(palette)]);
+        std::map<sketchcad::FeatureId, std::string> titles;
+        for (const auto& row : features()) {
+          const auto map = row.toMap();
+          bool parsed_id = false;
+          const auto id =
+              map.value("id").toString().toULongLong(&parsed_id);
+          if (parsed_id)
+            titles.emplace(id, map.value("title").toString().toStdString());
         }
-        ok = sketchcad::write_3mf(shapes, colors, local.toStdString());
+        std::vector<TopoDS_Shape> shapes;
+        std::vector<sketchcad::ThreeMfStyle> styles;
+        shapes.reserve(bodies_.size());
+        styles.reserve(bodies_.size());
+        for (std::size_t index = 0; index < bodies_.size(); ++index) {
+          const std::size_t number = index + 1;
+          sketchcad::ThreeMfStyle style;
+          style.name = "Body " + std::to_string(number);
+          style.material = "Body " + std::to_string(number);
+          sketchcad::FeatureId body_id = 0;
+          if (index < body_feature_ids_.size()) body_id = body_feature_ids_[index];
+          if (const auto title = titles.find(body_id); title != titles.end())
+            style.name = title->second;
+          const std::string* layer_name = nullptr;
+          for (const auto& feature : part.features)
+            if (feature.id == body_id) {
+              layer_name = &feature.layer;
+              break;
+            }
+          const sketchcad::PartLayer* layer = nullptr;
+          if (layer_name)
+            for (const auto& candidate : part.layers)
+              if (candidate.name == *layer_name) {
+                layer = &candidate;
+                break;
+              }
+          if (layer) {
+            style.material = layer->name;
+            if (parse_layer_color(layer->color))
+              style.color = layer->color;
+            else
+              style.color = palette[index % (sizeof(palette) / sizeof(palette[0]))];
+          } else if (multiple || has_layers) {
+            style.color = palette[index % (sizeof(palette) / sizeof(palette[0]))];
+          }
+          shapes.push_back(bodies_[index].shape);
+          styles.push_back(std::move(style));
+        }
+        ok = sketchcad::write_3mf_styles(shapes, styles, local.toStdString());
       } else {
         ok = sketchcad::write_3mf(committed_->shape, local.toStdString());
       }
       name = "3MF";
       break;
+    }
   }
   if (!ok) {
     error_ = tr("Не удалось записать %1: %2").arg(name, local);

@@ -70,7 +70,8 @@ circle, rect; масштаб, flip Y; импорт в выбранный эск�
 == T6. Multi-part и цвет
 
 Реализовано: multi-part 3MF с basematerials (палитра на тела) и
-STL-набор `<stem>-N.stl`. Выбор цвета пользователем — позже.
+STL-набор `<stem>-N.stl`. Выбор цвета пользователем и материалы тел для IFS
+добавлены в #164 (xref:body-materials.adoc[]).
 
 == T7. AI и eval
 

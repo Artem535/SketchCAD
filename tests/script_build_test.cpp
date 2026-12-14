@@ -19,6 +19,7 @@
 #include <numbers>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace sketchcad {
 namespace {
@@ -360,6 +361,46 @@ TEST(ScriptBuild, WritesOneThreeMfObjectPerBody) {
   EXPECT_NE(bytes.find("basematerials"), std::string::npos);
   EXPECT_NE(bytes.find("#3B82F6FF"), std::string::npos);
   EXPECT_NE(bytes.find("pindex=\"1\""), std::string::npos);
+}
+
+TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
+  BRepPrimAPI_MakeBox first(gp_Pnt(0, 0, 0), 10, 10, 10);
+  BRepPrimAPI_MakeBox second(gp_Pnt(20, 0, 0), 10, 10, 10);
+  BRepPrimAPI_MakeBox third(gp_Pnt(40, 0, 0), 10, 10, 10);
+  first.Build();
+  second.Build();
+  third.Build();
+  ASSERT_TRUE(first.IsDone());
+  ASSERT_TRUE(second.IsDone());
+  ASSERT_TRUE(third.IsDone());
+  const auto path = std::filesystem::temp_directory_path() / "sketchcad-styles.3mf";
+  const std::vector<ThreeMfStyle> styles{
+      {"Housing left", "Graphite", "#1B1F24FF"},
+      {"L & R", "Graphite", "#1B1F24FF"},
+      {"Inlay & stars", "Silver", "#E8E6E3FF"},
+  };
+  ASSERT_TRUE(write_3mf_styles({first.Shape(), second.Shape(), third.Shape()}, styles,
+                        path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto count = [&](const std::string& needle) {
+    std::size_t result = 0;
+    for (std::size_t at = bytes.find(needle); at != std::string::npos;
+         at = bytes.find(needle, at + 1))
+      ++result;
+    return result;
+  };
+  EXPECT_EQ(count("<m:base "), std::size_t(2));
+  EXPECT_EQ(count("pindex=\"0\""), std::size_t(2));
+  EXPECT_NE(bytes.find("name=\"Housing left\""), std::string::npos);
+  EXPECT_NE(bytes.find("name=\"L &amp; R\""), std::string::npos);
+  EXPECT_NE(bytes.find("name=\"Inlay &amp; stars\""), std::string::npos);
+  EXPECT_NE(bytes.find("name=\"Graphite\" displaycolor=\"#1B1F24FF\""),
+            std::string::npos);
+  EXPECT_NE(bytes.find("name=\"Silver\" displaycolor=\"#E8E6E3FF\""),
+            std::string::npos);
 }
 }  // namespace
 }  // namespace sketchcad

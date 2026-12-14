@@ -1,3 +1,4 @@
+#include <QColor>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -883,6 +884,94 @@ class PartWorkflowQmlTest : public QObject {
                      .toString()
                      .isEmpty());
     QCOMPARE(part.active_sketch(), fill);
+  }
+
+  void layer_color_swatch_opens_color_dialog() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]); translate([20,0,0]) cube([10,10,10]);"),
+        2));
+    QVERIFY(part.add_layer("Graphite", "#000000FF"));
+    QVERIFY(part.set_layer_color("Graphite", QColor(27, 31, 36)));
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(80);
+    };
+    QTRY_VERIFY(item("layersOpen"));
+    if (auto* flick = item("partToolFlick")) {
+      flick->setProperty("contentY",
+                         std::max(0.0, flick->property("contentHeight").toDouble() -
+                                           flick->height()));
+      QTest::qWait(80);
+    }
+    click("layersOpen");
+    auto* layersDialog = window->findChild<QObject*>("layersDialog");
+    QVERIFY(layersDialog);
+    QTRY_VERIFY(layersDialog->property("visible").toBool());
+    QTRY_VERIFY(item("layerColor_Graphite"));
+    auto* swatch = item("layerColor_Graphite");
+    const QColor before = swatch->property("color").value<QColor>();
+    QVERIFY(before.isValid());
+    QCOMPARE(before.red(), 27);
+    QCOMPARE(before.green(), 31);
+    QCOMPARE(before.blue(), 36);
+    click("layerColor_Graphite");
+    auto* colorDialog = window->findChild<QObject*>("layerColorDialog");
+    QVERIFY(colorDialog);
+    QTRY_VERIFY(colorDialog->property("visible").toBool());
+    colorDialog->setProperty("selectedColor", QColor(255, 0, 0));
+    QVERIFY(QMetaObject::invokeMethod(colorDialog, "accept"));
+    bool updated = false;
+    QTRY_VERIFY(([&] {
+      updated = false;
+      for (const auto& row : part.layers()) {
+        const auto map = row.toMap();
+        if (map.value("name").toString() != QStringLiteral("Graphite")) continue;
+        const QColor color(map.value("color").toString());
+        updated = color.isValid() && color.red() == 255 && color.green() == 0 &&
+                  color.blue() == 0;
+      }
+      return updated;
+    })());
+    QVERIFY(updated);
   }
 
   void parameter_panel_adds_and_removes_values() {

@@ -27,6 +27,7 @@ Rectangle {
     property string aiImagePath: ""
     property string aiImageHint: ""
     property string edgeHint: ""
+    property string layerColorName: ""
     // Arbitrary-plane pick mode: the next tap resolves a planar face.
     property bool pickingPlane: false
     property string planeHint: ""
@@ -42,6 +43,13 @@ Rectangle {
         title: qsTr("Изображение для AI")
         nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)")]
         onAccepted: pane.aiImagePath = selectedFile.toLocalFile()
+    }
+    ColorDialog {
+        id: layerColorDialog
+        objectName: "layerColorDialog"
+        title: qsTr("Цвет слоя")
+        selectedColor: "#1B1F24"
+        onAccepted: part.set_layer_color(pane.layerColorName, selectedColor)
     }
     // Guards: the pane is created before Main.qml assigns `theme` in onLoaded,
     // so raw `theme.x` bindings would throw once and be cancelled.
@@ -1261,14 +1269,21 @@ Rectangle {
     Dialog {
         id: layersDialog
         objectName: "layersDialog"
-        title: qsTr("Слои")
+        title: qsTr("Слои и материалы")
         modal: false
         width: 320
         standardButtons: Dialog.NoButton
         contentItem: ColumnLayout {
             id: layersColumn
             spacing: 6
-            Label { text: qsTr("Слои · видимость и вложенность"); color: pane.mutedC }
+            Label { text: qsTr("Слои и материалы · видимость и вложенность"); color: pane.mutedC }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Цвет и имя слоя задают материал тела в 3MF. Цвет тела берётся со слоя его последней фичи.")
+                color: pane.mutedC
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+            }
             ColumnLayout {
                 id: layersList
                 Layout.fillWidth: true
@@ -1290,10 +1305,20 @@ Rectangle {
                                                                  !modelData.visible)
                             }
                             Rectangle {
-                                width: 14
-                                height: 14
+                                objectName: "layerColor_" + modelData.name
+                                width: 16
+                                height: 16
                                 radius: 3
                                 color: modelData.color
+                                border.color: pane.lineC
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        pane.layerColorName = modelData.name
+                                        layerColorDialog.selectedColor = modelData.color
+                                        layerColorDialog.open()
+                                    }
+                                }
                             }
                             Label {
                                 text: modelData.name

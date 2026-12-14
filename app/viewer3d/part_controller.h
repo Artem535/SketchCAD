@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QObject>
 #include <QPointer>
 #include <QVariant>
@@ -96,6 +97,7 @@ class PartController : public QObject {
                                   const QString& body_b, bool cut);
   Q_INVOKABLE bool add_layer(const QString& name, const QString& color,
                              const QString& parent = QString());
+  Q_INVOKABLE bool set_layer_color(const QString& name, const QColor& color);
   Q_INVOKABLE bool set_layer_visible(const QString& name, bool visible);
   Q_INVOKABLE bool set_layer_parent(const QString& name, const QString& parent);
   Q_INVOKABLE bool set_feature_layer(const QString& id, const QString& layer);

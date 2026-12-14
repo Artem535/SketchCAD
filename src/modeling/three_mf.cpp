@@ -16,8 +16,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -58,12 +60,109 @@ void put32(std::ofstream& file, std::uint32_t value) {
   file.write(reinterpret_cast<const char*>(&value), sizeof(value));
 }
 
+struct MeshData {
+  std::vector<std::array<double, 3>> vertices;
+  std::vector<std::array<int, 3>> triangles;
+};
+
+MeshData mesh_shape(const TopoDS_Shape& shape) {
+  std::vector<std::array<double, 3>> vertices;
+  std::vector<std::array<int, 3>> triangles;
+  BRepMesh_IncrementalMesh mesh(shape, 0.1, false, 0.3, true);
+  if (!mesh.IsDone()) return {};
+  for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More();
+       explorer.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(explorer.Current());
+    TopLoc_Location location;
+    const Handle(Poly_Triangulation)& triangulation =
+        BRep_Tool::Triangulation(face, location);
+    if (triangulation.IsNull()) continue;
+    const gp_Trsf& transform = location.Transformation();
+    const bool reversed = face.Orientation() == TopAbs_REVERSED;
+    const int base = static_cast<int>(vertices.size());
+    for (int index = 1; index <= triangulation->NbNodes(); ++index) {
+      const gp_Pnt point = triangulation->Node(index).Transformed(transform);
+      vertices.push_back({point.X(), point.Y(), point.Z()});
+    }
+    for (int index = 1; index <= triangulation->NbTriangles(); ++index) {
+      int first = 0, second = 0, third = 0;
+      triangulation->Triangle(index).Get(first, second, third);
+      if (reversed) std::swap(second, third);
+      triangles.push_back(
+          {base + first - 1, base + second - 1, base + third - 1});
+    }
+  }
+  return {std::move(vertices), std::move(triangles)};
+}
+
+std::string xml_escape(std::string_view value) {
+  std::string escaped;
+  escaped.reserve(value.size());
+  for (const char c : value) {
+    switch (c) {
+      case '&': escaped += "&amp;"; break;
+      case '<': escaped += "&lt;"; break;
+      case '>': escaped += "&gt;"; break;
+      case '"': escaped += "&quot;"; break;
+      case '\'': escaped += "&apos;"; break;
+      default: escaped += c; break;
+    }
+  }
+  return escaped;
+}
+
 std::string model_xml(const std::vector<TopoDS_Shape>& shapes,
-                      const std::vector<std::string>& colors) {
+                      const std::vector<ThreeMfStyle>& styles) {
+  struct Object {
+    MeshData mesh;
+    std::string name;
+    std::string material;
+    std::string color;
+  };
+  std::vector<Object> objects;
+  for (std::size_t index = 0; index < shapes.size(); ++index) {
+    if (shapes[index].IsNull()) continue;
+    MeshData mesh = mesh_shape(shapes[index]);
+    if (mesh.triangles.empty()) continue;
+    Object object;
+    object.mesh = std::move(mesh);
+    const std::size_t number = objects.size() + 1;
+    if (index < styles.size()) {
+      object.name = styles[index].name;
+      object.material = styles[index].material;
+      object.color = styles[index].color;
+    }
+    if (object.name.empty()) object.name = "Body " + std::to_string(number);
+    if (object.material.empty())
+      object.material = "Body " + std::to_string(number);
+    objects.push_back(std::move(object));
+  }
+  if (objects.empty()) return {};
+
+  struct Material {
+    std::string name;
+    std::string color;
+  };
+  std::vector<Material> materials;
+  std::map<std::pair<std::string, std::string>, std::size_t> material_ids;
+  std::vector<std::size_t> object_materials(objects.size());
+  std::vector<bool> has_material(objects.size(), false);
+  for (std::size_t index = 0; index < objects.size(); ++index) {
+    if (objects[index].color.empty()) continue;
+    const auto key = std::make_pair(objects[index].material, objects[index].color);
+    auto found = material_ids.find(key);
+    if (found == material_ids.end()) {
+      found = material_ids.emplace(key, materials.size()).first;
+      materials.push_back({key.first, key.second});
+    }
+    object_materials[index] = found->second;
+    has_material[index] = true;
+  }
+  const bool colored = !materials.empty();
+
   std::ostringstream xml;
   xml.imbue(std::locale::classic());
   xml << std::fixed << std::setprecision(6);
-  const bool colored = !colors.empty();
   xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
          "<model unit=\"millimeter\" xml:lang=\"en-US\" "
          "xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"";
@@ -72,61 +171,30 @@ std::string model_xml(const std::vector<TopoDS_Shape>& shapes,
   xml << ">\n <resources>\n";
   if (colored) {
     xml << "  <m:basematerials id=\"100\">\n";
-    for (std::size_t index = 0; index < colors.size(); ++index)
-      xml << "   <m:base name=\"Body " << (index + 1)
-          << "\" displaycolor=\"" << colors[index] << "\"/>\n";
+    for (const auto& material : materials)
+      xml << "   <m:base name=\"" << xml_escape(material.name)
+          << "\" displaycolor=\"" << material.color << "\"/>\n";
     xml << "  </m:basematerials>\n";
   }
-  int objects = 0;
-  for (const auto& shape : shapes) {
-    if (shape.IsNull()) continue;
-    BRepMesh_IncrementalMesh mesh(shape, 0.1, false, 0.3, true);
-    if (!mesh.IsDone()) continue;
-    std::vector<std::array<double, 3>> vertices;
-    std::vector<std::array<int, 3>> triangles;
-    for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More();
-         explorer.Next()) {
-      const TopoDS_Face& face = TopoDS::Face(explorer.Current());
-      TopLoc_Location location;
-      const Handle(Poly_Triangulation)& triangulation =
-          BRep_Tool::Triangulation(face, location);
-      if (triangulation.IsNull()) continue;
-      const gp_Trsf& transform = location.Transformation();
-      const bool reversed = face.Orientation() == TopAbs_REVERSED;
-      const int base = static_cast<int>(vertices.size());
-      for (int index = 1; index <= triangulation->NbNodes(); ++index) {
-        const gp_Pnt point = triangulation->Node(index).Transformed(transform);
-        vertices.push_back({point.X(), point.Y(), point.Z()});
-      }
-      for (int index = 1; index <= triangulation->NbTriangles(); ++index) {
-        int first = 0, second = 0, third = 0;
-        triangulation->Triangle(index).Get(first, second, third);
-        if (reversed) std::swap(second, third);
-        triangles.push_back(
-            {base + first - 1, base + second - 1, base + third - 1});
-      }
-    }
-    if (triangles.empty()) continue;
-    ++objects;
-    xml << "  <object id=\"" << objects << "\" type=\"model\"";
-    if (colored)
-      xml << " pid=\"100\" pindex=\"" << ((objects - 1) % colors.size())
-          << "\"";
-    xml << ">\n   <mesh>\n"
-           "    <vertices>\n";
-    for (const auto& vertex : vertices)
+  for (std::size_t index = 0; index < objects.size(); ++index) {
+    const Object& object = objects[index];
+    xml << "  <object id=\"" << (index + 1) << "\" type=\"model\" name=\""
+        << xml_escape(object.name) << "\"";
+    if (has_material[index])
+      xml << " pid=\"100\" pindex=\"" << object_materials[index] << "\"";
+    xml << ">\n   <mesh>\n    <vertices>\n";
+    for (const auto& vertex : object.mesh.vertices)
       xml << "     <vertex x=\"" << vertex[0] << "\" y=\"" << vertex[1]
           << "\" z=\"" << vertex[2] << "\"/>\n";
     xml << "    </vertices>\n    <triangles>\n";
-    for (const auto& triangle : triangles)
+    for (const auto& triangle : object.mesh.triangles)
       xml << "     <triangle v1=\"" << triangle[0] << "\" v2=\""
           << triangle[1] << "\" v3=\"" << triangle[2] << "\"/>\n";
     xml << "    </triangles>\n   </mesh>\n  </object>\n";
   }
-  if (objects == 0) return {};
   xml << " </resources>\n <build>\n";
-  for (int id = 1; id <= objects; ++id)
-    xml << "  <item objectid=\"" << id << "\"/>\n";
+  for (std::size_t index = 0; index < objects.size(); ++index)
+    xml << "  <item objectid=\"" << (index + 1) << "\"/>\n";
   xml << " </build>\n</model>\n";
   return xml.str();
 }
@@ -229,14 +297,14 @@ bool write_3mf(const TopoDS_Shape& shape, const std::string& path) {
 
 bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
                const std::string& path) {
-  return write_3mf(shapes, {}, path);
+  return write_3mf_styles(shapes, std::vector<ThreeMfStyle>{}, path);
 }
 
-bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
-               const std::vector<std::string>& colors,
+bool write_3mf_styles(const std::vector<TopoDS_Shape>& shapes,
+                 const std::vector<ThreeMfStyle>& styles,
                const std::string& path) {
   if (shapes.empty() || path.empty()) return false;
-  const std::string model = model_xml(shapes, colors);
+  const std::string model = model_xml(shapes, styles);
   if (model.empty()) return false;
   std::vector<ZipEntry> entries{
       {"[Content_Types].xml", kContentTypes},
@@ -244,6 +312,20 @@ bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
       {"3D/3dmodel.model", model},
   };
   return write_archive(path, entries);
+}
+
+bool write_3mf(const std::vector<TopoDS_Shape>& shapes,
+               const std::vector<std::string>& colors,
+               const std::string& path) {
+  if (shapes.empty() || path.empty()) return false;
+  std::vector<ThreeMfStyle> styles(shapes.size());
+  for (std::size_t index = 0; index < shapes.size(); ++index) {
+    styles[index].name = "Body " + std::to_string(index + 1);
+    styles[index].material = "Body " + std::to_string(index + 1);
+    if (!colors.empty())
+      styles[index].color = colors[index % colors.size()];
+  }
+  return write_3mf_styles(shapes, styles, path);
 }
 
 }  // namespace sketchcad
