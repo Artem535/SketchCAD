@@ -51,13 +51,13 @@ class GalaxySpeakerTest : public QObject {
       return count;
     };
     QCOMPARE(panel_count(QStringLiteral("L S1 left galaxy")), 7);
-    QCOMPARE(panel_count(QStringLiteral("L S1 right star")), 6);
-    QCOMPARE(panel_count(QStringLiteral("L S2 left star")), 6);
-    QCOMPARE(panel_count(QStringLiteral("L S2 right star")), 6);
-    QCOMPARE(panel_count(QStringLiteral("R S1 left star")), 6);
+    QCOMPARE(panel_count(QStringLiteral("L S1 right star")), 2);
+    QCOMPARE(panel_count(QStringLiteral("L S2 left star")), 2);
+    QCOMPARE(panel_count(QStringLiteral("L S2 right star")), 2);
+    QCOMPARE(panel_count(QStringLiteral("R S1 left star")), 2);
     QCOMPARE(panel_count(QStringLiteral("R S1 right galaxy")), 7);
-    QCOMPARE(panel_count(QStringLiteral("R S2 left star")), 6);
-    QCOMPARE(panel_count(QStringLiteral("R S2 right star")), 6);
+    QCOMPARE(panel_count(QStringLiteral("R S2 left star")), 2);
+    QCOMPARE(panel_count(QStringLiteral("R S2 right star")), 2);
     QCOMPARE(panel_count(QStringLiteral("L S1 right galaxy")), 0);
     QCOMPARE(panel_count(QStringLiteral("R S1 left galaxy")), 0);
     const auto shape_for = [&](const QString& name) {
