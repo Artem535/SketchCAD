@@ -135,6 +135,16 @@ bool CadView::pick_face(double x, double y) {
   return true;
 }
 
+bool CadView::pick_assembly_reference(double x, double y, int mode) {
+  if (!std::isfinite(x) || !std::isfinite(y) || mode < 0 || mode > 3)
+    return false;
+  Command command_value{CommandKind::kPickAssemblyReference, x, y};
+  command_value.reference_mode = mode;
+  commands_.push_back(command_value);
+  update();
+  return true;
+}
+
 bool CadView::pick_edge_at_reference(const QVariantList& reference) {
   if (reference.size() != 6) return false;
   sketchcad::EdgeReference values;
@@ -184,6 +194,29 @@ void CadView::report_face_pick(
   emit face_picked(QVariantList{(*plane)[0], (*plane)[1], (*plane)[2],
                                 (*plane)[3], (*plane)[4], (*plane)[5],
                                 (*plane)[6], (*plane)[7], (*plane)[8]});
+}
+
+void CadView::report_assembly_reference_pick(
+    bool detected, std::optional<CadReferencePick> reference) {
+  if (!detected) {
+    emit assembly_reference_pick_missed();
+    return;
+  }
+  if (!reference) {
+    emit assembly_reference_pick_unsupported();
+    return;
+  }
+  QString kind;
+  switch (reference->kind) {
+    case 0: kind = QStringLiteral("point"); break;
+    case 1: kind = QStringLiteral("axis"); break;
+    case 2: kind = QStringLiteral("plane"); break;
+    default: kind = QString();
+  }
+  emit assembly_reference_picked(
+      QVariantList{kind, reference->point[0], reference->point[1],
+                   reference->point[2], reference->direction[0],
+                   reference->direction[1], reference->direction[2]});
 }
 
 void CadView::report_render(const QString& error) {

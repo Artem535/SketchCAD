@@ -16,12 +16,19 @@
 #include <Aspect_DisplayConnection.hxx>
 #include <Aspect_GridParams.hxx>
 #include <Aspect_NeutralWindow.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <Geom_CylindricalSurface.hxx>
 #include <Geom_Plane.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Vec.hxx>
 #include <BRep_Tool.hxx>
 #include <Graphic3d_CView.hxx>
 #include <gp_Ax3.hxx>
@@ -181,6 +188,11 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
             pick_face_at(std::lround(cmd.x * dpr_),
                          std::lround(cmd.y * dpr_));
             break;
+          case K::kPickAssemblyReference:
+            pick_assembly_reference_at(std::lround(cmd.x * dpr_),
+                                       std::lround(cmd.y * dpr_),
+                                       cmd.reference_mode);
+            break;
           case K::kPickReference: {
             const auto edge = sketchcad::resolve_straight_edge(shape_, cmd.reference);
             if (!edge) {
@@ -224,6 +236,16 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
                                                                 plane);
                                     },
                                     Qt::QueuedConnection);
+        } else if (assembly_reference_pending_) {
+          assembly_reference_pending_ = false;
+          const auto reference = assembly_reference_;
+          QMetaObject::invokeMethod(
+              QCoreApplication::instance(),
+              [owner, detected, reference] {
+                if (owner)
+                  owner->report_assembly_reference_pick(detected, reference);
+              },
+              Qt::QueuedConnection);
         } else {
           const auto reference = pick_reference_;
           QMetaObject::invokeMethod(QCoreApplication::instance(),
@@ -257,6 +279,91 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
     pick_at(x, y);
     face_picking_ = false;
     context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+    context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
+  }
+
+  std::optional<CadReferencePick> reference_from_shape(
+      const TopoDS_Shape& detected, int mode, int x, int y) {
+    if (detected.ShapeType() == TopAbs_VERTEX &&
+        (mode == 0 || mode == 3)) {
+      const gp_Pnt point = BRep_Tool::Pnt(TopoDS::Vertex(detected));
+      return CadReferencePick{0, {point.X(), point.Y(), point.Z()},
+                              {0, 0, 0}};
+    }
+    if (detected.ShapeType() == TopAbs_FACE) {
+      const TopoDS_Face face = TopoDS::Face(detected);
+      if (mode == 2 || mode == 3) {
+        const auto plane = face_plane(face, x, y);
+        if (plane)
+          return CadReferencePick{
+              2, {(*plane)[0], (*plane)[1], (*plane)[2]},
+              {(*plane)[3], (*plane)[4], (*plane)[5]}};
+      }
+      if (mode == 1) {
+        TopLoc_Location location;
+        const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+        const Handle(Geom_CylindricalSurface) cylinder =
+            Handle(Geom_CylindricalSurface)::DownCast(surface);
+        if (cylinder.IsNull()) return std::nullopt;
+        const gp_Cylinder geometry = cylinder->Cylinder();
+        gp_Pnt point = geometry.Location();
+        gp_Dir direction = geometry.Axis().Direction();
+        const gp_Trsf transform = location.Transformation();
+        point.Transform(transform);
+        direction.Transform(transform);
+        return CadReferencePick{1, {point.X(), point.Y(), point.Z()},
+                                {direction.X(), direction.Y(),
+                                 direction.Z()}};
+      }
+    }
+    if (detected.ShapeType() == TopAbs_EDGE && mode == 1) {
+      BRepAdaptor_Curve curve(TopoDS::Edge(detected));
+      if (curve.GetType() != GeomAbs_Line) return std::nullopt;
+      const gp_Pnt first = curve.Value(curve.FirstParameter());
+      const gp_Pnt last = curve.Value(curve.LastParameter());
+      gp_Vec direction(last.X() - first.X(), last.Y() - first.Y(),
+                       last.Z() - first.Z());
+      if (direction.Magnitude() <= 1e-12) return std::nullopt;
+      direction.Normalize();
+      return CadReferencePick{
+          1,
+          {(first.X() + last.X()) / 2.0, (first.Y() + last.Y()) / 2.0,
+           (first.Z() + last.Z()) / 2.0},
+          {direction.X(), direction.Y(), direction.Z()}};
+    }
+    return std::nullopt;
+  }
+
+  void pick_assembly_reference_at(int x, int y, int mode) {
+    pick_detected_ = false;
+    assembly_reference_.reset();
+    assembly_reference_pending_ = true;
+    assembly_reference_picking_ = true;
+    assembly_reference_mode_ = mode;
+    if (shape_.IsNull()) {
+      pick_ready_ = true;
+      assembly_reference_picking_ = false;
+      return;
+    }
+    context_->Deactivate(object_, 0);
+    context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
+    context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+    context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_VERTEX));
+    if (mode == 0) {
+      context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_VERTEX));
+    } else if (mode == 1) {
+      context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+      context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
+    } else if (mode == 2) {
+      context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+    } else {
+      context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+      context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_VERTEX));
+    }
+    pick_at(x, y);
+    assembly_reference_picking_ = false;
+    context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
+    context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_VERTEX));
     context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
   }
 
@@ -309,6 +416,9 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       if (face_picking_) {
         if (detected.ShapeType() == TopAbs_FACE)
           pick_plane_ = face_plane(TopoDS::Face(detected), x, y);
+      } else if (assembly_reference_picking_) {
+        assembly_reference_ = reference_from_shape(
+            detected, assembly_reference_mode_, x, y);
       } else if (detected.ShapeType() == TopAbs_EDGE) {
         pick_reference_ = sketchcad::describe_straight_edge(shape_, detected);
       }
@@ -428,8 +538,12 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   bool pick_detected_ = false;
   bool pick_face_pending_ = false;
   bool face_picking_ = false;
+  bool assembly_reference_pending_ = false;
+  bool assembly_reference_picking_ = false;
+  int assembly_reference_mode_ = 0;
   std::optional<sketchcad::EdgeReference> pick_reference_;
   std::optional<std::array<double, 9>> pick_plane_;
+  std::optional<CadReferencePick> assembly_reference_;
 };
 
 QQuickFramebufferObject::Renderer* CadView::createRenderer() const {

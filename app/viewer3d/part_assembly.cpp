@@ -2,6 +2,11 @@
 
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include <QFileInfo>
 #include <QUrl>
@@ -9,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -127,6 +133,33 @@ bool constraint_uses_axes(sketchcad::AssemblyConstraintKind kind) {
          kind == sketchcad::AssemblyConstraintKind::kParallel ||
          kind == sketchcad::AssemblyConstraintKind::kPerpendicular ||
          kind == sketchcad::AssemblyConstraintKind::kAngle;
+}
+
+std::optional<gp_Trsf> inverse_assembly_transform(
+    const std::array<double, 6>& bounds,
+    const std::array<double, 3>& translation,
+    const std::array<double, 3>& rotation) {
+  for (const double value : bounds)
+    if (!std::isfinite(value)) return std::nullopt;
+  for (const double value : translation)
+    if (!std::isfinite(value)) return std::nullopt;
+  for (const double value : rotation)
+    if (!std::isfinite(value)) return std::nullopt;
+  const gp_Pnt center((bounds[0] + bounds[3]) / 2.0,
+                      (bounds[1] + bounds[4]) / 2.0,
+                      (bounds[2] + bounds[5]) / 2.0);
+  constexpr double kRadians = std::numbers::pi_v<double> / 180.0;
+  gp_Trsf rotate_x;
+  gp_Trsf rotate_y;
+  gp_Trsf rotate_z;
+  rotate_x.SetRotation(gp_Ax1(center, gp_Dir(1, 0, 0)), rotation[0] * kRadians);
+  rotate_y.SetRotation(gp_Ax1(center, gp_Dir(0, 1, 0)), rotation[1] * kRadians);
+  rotate_z.SetRotation(gp_Ax1(center, gp_Dir(0, 0, 1)), rotation[2] * kRadians);
+  const gp_Trsf rotation_transform = rotate_z * rotate_y * rotate_x;
+  gp_Trsf translation_transform;
+  translation_transform.SetTranslation(
+      gp_Vec(translation[0], translation[1], translation[2]));
+  return (translation_transform * rotation_transform).Inverted();
 }
 
 std::optional<sketchcad::AssemblyReference> parse_assembly_reference(
@@ -881,6 +914,62 @@ bool PartController::add_assembly_reference_constraint(
 }
 
 
+QVariantList PartController::localize_assembly_reference(
+    const QString& component, const QVariantList& world_reference) {
+  if (!assembly_mode_ || !document_.part_definition()) return {};
+  const auto key = parse_assembly_key(component);
+  const auto parsed = parse_assembly_reference(world_reference);
+  if (!key || key->mesh || !parsed) return {};
+  const auto body_count = std::min(bodies_.size(), body_feature_ids_.size());
+  for (std::size_t index = 0; index < body_count; ++index) {
+    if (body_feature_ids_[index] != key->id) continue;
+    std::array<double, 3> translation{0, 0, 0};
+    std::array<double, 3> rotation{0, 0, 0};
+    const auto part = definition();
+    for (const auto& placement : part.assembly.bodies)
+      if (placement.body == key->id) {
+        translation = placement.translation;
+        rotation = placement.rotation;
+        break;
+      }
+    const auto inverse = inverse_assembly_transform(
+        bodies_[index].bounds, translation, rotation);
+    if (!inverse) return {};
+    gp_Pnt point(parsed->point[0], parsed->point[1], parsed->point[2]);
+    gp_Vec direction(parsed->direction[0], parsed->direction[1],
+                     parsed->direction[2]);
+    point.Transform(*inverse);
+    direction.Transform(*inverse);
+    if (parsed->kind != sketchcad::AssemblyReferenceKind::kPoint &&
+        direction.Magnitude() > 1e-12)
+      direction.Normalize();
+    constexpr double kBoundsMargin = 1e-3;
+    if (point.X() < bodies_[index].bounds[0] - kBoundsMargin ||
+        point.X() > bodies_[index].bounds[3] + kBoundsMargin ||
+        point.Y() < bodies_[index].bounds[1] - kBoundsMargin ||
+        point.Y() > bodies_[index].bounds[4] + kBoundsMargin ||
+        point.Z() < bodies_[index].bounds[2] - kBoundsMargin ||
+        point.Z() > bodies_[index].bounds[5] + kBoundsMargin)
+      return {};
+    sketchcad::AssemblyReference local_reference = *parsed;
+    local_reference.point = {point.X(), point.Y(), point.Z()};
+    local_reference.direction = {direction.X(), direction.Y(), direction.Z()};
+    if (!sketchcad::assembly_reference_matches_shape(
+            bodies_[index].shape, local_reference, 1e-3))
+      return {};
+    return QVariantList{QString::fromLatin1(
+                            parsed->kind == sketchcad::AssemblyReferenceKind::kPoint
+                                ? "point"
+                                : parsed->kind == sketchcad::AssemblyReferenceKind::kAxis
+                                      ? "axis"
+                                      : "plane"),
+                        point.X(), point.Y(), point.Z(), direction.X(),
+                        direction.Y(), direction.Z()};
+  }
+  return {};
+}
+
+
 bool PartController::remove_assembly_constraint(const QString& id) {
   if (!assembly_mode_ || !document_.part_definition()) return false;
   bool ok = false;
@@ -1023,6 +1112,28 @@ void PartController::update_assembly_geometry() {
       assembly_conflicts_.push_back(
           tr("%1 ↔ %2 · AABB (STL)").arg(first.name, second.name));
     }
+  }
+  for (const auto& constraint : part->assembly.constraints) {
+    if (constraint.first_reference.kind ==
+        sketchcad::AssemblyReferenceKind::kNone)
+      continue;
+    const auto has_geometry = [&](const sketchcad::AssemblyComponentRef& ref,
+                                  const sketchcad::AssemblyReference& reference) {
+      if (ref.mesh) return false;
+      const auto body_count = std::min(bodies_.size(), body_feature_ids_.size());
+      for (std::size_t index = 0; index < body_count; ++index)
+        if (body_feature_ids_[index] == ref.id)
+          return sketchcad::assembly_reference_matches_shape(
+              bodies_[index].shape, reference, 1e-3);
+      return false;
+    };
+    if (!has_geometry(constraint.first, constraint.first_reference) ||
+        !has_geometry(constraint.second, constraint.second_reference))
+      append_message(tr("Геометрическая ссылка потеряна: %1 ↔ %2")
+                         .arg(display_name(constraint.first.mesh,
+                                           constraint.first.id),
+                              display_name(constraint.second.mesh,
+                                           constraint.second.id)));
   }
   update_assembly_diagnosis();
 }

@@ -209,6 +209,93 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(!part.assembly_mode());
   }
 
+  void assembly_reference_pickers_build_a_constraint() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(60);
+    };
+    click("mode_assembly");
+    QTRY_VERIFY(window->property("assemblyMode").toBool());
+    QTRY_VERIFY(item("assemblyConstraintsButton"));
+    click("assemblyConstraintsButton");
+    auto* dialog = window->findChild<QObject*>("assemblyConstraintsDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto* loader = window->findChild<QObject*>("assemblyPane");
+    QVERIFY(loader);
+    auto* assembly = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(assembly);
+    item("assemblyConstraintKind")->setProperty("currentIndex", 1);
+    QTRY_VERIFY(item("assemblyReferenceFirstPick")->isVisible());
+    QVERIFY(item("assemblyReferenceSecondPick")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("assemblyReferenceFirstPick"),
+                                      "clicked"));
+    QTRY_VERIFY(assembly->property("referencePicking").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    const QVariantList first_world{
+        QStringLiteral("point"), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    QVERIFY(QMetaObject::invokeMethod(
+        assembly, "referencePicked",
+        Q_ARG(QVariant, QVariant::fromValue(first_world))));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(!assembly->property("referenceFirst").isNull());
+    QVERIFY(QMetaObject::invokeMethod(item("assemblyReferenceSecondPick"),
+                                      "clicked"));
+    QTRY_VERIFY(assembly->property("referencePicking").toBool());
+    const QVariantList second_world{
+        QStringLiteral("point"), 20.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    QVERIFY(QMetaObject::invokeMethod(
+        assembly, "referencePicked",
+        Q_ARG(QVariant, QVariant::fromValue(second_world))));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(!assembly->property("referenceSecond").isNull());
+    click("assemblyConstraintAdd");
+    QTRY_COMPARE(part.assembly_constraints().size(), 1);
+    QVERIFY(part.assembly_constraints().front().toMap().value("text").toString()
+                .contains(QStringLiteral("Совпадение точек")));
+    QVERIFY(assembly->property("referenceFirst").isNull());
+  }
+
   void main_shell_preview_cancel_confirm_and_history() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

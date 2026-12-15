@@ -1,5 +1,6 @@
 #include "sketchcad/assembly_geometry.h"
 #include "sketchcad/assembly_interference.h"
+#include "sketchcad/part_definition.h"
 
 #include <gtest/gtest.h>
 
@@ -78,6 +79,47 @@ TEST(AssemblyGeometry, SplitsAnStlIntoConnectedShells) {
   EXPECT_FALSE(imported.shells[1].shape.IsNull());
   std::error_code ignored;
   std::filesystem::remove(path, ignored);
+}
+
+TEST(AssemblyGeometry, MatchesSelectableReferenceGeometry) {
+  const TopoDS_Shape block = number_block();
+  AssemblyReference point;
+  point.kind = AssemblyReferenceKind::kPoint;
+  point.point = {0, 0, 0};
+  EXPECT_TRUE(assembly_reference_matches_shape(block, point));
+  point.point = {1, 1, 1};
+  EXPECT_FALSE(assembly_reference_matches_shape(block, point));
+
+  AssemblyReference plane;
+  plane.kind = AssemblyReferenceKind::kPlane;
+  plane.point = {0, 0, 0};
+  plane.direction = {1, 0, 0};
+  EXPECT_TRUE(assembly_reference_matches_shape(block, plane));
+  plane.point = {5, 10, 15};
+  EXPECT_FALSE(assembly_reference_matches_shape(block, plane));
+
+  AssemblyReference axis;
+  axis.kind = AssemblyReferenceKind::kAxis;
+  axis.point = {0, 0, 0};
+  axis.direction = {1, 0, 0};
+  EXPECT_TRUE(assembly_reference_matches_shape(block, axis));
+  axis.point = {5, 5, 0};
+  EXPECT_FALSE(assembly_reference_matches_shape(block, axis));
+
+  const auto parsed = parse_script("cylinder(h=10, d=10);");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto built = build_script_model(std::get<ScriptProgram>(parsed));
+  ASSERT_TRUE(std::holds_alternative<ScriptBuild>(built));
+  ASSERT_FALSE(std::get<ScriptBuild>(built).solids.empty());
+  AssemblyReference cylinder_axis;
+  cylinder_axis.kind = AssemblyReferenceKind::kAxis;
+  cylinder_axis.point = {0, 0, 5};
+  cylinder_axis.direction = {0, 0, 1};
+  EXPECT_TRUE(assembly_reference_matches_shape(
+      std::get<ScriptBuild>(built).solids.front(), cylinder_axis));
+  cylinder_axis.point = {1, 0, 5};
+  EXPECT_FALSE(assembly_reference_matches_shape(
+      std::get<ScriptBuild>(built).solids.front(), cylinder_axis));
 }
 
 TEST(AssemblyGeometry, ExactInterferenceReportsCommonVolume) {

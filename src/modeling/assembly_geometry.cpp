@@ -1,17 +1,32 @@
 #include "sketchcad/assembly_geometry.h"
 
+#include "sketchcad/part_definition.h"
+
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeShapeOnMesh.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <Bnd_Box.hxx>
+#include <BRep_Tool.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <Geom_Plane.hxx>
 #include <Poly_Triangle.hxx>
 #include <Poly_Triangulation.hxx>
 #include <RWStl.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
+#include <TopAbs.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 
 #include <algorithm>
 #include <array>
@@ -138,6 +153,79 @@ std::optional<std::array<double, 6>> shape_bounds(const TopoDS_Shape& shape) {
   for (const double value : bounds)
     if (!std::isfinite(value)) return std::nullopt;
   return bounds;
+}
+
+bool assembly_reference_matches_shape(const TopoDS_Shape& body,
+                                      const AssemblyReference& reference,
+                                      double tolerance) {
+  if (body.IsNull() || !std::isfinite(tolerance) || tolerance < 0 ||
+      reference.kind == AssemblyReferenceKind::kNone)
+    return false;
+  const gp_Pnt point(reference.point[0], reference.point[1],
+                     reference.point[2]);
+  if (reference.kind == AssemblyReferenceKind::kPoint) {
+    for (TopExp_Explorer it(body, TopAbs_VERTEX); it.More(); it.Next())
+      if (point.Distance(BRep_Tool::Pnt(TopoDS::Vertex(it.Current()))) <=
+          tolerance)
+        return true;
+    return false;
+  }
+  const gp_Vec raw_direction(reference.direction[0], reference.direction[1],
+                             reference.direction[2]);
+  if (raw_direction.Magnitude() <= 1e-12) return false;
+  const gp_Dir direction(raw_direction);
+  const auto parallel = [&](const gp_Dir& other) {
+    return std::abs(direction.Dot(other)) >= 1.0 - 1e-6;
+  };
+  if (reference.kind == AssemblyReferenceKind::kPlane) {
+    for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face face = TopoDS::Face(it.Current());
+      TopLoc_Location location;
+      const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+      const Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast(surface);
+      if (plane.IsNull()) continue;
+      gp_Pln geometry = plane->Pln().Transformed(location.Transformation());
+      if (!parallel(geometry.Axis().Direction())) continue;
+      if (std::abs(gp_Vec(geometry.Location(), point).Dot(
+              gp_Vec(geometry.Axis().Direction()))) <= tolerance)
+        return true;
+    }
+    return false;
+  }
+  for (TopExp_Explorer it(body, TopAbs_EDGE); it.More(); it.Next()) {
+    BRepAdaptor_Curve curve(TopoDS::Edge(it.Current()));
+    if (curve.GetType() != GeomAbs_Line) continue;
+    const gp_Pnt first = curve.Value(curve.FirstParameter());
+    const gp_Pnt last = curve.Value(curve.LastParameter());
+    const gp_Vec edge_direction(last.X() - first.X(), last.Y() - first.Y(),
+                                last.Z() - first.Z());
+    if (edge_direction.Magnitude() <= 1e-12) continue;
+    if (!parallel(gp_Dir(edge_direction))) continue;
+    const gp_Vec offset(first, point);
+    const double distance =
+        gp_Vec(offset.Crossed(gp_Dir(edge_direction))).Magnitude();
+    if (distance <= tolerance) return true;
+  }
+  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face face = TopoDS::Face(it.Current());
+    TopLoc_Location location;
+    const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+    const Handle(Geom_CylindricalSurface) cylinder =
+        Handle(Geom_CylindricalSurface)::DownCast(surface);
+    if (cylinder.IsNull()) continue;
+    const gp_Cylinder geometry = cylinder->Cylinder();
+    gp_Dir axis_direction = geometry.Axis().Direction();
+    gp_Pnt axis_point = geometry.Location();
+    const gp_Trsf transform = location.Transformation();
+    axis_direction.Transform(transform);
+    axis_point.Transform(transform);
+    if (!parallel(axis_direction)) continue;
+    const gp_Vec offset(axis_point, point);
+    const double distance =
+        gp_Vec(offset.Crossed(gp_Dir(axis_direction))).Magnitude();
+    if (distance <= tolerance) return true;
+  }
+  return false;
 }
 
 std::optional<TopoDS_Shape> place_assembly_shape(

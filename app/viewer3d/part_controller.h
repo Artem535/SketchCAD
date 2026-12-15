@@ -187,6 +187,10 @@ class PartController : public QObject {
       const QString& kind, const QString& first, const QString& second,
       const QVariantList& first_reference,
       const QVariantList& second_reference);
+  // Converts a world-space CadView reference [kind,px,py,pz,dx,dy,dz] into
+  // the selected body's local coordinates. Empty on invalid/mesh/outside pick.
+  Q_INVOKABLE QVariantList localize_assembly_reference(
+      const QString& component, const QVariantList& world_reference);
   Q_INVOKABLE bool remove_assembly_constraint(const QString& id);
   Q_INVOKABLE bool confirm();
   Q_INVOKABLE void cancel();

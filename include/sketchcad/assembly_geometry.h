@@ -30,6 +30,15 @@ StlImportResult read_stl_shells(const std::string& path);
 
 std::optional<std::array<double, 6>> shape_bounds(const TopoDS_Shape& shape);
 
+struct AssemblyReference;
+
+// True when `reference` (in the body's original local coordinates) describes an
+// existing vertex, straight edge or cylindrical axis, or planar face of the
+// B-Rep body within `tolerance` millimetres.
+bool assembly_reference_matches_shape(const TopoDS_Shape& body,
+                                      const AssemblyReference& reference,
+                                      double tolerance = 1e-3);
+
 // Rigid placement used by the assembly workspace. The shape rotates about the
 // centre of its bounding box (X, then Y, then Z, in degrees, around world
 // axes), then translates by `translation` in model millimetres. Identity

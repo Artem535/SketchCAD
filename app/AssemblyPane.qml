@@ -25,6 +25,14 @@ Rectangle {
     property string selectedKey: ""
     property bool selectedVisible: true
     property string localMessage: ""
+    property var referenceFirst: null
+    property var referenceSecond: null
+    property string referenceFirstComponent: ""
+    property string referenceSecondComponent: ""
+    property bool referencePicking: false
+    property int referencePickMode: 0
+    property string referencePickComponent: ""
+    property int referencePickSlot: 0
     readonly property var constraintKindIds: ["fixed", "coincident", "coaxial",
                                               "parallel", "perpendicular",
                                               "distance", "angle"]
@@ -117,8 +125,77 @@ Rectangle {
         const index = combo.currentIndex
         return index >= 0 && index < rows.length ? rows[index].id : ""
     }
+    function clearReferences() {
+        pane.referenceFirst = null
+        pane.referenceSecond = null
+        pane.referenceFirstComponent = ""
+        pane.referenceSecondComponent = ""
+        pane.referencePicking = false
+        pane.referencePickMode = 0
+        pane.referencePickComponent = ""
+        pane.referencePickSlot = 0
+    }
+    function referenceText(reference, componentKey) {
+        if (!reference || reference.length !== 7) return qsTr("не выбрана")
+        const row = pane.findComponent(componentKey)
+        const name = row ? row.name : componentKey
+        const kind = reference[0]
+        return name + " · " + (kind === "plane" ? qsTr("грань")
+                                                : kind === "axis" ? qsTr("ось")
+                                                                  : qsTr("точка"))
+    }
+    function startReferencePick(slot) {
+        const kind = pane.constraintKind()
+        if (kind !== "coincident" && kind !== "coaxial") {
+            pane.localMessage = qsTr("Ссылки доступны для совпадения и соосности.")
+            return
+        }
+        const combo = slot === 1 ? firstComponent : secondComponent
+        const key = pane.constraintKey(combo)
+        const row = pane.findComponent(key)
+        if (!row || row.source !== "body") {
+            pane.localMessage = qsTr("Выберите тело для геометрической ссылки.")
+            return
+        }
+        pane.referencePickComponent = key
+        pane.referencePickSlot = slot
+        pane.referencePickMode = kind === "coaxial" ? 1 : 3
+        pane.referencePicking = true
+        pane.localMessage = kind === "coaxial"
+                ? qsTr("Укажите цилиндрическую грань или прямое ребро на выбранном теле.")
+                : qsTr("Укажите плоскую грань или вершину на выбранном теле.")
+        constraintsDialog.close()
+    }
+    function referencePicked(worldReference) {
+        if (!pane.referencePicking) return
+        const local = part.localize_assembly_reference(pane.referencePickComponent,
+                                                        worldReference)
+        pane.referencePicking = false
+        if (!local || local.length !== 7) {
+            pane.localMessage = qsTr("Не удалось взять ссылку с выбранного тела.")
+            constraintsDialog.open()
+            return
+        }
+        if (pane.referencePickSlot === 1) {
+            pane.referenceFirst = local
+            pane.referenceFirstComponent = pane.referencePickComponent
+        } else {
+            pane.referenceSecond = local
+            pane.referenceSecondComponent = pane.referencePickComponent
+        }
+        pane.localMessage = ""
+        constraintsDialog.open()
+    }
+    function referencePickFailed(message) {
+        if (!pane.referencePicking) return
+        pane.referencePicking = false
+        pane.localMessage = message
+        constraintsDialog.open()
+    }
     function openConstraints() {
         const rows = part.assembly_components
+        pane.clearReferences()
+        pane.localMessage = ""
         kindCombo.currentIndex = 0
         firstComponent.currentIndex = 0
         secondComponent.currentIndex = rows.length > 1 ? 1 : 0
@@ -129,6 +206,23 @@ Rectangle {
     }
     function addConstraint() {
         const kind = constraintKind()
+        if (kind === "coincident" || kind === "coaxial") {
+            const hasFirst = pane.referenceFirst !== null
+            const hasSecond = pane.referenceSecond !== null
+            if (hasFirst || hasSecond) {
+                if (!hasFirst || !hasSecond) {
+                    pane.localMessage = qsTr("Укажите обе геометрические ссылки.")
+                    return
+                }
+                pane.localMessage = ""
+                if (part.add_assembly_reference_constraint(
+                            kind, pane.referenceFirstComponent,
+                            pane.referenceSecondComponent, pane.referenceFirst,
+                            pane.referenceSecond))
+                    pane.clearReferences()
+                return
+            }
+        }
         const first = constraintKey(firstComponent)
         const second = kind === "fixed" ? "" : constraintKey(secondComponent)
         let value = 0
@@ -165,14 +259,29 @@ Rectangle {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             property point previous
+            property bool dragged: false
             onPressed: (mouse) => {
                 previous = Qt.point(mouse.x, mouse.y)
+                dragged = false
                 cad.start_orbit(mouse.x, mouse.y)
             }
             onPositionChanged: (mouse) => {
-                if (pressedButtons & Qt.LeftButton) cad.orbit(mouse.x, mouse.y)
-                else if (pressedButtons) cad.pan(mouse.x - previous.x, mouse.y - previous.y)
+                if (pressedButtons & Qt.LeftButton) {
+                    if (Math.abs(mouse.x - previous.x) +
+                            Math.abs(mouse.y - previous.y) > 4)
+                        dragged = true
+                    cad.orbit(mouse.x, mouse.y)
+                } else if (pressedButtons) {
+                    cad.pan(mouse.x - previous.x, mouse.y - previous.y)
+                }
                 previous = Qt.point(mouse.x, mouse.y)
+            }
+            onReleased: (mouse) => {
+                if (dragged || mouse.button !== Qt.LeftButton ||
+                    !pane.referencePicking)
+                    return
+                cad.pick_assembly_reference(mouse.x, mouse.y,
+                                            pane.referencePickMode)
             }
             onWheel: (wheel) => {
                 cad.zoom(Math.max(.1, Math.min(10, Math.pow(1.0015, wheel.angleDelta.y))))
@@ -238,6 +347,17 @@ Rectangle {
                 color: pane.errC
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
+            }
+            Button {
+                objectName: "assemblyReferenceCancel"
+                Layout.fillWidth: true
+                visible: pane.referencePicking
+                text: qsTr("Отменить выбор ссылки")
+                onClicked: {
+                    pane.referencePicking = false
+                    pane.localMessage = ""
+                    constraintsDialog.open()
+                }
             }
             Label {
                 objectName: "assemblyConflicts"
@@ -391,7 +511,7 @@ Rectangle {
         x: parent ? (parent.width - width) / 2 : 0
         y: parent ? (parent.height - height) / 2 : 0
         width: Math.min(760, parent ? parent.width - 32 : 760)
-        height: Math.min(620, parent ? parent.height - 48 : 620)
+        height: Math.min(760, parent ? parent.height - 48 : 760)
         closePolicy: Popup.CloseOnEscape
         title: qsTr("Связи сборки")
         background: Rectangle {
@@ -477,6 +597,7 @@ Rectangle {
                     objectName: "assemblyConstraintKind"
                     Layout.fillWidth: true
                     model: pane.constraintKindLabels
+                    onActivated: pane.clearReferences()
                 }
             }
             RowLayout {
@@ -493,6 +614,10 @@ Rectangle {
                         for (let i = 0; i < rows.length; ++i) names.push(rows[i].name)
                         return names
                     }
+                    onActivated: {
+                        pane.referenceFirst = null
+                        pane.referenceFirstComponent = ""
+                    }
                 }
                 Label { text: qsTr("Второй"); color: pane.mutedC; font.pixelSize: 12 }
                 ComboBox {
@@ -506,7 +631,42 @@ Rectangle {
                         for (let i = 0; i < rows.length; ++i) names.push(rows[i].name)
                         return names
                     }
+                    onActivated: {
+                        pane.referenceSecond = null
+                        pane.referenceSecondComponent = ""
+                    }
                 }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: constraintsDialog.selectedKind === "coincident" ||
+                         constraintsDialog.selectedKind === "coaxial"
+                Button {
+                    objectName: "assemblyReferenceFirstPick"
+                    Layout.fillWidth: true
+                    text: qsTr("Ссылка 1: %1").arg(
+                              pane.referenceText(pane.referenceFirst,
+                                                 pane.referenceFirstComponent))
+                    onClicked: pane.startReferencePick(1)
+                }
+                Button {
+                    objectName: "assemblyReferenceSecondPick"
+                    Layout.fillWidth: true
+                    text: qsTr("Ссылка 2: %1").arg(
+                              pane.referenceText(pane.referenceSecond,
+                                                 pane.referenceSecondComponent))
+                    onClicked: pane.startReferencePick(2)
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: constraintsDialog.selectedKind === "coincident" ||
+                         constraintsDialog.selectedKind === "coaxial"
+                text: qsTr("Ссылки необязательны: без них связь работает по центрам и осям компонентов.")
+                color: pane.mutedC
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -575,6 +735,18 @@ Rectangle {
         }
     }
 
+    Connections {
+        target: cad
+        function onAssembly_reference_picked(reference) {
+            pane.referencePicked(reference)
+        }
+        function onAssembly_reference_pick_missed() {
+            pane.referencePickFailed(qsTr("Геометрия не найдена под нажатием."))
+        }
+        function onAssembly_reference_pick_unsupported() {
+            pane.referencePickFailed(qsTr("Выбранная геометрия не подходит для этой связи."))
+        }
+    }
     Connections {
         target: part
         function onChanged() { pane.reloadSelected() }

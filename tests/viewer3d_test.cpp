@@ -56,6 +56,13 @@ class Viewer3dTest : public QObject {
     QVERIFY(view.pick_face(10, 10));
     QVERIFY(!view.pick_face(std::nan(""), 0));
   }
+
+  void assembly_reference_pick_validates_input() {
+    CadView view;
+    QVERIFY(view.pick_assembly_reference(10, 10, 3));
+    QVERIFY(!view.pick_assembly_reference(std::nan(""), 0, 3));
+    QVERIFY(!view.pick_assembly_reference(10, 10, -1));
+  }
 };
 
 QTEST_MAIN(Viewer3dTest)

@@ -397,16 +397,16 @@ class PartControllerTest : public QObject {
                                          QString(), QStringLiteral("z"),
                                          QStringLiteral("z"), 0));
     const QVariantList first_reference{
-        QStringLiteral("point"), 5.0, 5.0, 5.0, 0.0, 0.0, 0.0};
+        QStringLiteral("plane"), 0.0, 5.0, 5.0, -1.0, 0.0, 0.0};
     const QVariantList second_reference{
-        QStringLiteral("point"), 25.0, 5.0, 5.0, 0.0, 0.0, 0.0};
+        QStringLiteral("plane"), 20.0, 5.0, 5.0, -1.0, 0.0, 0.0};
     QVERIFY2(part.add_assembly_reference_constraint(
                  QStringLiteral("coincident"), first, second, first_reference,
                  second_reference),
              qPrintable(part.assembly_message()));
     QCOMPARE(part.assembly_constraints().size(), 2);
     QVERIFY(part.assembly_constraints().back().toMap().value("text").toString()
-                .contains(QStringLiteral("Совпадение точек")));
+                .contains(QStringLiteral("Совпадение граней")));
     QVariantMap moved;
     for (const auto& row : part.assembly_components())
       if (row.toMap().value("id").toString() == second) moved = row.toMap();
@@ -418,6 +418,68 @@ class PartControllerTest : public QObject {
     QVERIFY(!part.add_assembly_reference_constraint(
         QStringLiteral("coaxial"), first, second, mismatched,
         second_reference));
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.assembly_constraints().size(), 1);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.assembly_constraints().size(), 2);
+  }
+
+  void assembly_localizes_world_reference_to_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]);\ntranslate([20,0,0]) "
+                       "cube([10,10,10]);"),
+        2));
+    QVERIFY(part.enter_assembly_mode());
+    const QString first = part.assembly_components().at(0).toMap()
+                              .value("id").toString();
+    const QVariantList identity{
+        QStringLiteral("point"), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    auto local = part.localize_assembly_reference(first, identity);
+    QCOMPARE(local.size(), 7);
+    QCOMPARE(local.at(0).toString(), QStringLiteral("point"));
+    QCOMPARE(local.at(1).toDouble(), 0.0);
+    QVERIFY(part.set_assembly_placement(first, 20, 0, 0, 0, 0, 0, true));
+    const QVariantList translated{
+        QStringLiteral("point"), 20.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    local = part.localize_assembly_reference(first, translated);
+    QCOMPARE(local.size(), 7);
+    QVERIFY(std::abs(local.at(1).toDouble()) < 1e-5);
+    QVERIFY(part.set_assembly_placement(first, 0, 0, 0, 0, 0, 90, true));
+    const QVariantList plane{
+        QStringLiteral("plane"), 10.0, 10.0, 5.0, 0.0, 1.0, 0.0};
+    local = part.localize_assembly_reference(first, plane);
+    QCOMPARE(local.size(), 7);
+    QCOMPARE(local.at(0).toString(), QStringLiteral("plane"));
+    QVERIFY(std::abs(local.at(4).toDouble() - 1.0) < 1e-5);
+    QVERIFY(std::abs(local.at(5).toDouble()) < 1e-5);
+    const QVariantList outside{
+        QStringLiteral("point"), 200.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    QVERIFY(part.localize_assembly_reference(first, outside).isEmpty());
+  }
+
+  void assembly_reference_loss_is_diagnosed() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]);\ntranslate([20,0,0]) "
+                       "cube([10,10,10]);"),
+        2));
+    QVERIFY(part.enter_assembly_mode());
+    const QString first = part.assembly_components().at(0).toMap()
+                              .value("id").toString();
+    const QString second = part.assembly_components().at(1).toMap()
+                               .value("id").toString();
+    const QVariantList fake_first{
+        QStringLiteral("point"), 1.0, 1.0, 1.0, 0.0, 0.0, 0.0};
+    const QVariantList fake_second{
+        QStringLiteral("point"), 21.0, 1.0, 1.0, 0.0, 0.0, 0.0};
+    QVERIFY(part.add_assembly_reference_constraint(
+        QStringLiteral("coincident"), first, second, fake_first, fake_second));
+    QVERIFY2(part.assembly_message().contains(
+                 QStringLiteral("Геометрическая ссылка потеряна")),
+             qPrintable(part.assembly_message()));
   }
 
   void assembly_exact_interference_skips_hollow_gap() {

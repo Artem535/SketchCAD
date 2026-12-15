@@ -12,6 +12,14 @@
 #include "sketchcad/extrusion.h"
 #include "sketchcad/part_definition.h"
 
+// World-space geometric reference reported by the assembly picker. `kind` is
+// 0 (point), 1 (axis) or 2 (plane); `direction` is zero for a point.
+struct CadReferencePick {
+  int kind = 0;
+  std::array<double, 3> point{0, 0, 0};
+  std::array<double, 3> direction{0, 0, 0};
+};
+
 class CadRenderer;
 
 class CadView : public QQuickFramebufferObject {
@@ -53,6 +61,9 @@ class CadView : public QQuickFramebufferObject {
   // Tap at a logical-pixel point; resolves a planar face and reports its world
   // plane (origin, outward normal, x axis) through face_picked.
   Q_INVOKABLE bool pick_face(double x, double y);
+  // Assembly reference pick modes: 0 = vertex point, 1 = axis (cylindrical
+  // face or straight edge), 2 = planar face, 3 = plane or vertex point.
+  Q_INVOKABLE bool pick_assembly_reference(double x, double y, int mode);
   // Scripted harness: tap at the projected midpoint of a known edge. The
   // resulting point goes through the same pick path as a real tap.
   Q_INVOKABLE bool pick_edge_at_reference(const QVariantList& reference);
@@ -63,6 +74,8 @@ class CadView : public QQuickFramebufferObject {
   void report_face_pick(
       bool detected,
       const std::optional<std::array<double, 9>>& plane);
+  void report_assembly_reference_pick(
+      bool detected, std::optional<CadReferencePick> reference);
  signals:
   void changed();
   void frame_rendered();
@@ -72,16 +85,21 @@ class CadView : public QQuickFramebufferObject {
   void face_picked(QVariantList plane);
   void face_pick_unsupported();
   void face_pick_missed();
+  void assembly_reference_picked(QVariantList reference);
+  void assembly_reference_pick_unsupported();
+  void assembly_reference_pick_missed();
  private:
   friend class CadRenderer;
   enum class CommandKind { kFit, kStartOrbit, kOrbit, kPan, kZoom,
                            kViewTop, kViewFront, kViewRight, kViewIso,
-                           kPick, kPickReference, kPickFace };
+                           kPick, kPickReference, kPickFace,
+                           kPickAssemblyReference };
   struct Command {
     CommandKind kind;
     double x = 0;
     double y = 0;
     sketchcad::EdgeReference reference{};
+    int reference_mode = 0;
   };
   void command(CommandKind kind, double x = 0, double y = 0);
   void report_render(const QString& error);
