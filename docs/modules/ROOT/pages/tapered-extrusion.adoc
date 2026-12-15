@@ -53,5 +53,4 @@ xref:galaxy-speaker-pair.adoc[].
 * `project_io_test`: v32 round-trip с `top_scale`.
 * `galaxy_speaker_test`: v32-проекты решётки и пары декодируются и
   сравниваются с исходным определением.
-* Итог: Release 688/688, core-only 530/530, Werror-сборка. Antora
-  проверяется после локального коммита документации.
+* Итог: Release 688/688, core-only 530/530, Werror-сборка, Antora.
