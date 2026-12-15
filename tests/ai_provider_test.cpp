@@ -771,6 +771,29 @@ TEST(AiProvider, TwoTurnChatReplacesTheScript) {
 }
 
 
+TEST(AiProvider, AssistantHistoryKeepsReasoningBetweenRequests) {
+  ProviderResponse first;
+  first.done = false;
+  first.text = "building";
+  first.reasoning = "internal plan";
+  first.calls = {
+      {"script_import",
+       R"({"script":"cube([10,10,10]);","all":true,"count":1})"},
+  };
+  ProviderResponse second;
+  second.done = true;
+  second.text = "DONE";
+  ScriptedProvider provider({first, second});
+  ModelSession session;
+  AiModelAgent agent(provider, session);
+  (void)agent.run("make a 10 mm cube", 3);
+  ASSERT_GE(provider.requests.size(), 2u);
+  ASSERT_FALSE(provider.requests[1].history.empty());
+  const auto& assistant = provider.requests[1].history.front();
+  EXPECT_EQ(assistant.role, "assistant");
+  EXPECT_EQ(assistant.reasoning, "internal plan");
+}
+
 TEST(AiProvider, AgentValidatesWithASnapshot) {
   ProviderResponse build;
   build.done = true;

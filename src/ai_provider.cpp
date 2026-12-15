@@ -1034,7 +1034,8 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
       if (response.calls[i].id.empty())
         response.calls[i].id =
             "call_" + std::to_string(step) + "_" + std::to_string(i);
-    ProviderMessage assistant{"assistant", response.text, response.calls, {}};
+    ProviderMessage assistant{"assistant", response.text, response.calls, {},
+                              response.reasoning};
     history.push_back(std::move(assistant));
 
     bool failed = false;
@@ -1090,7 +1091,7 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
         progress_(step);
       }
       history.push_back(
-          {"tool", rfl::json::write(tool_result), {}, call.id});
+          {"tool", rfl::json::write(tool_result), {}, call.id, {}});
       if (failed) {
         for (std::size_t j = i + 1; j < response.calls.size(); ++j) {
           const auto& skipped = response.calls[j];
@@ -1108,7 +1109,7 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
             progress_(step);
           }
           history.push_back(
-              {"tool", rfl::json::write(not_run), {}, skipped.id});
+              {"tool", rfl::json::write(not_run), {}, skipped.id, {}});
         }
         break;
       }

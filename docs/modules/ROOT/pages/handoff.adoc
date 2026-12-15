@@ -64,18 +64,27 @@ Git) остаются производные старые артефакты; и
 с −Z и зеркалит слово), сборка — в `frontz`. Максимизацию окна через
 `wmctrl` не использовать: она давала `failed to create drawable`.
 
-Проверки: Release CTest **691/691** (`build/issue179-release-ctest.log`),
-core-only **533/533** (`build/issue179-core-ctest.log`),
-Werror build clean (`build/issue179-werror-build.log`), Antora green
-(`build/issue179-antora.log`), `git diff --check` clean. Дополнительный
+Проверки: Release CTest **693/693** (`build/issue180-release-ctest.log`),
+core-only **535/535** (`build/issue180-core-ctest.log`),
+Werror build clean (`build/issue180-werror-build.log`), Antora green
+(`build/issue180-antora.log`), `git diff --check` clean. Дополнительный
 полный Debug/Werror CTest — 690/691 (`build/issue177-werror-ctest.log`):
 тяжёлый `galaxy_speaker_test` упирался в 5-минутный QtTest watchdog
 в Debug (Release проходит). Для тяжёлого теста теперь поднят
 `QTEST_FUNCTION_TIMEOUT`; полный Debug-прогон после этого не повторялся.
 Тест генератора проверяет 19/60, 637 ячеек, две сквозные операции и
 центр слова, отсутствие пересечений, round-trip v33 и печатный набор.
-Push и PR не выполнялись. Issues #174–#179 закрыты 15 декабря 2026 с
-evidence-комментариями.
+Push и PR не выполнялись. Issues #174–#179 закрыты 15 декабря 2026;
+#180 (AI reasoning history) исправлен и проверен.
+
+15 декабря также исправлен AI-провайдер (#180): assistant-сообщения
+сохраняют `reasoning_content`, полностью пустые assistant-записи не уходят в API.
+Реальный двухходовой UI-прогон: сложный корпус электронного блока
+160×100×45 (2 тела, 3 шага) создан и затем вторым сообщением изменён до
+180×110×50; предпросмотры применены (объёмы 204 361 → 255 877 мм³).
+Материалы: `Documents/galaxy_speakers/ai_demo/` (`prompt_create.txt`,
+`prompt_edit.txt`, `create_preview.png`, `edit_preview.png`,
+`ui_two_turn_success.log`, `complex_prompt_cli.log`).
 
 Не включать в этот коммит ранее существовавшие изменения:
 `app/ai/part_snapshot.cpp`, `.dt/`, `skills/`. Ближайшие действия: визуальная

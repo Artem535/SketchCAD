@@ -28,6 +28,9 @@ struct ProviderMessage {
   std::string content;
   std::vector<ProviderToolCall> tool_calls;
   std::string tool_call_id;
+  // DeepSeek reasoning models require the assistant's reasoning to be
+  // replayed with the message; an otherwise empty assistant entry is rejected.
+  std::string reasoning;
 };
 
 struct ProviderStreamEvent {

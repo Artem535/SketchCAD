@@ -1,6 +1,7 @@
 = P2: универсальный OpenAI-compatible provider
 
 Tracked by https://github.com/Artem535/SketchCAD/issues/83[#83].
+Уточнение истории reasoning: https://github.com/Artem535/SketchCAD/issues/180[#180].
 Связано с xref:ai-provider-loop.adoc[] и xref:ai-layer-plan.adoc[].
 
 == Назначение
@@ -32,6 +33,11 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/83[#83].
   `sketch_create_on_body` (грань тела) убирают неоднозначность support-объекта.
 * История: assistant tool_calls с `id` и отдельные tool-сообщения с результатом
   каждого вызова; успешный вызов не повторяется моделью.
+* Reasoning в истории: непустой `reasoning_content` ассистента сохраняется в
+  `ProviderMessage` и возвращается в запросе. Assistant-сообщение без
+  `content`, `tool_calls` и reasoning в API не отправляется. Это нужно для
+  reasoning-моделей DeepSeek: пустое assistant-сообщение даёт HTTP 400
+  `content, tool_calls or reasoning_content must be set`.
 * Ответ: `choices[0].message.content` и `tool_calls[]` с
   `function.name`/`function.arguments` (arguments — JSON-строка). `done` только
   при `finish_reason=="stop"` и отсутствии calls.
@@ -67,6 +73,9 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/83[#83].
 . `finish_reason=="stop"` без calls даёт `done`.
 . HTTP 401, битый JSON, пустой choices, пустой ключ/model/base_url дают ошибку без
    утечки секрета.
+. История с reasoning-only assistant передаёт `reasoning_content`; полностью
+   пустое assistant-сообщение не попадает в тело запроса. Реальный UI-прогон
+   сложного корпуса проходит visual validation без 400.
 . Реальный `ai_smoke` собирает пластину/куб при наличии ключа; без ключа
    завершается кодом 2.
 . Полные Release и Debug/Werror, 2D core-тесты, Antora и `git diff --check`.

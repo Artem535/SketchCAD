@@ -28,6 +28,7 @@ struct ChatMessageWire {
   rfl::Field<"content", std::optional<rfl::Generic>> content;
   rfl::Field<"tool_calls", std::optional<std::vector<ChatToolCallWire>>> tool_calls;
   rfl::Field<"tool_call_id", std::optional<std::string>> tool_call_id;
+  rfl::Field<"reasoning_content", std::optional<std::string>> reasoning_content;
 };
 
 struct FunctionDefinition {
@@ -491,9 +492,9 @@ std::optional<rfl::Generic> goal_content(const ProviderRequest& request) {
 std::vector<ChatMessageWire> chat_messages(const ProviderRequest& request) {
   std::vector<ChatMessageWire> messages;
   messages.push_back({"system", text_content(system_prompt(request)), std::nullopt,
-                      std::nullopt});
+                      std::nullopt, std::nullopt});
   messages.push_back(
-      {"user", goal_content(request), std::nullopt, std::nullopt});
+      {"user", goal_content(request), std::nullopt, std::nullopt, std::nullopt});
   for (const auto& message : request.history) {
     if (message.role == "assistant") {
       std::vector<ChatToolCallWire> calls;
@@ -503,19 +504,27 @@ std::vector<ChatMessageWire> chat_messages(const ProviderRequest& request) {
       const auto content = message.content.empty()
                                ? std::nullopt
                                : text_content(message.content);
-      messages.push_back({"assistant", content,
-                          calls.empty()
-                              ? std::nullopt
-                              : std::optional<std::vector<ChatToolCallWire>>(
-                                    std::move(calls)),
-                          std::nullopt});
+      const bool has_calls = !calls.empty();
+      const bool has_reasoning = !message.reasoning.empty();
+      // DeepSeek rejects an assistant entry with no content, tool_calls or
+      // reasoning_content. Drop such an entry rather than sending an invalid
+      // request; preserve reasoning when it is the only available payload.
+      if (!content && !has_calls && !has_reasoning) continue;
+      messages.push_back(
+          {"assistant", content,
+           has_calls
+               ? std::optional<std::vector<ChatToolCallWire>>(std::move(calls))
+               : std::nullopt,
+           std::nullopt,
+           has_reasoning ? std::optional<std::string>(message.reasoning)
+                         : std::nullopt});
     } else if (message.role == "tool") {
       messages.push_back({"tool", text_content(message.content), std::nullopt,
-                          message.tool_call_id});
+                          message.tool_call_id, std::nullopt});
     }
   }
   messages.push_back({"user", text_content(observation_content(request)),
-                      std::nullopt, std::nullopt});
+                      std::nullopt, std::nullopt, std::nullopt});
   return messages;
 }
 

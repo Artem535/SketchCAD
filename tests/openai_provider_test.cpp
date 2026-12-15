@@ -73,6 +73,30 @@ TEST(OpenAiCompatibleProvider, BuildsRequestAndParsesMultipleToolCalls) {
   EXPECT_EQ(transport.body.find("sk-test-secret"), std::string::npos);
 }
 
+TEST(OpenAiCompatibleProvider, ReplaysAssistantReasoningAndSkipsEmptyHistory) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"key", "thinking-model",
+                                "https://gateway.example/v1", "high"};
+  OpenAiCompatibleProvider provider(config, transport);
+  auto input = request();
+  input.history = {
+      {"assistant", "", {}, {}, "internal plan"},
+      {"assistant", "", {}, {}, ""},
+  };
+  const auto response = provider.complete(input);
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_NE(transport.body.find("\"reasoning_content\":\"internal plan\""),
+            std::string::npos);
+  std::size_t assistant_count = 0;
+  for (std::size_t pos = transport.body.find("\"role\":\"assistant\"");
+       pos != std::string::npos;
+       pos = transport.body.find("\"role\":\"assistant\"",
+                                 pos + 25))
+    ++assistant_count;
+  EXPECT_EQ(assistant_count, 1u);
+}
+
 TEST(OpenAiCompatibleProvider, PromptExplainsDrawingAndExactDimensions) {
   FakeTransport transport;
   transport.response = {200, stop_response(), {}};
