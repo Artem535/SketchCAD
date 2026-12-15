@@ -668,6 +668,90 @@ TEST(AiProvider, AgentImportsTheWholePrintedLayout) {
 }
 
 
+TEST(AiProvider, AgentImportsActualScriptBodiesIgnoringModelSelection) {
+  ProviderResponse response;
+  response.done = true;
+  response.text = "layout complete";
+  response.calls = {
+      {"script_import",
+       R"({"script":"cube([10,10,10]); translate([20,0,0]) cube([5,5,5]);","all":true,"count":5})"},
+  };
+  ScriptedProvider provider({response});
+  ModelSession session;
+  const auto validator = [](const PartDefinition& part) -> GeometryCheck {
+    const auto bodies = std::count_if(
+        part.features.begin(), part.features.end(), [](const PartFeature& f) {
+          return std::holds_alternative<PartScriptBody>(f.operation);
+        });
+    return GeometryCheck{
+        true, {},
+        GeometryObservation{1125.0, {0, 0, 0, 25, 10, 10}, int(bodies)}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  agent.set_script_body_counter(
+      [](const std::string&) { return ScriptBodyCount{2, {}}; });
+  const auto result = agent.run("printed layout", 2);
+  ASSERT_TRUE(result.ok) << result.text;
+  const auto& definition = session.definition();
+  ASSERT_EQ(definition.features.size(), std::size_t(2));
+  const auto* first =
+      std::get_if<PartScriptBody>(&definition.features[0].operation);
+  const auto* second =
+      std::get_if<PartScriptBody>(&definition.features[1].operation);
+  ASSERT_TRUE(first);
+  ASSERT_TRUE(second);
+  EXPECT_EQ(first->solid, 0);
+  EXPECT_EQ(second->solid, 1);
+}
+
+
+TEST(AiProvider, AgentImportsSingleSolidWhenModelPassedSecondIndex) {
+  ProviderResponse response;
+  response.done = true;
+  response.text = "bracket";
+  response.calls = {
+      {"script_import", R"({"script":"cube([10,10,10]);","solid":1})"},
+  };
+  ScriptedProvider provider({response});
+  ModelSession session;
+  const auto validator = [](const PartDefinition&) -> GeometryCheck {
+    return GeometryCheck{
+        true, {}, GeometryObservation{1000.0, {0, 0, 0, 10, 10, 10}, 1}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  agent.set_script_body_counter(
+      [](const std::string&) { return ScriptBodyCount{1, {}}; });
+  const auto result = agent.run("bracket from a hand sketch", 2);
+  ASSERT_TRUE(result.ok) << result.text;
+  ASSERT_EQ(session.definition().features.size(), std::size_t(1));
+  const auto* script = std::get_if<PartScriptBody>(
+      &session.definition().features.front().operation);
+  ASSERT_TRUE(script);
+  EXPECT_EQ(script->solid, 0);
+}
+
+
+TEST(AiProvider, AgentRejectsScriptBuildFailureBeforeSessionChange) {
+  ProviderResponse response;
+  response.done = true;
+  response.calls = {
+      {"script_import", R"({"script":"difference(){cube([1,1,1]); cube([2,2,2]);}"})"},
+  };
+  ScriptedProvider provider({response});
+  ModelSession session;
+  AiModelAgent agent(provider, session);
+  agent.set_script_body_counter([](const std::string&) {
+    return ScriptBodyCount{0, "script produced no solids"};
+  });
+  const auto result = agent.run("empty cut", 1);
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(session.definition().features.empty());
+  ASSERT_FALSE(result.errors.empty());
+  EXPECT_NE(result.errors.front().find("script produced no solids"),
+            std::string::npos);
+}
+
+
 TEST(AiProvider, AgentFollowsABriefAndImportsADifferentEnclosure) {
   ProviderResponse response;
   response.done = true;
@@ -831,6 +915,40 @@ TEST(AiProvider, AgentValidatesWithASnapshot) {
             std::string::npos);
   EXPECT_EQ(result.text, "stage looks good");
   EXPECT_NE(result.notes.find("DONE"), std::string::npos);
+}
+
+
+TEST(AiProvider, AgentAcceptsAValidScriptRetryBeforeVisualValidation) {
+  ProviderResponse bad;
+  bad.calls = {{"script_import", R"({"script":"cube([1,2,3);"})"}};
+  ProviderResponse build;
+  build.done = true;
+  build.text = "DESIGN BRIEF: a 10 mm cube";
+  build.calls = {{"script_import", R"({"script":"cube([10,10,10]);"})"}};
+  ProviderResponse stage;
+  stage.done = true;
+  stage.text = "stage looks good";
+  ProviderResponse validation;
+  validation.done = true;
+  validation.text = "DONE";
+  ScriptedProvider provider({bad, build, stage, validation});
+  ModelSession session;
+  const auto validator = [](const PartDefinition&) -> GeometryCheck {
+    return GeometryCheck{
+        true, {},
+        GeometryObservation{1000.0, {0, 0, 0, 10, 10, 10}, 1}};
+  };
+  AiModelAgent agent(provider, session, validator);
+  agent.set_snapshot_provider(
+      [] { return std::string("data:image/png;base64,AA=="); });
+  agent.set_visual_validation(true);
+  const auto result = agent.run("make a 10 mm cube", 5);
+  ASSERT_TRUE(result.ok) << result.text;
+  EXPECT_EQ(provider.requests.size(), 4u);
+  ASSERT_EQ(session.definition().features.size(), std::size_t(1));
+  EXPECT_TRUE(std::holds_alternative<PartScriptBody>(
+      session.definition().features.front().operation));
+  EXPECT_EQ(result.errors.size(), std::size_t(1));
 }
 
 

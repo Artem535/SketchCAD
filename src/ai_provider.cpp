@@ -979,6 +979,29 @@ std::string observation_json(const ModelObservation& observation) {
   return rfl::json::write(to_wire(observation));
 }
 
+std::string normalize_script_tool(ModelTool& tool,
+                                  const ScriptBodyCounter& counter) {
+  if (!counter) return {};
+  const auto apply = [&](const std::string& script, bool& all, int& count,
+                         int& solid) -> std::string {
+    const auto counted = counter(script);
+    if (!counted.error.empty()) return counted.error;
+    if (counted.solids < 1 || counted.solids > kMaxScriptBodies)
+      return "script produces " + std::to_string(counted.solids) +
+             " solid(s); 1-" + std::to_string(kMaxScriptBodies) +
+             " are supported";
+    all = true;
+    count = counted.solids;
+    solid = 0;
+    return {};
+  };
+  if (auto* value = std::get_if<ScriptImportTool>(&tool))
+    return apply(value->script, value->all, value->count, value->solid);
+  if (auto* value = std::get_if<ScriptReviseTool>(&tool))
+    return apply(value->script, value->all, value->count, value->solid);
+  return {};
+}
+
 AiModelAgent::AiModelAgent(AiProvider& provider, ModelSession& session,
                            GeometryValidator validator, AgentProgress progress)
     : provider_(provider),
@@ -1044,15 +1067,26 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
       ++tool_step;
       ToolResultWire tool_result{false, std::nullopt, call.name, {}};
       const auto parsed = parse_tool_call(call.name, call.arguments_json);
+      ModelTool tool;
+      std::string inventory_error;
+      if (parsed.ok) {
+        tool = *parsed.tool;
+        inventory_error = normalize_script_tool(tool, script_body_counter_);
+      }
       if (!parsed.ok) {
         tool_result.error = parsed.error;
         result.errors.push_back(parsed.error);
         feedback.push_back(parsed.error);
         failed = true;
+      } else if (!inventory_error.empty()) {
+        tool_result.error = inventory_error;
+        result.errors.push_back(inventory_error);
+        feedback.push_back(inventory_error);
+        failed = true;
       } else {
         const ModelSession backup_session = session_;
         const auto backup_geometry = geometry_;
-        const auto applied = session_.apply(*parsed.tool);
+        const auto applied = session_.apply(tool);
         if (!applied.ok) {
           tool_result.error = applied.error;
           result.errors.push_back(applied.error);
@@ -1114,6 +1148,8 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
         break;
       }
     }
+    if (failed) unresolved_failure = true;
+    else if (!response.calls.empty()) unresolved_failure = false;
     if (!failed && visual_validation_) {
       bool script_step = false;
       for (const auto& call : response.calls)
@@ -1131,8 +1167,6 @@ AgentResult AiModelAgent::run(std::string goal, int max_steps,
         continue;
       }
     }
-    if (failed) unresolved_failure = true;
-    else if (!response.calls.empty()) unresolved_failure = false;
     if (!failed && (response.done || response.calls.empty())) {
       if (visual_validation_ && snapshot_provider_ && !validation_sent) {
         validation_sent = true;

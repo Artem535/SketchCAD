@@ -211,6 +211,8 @@ struct HelixTool {
 
 // Imports an OpenSCAD-subset script as the base body (ADR-0006). The session
 // accepts it only as the first tool call, so an AI build stays one body.
+inline constexpr int kMaxScriptBodies = 64;
+
 struct ScriptImportTool {
   std::string script;
   int solid = 0;

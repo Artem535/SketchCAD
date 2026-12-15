@@ -479,7 +479,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (touched_)
             return fail("script_import must be the first tool call");
           if (value.all) {
-            if (value.count < 1 || value.count > 64)
+            if (value.count < 1 || value.count > kMaxScriptBodies)
               return fail("script count must be between 1 and 64");
           } else if (value.solid < 0) {
             return fail("solid index must be non-negative");
@@ -515,7 +515,7 @@ ToolResult ModelSession::apply(const ModelTool& tool) {
           if (part_.features.empty())
             return fail("script_revise needs an existing part");
           if (value.all) {
-            if (value.count < 1 || value.count > 64)
+            if (value.count < 1 || value.count > kMaxScriptBodies)
               return fail("script count must be between 1 and 64");
           } else if (value.solid < 0) {
             return fail("solid index must be non-negative");

@@ -98,6 +98,14 @@ struct GeometryCheck {
 };
 using GeometryValidator = std::function<GeometryCheck(const PartDefinition&)>;
 
+// Counts the solids produced by a script for the AI workflow. The app supplies
+// this from the modeling layer so the AI never has to guess solid/count.
+struct ScriptBodyCount {
+  int solids = 0;
+  std::string error;
+};
+using ScriptBodyCounter = std::function<ScriptBodyCount(const std::string&)>;
+
 struct AgentStep {
   int step = 0;
   std::string tool;
@@ -145,6 +153,11 @@ class AiModelAgent {
   void set_visual_validation(bool enabled) {
     visual_validation_ = enabled;
   }
+  // When set, script_import/script_revise always import every solid of the
+  // script; the model's solid/all/count fields are ignored.
+  void set_script_body_counter(ScriptBodyCounter counter) {
+    script_body_counter_ = std::move(counter);
+  }
   using TokenCallback = std::function<void(std::string content,
                                            std::string reasoning)>;
   void set_token_callback(TokenCallback callback) {
@@ -160,6 +173,7 @@ class AiModelAgent {
   AgentProgress progress_;
   SnapshotProvider snapshot_provider_;
   SnapshotProvider drawing_provider_;
+  ScriptBodyCounter script_body_counter_;
   bool visual_validation_ = false;
   TokenCallback token_callback_;
   std::optional<GeometryObservation> geometry_;

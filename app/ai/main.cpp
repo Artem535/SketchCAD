@@ -17,6 +17,8 @@
 #include "sketchcad/openai_provider.h"
 #ifdef SKETCHCAD_AI_MODELING
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/script_model.h"
+#include "sketchcad/script_rebuild.h"
 #endif
 
 namespace {
@@ -160,8 +162,9 @@ int main(int argc, char** argv) {
     if (const auto* build = std::get_if<sketchcad::PartBuild>(&built)) {
       return sketchcad::GeometryCheck{
           true, {},
-          sketchcad::GeometryObservation{build->body.volume,
-                                         build->body.bounds, 1}};
+          sketchcad::GeometryObservation{
+              build->body.volume, build->body.bounds,
+              static_cast<int>(build->bodies.size())}};
     }
     const auto& failure = std::get<sketchcad::PartFailure>(built);
     std::string message =
@@ -179,6 +182,24 @@ int main(int argc, char** argv) {
   };
 #endif
   sketchcad::AiModelAgent agent(*selected, session, geometry_validator);
+#ifdef SKETCHCAD_AI_MODELING
+  agent.set_script_body_counter([](const std::string& script) {
+    const auto parsed = sketchcad::parse_script(script);
+    if (const auto* failure =
+            std::get_if<sketchcad::ScriptFailure>(&parsed))
+      return sketchcad::ScriptBodyCount{0, failure->message};
+    const auto built = sketchcad::build_script_model(
+        std::get<sketchcad::ScriptProgram>(parsed));
+    if (const auto* failure =
+            std::get_if<sketchcad::ScriptFailure>(&built))
+      return sketchcad::ScriptBodyCount{
+          0, "script build failed: " + failure->message};
+    return sketchcad::ScriptBodyCount{
+        static_cast<int>(
+            std::get<sketchcad::ScriptBuild>(built).solids.size()),
+        {}};
+  });
+#endif
   const auto result = agent.run(
       goal.empty()
           ? "Build a 60x40x16 plate with a centered diameter 12 through hole."

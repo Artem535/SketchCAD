@@ -25,8 +25,22 @@
 #include "sketchcad/ai_provider.h"
 #include "sketchcad/openai_provider.h"
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/script_model.h"
+#include "sketchcad/script_rebuild.h"
 
 namespace {
+
+sketchcad::ScriptBodyCount count_script_bodies(const std::string& script) {
+  const auto parsed = sketchcad::parse_script(script);
+  if (const auto* failure = std::get_if<sketchcad::ScriptFailure>(&parsed))
+    return {0, failure->message};
+  const auto built = sketchcad::build_script_model(
+      std::get<sketchcad::ScriptProgram>(parsed));
+  if (const auto* failure = std::get_if<sketchcad::ScriptFailure>(&built))
+    return {0, "script build failed: " + failure->message};
+  return {static_cast<int>(std::get<sketchcad::ScriptBuild>(built).solids.size()),
+          {}};
+}
 
 sketchcad::GeometryCheck check_geometry(
     const sketchcad::PartDefinition& definition) {
@@ -39,8 +53,9 @@ sketchcad::GeometryCheck check_geometry(
   const auto built = sketchcad::rebuild_part(definition);
   if (const auto* build = std::get_if<sketchcad::PartBuild>(&built))
     return {true, {},
-            sketchcad::GeometryObservation{build->body.volume,
-                                           build->body.bounds, 1}};
+            sketchcad::GeometryObservation{
+                build->body.volume, build->body.bounds,
+                static_cast<int>(build->bodies.size())}};
   const auto& failure = std::get<sketchcad::PartFailure>(built);
   std::string message =
       "geometry rebuild failed at feature " + std::to_string(failure.feature) +
@@ -151,6 +166,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   };
   constexpr int kMaxAgentSteps = 60;
   sketchcad::AiModelAgent agent(provider, session, check_geometry, on_step);
+  agent.set_script_body_counter(count_script_bodies);
   if (!session.definition().features.empty()) {
     const auto initial = check_geometry(session.definition());
     if (initial.ok) agent.set_initial_geometry(initial.observation);
