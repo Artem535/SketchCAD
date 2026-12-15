@@ -438,11 +438,13 @@ Rectangle {
             wrapMode: Text.WordWrap
             Layout.maximumWidth: 420
         }
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             visible: !part.previewing && part.volume > 0
-            spacing: 6
+            columns: 2
+            columnSpacing: 6
+            rowSpacing: 6
             Button {
                 objectName: "exportStl"
                 text: qsTr("STL…")
@@ -462,6 +464,7 @@ Rectangle {
                 text: qsTr("3MF…")
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                Layout.columnSpan: part.bodyCount > 1 ? 1 : 2
                 onClicked: mfSave.open()
             }
             Button {

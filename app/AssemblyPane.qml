@@ -20,6 +20,7 @@ Rectangle {
     readonly property color primaryContainerC: theme ? theme.primaryContainer : "#dbeafe"
     anchors.fill: parent
     color: dark ? "#0e131a" : "#dfe7ee"
+    enabled: !part.assembly_loading
     Material.theme: dark ? Material.Dark : Material.Light
 
     property string selectedKey: ""

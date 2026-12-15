@@ -66,10 +66,10 @@ AI-демо перекрывало кадр. Остальные снимки с�
 с −Z и зеркалит слово), сборка — в `frontz`. Максимизацию окна через
 `wmctrl` не использовать: она давала `failed to create drawable`.
 
-Проверки: Release CTest **693/693** (`build/issue181-release-ctest.log`),
-core-only **535/535** (`build/issue181-core-ctest.log`),
-Werror build clean (`build/issue181-werror-build.log`), Antora green
-(`build/issue181-antora.log`), `git diff --check` clean. Дополнительный
+Проверки: Release CTest **693/693** (`build/issue183-release-ctest.log`),
+core-only **535/535** (`build/issue183-core-ctest.log`),
+Werror build clean (`build/issue183-werror-build.log`), Antora green
+(`build/issue183-antora.log`), `git diff --check` clean. Дополнительный
 полный Debug/Werror CTest — 690/691 (`build/issue177-werror-ctest.log`):
 тяжёлый `galaxy_speaker_test` упирался в 5-минутный QtTest watchdog
 в Debug (Release проходит). Для тяжёлого теста теперь поднят
@@ -77,7 +77,19 @@ Werror build clean (`build/issue181-werror-build.log`), Antora green
 Тест генератора проверяет 19/60, 771 ячейку, две сквозные операции и
 центр слова, отсутствие пересечений, round-trip v33 и печатный набор.
 Push и PR не выполнялись. Issues #174–#180 закрыты 15 декабря 2026;
-#181 (локальный вырез под слово) реализован и проверен.
+#181 (локальный вырез под слово), #182 (экспортные кнопки) и #183
+(фоновая загрузка сборки) реализованы и проверены.
+
+15 декабря: #182 — экспортные кнопки в правой панели «Деталь» разложены
+в две колонки, подписи STL/STEP/3MF/STL-набор больше не обрезаются; QML-тест
+проверяет три и четыре кнопки. #183 — загрузка сборки с внешними моделями
+вынесена из GUI-потока в QtConcurrent-воркер: `assembly_loading`, статус
+«Загрузка моделей сборки…», недоступные элементы сборки до завершения.
+`project_io` по-прежнему использует reflect-cpp/yyjson. Реальный
+Galaxy project-smoke с фоновой загрузкой завершился за 8 м 44 с (Xvfb),
+окно оставалось отзывчивым; скриншот `/tmp/async_galaxy_front.png`.
+Ограничение: последующие перемещения/связи после загрузки всё ещё
+пересчитывают точную интерференцию синхронно.
 
 15 декабря также исправлен AI-провайдер (#180): assistant-сообщения
 сохраняют `reasoning_content`, полностью пустые assistant-записи не уходят в API.

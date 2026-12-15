@@ -1,6 +1,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -786,6 +789,12 @@ int main(int argc, char** argv) {
         QTimer::singleShot(1500, &app,
                            [&, smoke_mode, view_name, shot, loaded, entered,
                             hidden] {
+          if (smoke_mode == QStringLiteral("assembly")) {
+            QElapsedTimer waited;
+            waited.start();
+            while (part.assembly_loading() && waited.elapsed() < 30 * 60 * 1000)
+              QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+          }
           bool hidden_ok = true;
           if (smoke_mode == QStringLiteral("assembly"))
             for (const QString& id : hidden)

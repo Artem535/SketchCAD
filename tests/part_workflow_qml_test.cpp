@@ -1625,16 +1625,74 @@ translate([20, 0, 0]) cube([5, 5, 5]);
     QTRY_VERIFY(part.assembly_only());
     QTRY_VERIFY(window->property("assemblyMode").toBool());
     QVERIFY(part.assembly_mode());
+    QTRY_VERIFY(!part.assembly_loading());
     QTRY_VERIFY(item("assemblyImportModel"));
     QTRY_VERIFY(item("assemblyComponents"));
     QVERIFY(!item("mode_part")->isEnabled());
     QVERIFY(!item("mode_drawing")->isEnabled());
     QTRY_COMPARE(part.assembly_components().size(), 1);
+    QTRY_VERIFY(part.assembly_components().at(0).toMap()
+                    .value("present").toBool());
     const auto first = part.assembly_components().at(0).toMap();
     QCOMPARE(first.value("source").toString(), QStringLiteral("model"));
-    QVERIFY(first.value("present").toBool());
     QVERIFY(part.import_assembly_model(model_b_path));
     QTRY_COMPARE(part.assembly_components().size(), 2);
+  }
+  void export_buttons_keep_full_labels() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_all(QStringLiteral("cube([10, 10, 10]);"), 1));
+    QCOMPARE(part.bodyCount(), 1);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    QObject* export_stl = nullptr;
+    QObject* export_step = nullptr;
+    QObject* export_mf = nullptr;
+    QObject* export_set = nullptr;
+    QTRY_VERIFY((export_stl = window->findChild<QObject*>("exportStl")) != nullptr);
+    QTRY_VERIFY((export_step = window->findChild<QObject*>("exportStep")) != nullptr);
+    QTRY_VERIFY((export_mf = window->findChild<QObject*>("export3mf")) != nullptr);
+    QTRY_VERIFY((export_set = window->findChild<QObject*>("exportStlSet")) != nullptr);
+    auto readable = [](QObject* button) {
+      QTRY_VERIFY(button->property("visible").toBool());
+      QTRY_VERIFY(button->property("width").toDouble() >=
+                  button->property("implicitWidth").toDouble());
+    };
+    readable(export_stl);
+    readable(export_step);
+    readable(export_mf);
+    QTRY_VERIFY(!export_set->property("visible").toBool());
+    // With three buttons the 3MF button spans both columns.
+    QTRY_VERIFY(export_mf->property("width").toDouble() >
+                1.5 * export_stl->property("width").toDouble());
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10, 10, 10]);\ntranslate([20, 0, 0]) "
+                       "cube([10, 10, 10]);\n"),
+        2));
+    QTRY_COMPARE(part.bodyCount(), 2);
+    readable(export_stl);
+    readable(export_step);
+    readable(export_mf);
+    readable(export_set);
   }
 };
 QTEST_MAIN(PartWorkflowQmlTest)

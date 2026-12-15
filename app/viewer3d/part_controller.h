@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QFutureWatcher>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -8,6 +9,7 @@
 #include <QVariantList>
 
 #include <array>
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -24,6 +26,17 @@ struct AssemblyModelCacheEntry {
   TopoDS_Shape shape;
   std::array<double, 6> bounds{};
   QString error;
+};
+
+// Result of an off-thread assembly geometry build. It is moved back to the
+// PartController on the GUI thread; TopoDS shape handles are safe to transfer
+// after the worker stops touching them.
+struct AssemblyGeometrySnapshot {
+  std::optional<TopoDS_Shape> shape;
+  QString message;
+  QStringList conflicts;
+  std::map<std::string, AssemblyModelCacheEntry> models;
+  std::map<std::string, sketchcad::StlImportResult> stls;
 };
 
 class PartController : public QObject {
@@ -48,6 +61,7 @@ class PartController : public QObject {
   Q_PROPERTY(bool assembly_mode READ assembly_mode NOTIFY changed)
   Q_PROPERTY(bool assembly_available READ assembly_available NOTIFY changed)
   Q_PROPERTY(bool assemblyOnly READ assembly_only NOTIFY changed)
+  Q_PROPERTY(bool assembly_loading READ assembly_loading NOTIFY changed)
   Q_PROPERTY(QVariantList assembly_components READ assembly_components NOTIFY changed)
   Q_PROPERTY(QString assembly_message READ assembly_message NOTIFY changed)
   Q_PROPERTY(QStringList assembly_conflicts READ assembly_conflicts NOTIFY changed)
@@ -85,11 +99,18 @@ class PartController : public QObject {
   // Sets the directory used to resolve relative external model paths.
   void set_project_directory(const QString& directory);
   QVariantList assembly_components() const;
+  bool assembly_loading() const { return assembly_loading_; }
   QString assembly_message() const { return assembly_message_; }
   QStringList assembly_conflicts() const { return assembly_conflicts_; }
   QVariantList assembly_constraints() const;
   int assembly_dof() const { return assembly_dof_; }
   QString assembly_status() const { return assembly_status_; }
+  // Result transfer and worker-only switch. The worker PartController must
+  // compute synchronously; the public controller loads in the background.
+  void set_assembly_async_enabled(bool enabled) {
+    assembly_async_enabled_ = enabled;
+  }
+  AssemblyGeometrySnapshot take_assembly_snapshot();
   int selected_edge_count() const { return int(selected_edges_.size()); }
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
@@ -245,6 +266,8 @@ class PartController : public QObject {
   void notify_document();
   void apply_layer_visibility();
   void update_assembly_geometry();
+  bool start_assembly_load();
+  void apply_assembly_snapshot(AssemblyGeometrySnapshot snapshot);
   void update_assembly_diagnosis();
   std::vector<sketchcad::AssemblyFrame> assembly_frames(
       const sketchcad::PartDefinition& part) const;
@@ -282,4 +305,9 @@ class PartController : public QObject {
   std::map<std::string, sketchcad::StlImportResult> assembly_stl_cache_;
   std::map<std::string, AssemblyModelCacheEntry> assembly_model_cache_;
   QString project_directory_;
+  QFutureWatcher<AssemblyGeometrySnapshot>* assembly_watcher_ = nullptr;
+  bool assembly_loading_ = false;
+  bool assembly_async_enabled_ = true;
+  std::uint64_t assembly_generation_ = 0;
+  std::uint64_t assembly_load_revision_ = 0;
 };

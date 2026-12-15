@@ -248,12 +248,17 @@ class PartControllerTest : public QObject {
     QVERIFY(part.assembly_available());
     QVERIFY(part.assembly_only());
     QVERIFY(part.enter_assembly_mode());
+    QVERIFY(part.assembly_loading());
     QVariantList components = part.assembly_components();
     QCOMPARE(components.size(), 1);
     auto first_row = components.at(0).toMap();
     QCOMPARE(first_row.value("source").toString(), QStringLiteral("model"));
     QVERIFY(first_row.value("id").toString().startsWith(
         QStringLiteral("model:")));
+    QVERIFY(!first_row.value("present").toBool());
+    QTRY_VERIFY(!part.assembly_loading());
+    components = part.assembly_components();
+    first_row = components.at(0).toMap();
     QVERIFY(first_row.value("present").toBool());
     const QString first_key = first_row.value("id").toString();
 
@@ -296,6 +301,7 @@ class PartControllerTest : public QObject {
     QVERIFY(reopened_part.assembly_available());
     QVERIFY(reopened_part.assembly_only());
     QVERIFY(reopened_part.enter_assembly_mode());
+    QTRY_VERIFY(!reopened_part.assembly_loading());
     components = reopened_part.assembly_components();
     QCOMPARE(components.size(), 2);
     QCOMPARE(reopened_part.assembly_constraints().size(), 2);
@@ -312,6 +318,7 @@ class PartControllerTest : public QObject {
     QVERIFY(QFile::remove(model_b));
     reopened_part.leave_assembly_mode();
     QVERIFY(reopened_part.enter_assembly_mode());
+    QTRY_VERIFY(!reopened_part.assembly_loading());
     components = reopened_part.assembly_components();
     bool found_missing = false;
     for (const auto& row : components) {

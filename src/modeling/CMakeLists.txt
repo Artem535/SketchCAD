@@ -52,7 +52,7 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "The experimental viewer currently requires Linux/X11 GLX")
  endif()
- find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 OpenGL Test)
+ find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 OpenGL Test Concurrent)
  find_package(OpenGL REQUIRED)
  set(CMAKE_AUTOMOC ON)
  add_library(sketchcad_viewer3d ${PROJECT_SOURCE_DIR}/app/viewer3d/cad_view.cpp
@@ -84,7 +84,7 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
     ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.h
     ${PROJECT_SOURCE_DIR}/app/script_controller.cpp
     ${PROJECT_SOURCE_DIR}/app/script_controller.h)
-  target_link_libraries(sketchcad_part PUBLIC sketchcad_viewer3d sketchcad_controller)
+  target_link_libraries(sketchcad_part PUBLIC sketchcad_viewer3d sketchcad_controller Qt6::Concurrent)
   add_library(sketchcad_galaxy ${PROJECT_SOURCE_DIR}/app/galaxy_speaker.cpp
     ${PROJECT_SOURCE_DIR}/app/galaxy_speaker.h)
   target_include_directories(sketchcad_galaxy PUBLIC ${PROJECT_SOURCE_DIR}/app)

@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QUrl>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
 #include <array>
@@ -293,6 +294,41 @@ bool layer_effective_visible(
     }
   return true;
 }
+
+// Builds an assembly with external models on a worker thread. The temporary
+// controllers live entirely on that thread; only the final shape/cache snapshot
+// crosses back to the GUI thread.
+AssemblyGeometrySnapshot load_assembly_snapshot(
+    sketchcad::Sketch base_sketch, std::uint64_t revision, bool saved,
+    std::optional<double> extrusion_height,
+    std::optional<sketchcad::PartDefinition> part,
+    sketchcad::FeatureId next_feature_id, const QString& directory) {
+  SketchController sketch;
+  // Construct the temporary PartController before replacing the document:
+  // SketchController's 2D-only constructor installs a rejecting part validator
+  // that PartController replaces with the OCCT one.
+  PartController worker(sketch);
+  worker.set_assembly_async_enabled(false);
+  // PartController::refresh() returns early when its revision watermark is
+  // equal to the document revision. The temporary document is never saved,
+  // so use revision 1 for the common revision-0 project; the result carries
+  // no history back to the GUI document.
+  const auto worker_revision = revision == 0 ? std::uint64_t{1} : revision;
+  if (!sketch.document().replace(std::move(base_sketch), worker_revision, saved,
+                                 extrusion_height, std::move(part),
+                                 next_feature_id)) {
+    AssemblyGeometrySnapshot snapshot;
+    snapshot.message = QObject::tr("Не удалось подготовить документ сборки.");
+    return snapshot;
+  }
+  worker.set_project_directory(directory);
+  if (!worker.enter_assembly_mode()) {
+    AssemblyGeometrySnapshot snapshot;
+    snapshot.message = QObject::tr("Не удалось открыть сборку.");
+    return snapshot;
+  }
+  return worker.take_assembly_snapshot();
+}
 }  // namespace
 
 bool PartController::assembly_available() const {
@@ -403,7 +439,12 @@ void PartController::set_project_directory(const QString& directory) {
   assembly_model_cache_.clear();
   if (assembly_mode_ && document_.part_definition()) {
     revision_seen_.reset();
-    refresh();
+    const auto part = *document_.part_definition();
+    if (assembly_async_enabled_ && part.features.empty() &&
+        !part.assembly.models.empty())
+      start_assembly_load();
+    else
+      refresh();
   }
 }
 
@@ -450,6 +491,82 @@ const AssemblyModelCacheEntry* PartController::load_assembly_model(
   entry.shape = build.body.shape;
   entry.bounds = build.body.bounds;
   return &assembly_model_cache_.emplace(key, std::move(entry)).first->second;
+}
+
+bool PartController::start_assembly_load() {
+  const auto part = document_.part_definition();
+  if (!part) return false;
+  if (assembly_watcher_) {
+    assembly_watcher_->disconnect(this);
+    assembly_watcher_->deleteLater();
+    assembly_watcher_ = nullptr;
+  }
+  ++assembly_generation_;
+  const auto generation = assembly_generation_;
+  assembly_loading_ = true;
+  assembly_status_ = tr("Загрузка моделей сборки…");
+  assembly_message_.clear();
+  assembly_conflicts_.clear();
+  assembly_shape_.reset();
+  assembly_load_revision_ = document_.revision();
+  revision_seen_ = document_.revision();
+  emit changed();
+  auto* watcher = new QFutureWatcher<AssemblyGeometrySnapshot>(this);
+  assembly_watcher_ = watcher;
+  connect(watcher, &QFutureWatcher<AssemblyGeometrySnapshot>::finished, this,
+          [this, watcher, generation] {
+            if (assembly_watcher_ == watcher) assembly_watcher_ = nullptr;
+            const bool current = generation == assembly_generation_ &&
+                                 assembly_loading_ && assembly_mode_;
+            watcher->deleteLater();
+            if (!current) return;
+            if (document_.revision() != assembly_load_revision_) {
+              assembly_loading_ = false;
+              assembly_status_.clear();
+              assembly_message_ =
+                  tr("Сборка изменилась во время загрузки.");
+              update_assembly_geometry();
+              emit changed();
+              return;
+            }
+            assembly_loading_ = false;
+            apply_assembly_snapshot(watcher->result());
+          });
+  const auto base = document_.base_sketch();
+  const auto revision = document_.revision();
+  const auto extrusion = document_.extrusion_height();
+  const auto next = document_.next_feature_id();
+  const auto directory = project_directory_;
+  const auto definition = *part;
+  watcher->setFuture(QtConcurrent::run(
+      [base, revision, extrusion, next, definition, directory]() {
+        return load_assembly_snapshot(base, revision, true, extrusion,
+                                      definition, next, directory);
+      }));
+  return true;
+}
+
+void PartController::apply_assembly_snapshot(
+    AssemblyGeometrySnapshot snapshot) {
+  assembly_shape_ = std::move(snapshot.shape);
+  assembly_message_ = std::move(snapshot.message);
+  assembly_conflicts_ = std::move(snapshot.conflicts);
+  assembly_model_cache_ = std::move(snapshot.models);
+  assembly_stl_cache_ = std::move(snapshot.stls);
+  assembly_loading_ = false;
+  update_assembly_diagnosis();
+  publish();
+  emit changed();
+}
+
+AssemblyGeometrySnapshot PartController::take_assembly_snapshot() {
+  AssemblyGeometrySnapshot snapshot;
+  snapshot.shape = std::move(assembly_shape_);
+  snapshot.message = std::move(assembly_message_);
+  snapshot.conflicts = std::move(assembly_conflicts_);
+  snapshot.models = std::move(assembly_model_cache_);
+  snapshot.stls = std::move(assembly_stl_cache_);
+  return snapshot;
 }
 
 bool PartController::import_assembly_model(const QString& path) {
@@ -513,12 +630,19 @@ bool PartController::enter_assembly_mode() {
   assembly_violated_.clear();
   assembly_dependent_.clear();
   revision_seen_.reset();
+  const auto part = document_.part_definition();
+  if (assembly_async_enabled_ && part && part->features.empty() &&
+      !part->assembly.models.empty() &&
+      start_assembly_load())
+    return true;
   refresh();
   return true;
 }
 
 void PartController::leave_assembly_mode() {
   if (!assembly_mode_) return;
+  ++assembly_generation_;
+  assembly_loading_ = false;
   assembly_mode_ = false;
   assembly_shape_.reset();
   assembly_message_.clear();
@@ -534,6 +658,8 @@ void PartController::leave_assembly_mode() {
 }
 
 void PartController::clear_assembly_state() {
+  ++assembly_generation_;
+  assembly_loading_ = false;
   assembly_mode_ = false;
   assembly_shape_.reset();
   assembly_message_.clear();
