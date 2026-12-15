@@ -92,6 +92,11 @@ class PartController : public QObject {
                                   double step_x, int count_y, double step_y);
   Q_INVOKABLE bool import_contour(const QString& id, const QString& path);
   Q_INVOKABLE bool import_artwork_regions(const QString& id, const QString& path);
+  Q_INVOKABLE bool add_image_trace_sketches(const QString& id,
+                                            const QString& image_path,
+                                            double width_mm,
+                                            bool all_components, bool invert,
+                                            bool exclude_border);
   Q_INVOKABLE bool add_text(const QString& text, double height,
                             double depth, bool raised = false);
   Q_INVOKABLE bool boolean_bodies(const QString& body_a,

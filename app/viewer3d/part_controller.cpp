@@ -18,6 +18,7 @@
 #include "sketchcad/dimension_parameters.h"
 #include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_import.h"
+#include "image_regions.h"
 #include "sketchcad/sketch_text.h"
 #include "sketchcad/sketch_fill.h"
 #include "sketchcad/sketch_frame.h"
@@ -744,6 +745,18 @@ std::optional<QColor> parse_svg_fill(const std::string& fill) {
   const QColor named(QString::fromStdString(fill));
   if (named.isValid()) return named;
   return std::nullopt;
+}
+
+std::optional<sketchcad::Sketch> sketch_from_trace_contours(
+    const sketchcad::TraceContours& contours) {
+  if (contours.outer.size() < 3) return std::nullopt;
+  sketchcad::Sketch sketch;
+  if (!sketch.create_spline(contours.outer, true)) return std::nullopt;
+  for (const auto& hole : contours.holes) {
+    if (hole.size() < 3) continue;
+    if (!sketch.create_spline(hole, true)) return std::nullopt;
+  }
+  return sketch;
 }
 
 bool layer_effective_visible(
@@ -1901,6 +1914,85 @@ bool PartController::import_artwork_regions(const QString& id,
   if (!document_.set_part(std::move(part), "Import SVG regions"))
     return false;
   if (!document_.select_sketch(added.back())) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+
+bool PartController::add_image_trace_sketches(const QString& id,
+                                              const QString& image_path,
+                                              double width_mm,
+                                              bool all_components,
+                                              bool invert,
+                                              bool exclude_border) {
+  clear_selection_state();
+  if (!document_.part_definition()) {
+    error_ = tr("Сначала постройте тело, затем выберите эскиз на его грани.");
+    emit changed();
+    return false;
+  }
+  if (!std::isfinite(width_mm) || width_mm <= 0 || width_mm > 1e6) {
+    error_ = tr("Ширина трассировки должна быть положительной.");
+    emit changed();
+    return false;
+  }
+  QString local = image_path;
+  const QUrl url(image_path);
+  if (url.isLocalFile()) local = url.toLocalFile();
+  ImageRegionTraceOptions options;
+  options.width_mm = width_mm;
+  options.all_components = all_components;
+  options.invert = invert;
+  options.exclude_border = exclude_border;
+  const auto regions = trace_image_regions(local, options);
+  if (regions.empty()) {
+    error_ = tr("Не удалось прочитать изображение или найти области.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  const std::string requested =
+      id.isEmpty() ? active_sketch().toStdString() : id.toStdString();
+  const sketchcad::PartSketch* source = nullptr;
+  for (const auto& feature : part.features) {
+    if (std::to_string(feature.id) != requested) continue;
+    source = std::get_if<sketchcad::PartSketch>(&feature.operation);
+    break;
+  }
+  if (!source) {
+    error_ = tr("Выберите эскиз на грани тела или плоскости.");
+    emit changed();
+    return false;
+  }
+  const auto support = source->support;
+  std::vector<sketchcad::FeatureId> added;
+  for (const auto& contours : regions) {
+    auto sketch = sketch_from_trace_contours(contours);
+    if (!sketch) continue;
+    const auto feature_id = document_.allocate_feature_id();
+    if (!feature_id) return false;
+    part.features.push_back(
+        {*feature_id, sketchcad::PartSketch{std::move(*sketch), support}});
+    added.push_back(*feature_id);
+  }
+  if (added.empty()) {
+    error_ = tr("Трассировка не дала пригодных контуров.");
+    emit changed();
+    return false;
+  }
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Трассированные контуры нельзя разместить на этой опоре.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Trace image regions"))
+    return false;
+  if (!document_.select_sketch(added.front())) return false;
   revision_seen_.reset();
   notify_document();
   controller_.fit();

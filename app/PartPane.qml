@@ -361,6 +361,14 @@ Rectangle {
                 onClicked: artworkOpen.open()
             }
             PartToolButton {
+                objectName: "imageTrace"
+                iconName: "script"
+                visible: pane.selectedConstruction === "sketch"
+                text: qsTr("Трасса")
+                Layout.preferredWidth: 64
+                onClicked: imageTraceDialog.open()
+            }
+            PartToolButton {
                 objectName: "addHelix"
                 iconName: "select"
                 text: qsTr("Спираль")
@@ -1505,6 +1513,109 @@ Rectangle {
         nameFilters: [qsTr("SVG (*.svg)")]
         onAccepted: part.import_artwork_regions(pane.selectedId,
                                                 selectedFile.toString())
+    }
+    FileDialog {
+        id: imageTraceOpen
+        objectName: "imageTraceOpen"
+        title: qsTr("Изображение для трассировки")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)")]
+        onAccepted: imageTraceFile.text = selectedFile.toString()
+    }
+
+    Dialog {
+        id: imageTraceDialog
+        objectName: "imageTraceDialog"
+        title: qsTr("Трассировка изображения")
+        modal: true
+        width: 430
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Каждая связная область выбранной полярности станет отдельным эскизом на опоре выбранного эскиза.")
+                color: pane.mutedC
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                TextField {
+                    id: imageTraceFile
+                    objectName: "imageTraceFile"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("PNG, JPEG, WebP или BMP")
+                }
+                Button {
+                    objectName: "imageTraceBrowse"
+                    text: qsTr("…")
+                    onClicked: imageTraceOpen.open()
+                }
+            }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                Label { text: qsTr("Ширина, мм") }
+                TextField {
+                    id: imageTraceWidth
+                    objectName: "imageTraceWidth"
+                    text: "50"
+                }
+            }
+            CheckBox {
+                id: imageTraceAll
+                objectName: "imageTraceAll"
+                text: qsTr("Все области (иначе только крупнейшая)")
+                checked: true
+            }
+            CheckBox {
+                id: imageTraceInvert
+                objectName: "imageTraceInvert"
+                text: qsTr("Инвертировать (светлый объект)")
+                checked: false
+            }
+            CheckBox {
+                id: imageTraceExcludeBorder
+                objectName: "imageTraceExcludeBorder"
+                text: qsTr("Исключать касающиеся края")
+                checked: true
+            }
+            Label {
+                id: imageTraceError
+                objectName: "imageTraceError"
+                visible: text.length > 0
+                color: "#c62828"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "imageTraceApply"
+                    text: qsTr("Трассировать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const width = Number(imageTraceWidth.text)
+                        if (!Number.isFinite(width) || width <= 0) {
+                            imageTraceError.text = qsTr("Ширина должна быть положительной")
+                            return
+                        }
+                        if (part.add_image_trace_sketches(
+                                pane.selectedId, imageTraceFile.text, width,
+                                imageTraceAll.checked, imageTraceInvert.checked,
+                                imageTraceExcludeBorder.checked))
+                            imageTraceDialog.close()
+                        else
+                            imageTraceError.text = part.error
+                    }
+                }
+                Button {
+                    text: qsTr("Отмена")
+                    onClicked: imageTraceDialog.close()
+                }
+            }
+        }
+        onOpened: imageTraceError.text = ""
     }
 
     Dialog {

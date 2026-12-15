@@ -1,6 +1,9 @@
 #include "part_controller.h"
+#include "image_regions.h"
 
 #include <QColor>
+#include <QImage>
+#include <QPainter>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QFile>
@@ -692,10 +695,11 @@ class PartControllerTest : public QObject {
     QTemporaryDir dir;
     QFile file(dir.filePath("paint.svg"));
     QVERIFY(file.open(QIODevice::WriteOnly));
-    file.write(R"SVG(<svg xmlns="http://www.w3.org/2000/svg">
-<g fill="#FF0000"><path d="M -20 -10 L -5 -10 L -5 10 L -20 10 Z"/></g>
-<g fill="#0000FF"><path d="M 5 -10 L 20 -10 L 20 10 L 5 10 Z"/></g>
-</svg>)SVG");
+    file.write(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\">\n"
+        "<g fill=\"#FF0000\"><path d=\"M -20 -10 L -5 -10 L -5 10 L -20 10 Z\"/></g>\n"
+        "<g fill=\"#0000FF\"><path d=\"M 5 -10 L 20 -10 L 20 10 L 5 10 Z\"/></g>\n"
+        "</svg>\n");
     file.close();
     const int before_features = part.features().size();
     QVERIFY2(part.import_artwork_regions(before, file.fileName()),
@@ -735,6 +739,106 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.undo());
     QCOMPARE(part.features().size(), before_features);
     QCOMPARE(part.layers().size(), 0);
+  }
+
+  void traces_image_regions_into_separate_sketches() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([80,60,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    const auto before = part.active_sketch();
+    QTemporaryDir dir;
+    QImage image(240, 160, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    {
+      QPainter painter(&image);
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(Qt::black);
+      painter.drawRect(20, 20, 100, 80);
+      painter.setBrush(Qt::white);
+      painter.drawRect(55, 45, 30, 30);
+      painter.setBrush(Qt::black);
+      painter.drawRect(150, 30, 60, 90);
+    }
+    const QString path = dir.filePath("regions.png");
+    QVERIFY(image.save(path));
+    ImageRegionTraceOptions trace_options;
+    trace_options.width_mm = 50.0;
+    const auto contours = trace_image_regions(path, trace_options);
+    QCOMPARE(contours.size(), std::size_t(2));
+    double contour_min = std::numeric_limits<double>::infinity();
+    double contour_max = -std::numeric_limits<double>::infinity();
+    for (const auto& region : contours)
+      for (const auto& point : region.outer) {
+        contour_min = std::min(contour_min, point.x);
+        contour_max = std::max(contour_max, point.x);
+      }
+    QVERIFY(std::abs((contour_max - contour_min) - 50.0) < 1e-6);
+    QVERIFY(std::abs(contour_min + contour_max) < 1e-6);
+    const int before_features = part.features().size();
+    QVERIFY2(part.add_image_trace_sketches(before, path, 50.0, true, false,
+                                          true),
+             qPrintable(part.error()));
+    QCOMPARE(part.features().size(), before_features + 2);
+    const auto rows = part.features();
+    QCOMPARE(part.active_sketch(),
+             rows[before_features].toMap().value("id").toString());
+    double min_x = std::numeric_limits<double>::infinity();
+    double max_x = -std::numeric_limits<double>::infinity();
+    const auto& definition = *sketch.document().part_definition();
+    for (std::size_t i = definition.features.size() - 2;
+         i < definition.features.size(); ++i) {
+      const auto& feature = definition.features[i];
+      const auto* traced =
+          std::get_if<sketchcad::PartSketch>(&feature.operation);
+      QVERIFY(traced);
+      QVERIFY(traced->support.is_body());
+      const auto profiles = analyze_profiles(traced->sketch);
+      QVERIFY(profiles.ready_for_extrude());
+      QCOMPARE(profiles.faces.size(), std::size_t(1));
+      const auto box = bounds(traced->sketch);
+      QVERIFY(box);
+      min_x = std::min(min_x, box->min.x);
+      max_x = std::max(max_x, box->max.x);
+      if (i == definition.features.size() - 2)
+        QCOMPARE(profiles.faces[0].holes.size(), std::size_t(1));
+    }
+    QVERIFY(max_x - min_x < 60.0);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().size(), before_features);
+    QVERIFY(part.add_image_trace_sketches(before, path, 50.0, false, false,
+                                          true));
+    QCOMPARE(part.features().size(), before_features + 1);
+    QVERIFY(sketch.undo());
+    QVERIFY(part.add_image_trace_sketches(before, path, 20.0, true, true,
+                                          true));
+    QCOMPARE(part.features().size(), before_features + 1);
+    QVERIFY(sketch.undo());
+    QVERIFY(!part.add_image_trace_sketches(before, dir.filePath("missing.png"),
+                                           50.0, true, false, true));
+    QCOMPARE(part.features().size(), before_features);
+  }
+
+  void traces_reference_galaxy_and_star_when_asked() {
+    const QString galaxy = qEnvironmentVariable("TRACE_GALAXY");
+    const QString star = qEnvironmentVariable("TRACE_STAR");
+    if (galaxy.isEmpty() || star.isEmpty())
+      QSKIP("TRACE_GALAXY/TRACE_STAR are not set");
+    ImageRegionTraceOptions options;
+    options.width_mm = 80.0;
+    const auto galaxy_regions = trace_image_regions(galaxy, options);
+    const auto star_regions = trace_image_regions(star, options);
+    QVERIFY(!galaxy_regions.empty());
+    QVERIFY(!star_regions.empty());
+    std::size_t galaxy_holes = 0;
+    std::size_t star_holes = 0;
+    for (const auto& region : galaxy_regions)
+      galaxy_holes += region.holes.size();
+    for (const auto& region : star_regions)
+      star_holes += region.holes.size();
+    qInfo() << "galaxy regions" << galaxy_regions.size() << "holes"
+            << galaxy_holes << "star regions" << star_regions.size() << "holes"
+            << star_holes;
   }
 
   void edits_parametric_text() {

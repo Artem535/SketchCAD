@@ -51,6 +51,7 @@
 ** xref:sketch-splines.adoc[Smooth splines and AI sketch_spline]
 ** xref:sketch-tracing.adoc[Reference underlay and spline vertex insertion]
 ** xref:image-tracing.adoc[Reference image tracing for the AI]
+** xref:raster-trace-regions.adoc[Multi-region raster tracing]
 ** xref:custom-font-import.adoc[Custom font outline import]
 ** xref:vector-artwork-import.adoc[SVG artwork color regions]
 ** xref:first-extrusion.adoc[First OCCT extrusion and desktop viewer spike]

@@ -2,6 +2,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QImage>
+#include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -1136,6 +1138,75 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(rows.size() >= 4);
     QCOMPARE(rows.back().toMap().value("kind").toString(),
              QStringLiteral("sketch"));
+  }
+
+  void image_trace_dialog_imports_multiple_regions() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([80,60,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    QImage image(240, 160, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    {
+      QPainter painter(&image);
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(Qt::black);
+      painter.drawRect(20, 20, 100, 80);
+      painter.setBrush(Qt::white);
+      painter.drawRect(55, 45, 30, 30);
+      painter.setBrush(Qt::black);
+      painter.drawRect(150, 30, 60, 90);
+    }
+    const QString path = dir.filePath("regions.png");
+    QVERIFY(image.save(path));
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto* trace = item("imageTrace");
+    QVERIFY(trace);
+    QVERIFY(QMetaObject::invokeMethod(trace, "clicked"));
+    QTRY_VERIFY(window->findChild<QObject*>("imageTraceDialog"));
+    auto* dialog = window->findChild<QObject*>("imageTraceDialog");
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(window->findChild<QObject*>("imageTraceOpen"));
+    auto* file = window->findChild<QObject*>("imageTraceFile");
+    auto* apply = window->findChild<QObject*>("imageTraceApply");
+    QVERIFY(file && apply);
+    file->setProperty("text", path);
+    const int before = part.features().size();
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 2);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
   }
 
   void parameter_panel_adds_and_removes_values() {

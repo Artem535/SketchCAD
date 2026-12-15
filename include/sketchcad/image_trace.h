@@ -30,4 +30,13 @@ TraceContours trace_foreground_mask(std::span<const std::uint8_t> mask,
                                     double simplify_tolerance_px = 2.0,
                                     double min_hole_area_px = 20.0);
 
+// Traces every 8-connected foreground component, largest first. Components
+// smaller than `min_component_area_px` are skipped; with
+// `exclude_border_components` any component touching the image boundary is
+// skipped as well. Holes smaller than `min_hole_area_px` are ignored.
+std::vector<TraceContours> trace_mask_regions(
+    std::span<const std::uint8_t> mask, int width, int height,
+    double simplify_tolerance_px = 2.0, double min_component_area_px = 20.0,
+    double min_hole_area_px = 20.0, bool exclude_border_components = false);
+
 }  // namespace sketchcad

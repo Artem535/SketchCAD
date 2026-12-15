@@ -137,32 +137,22 @@ std::vector<std::uint8_t> otsu_foreground_mask(
   return mask;
 }
 
-TraceContours trace_foreground_mask(std::span<const std::uint8_t> mask,
-                                    int width, int height,
-                                    double simplify_tolerance_px,
-                                    double min_hole_area_px) {
-  TraceContours result;
+namespace {
+
+std::vector<std::vector<int>> foreground_components(
+    std::span<const std::uint8_t> mask, int width, int height) {
+  std::vector<std::vector<int>> components;
   if (width <= 0 || height <= 0 ||
       mask.size() != static_cast<std::size_t>(width) *
                           static_cast<std::size_t>(height))
-    return result;
-
-  const auto foreground = [&](int x, int y) {
-    return x >= 0 && y >= 0 && x < width && y < height &&
-           mask[static_cast<std::size_t>(y) * width + x] != 0;
-  };
-
-  // Largest 8-connected component.
+    return components;
   std::vector<std::uint8_t> visited(mask.size(), 0);
-  std::vector<std::uint8_t> component(mask.size(), 0);
-  std::size_t best_size = 0;
   std::vector<int> stack;
-  std::vector<int> pixels;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       const int start = key_of(x, y, width);
-      if (!foreground(x, y) || visited[start]) continue;
-      pixels.clear();
+      if (!mask[start] || visited[start]) continue;
+      std::vector<int> pixels;
       stack.clear();
       stack.push_back(start);
       visited[start] = 1;
@@ -177,23 +167,25 @@ TraceContours trace_foreground_mask(std::span<const std::uint8_t> mask,
             if (dx == 0 && dy == 0) continue;
             const int nx = cx + dx;
             const int ny = cy + dy;
-            if (!foreground(nx, ny)) continue;
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
             const int next = key_of(nx, ny, width);
-            if (visited[next]) continue;
+            if (!mask[next] || visited[next]) continue;
             visited[next] = 1;
             stack.push_back(next);
           }
         }
       }
-      if (pixels.size() > best_size) {
-        best_size = pixels.size();
-        std::fill(component.begin(), component.end(), 0);
-        for (const int pixel : pixels) component[pixel] = 1;
-      }
+      components.push_back(std::move(pixels));
     }
   }
-  if (best_size == 0) return result;
+  return components;
+}
 
+TraceContours trace_component_mask(const std::vector<std::uint8_t>& component,
+                                   int width, int height,
+                                   double simplify_tolerance_px,
+                                   double min_hole_area_px) {
+  TraceContours result;
   const auto in_component = [&](int x, int y) {
     return x >= 0 && y >= 0 && x < width && y < height &&
            component[static_cast<std::size_t>(y) * width + x] != 0;
@@ -260,6 +252,57 @@ TraceContours trace_foreground_mask(std::span<const std::uint8_t> mask,
     if (hole.size() >= 3) result.holes.push_back(std::move(hole));
   }
   return result;
+}
+
+}  // namespace
+
+TraceContours trace_foreground_mask(std::span<const std::uint8_t> mask,
+                                    int width, int height,
+                                    double simplify_tolerance_px,
+                                    double min_hole_area_px) {
+  const auto components = foreground_components(mask, width, height);
+  if (components.empty()) return {};
+  const auto best = std::max_element(
+      components.begin(), components.end(),
+      [](const std::vector<int>& a, const std::vector<int>& b) {
+        return a.size() < b.size();
+      });
+  if (best == components.end() || best->empty()) return {};
+  std::vector<std::uint8_t> component(mask.size(), 0);
+  for (const int pixel : *best) component[pixel] = 1;
+  return trace_component_mask(component, width, height,
+                              simplify_tolerance_px, min_hole_area_px);
+}
+
+std::vector<TraceContours> trace_mask_regions(
+    std::span<const std::uint8_t> mask, int width, int height,
+    double simplify_tolerance_px, double min_component_area_px,
+    double min_hole_area_px, bool exclude_border_components) {
+  auto components = foreground_components(mask, width, height);
+  std::stable_sort(components.begin(), components.end(),
+                   [](const std::vector<int>& a, const std::vector<int>& b) {
+                     return a.size() > b.size();
+                   });
+  std::vector<TraceContours> regions;
+  for (const auto& pixels : components) {
+    if (static_cast<double>(pixels.size()) < min_component_area_px) continue;
+    bool touches_border = false;
+    for (const int pixel : pixels) {
+      const int x = pixel % width;
+      const int y = pixel / width;
+      if (x == 0 || y == 0 || x == width - 1 || y == height - 1) {
+        touches_border = true;
+        break;
+      }
+    }
+    if (exclude_border_components && touches_border) continue;
+    std::vector<std::uint8_t> component(mask.size(), 0);
+    for (const int pixel : pixels) component[pixel] = 1;
+    TraceContours contours = trace_component_mask(
+        component, width, height, simplify_tolerance_px, min_hole_area_px);
+    if (contours.outer.size() >= 3) regions.push_back(std::move(contours));
+  }
+  return regions;
 }
 
 }  // namespace sketchcad

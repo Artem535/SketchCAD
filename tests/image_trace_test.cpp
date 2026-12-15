@@ -45,6 +45,53 @@ TEST(ImageTrace, OtsuSeparatesLightObjectOnDarkBackground) {
   EXPECT_EQ(mask[kWidth - 1], 1u);
 }
 
+std::vector<std::uint8_t> multi_region_mask() {
+  constexpr int kWidth = 60, kHeight = 40;
+  std::vector<std::uint8_t> mask(kWidth * kHeight, 0);
+  for (int y = 5; y < 25; ++y)
+    for (int x = 5; x < 25; ++x) mask[y * kWidth + x] = 1;
+  for (int y = 10; y < 16; ++y)
+    for (int x = 12; x < 18; ++x) mask[y * kWidth + x] = 0;
+  for (int y = 5; y < 21; ++y)
+    for (int x = 32; x < 52; ++x) mask[y * kWidth + x] = 1;
+  // A large object touching the image border and a tiny noise blob.
+  for (int y = 0; y < kHeight; ++y)
+    for (int x = 0; x < 4; ++x) mask[y * kWidth + x] = 1;
+  for (int y = 35; y < 37; ++y)
+    for (int x = 55; x < 57; ++x) mask[y * kWidth + x] = 1;
+  return mask;
+}
+
+TEST(ImageTrace, TracesAllRegionsLargestFirstAndKeepsHoles) {
+  constexpr int kWidth = 60, kHeight = 40;
+  const auto mask = multi_region_mask();
+  const auto regions =
+      trace_mask_regions(mask, kWidth, kHeight, 1.0, 20.0, 20.0, false);
+  ASSERT_EQ(regions.size(), std::size_t(3));
+  EXPECT_GT(area(regions[0].outer), area(regions[1].outer));
+  EXPECT_GT(area(regions[1].outer), area(regions[2].outer));
+  EXPECT_EQ(regions[0].holes.size(), std::size_t(1));
+  EXPECT_NEAR(area(regions[0].holes.front()), 6.0 * 6.0, 2.0);
+  EXPECT_TRUE(regions[1].holes.empty());
+}
+
+TEST(ImageTrace, FiltersBorderAndTinyComponents) {
+  constexpr int kWidth = 60, kHeight = 40;
+  const auto mask = multi_region_mask();
+  const auto without_border = trace_mask_regions(
+      mask, kWidth, kHeight, 1.0, 20.0, 20.0, true);
+  ASSERT_EQ(without_border.size(), std::size_t(2));
+  EXPECT_NEAR(area(without_border[0].outer), 20.0 * 20.0, 4.0);
+  EXPECT_NEAR(area(without_border[1].outer), 20.0 * 16.0, 3.0);
+  const auto large_only = trace_mask_regions(
+      mask, kWidth, kHeight, 1.0, 330.0, 20.0, false);
+  ASSERT_EQ(large_only.size(), std::size_t(1));
+  const auto coarse_holes = trace_mask_regions(
+      mask, kWidth, kHeight, 1.0, 20.0, 40.0, false);
+  ASSERT_EQ(coarse_holes.size(), std::size_t(3));
+  EXPECT_TRUE(coarse_holes[0].holes.empty());
+}
+
 TEST(ImageTrace, TracesOuterContourAndHole) {
   constexpr int kWidth = 40, kHeight = 30;
   const auto mask = rectangle_with_hole(kWidth, kHeight);
@@ -71,6 +118,8 @@ TEST(ImageTrace, RejectsInvalidMask) {
   EXPECT_TRUE(trace_foreground_mask(empty, 0, 0).outer.empty());
   std::vector<std::uint8_t> mask(10, 0);
   EXPECT_TRUE(trace_foreground_mask(mask, 3, 4).outer.empty());
+  EXPECT_TRUE(trace_mask_regions(empty, 0, 0).empty());
+  EXPECT_TRUE(trace_mask_regions(mask, 3, 4).empty());
 }
 
 TEST(ImageTrace, TraceToolBuildsOneProfileWithHoles) {

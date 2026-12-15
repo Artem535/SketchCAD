@@ -4,6 +4,10 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/94[#94].
 Связано с xref:sketch-splines.adoc[], xref:sketch-tracing.adoc[] и
 xref:ai-image-input.adoc[].
 
+Для ручного импорта **всех** компонентов в отдельные эскизы с B-сплайнами
+см. xref:raster-trace-regions.adoc[] (AI-инструмент по-прежнему строит один
+крупнейший силуэт).
+
 == Назначение
 
 Модель не должна угадывать десятки точек силуэта по картинке: это даёт

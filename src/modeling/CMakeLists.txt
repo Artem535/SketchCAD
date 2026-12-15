@@ -74,6 +74,8 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
     ${PROJECT_SOURCE_DIR}/app/viewer3d/part_controller.h
     ${PROJECT_SOURCE_DIR}/app/viewer3d/font_outline.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/font_outline.h
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/image_regions.cpp
+    ${PROJECT_SOURCE_DIR}/app/viewer3d/image_regions.h
     ${PROJECT_SOURCE_DIR}/app/viewer3d/part_assembly.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.cpp
     ${PROJECT_SOURCE_DIR}/app/viewer3d/drawing_image.h
