@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <variant>
 
 #include "sketchcad/sketch_profile.h"
 #include "sketchcad/sketch_view.h"
@@ -123,6 +124,44 @@ const ImportedRegion* region_with(const std::vector<ImportedRegion>& regions,
   for (const auto& region : regions)
     if (region.color == color) return &region;
   return nullptr;
+}
+
+TEST(SketchImport, SvgCurvesBecomeSplines) {
+  const std::string svg = R"SVG(<svg xmlns="http://www.w3.org/2000/svg">
+<path d="M 0 0 C 0 10 10 10 10 0 Q 15 -10 20 0 L 20 10 L 0 10 Z"/>
+</svg>)SVG";
+  const auto result = import_svg(svg);
+  ASSERT_TRUE(std::holds_alternative<Sketch>(result))
+      << std::get<std::string>(result);
+  const auto& sketch = std::get<Sketch>(result);
+  int splines = 0;
+  int lines = 0;
+  for (const auto& [id, entity] : sketch.entities()) {
+    (void)id;
+    if (std::get_if<SketchSpline>(&entity)) ++splines;
+    if (std::get_if<SketchLine>(&entity)) ++lines;
+  }
+  EXPECT_EQ(splines, 2);
+  EXPECT_EQ(lines, 3);
+  EXPECT_TRUE(analyze_profiles(sketch).ready_for_extrude());
+}
+
+TEST(SketchImport, SvgRegionsKeepCurves) {
+  const std::string svg = R"SVG(<svg xmlns="http://www.w3.org/2000/svg">
+<path fill="#FF0000" d="M 0 0 C 0 10 10 10 10 0 L 0 0 Z"/>
+</svg>)SVG";
+  const auto result = import_svg_regions(svg);
+  ASSERT_TRUE(std::holds_alternative<std::vector<ImportedRegion>>(result))
+      << std::get<std::string>(result);
+  const auto& regions = std::get<std::vector<ImportedRegion>>(result);
+  ASSERT_EQ(regions.size(), std::size_t(1));
+  EXPECT_EQ(regions.front().color, "#ff0000");
+  int splines = 0;
+  for (const auto& [id, entity] : regions.front().sketch.entities()) {
+    (void)id;
+    if (std::get_if<SketchSpline>(&entity)) ++splines;
+  }
+  EXPECT_GE(splines, 1);
 }
 
 TEST(SketchImport, SvgRegionsSplitByFillAndSkipNone) {

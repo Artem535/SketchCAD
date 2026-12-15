@@ -360,10 +360,17 @@ bool similar_scale(const Affine& transform, double& scale) {
 }
 
 bool svg_path(SvgBuilder& builder, const std::string& data) {
-  std::vector<Position> current;
   Position start{}, cursor{};
+  bool active = false;
+  EntityId start_id = 0;
+  EntityId current_id = 0;
+  int segments = 0;
   char command = 'M';
   std::size_t index = 0;
+  constexpr int kCurveSamples = 16;
+  constexpr double kPointEpsilon = 1e-7;
+  constexpr double kCurveSpacing = 2e-6;
+
   const auto skip = [&] {
     while (index < data.size() &&
            (std::isspace(static_cast<unsigned char>(data[index])) ||
@@ -379,18 +386,106 @@ bool svg_path(SvgBuilder& builder, const std::string& data) {
     index = static_cast<std::size_t>(end - data.c_str());
     return true;
   };
-  const auto flush = [&](bool closed) {
-    if (current.size() >= 2 && !builder.add_polyline(current, closed)) return false;
-    current.clear();
+  const auto same = [](Position a, Position b, double epsilon) {
+    return std::hypot(a.x - b.x, a.y - b.y) <= epsilon;
+  };
+  const auto create_mapped = [&](Position local) -> std::optional<EntityId> {
+    return builder.sketch.create_point(builder.map_point(local));
+  };
+  const auto ensure_start = [&]() -> bool {
+    if (start_id != 0) return true;
+    const auto point = create_mapped(start);
+    if (!point) return false;
+    start_id = *point;
+    current_id = *point;
     return true;
   };
+  const auto finish = [&](bool close) -> bool {
+    if (!active) return true;
+    if (segments > 0) {
+      if (!ensure_start()) return false;
+      if (close && !same(cursor, start, kPointEpsilon))
+        if (!builder.sketch.create_line(current_id, start_id)) return false;
+    }
+    active = false;
+    start_id = 0;
+    current_id = 0;
+    segments = 0;
+    return true;
+  };
+  const auto begin = [&](Position local) -> bool {
+    if (!finish(false)) return false;
+    start = local;
+    cursor = local;
+    active = true;
+    start_id = 0;
+    current_id = 0;
+    segments = 0;
+    return true;
+  };
+  const auto ensure_active = [&]() -> bool {
+    if (active) return true;
+    return begin(cursor);
+  };
+  const auto add_line = [&](Position target) -> bool {
+    if (!ensure_active() || !ensure_start()) return false;
+    if (same(cursor, target, kPointEpsilon)) {
+      cursor = target;
+      return true;
+    }
+    EntityId target_id = 0;
+    if (start_id != 0 && same(target, start, kPointEpsilon)) {
+      target_id = start_id;
+    } else {
+      const auto point = create_mapped(target);
+      if (!point) return false;
+      target_id = *point;
+    }
+    if (current_id == target_id) {
+      cursor = target;
+      return true;
+    }
+    if (!builder.sketch.create_line(current_id, target_id)) return false;
+    current_id = target_id;
+    cursor = target;
+    ++segments;
+    return true;
+  };
+  const auto add_curve = [&](const std::vector<Position>& samples) -> bool {
+    if (!ensure_active() || !ensure_start()) return false;
+    if (samples.empty()) return true;
+    std::vector<EntityId> ids;
+    ids.push_back(current_id);
+    Position last = cursor;
+    for (std::size_t sample = 0; sample < samples.size(); ++sample) {
+      const Position position = samples[sample];
+      const bool last_sample = sample + 1 == samples.size();
+      const bool duplicate = same(position, last, kCurveSpacing);
+      if (last_sample && same(position, start, kPointEpsilon)) {
+        if (!duplicate && ids.back() != start_id) ids.push_back(start_id);
+        continue;
+      }
+      if (duplicate) continue;
+      const auto point = create_mapped(position);
+      if (!point) return false;
+      ids.push_back(*point);
+      last = position;
+    }
+    if (ids.size() < 2) return true;
+    if (!builder.sketch.create_spline_from_points(ids, false)) return false;
+    current_id = ids.back();
+    cursor = samples.back();
+    ++segments;
+    return true;
+  };
+
   while (index < data.size()) {
     skip();
     if (index >= data.size()) break;
     if (std::isalpha(static_cast<unsigned char>(data[index]))) {
       command = data[index++];
       if (command == 'Z' || command == 'z') {
-        if (!flush(true)) return false;
+        if (!finish(true)) return false;
         cursor = start;
         continue;
       }
@@ -404,10 +499,7 @@ bool svg_path(SvgBuilder& builder, const std::string& data) {
           a += cursor.x;
           b += cursor.y;
         }
-        if (!flush(false)) return false;
-        cursor = {a, b};
-        start = cursor;
-        current.push_back(cursor);
+        if (!begin({a, b})) return false;
         command = command == 'm' ? 'l' : 'L';
         break;
       case 'L':
@@ -417,58 +509,70 @@ bool svg_path(SvgBuilder& builder, const std::string& data) {
           a += cursor.x;
           b += cursor.y;
         }
-        cursor = {a, b};
-        current.push_back(cursor);
+        if (!add_line({a, b})) return false;
         break;
       case 'H':
       case 'h':
         if (!read(a)) return false;
-        cursor.x = command == 'h' ? cursor.x + a : a;
-        current.push_back(cursor);
+        if (command == 'h') a += cursor.x;
+        if (!add_line({a, cursor.y})) return false;
         break;
       case 'V':
       case 'v':
         if (!read(a)) return false;
-        cursor.y = command == 'v' ? cursor.y + a : a;
-        current.push_back(cursor);
+        if (command == 'v') a += cursor.y;
+        if (!add_line({cursor.x, a})) return false;
         break;
       case 'Q':
-      case 'q':
+      case 'q': {
         if (!read(a) || !read(b) || !read(c) || !read(d)) return false;
-        if (command == 'q') {
-          a += cursor.x; b += cursor.y; c += cursor.x; d += cursor.y;
-        }
-        for (int step = 1; step <= 24; ++step) {
-          const double t = step / 24.0;
+        const Position control{command == 'q' ? cursor.x + a : a,
+                               command == 'q' ? cursor.y + b : b};
+        const Position end{command == 'q' ? cursor.x + c : c,
+                           command == 'q' ? cursor.y + d : d};
+        std::vector<Position> samples;
+        samples.reserve(kCurveSamples);
+        for (int step = 1; step <= kCurveSamples; ++step) {
+          const double t = step / static_cast<double>(kCurveSamples);
           const double u = 1 - t;
-          current.push_back({u * u * cursor.x + 2 * u * t * a + t * t * c,
-                             u * u * cursor.y + 2 * u * t * b + t * t * d});
+          samples.push_back(
+              {u * u * cursor.x + 2 * u * t * control.x + t * t * end.x,
+               u * u * cursor.y + 2 * u * t * control.y + t * t * end.y});
         }
-        cursor = {c, d};
+        if (!add_curve(samples)) return false;
+        cursor = end;
         break;
+      }
       case 'C':
-      case 'c':
+      case 'c': {
         if (!read(a) || !read(b) || !read(c) || !read(d) || !read(e) ||
             !read(f))
           return false;
-        if (command == 'c') {
-          a += cursor.x; b += cursor.y; c += cursor.x; d += cursor.y;
-          e += cursor.x; f += cursor.y;
-        }
-        for (int step = 1; step <= 24; ++step) {
-          const double t = step / 24.0;
+        const Position first{command == 'c' ? cursor.x + a : a,
+                             command == 'c' ? cursor.y + b : b};
+        const Position second{command == 'c' ? cursor.x + c : c,
+                              command == 'c' ? cursor.y + d : d};
+        const Position end{command == 'c' ? cursor.x + e : e,
+                           command == 'c' ? cursor.y + f : f};
+        std::vector<Position> samples;
+        samples.reserve(kCurveSamples);
+        for (int step = 1; step <= kCurveSamples; ++step) {
+          const double t = step / static_cast<double>(kCurveSamples);
           const double u = 1 - t;
-          current.push_back({u * u * u * cursor.x + 3 * u * u * t * a +
-                                 3 * u * t * t * c + t * t * t * e,
-                             u * u * u * cursor.y + 3 * u * u * t * b +
-                                 3 * u * t * t * d + t * t * t * f});
+          samples.push_back(
+              {u * u * u * cursor.x + 3 * u * u * t * first.x +
+                   3 * u * t * t * second.x + t * t * t * end.x,
+               u * u * u * cursor.y + 3 * u * u * t * first.y +
+                   3 * u * t * t * second.y + t * t * t * end.y});
         }
-        cursor = {e, f};
+        if (!add_curve(samples)) return false;
+        cursor = end;
         break;
+      }
       default: return false;
     }
   }
-  return flush(false);
+  return finish(false);
 }
 
 ImportResult svg_import(std::string_view text, const ImportOptions& options) {

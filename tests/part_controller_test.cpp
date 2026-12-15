@@ -2,6 +2,7 @@
 #include "image_regions.h"
 
 #include <QColor>
+#include <algorithm>
 #include <QImage>
 #include <QPainter>
 #include <QFileInfo>
@@ -650,6 +651,31 @@ class PartControllerTest : public QObject {
     const auto box = sketchcad::bounds(font_sketch->sketch);
     QVERIFY(box);
     QVERIFY(std::abs((box->max.y - box->min.y) - 8.0) < 1e-6);
+  }
+
+  void custom_font_keeps_spline_curves() {
+    const QString font = system_ttf_font();
+    if (font.isEmpty()) QSKIP("No system TTF font for the custom-font test");
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([60,40,10]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    QVERIFY2(part.add_font_sketch(font, QStringLiteral("O"), 8.0),
+             qPrintable(part.error()));
+    const auto& definition = *sketch.document().part_definition();
+    const auto* font_sketch =
+        std::get_if<sketchcad::PartSketch>(&definition.features.back().operation);
+    QVERIFY(font_sketch);
+    const int splines = static_cast<int>(std::count_if(
+        font_sketch->sketch.entities().begin(),
+        font_sketch->sketch.entities().end(), [](const auto& entry) {
+          return std::get_if<sketchcad::SketchSpline>(&entry.second) != nullptr;
+        }));
+    QVERIFY(splines > 0);
+    const auto profiles = analyze_profiles(font_sketch->sketch);
+    QVERIFY(profiles.ready_for_extrude());
+    QCOMPARE(profiles.faces.size(), std::size_t(1));
+    QCOMPARE(profiles.faces.front().holes.size(), std::size_t(1));
   }
 
   void imports_custom_font_wordmark_and_debosses_it() {
