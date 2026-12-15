@@ -1209,6 +1209,80 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(!dialog->property("visible").toBool());
   }
 
+  void offset_dialog_creates_a_new_sketch() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([100,80,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    sketch.set_snap_enabled(false);
+    sketch.set_tool("rectangle");
+    for (const auto point : {sketch.screen_of(-40, -30),
+                             sketch.screen_of(40, 30)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const auto point =
+          target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+      QTest::qWait(80);
+    };
+    if (auto* flick = item("partToolFlick")) {
+      flick->setProperty("contentY",
+                         std::max(0.0, flick->property("contentHeight").toDouble() -
+                                           flick->height()));
+      QTest::qWait(80);
+    }
+    QTRY_VERIFY(item("offsetSketch"));
+    click("offsetSketch");
+    auto* dialog = window->findChild<QObject*>("offsetDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto* distance = window->findChild<QObject*>("offsetDistance");
+    auto* apply = window->findChild<QObject*>("offsetApply");
+    QVERIFY(distance && apply);
+    distance->setProperty("text", "0.5");
+    const int before = part.features().size();
+    click("offsetApply");
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+  }
+
   void parameter_panel_adds_and_removes_values() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

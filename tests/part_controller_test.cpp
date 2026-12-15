@@ -12,6 +12,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 
 #include <TopExp_Explorer.hxx>
 
@@ -23,6 +24,7 @@
 #include "sketchcad/script_model.h"
 #include "sketchcad/script_rebuild.h"
 #include "sketchcad/shape_export.h"
+#include "sketchcad/sketch_offset.h"
 #include "sketchcad/sketch_profile.h"
 #include "sketchcad/sketch_view.h"
 #include "sketchcad/solver.h"
@@ -839,6 +841,70 @@ class PartControllerTest : public QObject {
     qInfo() << "galaxy regions" << galaxy_regions.size() << "holes"
             << galaxy_holes << "star regions" << star_regions.size() << "holes"
             << star_holes;
+    auto trace_sketch = [](const sketchcad::TraceContours& region)
+        -> std::optional<sketchcad::Sketch> {
+      sketchcad::Sketch traced;
+      if (!traced.create_spline(region.outer, true)) return std::nullopt;
+      for (const auto& hole : region.holes)
+        if (!traced.create_spline(hole, true)) return std::nullopt;
+      return traced;
+    };
+    for (const auto* regions : {&galaxy_regions, &star_regions}) {
+      for (const auto& region : *regions) {
+        const auto traced = trace_sketch(region);
+        QVERIFY(traced);
+        const auto offset = sketchcad::offset_sketch(
+            *traced, 0.2, sketchcad::OffsetJoin::kRound);
+        if (const auto* error =
+                std::get_if<std::string>(&offset))
+          QFAIL(error->c_str());
+        const auto profiles =
+            sketchcad::analyze_profiles(std::get<sketchcad::Sketch>(offset));
+        QVERIFY(profiles.ready_for_extrude());
+        qInfo() << "offset entities"
+                << std::get<sketchcad::Sketch>(offset).entities().size()
+                << "faces" << profiles.faces.size() << "holes"
+                << (profiles.faces.empty() ? 0 : profiles.faces[0].holes.size());
+      }
+    }
+  }
+
+  void offsets_sketch_with_inherited_layer_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([100,80,20]);"), 0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    rectangle(sketch);
+    const auto before = part.active_sketch();
+    QVERIFY(part.add_layer(QStringLiteral("Paint"),
+                           QStringLiteral("#112233FF")));
+    QVERIFY(part.set_feature_layer(before, QStringLiteral("Paint")));
+    const auto& original_definition = *sketch.document().part_definition();
+    const auto& source_feature = original_definition.features.back();
+    const auto* source_sketch =
+        std::get_if<sketchcad::PartSketch>(&source_feature.operation);
+    QVERIFY(source_sketch);
+    auto source_profiles = analyze_profiles(source_sketch->sketch);
+    QVERIFY(source_profiles.ready_for_extrude());
+    const double source_area = source_profiles.faces.front().area;
+    const int before_features = part.features().size();
+    QVERIFY2(part.offset_sketch(before, 0.5, true), qPrintable(part.error()));
+    QCOMPARE(part.features().size(), before_features + 1);
+    const auto& definition = *sketch.document().part_definition();
+    const auto& offset_feature = definition.features.back();
+    const auto* offset_sketch =
+        std::get_if<sketchcad::PartSketch>(&offset_feature.operation);
+    QVERIFY(offset_sketch);
+    QCOMPARE(offset_feature.layer, std::string("Paint"));
+    QCOMPARE(offset_sketch->support, source_sketch->support);
+    const auto offset_profiles = analyze_profiles(offset_sketch->sketch);
+    QVERIFY(offset_profiles.ready_for_extrude());
+    QVERIFY(offset_profiles.faces.front().area > source_area);
+    QCOMPARE(part.active_sketch(), QString::number(offset_feature.id));
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().size(), before_features);
+    QVERIFY(!part.offset_sketch(before, 0.0, true));
+    QVERIFY(!part.offset_sketch(before, -1000.0, true));
   }
 
   void edits_parametric_text() {

@@ -369,6 +369,14 @@ Rectangle {
                 onClicked: imageTraceDialog.open()
             }
             PartToolButton {
+                objectName: "offsetSketch"
+                iconName: "script"
+                visible: pane.selectedConstruction === "sketch"
+                text: qsTr("Смещение")
+                Layout.preferredWidth: 64
+                onClicked: offsetDialog.open()
+            }
+            PartToolButton {
                 objectName: "addHelix"
                 iconName: "select"
                 text: qsTr("Спираль")
@@ -1616,6 +1624,69 @@ Rectangle {
             }
         }
         onOpened: imageTraceError.text = ""
+    }
+
+    Dialog {
+        id: offsetDialog
+        objectName: "offsetDialog"
+        title: qsTr("Смещение контура")
+        modal: true
+        width: 380
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Положительное расстояние расширяет материал (внешние контуры наружу, отверстия внутрь), отрицательное — сжимает.")
+                color: pane.mutedC
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                Label { text: qsTr("Расстояние, мм") }
+                TextField {
+                    id: offsetDistance
+                    objectName: "offsetDistance"
+                    text: "0.2"
+                }
+            }
+            CheckBox {
+                id: offsetRound
+                objectName: "offsetRound"
+                text: qsTr("Скруглённые углы")
+                checked: true
+            }
+            Label {
+                id: offsetError
+                objectName: "offsetError"
+                visible: text.length > 0
+                color: "#c62828"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "offsetApply"
+                    text: qsTr("Сместить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (part.offset_sketch(pane.selectedId,
+                                               Number(offsetDistance.text),
+                                               offsetRound.checked))
+                            offsetDialog.close()
+                        else
+                            offsetError.text = part.error
+                    }
+                }
+                Button {
+                    text: qsTr("Отмена")
+                    onClicked: offsetDialog.close()
+                }
+            }
+        }
+        onOpened: offsetError.text = ""
     }
 
     Dialog {

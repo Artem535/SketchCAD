@@ -18,6 +18,7 @@
 #include "sketchcad/dimension_parameters.h"
 #include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_import.h"
+#include "sketchcad/sketch_offset.h"
 #include "image_regions.h"
 #include "sketchcad/sketch_text.h"
 #include "sketchcad/sketch_fill.h"
@@ -1993,6 +1994,69 @@ bool PartController::add_image_trace_sketches(const QString& id,
   if (!document_.set_part(std::move(part), "Trace image regions"))
     return false;
   if (!document_.select_sketch(added.front())) return false;
+  revision_seen_.reset();
+  notify_document();
+  controller_.fit();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+
+bool PartController::offset_sketch(const QString& id, double distance,
+                                   bool round_joins) {
+  clear_selection_state();
+  if (!document_.part_definition()) {
+    error_ = tr("Сначала постройте тело, затем выберите эскиз на его грани.");
+    emit changed();
+    return false;
+  }
+  if (!std::isfinite(distance) || std::abs(distance) < 1e-6 ||
+      std::abs(distance) > 1e6) {
+    error_ = tr("Смещение должно быть ненулевым и конечным.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  const std::string requested =
+      id.isEmpty() ? active_sketch().toStdString() : id.toStdString();
+  const sketchcad::PartSketch* source = nullptr;
+  std::string source_layer = "main";
+  for (const auto& feature : part.features) {
+    if (std::to_string(feature.id) != requested) continue;
+    source = std::get_if<sketchcad::PartSketch>(&feature.operation);
+    source_layer = feature.layer;
+    break;
+  }
+  if (!source) {
+    error_ = tr("Выберите обычный эскиз на грани тела или плоскости.");
+    emit changed();
+    return false;
+  }
+  const auto support = source->support;
+  auto result = sketchcad::offset_sketch(
+      source->sketch, distance,
+      round_joins ? sketchcad::OffsetJoin::kRound : sketchcad::OffsetJoin::kSharp);
+  if (const auto* message = std::get_if<std::string>(&result)) {
+    error_ = tr("Не удалось сместить контур: ") +
+             QString::fromStdString(*message);
+    emit changed();
+    return false;
+  }
+  auto offset = std::get<sketchcad::Sketch>(std::move(result));
+  const auto feature_id = document_.allocate_feature_id();
+  if (!feature_id) return false;
+  part.features.push_back(
+      {*feature_id, sketchcad::PartSketch{std::move(offset), support},
+       source_layer});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Смещённый контур нельзя разместить на этой опоре.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Offset sketch")) return false;
+  if (!document_.select_sketch(*feature_id)) return false;
   revision_seen_.reset();
   notify_document();
   controller_.fit();

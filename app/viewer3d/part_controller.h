@@ -97,6 +97,8 @@ class PartController : public QObject {
                                             double width_mm,
                                             bool all_components, bool invert,
                                             bool exclude_border);
+  Q_INVOKABLE bool offset_sketch(const QString& id, double distance,
+                                 bool round_joins);
   Q_INVOKABLE bool add_text(const QString& text, double height,
                             double depth, bool raised = false);
   Q_INVOKABLE bool boolean_bodies(const QString& body_a,
