@@ -61,6 +61,11 @@ constexpr double kWordmarkHeight = 14.0;
 constexpr double kHoneycombCell = 8.0;
 constexpr double kHoneycombWall = 1.6;
 constexpr double kHoneycombMargin = 3.0;
+// Denser pattern for the final assembly; the historical one-part grille (#172)
+// above keeps the original 8/1.6/3 parameters.
+constexpr double kFinalHoneycombCell = 6.0;
+constexpr double kFinalHoneycombWall = 1.2;
+constexpr double kFinalHoneycombMargin = 2.0;
 constexpr char kMainColor[] = "#E9E7E2FF";
 constexpr char kDecorColor[] = "#18181BFF";
 
@@ -800,8 +805,9 @@ std::variant<GalaxyModel, QString> build_grille_model(const QString& font_path,
   const Sketch perforation =
       rectangle_sketch(0.0, zone_center_y, 2.0 * half, zone_height);
   builder.add(PartSketch{perforation, front_support}, "main");
-  const HoneycombFillParams honeycomb{kHoneycombCell, kHoneycombWall,
-                                      kHoneycombMargin, false};
+  const HoneycombFillParams honeycomb{kFinalHoneycombCell,
+                                      kFinalHoneycombWall,
+                                      kFinalHoneycombMargin, false};
   const std::vector<EntityId> no_seeds;
   const auto filled = honeycomb_fill(perforation, no_seeds, honeycomb);
   if (!filled)

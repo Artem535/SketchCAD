@@ -98,8 +98,11 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
   target_compile_definitions(galaxy_speaker_test PRIVATE
     SKETCHCAD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   add_test(NAME galaxy_speaker_test COMMAND galaxy_speaker_test)
+  # The standalone model generator is intentionally heavy (honeycomb and
+  # wordmark booleans in OCCT). Raise the QtTest per-function watchdog so the
+  # default five minutes does not abort geometry tests on slower builds.
   set_tests_properties(galaxy_speaker_test PROPERTIES ENVIRONMENT
-    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QTEST_FUNCTION_TIMEOUT=1800000")
   add_executable(part_controller_test ${PROJECT_SOURCE_DIR}/tests/part_controller_test.cpp)
   target_link_libraries(part_controller_test PRIVATE sketchcad_part Qt6::Test)
   add_test(NAME part_controller_test COMMAND part_controller_test)

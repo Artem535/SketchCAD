@@ -30,7 +30,7 @@ xref:multi-part-assembly.adoc[].
 
 Решётка: внешние 210×210 в XY при z=0, вытяжка +Z на 6 мм, верх 205×205.
 Соты занимают зону 195×170 мм с отступами 5/5 мм и нижней полосой 30 мм;
-`honeycomb_cells=351` (было 263). Слово «Galaxy» набрано Audiowide и вырезано
+`honeycomb_cells=637` (было 351; ячейка 6 мм, стенка 1,2 мм, отступ 2 мм). Слово «Galaxy» набрано Audiowide и вырезано
 **сквозным вырезом прямо в решётке** внизу; отдельной `Plaque` и кармана под
 неё нет. У модели `Grille` две сквозные операции (соты и слово) и нет
 `cut_depth`. В сборке 2 экземпляра `Grille`.
@@ -54,23 +54,28 @@ Git) остаются производные старые артефакты; и
 `screenshots/`: `assembly_front_2x.png`, `assembly_left_2x.png`,
 `assembly_right_2x.png`, `assembly_isoy_2x.png`,
 `grille_model_front_2x.png`, `grille_model_iso_2x.png`,
-`section2_model_iso_2x.png`. Все семь снимков сняты реальным X11/OpenGL
-через `sketchcad --project-smoke`; native-окно 1268×1544, поэтому суффикс
-`_2x` — историческое имя файла. Отдельная `Grille` снималась в виде `top`
-(вид `frontz` смотрит с −Z и зеркалит слово), сборка — в `frontz`. Попытка
-максимизировать окно через `wmctrl` в этой сессии давала
-`failed to create drawable`; финальные снимки сняты напрямую без максимизации.
+`section2_model_iso_2x.png`. Все семь — реальный OpenGL через
+`sketchcad --project-smoke`; суффикс `_2x` — историческое имя файла.
+После #179 обновлены `grille_model_front/iso` и `assembly_front`: grille
+снят с дисплея :0 (1268×1544), assembly front — через Xvfb/llvmpipe
+(1280×800), потому что на :0 в этот запуск появился
+`glXMakeCurrent() has failed`. Остальные снимки сняты раньше и решётку не
+показывают. Отдельная `Grille` снималась в виде `top` (вид `frontz` смотрит
+с −Z и зеркалит слово), сборка — в `frontz`. Максимизацию окна через
+`wmctrl` не использовать: она давала `failed to create drawable`.
 
-Проверки: Release CTest **691/691** (`build/issue177-release-ctest.log`),
-core-only **533/533** (`build/issue177-core-ctest.log`),
-Werror build clean (`build/issue177-werror-build.log`), Antora green
-(`build/issue177-antora.log`), `git diff --check` clean. Дополнительный
+Проверки: Release CTest **691/691** (`build/issue179-release-ctest.log`),
+core-only **533/533** (`build/issue179-core-ctest.log`),
+Werror build clean (`build/issue179-werror-build.log`), Antora green
+(`build/issue179-antora.log`), `git diff --check` clean. Дополнительный
 полный Debug/Werror CTest — 690/691 (`build/issue177-werror-ctest.log`):
-тяжёлый `galaxy_speaker_test` не укладывается в 5-минутный QtTest watchdog
-в Debug (Release проходит). Это ограничение времени теста, не геометрии.
-Тест генератора проверяет 19/60, 351 ячейку, две сквозные операции и
+тяжёлый `galaxy_speaker_test` упирался в 5-минутный QtTest watchdog
+в Debug (Release проходит). Для тяжёлого теста теперь поднят
+`QTEST_FUNCTION_TIMEOUT`; полный Debug-прогон после этого не повторялся.
+Тест генератора проверяет 19/60, 637 ячеек, две сквозные операции и
 центр слова, отсутствие пересечений, round-trip v33 и печатный набор.
-Push и PR не выполнялись. Issues #174–#178 закрыты 15 декабря 2026 с evidence-комментариями.
+Push и PR не выполнялись. Issues #174–#178 закрыты 15 декабря 2026;
+уточнение #179 по плотности сот — в работе/закрывается отдельно.
 
 Не включать в этот коммит ранее существовавшие изменения:
 `app/ai/part_snapshot.cpp`, `.dt/`, `skills/`. Ближайшие действия: визуальная

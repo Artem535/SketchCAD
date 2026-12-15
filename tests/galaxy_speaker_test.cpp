@@ -172,7 +172,7 @@ class GalaxySpeakerTest : public QObject {
       QVERIFY(near(bounds[4] - bounds[1], 210.0));
       QVERIFY(near(bounds[5] - bounds[2], 150.0));
     }
-    QCOMPARE(assembly.honeycomb_cells, 351);
+    QCOMPARE(assembly.honeycomb_cells, 637);
     const auto& grille_bounds = assembly.models[5].build.body.bounds;
     QVERIFY(near(grille_bounds[0], -105.0) && near(grille_bounds[3], 105.0));
     QVERIFY(near(grille_bounds[1], -105.0) && near(grille_bounds[4], 105.0));
