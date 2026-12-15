@@ -12,14 +12,15 @@ ApplicationWindow {
     // Part mode exists only in builds with the OCCT backend: the `part` context
     // property is set there and only there (part-workflow.adoc).
     readonly property bool partAvailable: typeof part !== "undefined"
+    readonly property bool assemblyOnly: typeof part !== "undefined" && part.assemblyOnly
     property bool partMode: false
     property bool assemblyMode: false
     property bool drawingMode: false
     // Sketch-only overlays, rails and shortcuts are hidden in all 3D modes.
-    readonly property bool sketchMode: !partMode && !drawingMode && !assemblyMode
+    readonly property bool sketchMode: !partMode && !drawingMode && !assemblyMode && !assemblyOnly
 
     function enterPartMode() {
-        if (!window.partAvailable) return
+        if (!window.partAvailable || window.assemblyOnly) return
         window.leaveAssemblyMode()
         editor.close()
         sketch.prepare_file_operation()
@@ -45,7 +46,7 @@ ApplicationWindow {
         window.assemblyMode = false
     }
     function enterDrawingMode() {
-        if (!window.partAvailable) return
+        if (!window.partAvailable || window.assemblyOnly) return
         editor.close()
         window.leavePartMode()
         window.leaveAssemblyMode()
@@ -173,6 +174,8 @@ ApplicationWindow {
             editor.close()
             window.leaveAssemblyMode()
             window.leavePartMode()
+            if (window.partAvailable && part.assemblyOnly)
+                Qt.callLater(window.enterAssemblyMode)
         }
         function onChanged() {
             if (!project.busy) {
@@ -950,6 +953,7 @@ ApplicationWindow {
                     spacing: 2
                     ModeButton {
                         objectName: "mode_sketch"; text: qsTr("Эскиз")
+                        enabled: !window.assemblyOnly
                         checked: window.sketchMode
                         onClicked: {
                             window.leavePartMode()
@@ -960,7 +964,7 @@ ApplicationWindow {
                     ModeButton {
                         objectName: "mode_part"; text: qsTr("Деталь")
                         caption: window.partAvailable ? "" : "1.0"
-                        enabled: window.partAvailable
+                        enabled: window.partAvailable && !window.assemblyOnly
                         checked: window.partMode
                         onClicked: window.enterPartMode()
                         ToolTip.text: window.partAvailable
@@ -974,13 +978,13 @@ ApplicationWindow {
                         checked: window.assemblyMode
                         onClicked: window.enterAssemblyMode()
                         ToolTip.text: window.partAvailable && part.assembly_available
-                            ? qsTr("Размещение тел детали и импортированных STL")
+                            ? qsTr("Размещение тел, STL и внешних моделей")
                             : help.hint("modes")
                     }
                     ModeButton {
                         objectName: "mode_drawing"; text: qsTr("Чертёж")
                         caption: window.partAvailable ? "" : "1.0"
-                        enabled: window.partAvailable
+                        enabled: window.partAvailable && !window.assemblyOnly
                         checked: window.drawingMode
                         onClicked: window.enterDrawingMode()
                         ToolTip.text: window.partAvailable

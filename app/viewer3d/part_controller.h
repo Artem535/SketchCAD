@@ -3,10 +3,13 @@
 #include <QColor>
 #include <QObject>
 #include <QPointer>
+#include <QString>
 #include <QVariant>
 #include <QVariantList>
 
+#include <array>
 #include <map>
+#include <string>
 
 #include "sketchcad/assembly_geometry.h"
 #include "sketchcad/assembly_solver.h"
@@ -16,6 +19,12 @@
 
 class SketchController;
 class CadView;
+
+struct AssemblyModelCacheEntry {
+  TopoDS_Shape shape;
+  std::array<double, 6> bounds{};
+  QString error;
+};
 
 class PartController : public QObject {
   Q_OBJECT
@@ -38,6 +47,7 @@ class PartController : public QObject {
   Q_PROPERTY(bool extrusion_reversed READ extrusion_reversed NOTIFY changed)
   Q_PROPERTY(bool assembly_mode READ assembly_mode NOTIFY changed)
   Q_PROPERTY(bool assembly_available READ assembly_available NOTIFY changed)
+  Q_PROPERTY(bool assemblyOnly READ assembly_only NOTIFY changed)
   Q_PROPERTY(QVariantList assembly_components READ assembly_components NOTIFY changed)
   Q_PROPERTY(QString assembly_message READ assembly_message NOTIFY changed)
   Q_PROPERTY(QStringList assembly_conflicts READ assembly_conflicts NOTIFY changed)
@@ -71,6 +81,9 @@ class PartController : public QObject {
   bool extrusion_reversed() const { return extrusion_reversed_; }
   bool assembly_mode() const { return assembly_mode_; }
   bool assembly_available() const;
+  bool assembly_only() const;
+  // Sets the directory used to resolve relative external model paths.
+  void set_project_directory(const QString& directory);
   QVariantList assembly_components() const;
   QString assembly_message() const { return assembly_message_; }
   QStringList assembly_conflicts() const { return assembly_conflicts_; }
@@ -174,6 +187,7 @@ class PartController : public QObject {
                                            bool visible);
   Q_INVOKABLE bool reset_assembly_placement(const QString& component);
   Q_INVOKABLE bool import_assembly_stl(const QString& path);
+  Q_INVOKABLE bool import_assembly_model(const QString& path);
   Q_INVOKABLE bool add_assembly_constraint(const QString& kind,
                                            const QString& first,
                                            const QString& second,
@@ -222,6 +236,8 @@ class PartController : public QObject {
       const QVariantList& values);
   void clear_selection_state();
   void refresh();
+  QString resolve_assembly_model_path(const std::string& path) const;
+  const AssemblyModelCacheEntry* load_assembly_model(const QString& resolved);
   void sync_extrusion_direction();
   void update_sketch_support_reference();
   void publish();
@@ -264,4 +280,6 @@ class PartController : public QObject {
   std::vector<std::uint64_t> assembly_dependent_;
   std::optional<TopoDS_Shape> assembly_shape_;
   std::map<std::string, sketchcad::StlImportResult> assembly_stl_cache_;
+  std::map<std::string, AssemblyModelCacheEntry> assembly_model_cache_;
+  QString project_directory_;
 };

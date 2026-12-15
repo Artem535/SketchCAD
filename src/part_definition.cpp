@@ -176,7 +176,8 @@ bool valid_part_definition(const PartDefinition& definition) {
   if (!std::isfinite(definition.clearance) || definition.clearance < 0 ||
       definition.clearance > 100)
     return false;
-  if (definition.features.empty()) return false;
+  if (definition.features.empty() && definition.assembly.models.empty())
+    return false;
   const auto evaluated = evaluate_parameters(definition.parameters);
   if (!std::holds_alternative<ParameterValues>(evaluated)) return false;
   const auto& parameter_values = std::get<ParameterValues>(evaluated);
@@ -518,13 +519,24 @@ bool valid_part_definition(const PartDefinition& definition) {
         return false;
       largest_mesh_id = std::max(largest_mesh_id, mesh.id);
     }
+    std::set<std::uint64_t> model_ids;
+    std::uint64_t largest_model_id = 0;
+    for (const auto& model : definition.assembly.models) {
+      if (!model.id || !model_ids.insert(model.id).second ||
+          model.path.empty() || !finite3(model.translation) ||
+          !finite3(model.rotation))
+        return false;
+      largest_model_id = std::max(largest_model_id, model.id);
+    }
     const auto valid_axis = [](PrimitiveAxis axis) {
       return axis == PrimitiveAxis::kX || axis == PrimitiveAxis::kY ||
              axis == PrimitiveAxis::kZ;
     };
     const auto component_exists =
         [&](const AssemblyComponentRef& component) {
-          if (!component.id) return false;
+          if (!component.id || (component.mesh && component.model))
+            return false;
+          if (component.model) return model_ids.contains(component.id);
           return component.mesh ? mesh_ids.contains(component.id)
                                 : ids.contains(component.id);
         };
@@ -561,6 +573,7 @@ bool valid_part_definition(const PartDefinition& definition) {
           std::max(largest_constraint_id, constraint.id);
     }
     return definition.assembly.next_mesh_id > largest_mesh_id &&
+           definition.assembly.next_model_id > largest_model_id &&
            definition.assembly.next_constraint_id > largest_constraint_id;
   }();
   if (!valid_assembly) return false;

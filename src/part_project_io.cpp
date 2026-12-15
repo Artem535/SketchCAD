@@ -123,7 +123,8 @@ std::optional<AssemblyReferenceKind> reference_kind_from_text(
 }
 
 std::string component_text(const AssemblyComponentRef& component) {
-  return std::string(component.mesh ? "mesh:" : "body:") +
+  return std::string(component.model ? "model:"
+                                     : component.mesh ? "mesh:" : "body:") +
          std::to_string(component.id);
 }
 
@@ -131,10 +132,16 @@ std::optional<AssemblyComponentRef> component_from_text(std::string_view value) 
   AssemblyComponentRef component;
   if (value.starts_with("body:")) {
     component.mesh = false;
+    component.model = false;
     value.remove_prefix(5);
   } else if (value.starts_with("mesh:")) {
     component.mesh = true;
+    component.model = false;
     value.remove_prefix(5);
+  } else if (value.starts_with("model:")) {
+    component.mesh = false;
+    component.model = true;
+    value.remove_prefix(6);
   } else {
     return std::nullopt;
   }
@@ -208,7 +215,8 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
-      version != 29 && version != 30 && version != 31 && version != 32)
+      version != 29 && version != 30 && version != 31 && version != 32 &&
+      version != 33)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -865,7 +873,16 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
   if (assembly_field) {
     yyjson_val* assembly = yyjson_obj_get(root, "assembly");
     const bool constraint_field = version >= 29;
-    if (constraint_field
+    const bool model_field = version >= 33;
+    if (model_field
+            ? !shape(assembly, {{"bodies", T::kArray},
+                                {"meshes", T::kArray},
+                                {"models", T::kArray},
+                                {"constraints", T::kArray},
+                                {"next_mesh_id", T::kString},
+                                {"next_model_id", T::kString},
+                                {"next_constraint_id", T::kString}})
+            : constraint_field
             ? !shape(assembly, {{"bodies", T::kArray},
                                 {"meshes", T::kArray},
                                 {"constraints", T::kArray},
@@ -918,6 +935,28 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       component.rotation = rotation;
       component.visible = yyjson_get_bool(yyjson_obj_get(entry, "visible"));
       part.assembly.meshes.push_back(std::move(component));
+    }
+    if (model_field) {
+      yyjson_arr_foreach(yyjson_obj_get(assembly, "models"), index, count,
+                         entry) {
+        if (!shape(entry, {{"id", T::kString},
+                           {"name", T::kString},
+                           {"path", T::kString},
+                           {"translation", T::kArray},
+                           {"rotation", T::kArray},
+                           {"visible", T::kBoolean}}))
+          return invalid;
+        const auto id = decimal(text(yyjson_obj_get(entry, "id")));
+        AssemblyModel component;
+        if (!id || !read_vec3(entry, "translation", component.translation) ||
+            !read_vec3(entry, "rotation", component.rotation))
+          return invalid;
+        component.id = *id;
+        component.name = text(yyjson_obj_get(entry, "name"));
+        component.path = text(yyjson_obj_get(entry, "path"));
+        component.visible = yyjson_get_bool(yyjson_obj_get(entry, "visible"));
+        part.assembly.models.push_back(std::move(component));
+      }
     }
     if (version >= 29) {
       yyjson_arr_foreach(yyjson_obj_get(assembly, "constraints"), index, count,
@@ -1010,12 +1049,19 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
         decimal(text(yyjson_obj_get(assembly, "next_mesh_id")));
     if (!next_mesh_id) return invalid;
     part.assembly.next_mesh_id = *next_mesh_id;
+    if (model_field) {
+      const auto next_model_id =
+          decimal(text(yyjson_obj_get(assembly, "next_model_id")));
+      if (!next_model_id) return invalid;
+      part.assembly.next_model_id = *next_model_id;
+    }
   }
   if (!valid_part_definition(part) || !valid_watermark(part, *next)) return invalid;
   Sketch base;
-  if (const auto* first_sketch =
-          std::get_if<PartSketch>(&part.features.front().operation))
-    base = first_sketch->sketch;
+  if (!part.features.empty())
+    if (const auto* first_sketch =
+            std::get_if<PartSketch>(&part.features.front().operation))
+      base = first_sketch->sketch;
   const auto height = part_height(part);
   return ProjectData{base, *revision, height, std::move(part), *next};
 }
@@ -1132,6 +1178,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         const auto* extrusion = std::get_if<PartExtrusion>(&f.operation);
         return extrusion && extrusion->top_scale != 1.0;
       });
+  const bool has_models = !project.part->assembly.models.empty();
   const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_reference_constraints = std::any_of(
       project.part->assembly.constraints.begin(),
@@ -1142,7 +1189,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       });
   const bool has_assembly = !project.part->assembly.bodies.empty() ||
                             !project.part->assembly.meshes.empty() ||
-                            has_constraints;
+                            has_models || has_constraints;
   const bool has_full_root_fields =
       has_assembly || has_new_body_extrusion || has_taper_extrusion;
   const bool has_text_face = std::any_of(
@@ -1215,7 +1262,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_taper_extrusion
+      std::string(has_models
+                      ? "33"
+                      : has_taper_extrusion
                       ? "32"
                       : has_new_body_extrusion
                       ? "31"
@@ -1366,7 +1415,30 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     }
     bytes += "],\"next_mesh_id\":\"" +
              std::to_string(project.part->assembly.next_mesh_id) + "\"";
-    if (has_constraints || has_new_body_extrusion || has_taper_extrusion) {
+    if (has_models) {
+      bytes += ",\"models\":[";
+      bool first_model = true;
+      for (const auto& component : project.part->assembly.models) {
+        if (!first_model) bytes += ',';
+        first_model = false;
+        bytes += "{\"id\":\"" + std::to_string(component.id) +
+                 "\",\"name\":";
+        if (!append_json_string(bytes, component.name)) return std::nullopt;
+        bytes += ",\"path\":";
+        if (!append_json_string(bytes, component.path)) return std::nullopt;
+        bytes += ",\"translation\":";
+        if (!append_vec3(component.translation)) return std::nullopt;
+        bytes += ",\"rotation\":";
+        if (!append_vec3(component.rotation)) return std::nullopt;
+        bytes += ",\"visible\":";
+        bytes += component.visible ? "true" : "false";
+        bytes += '}';
+      }
+      bytes += "],\"next_model_id\":\"" +
+               std::to_string(project.part->assembly.next_model_id) + "\"";
+    }
+    if (has_constraints || has_models || has_new_body_extrusion ||
+        has_taper_extrusion) {
       bytes += ",\"constraints\":[";
       bool first_constraint = true;
       for (const auto& constraint : project.part->assembly.constraints) {

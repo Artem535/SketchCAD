@@ -1030,6 +1030,79 @@ TEST(ProjectIo, TaperedExtrusionRoundTripAtVersionThirtyTwo) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, MultiPartAssemblyRoundTripAtVersionThirtyThree) {
+  PartDefinition part;
+  AssemblyModel a;
+  a.id = 1;
+  a.name = "A";
+  a.path = "models/a.sketchcad";
+  a.translation = {1, 2, 3};
+  a.rotation = {0, 90, 0};
+  part.assembly.models.push_back(a);
+  AssemblyModel b;
+  b.id = 2;
+  b.name = "B";
+  b.path = "models/b.sketchcad";
+  part.assembly.models.push_back(b);
+  part.assembly.next_model_id = 3;
+  AssemblyConstraint link;
+  link.id = 1;
+  link.kind = AssemblyConstraintKind::kDistance;
+  link.first.model = true;
+  link.first.id = 1;
+  link.second.model = true;
+  link.second.id = 2;
+  link.value = 10;
+  part.assembly.constraints.push_back(link);
+  part.assembly.next_constraint_id = 2;
+  ASSERT_TRUE(valid_part_definition(part));
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":33"), std::string::npos);
+  EXPECT_NE(encoded->find("\"models\""), std::string::npos);
+  EXPECT_NE(encoded->find("model:1"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, MultiPartAssemblyModelValidation) {
+  PartDefinition part;
+  EXPECT_FALSE(valid_part_definition(part));
+  AssemblyModel a;
+  a.id = 1;
+  a.name = "A";
+  a.path = "a.sketchcad";
+  part.assembly.models.push_back(a);
+  part.assembly.next_model_id = 2;
+  EXPECT_TRUE(valid_part_definition(part));
+
+  AssemblyModel duplicate = a;
+  part.assembly.models.push_back(duplicate);
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.models.pop_back();
+
+  AssemblyModel empty_path = a;
+  empty_path.id = 2;
+  empty_path.path.clear();
+  part.assembly.models.push_back(empty_path);
+  part.assembly.next_model_id = 3;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.models.pop_back();
+  part.assembly.next_model_id = 2;
+
+  AssemblyConstraint unknown;
+  unknown.id = 1;
+  unknown.kind = AssemblyConstraintKind::kFixed;
+  unknown.first.model = true;
+  unknown.first.id = 99;
+  part.assembly.constraints.push_back(unknown);
+  part.assembly.next_constraint_id = 2;
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
 TEST(ProjectIo, AssemblyReferenceConstraintsRoundTripAtVersionThirty) {
   PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
   part.assembly.meshes.push_back(

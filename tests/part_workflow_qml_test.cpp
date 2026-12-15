@@ -19,6 +19,7 @@
 #include "cad_view.h"
 #include "part_controller.h"
 #include "project_session.h"
+#include "sketchcad/project_io.h"
 #include "recovery_coordinator.h"
 #include "script_controller.h"
 #include "sketch_controller.h"
@@ -1553,6 +1554,87 @@ translate([20, 0, 0]) cube([5, 5, 5]);
     QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
     QTRY_VERIFY(part.has_body());
     QVERIFY(std::abs(part.volume() - 1125.0) < 1e-3);
+  }
+
+  void assembly_project_autostarts_and_imports_models() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto write_project = [&](const QString& path,
+                                   const sketchcad::PartDefinition& definition) {
+      const auto encoded = sketchcad::encode_project(
+          sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt,
+                                 definition, 4});
+      if (!encoded) return false;
+      QFile file(path);
+      if (!file.open(QIODevice::WriteOnly)) return false;
+      return file.write(encoded->data(), qint64(encoded->size())) ==
+             qint64(encoded->size());
+    };
+    sketchcad::PartDefinition model_a{
+        {{1, sketchcad::PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+    sketchcad::PartDefinition model_b = model_a;
+    const QString model_a_path = dir.filePath(QStringLiteral("model_a.sketchcad"));
+    const QString model_b_path = dir.filePath(QStringLiteral("model_b.sketchcad"));
+    QVERIFY(write_project(model_a_path, model_a));
+    QVERIFY(write_project(model_b_path, model_b));
+    sketchcad::PartDefinition assembly;
+    sketchcad::AssemblyModel model;
+    model.id = 1;
+    model.name = "Model A";
+    model.path = model_a_path.toStdString();
+    assembly.assembly.models.push_back(model);
+    assembly.assembly.next_model_id = 2;
+    const QString assembly_path =
+        dir.filePath(QStringLiteral("assembly.sketchcad"));
+    QVERIFY(write_project(assembly_path, assembly));
+
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir recovery_dir;
+    auto store = std::make_unique<recovery::Store>(recovery_dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    auto item = [&](const char* name) {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    project.request_open();
+    project.accept_file(QUrl::fromLocalFile(assembly_path));
+    QTRY_VERIFY(part.assembly_only());
+    QTRY_VERIFY(window->property("assemblyMode").toBool());
+    QVERIFY(part.assembly_mode());
+    QTRY_VERIFY(item("assemblyImportModel"));
+    QTRY_VERIFY(item("assemblyComponents"));
+    QVERIFY(!item("mode_part")->isEnabled());
+    QVERIFY(!item("mode_drawing")->isEnabled());
+    QTRY_COMPARE(part.assembly_components().size(), 1);
+    const auto first = part.assembly_components().at(0).toMap();
+    QCOMPARE(first.value("source").toString(), QStringLiteral("model"));
+    QVERIFY(first.value("present").toBool());
+    QVERIFY(part.import_assembly_model(model_b_path));
+    QTRY_COMPARE(part.assembly_components().size(), 2);
   }
 };
 QTEST_MAIN(PartWorkflowQmlTest)

@@ -13,6 +13,7 @@
 #include <numbers>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -25,10 +26,10 @@ constexpr double kGrayZoneFloor = 1e-12;
 constexpr double kDependencyThreshold = 1e-6;
 constexpr Eigen::Index kMaxSize = 2000;
 
-using ComponentKey = std::pair<bool, std::uint64_t>;
+using ComponentKey = std::tuple<bool, bool, std::uint64_t>;
 
 ComponentKey key_of(const AssemblyComponentRef& ref) {
-  return {ref.mesh, ref.id};
+  return {ref.mesh, ref.model, ref.id};
 }
 
 bool valid_axis(PrimitiveAxis axis) {

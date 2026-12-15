@@ -300,7 +300,19 @@ void PartController::refresh() {
   sync_extrusion_direction();
   if (document_.part_definition()) {
     if (const auto height = document_.extrusion_height()) input_height_ = *height;
-    committed_ = build(*document_.part_definition());
+    const auto part = *document_.part_definition();
+    if (part.features.empty() && !part.assembly.models.empty()) {
+      committed_.reset();
+      bodies_.clear();
+      body_feature_ids_.clear();
+      error_.clear();
+      if (assembly_mode_) update_assembly_geometry();
+      publish();
+      update_sketch_support_reference();
+      emit changed();
+      return;
+    }
+    committed_ = build(part);
     apply_layer_visibility();
     if (assembly_mode_) update_assembly_geometry();
     publish();

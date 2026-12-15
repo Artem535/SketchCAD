@@ -209,6 +209,121 @@ class PartControllerTest : public QObject {
     QVERIFY(found_mesh);
   }
 
+  void assembly_loads_separate_models_and_keeps_paths() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto write_model = [&](const QString& path, const char* script) {
+      sketchcad::PartDefinition model{
+          {{1, sketchcad::PartScriptBody{script, 0}}}};
+      return !project_file::write(
+          QUrl::fromLocalFile(path),
+          sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt,
+                                 model, 4});
+    };
+    const QString model_a = dir.filePath(QStringLiteral("model_a.sketchcad"));
+    const QString model_b = dir.filePath(QStringLiteral("model_b.sketchcad"));
+    QVERIFY(write_model(model_a, "cube([10, 10, 10]);"));
+    QVERIFY(write_model(model_b, "cube([10, 10, 10]);"));
+
+    sketchcad::PartDefinition assembly;
+    sketchcad::AssemblyModel first;
+    first.id = 1;
+    first.name = "Model A";
+    first.path = "model_a.sketchcad";
+    assembly.assembly.models.push_back(first);
+    assembly.assembly.next_model_id = 2;
+    const QUrl assembly_url =
+        QUrl::fromLocalFile(dir.filePath(QStringLiteral("assembly.sketchcad")));
+    QVERIFY(!project_file::write(
+        assembly_url,
+        sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt,
+                               assembly, 4}));
+
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    part.set_project_directory(dir.path());
+    session.request_open();
+    session.accept_file(assembly_url);
+    QVERIFY(part.assembly_available());
+    QVERIFY(part.assembly_only());
+    QVERIFY(part.enter_assembly_mode());
+    QVariantList components = part.assembly_components();
+    QCOMPARE(components.size(), 1);
+    auto first_row = components.at(0).toMap();
+    QCOMPARE(first_row.value("source").toString(), QStringLiteral("model"));
+    QVERIFY(first_row.value("id").toString().startsWith(
+        QStringLiteral("model:")));
+    QVERIFY(first_row.value("present").toBool());
+    const QString first_key = first_row.value("id").toString();
+
+    QVERIFY(part.import_assembly_model(model_b));
+    QVERIFY(part.assembly_message().isEmpty());
+    components = part.assembly_components();
+    QCOMPARE(components.size(), 2);
+    const QString second_key =
+        components.at(1).toMap().value("id").toString();
+    QVERIFY(second_key.startsWith(QStringLiteral("model:")));
+    QVERIFY(components.at(1).toMap().value("present").toBool());
+
+    QVERIFY(part.set_assembly_placement(first_key, 0, 0, 0, 0, 0, 0, true));
+    QVERIFY(part.set_assembly_placement(second_key, 5, 0, 0, 0, 0, 0, true));
+    QVERIFY(!part.assembly_conflicts().isEmpty());
+    QVERIFY(part.assembly_conflicts().first().contains(QStringLiteral("мм³")));
+    QVERIFY(part.set_assembly_placement(second_key, 20, 0, 0, 0, 0, 0, true));
+    QVERIFY(part.assembly_conflicts().isEmpty());
+
+    QVERIFY(part.add_assembly_constraint(
+        QStringLiteral("fixed"), first_key, QString(), QStringLiteral("z"),
+        QStringLiteral("z"), 0));
+    QVERIFY(part.add_assembly_constraint(
+        QStringLiteral("distance"), first_key, second_key, QString(),
+        QString(), 20));
+    QCOMPARE(part.assembly_constraints().size(), 2);
+
+    const QUrl saved_url =
+        QUrl::fromLocalFile(dir.filePath(QStringLiteral("assembly_saved.sketchcad")));
+    session.request_save_as();
+    session.accept_file(saved_url);
+    QVERIFY(!session.dirty());
+
+    SketchController reopened;
+    PartController reopened_part(reopened);
+    ProjectSession reopened_session(reopened);
+    reopened_part.set_project_directory(dir.path());
+    reopened_session.request_open();
+    reopened_session.accept_file(saved_url);
+    QVERIFY(reopened_part.assembly_available());
+    QVERIFY(reopened_part.assembly_only());
+    QVERIFY(reopened_part.enter_assembly_mode());
+    components = reopened_part.assembly_components();
+    QCOMPARE(components.size(), 2);
+    QCOMPARE(reopened_part.assembly_constraints().size(), 2);
+    bool found_second = false;
+    for (const auto& row : components) {
+      const auto map = row.toMap();
+      if (map.value("id").toString() != second_key) continue;
+      found_second = true;
+      QCOMPARE(map.value("translation").toList().at(0).toDouble(), 20.0);
+      QVERIFY(map.value("present").toBool());
+    }
+    QVERIFY(found_second);
+
+    QVERIFY(QFile::remove(model_b));
+    reopened_part.leave_assembly_mode();
+    QVERIFY(reopened_part.enter_assembly_mode());
+    components = reopened_part.assembly_components();
+    bool found_missing = false;
+    for (const auto& row : components) {
+      const auto map = row.toMap();
+      if (map.value("id").toString() != second_key) continue;
+      found_missing = true;
+      QVERIFY(!map.value("present").toBool());
+      QVERIFY(!map.value("message").toString().isEmpty());
+    }
+    QVERIFY(found_missing);
+  }
+
   void assembly_constraints_solve_report_dof_and_undo() {
     SketchController sketch;
     PartController part(sketch);

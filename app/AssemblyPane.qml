@@ -117,6 +117,10 @@ Rectangle {
         pane.localMessage = ""
         if (part.import_assembly_stl(url)) Qt.callLater(cad.fit_all)
     }
+    function importModel(url) {
+        pane.localMessage = ""
+        if (part.import_assembly_model(url)) Qt.callLater(cad.fit_all)
+    }
     function constraintKind() {
         return pane.constraintKindIds[kindCombo.currentIndex] || "fixed"
     }
@@ -247,6 +251,15 @@ Rectangle {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("STL (*.stl)")]
         onAccepted: pane.importStl(selectedFile.toString())
+    }
+
+    FileDialog {
+        id: modelDialog
+        objectName: "assemblyModelDialog"
+        title: qsTr("Добавить модель в сборку")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("SketchCAD (*.sketchcad)")]
+        onAccepted: pane.importModel(selectedFile.toString())
     }
 
     CadView {
@@ -380,6 +393,12 @@ Rectangle {
                 text: qsTr("Импорт STL…")
                 onClicked: stlDialog.open()
             }
+            Button {
+                objectName: "assemblyImportModel"
+                Layout.fillWidth: true
+                text: qsTr("Добавить модель…")
+                onClicked: modelDialog.open()
+            }
             Label {
                 text: qsTr("Компоненты")
                 color: pane.mutedC
@@ -423,7 +442,9 @@ Rectangle {
                                 font.pixelSize: 13
                             }
                             Label {
-                                text: modelData.source === "mesh" ? qsTr("STL") : qsTr("тело")
+                                text: modelData.source === "mesh" ? qsTr("STL")
+                                    : modelData.source === "model" ? qsTr("модель")
+                                                                   : qsTr("тело")
                                 color: pane.mutedC
                                 font.pixelSize: 11
                             }

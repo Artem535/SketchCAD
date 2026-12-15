@@ -1,9 +1,11 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QFileInfo>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QUrl>
 #include <cstdio>
 #include <numbers>
 
@@ -58,6 +60,18 @@ int main(int argc, char** argv) {
   PartController part(controller);
   AiController ai(part);
   ScriptController script;
+  const auto sync_project_directory = [&project, &part] {
+    const QUrl url = project.file_url();
+    const QString directory =
+        url.isLocalFile() && !url.toLocalFile().isEmpty()
+            ? QFileInfo(url.toLocalFile()).absolutePath()
+            : QString();
+    part.set_project_directory(directory);
+  };
+  QObject::connect(&project, &ProjectSession::document_replaced, &part,
+                   sync_project_directory);
+  QObject::connect(&project, &ProjectSession::changed, &part,
+                   sync_project_directory);
 #endif
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("sketch", &controller);

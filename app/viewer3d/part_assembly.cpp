@@ -8,6 +8,8 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QUrl>
 
@@ -21,19 +23,37 @@
 #include <set>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 
 #include "sketchcad/assembly_geometry.h"
 #include "sketchcad/assembly_interference.h"
 #include "sketchcad/assembly_solver.h"
+#include "sketchcad/project_io.h"
 #include "sketch_controller.h"
 
 namespace {
 struct AssemblyKey {
   bool mesh = false;
   std::uint64_t id = 0;
+  bool model = false;
   bool operator==(const AssemblyKey&) const = default;
 };
+
+sketchcad::AssemblyComponentRef component_ref(const AssemblyKey& key) {
+  sketchcad::AssemblyComponentRef ref;
+  ref.mesh = key.mesh;
+  ref.model = key.model;
+  ref.id = key.id;
+  return ref;
+}
+
+bool same_component(const sketchcad::AssemblyComponentRef& ref,
+                    const AssemblyKey& key) {
+  return ref.mesh == key.mesh && ref.model == key.model &&
+         ref.id == key.id;
+}
 
 std::optional<AssemblyKey> parse_assembly_key(const QString& text) {
   const int colon = text.indexOf(':');
@@ -41,8 +61,17 @@ std::optional<AssemblyKey> parse_assembly_key(const QString& text) {
   bool ok = false;
   const std::uint64_t id = text.mid(colon + 1).toULongLong(&ok);
   if (!ok || id == 0) return std::nullopt;
-  if (text.startsWith(QStringLiteral("body:"))) return AssemblyKey{false, id};
-  if (text.startsWith(QStringLiteral("mesh:"))) return AssemblyKey{true, id};
+  AssemblyKey key;
+  key.id = id;
+  if (text.startsWith(QStringLiteral("body:"))) return key;
+  if (text.startsWith(QStringLiteral("mesh:"))) {
+    key.mesh = true;
+    return key;
+  }
+  if (text.startsWith(QStringLiteral("model:"))) {
+    key.model = true;
+    return key;
+  }
   return std::nullopt;
 }
 
@@ -196,7 +225,9 @@ std::optional<sketchcad::AssemblyReference> parse_assembly_reference(
 
 QString component_key_text(const sketchcad::AssemblyComponentRef& component) {
   return QStringLiteral("%1:%2")
-      .arg(component.mesh ? QStringLiteral("mesh") : QStringLiteral("body"))
+      .arg(component.model ? QStringLiteral("model")
+                           : component.mesh ? QStringLiteral("mesh")
+                                            : QStringLiteral("body"))
       .arg(component.id);
 }
 
@@ -211,6 +242,15 @@ void apply_assembly_frames(
   for (const auto& frame : frames) {
     const bool identity =
         identity_triplet(frame.translation) && identity_triplet(frame.rotation);
+    if (frame.component.model) {
+      for (auto& model : part.assembly.models) {
+        if (model.id != frame.component.id) continue;
+        model.translation = frame.translation;
+        model.rotation = frame.rotation;
+        break;
+      }
+      continue;
+    }
     if (!frame.component.mesh) {
       auto& placements = part.assembly.bodies;
       auto it = std::find_if(
@@ -323,7 +363,139 @@ QVariantList PartController::assembly_components() const {
         {QStringLiteral("present"), present},
         {QStringLiteral("message"), message}});
   }
+  for (const auto& model : part->assembly.models) {
+    bool present = false;
+    QString message;
+    const QString resolved = resolve_assembly_model_path(model.path);
+    const auto cached = assembly_model_cache_.find(resolved.toStdString());
+    if (cached == assembly_model_cache_.end())
+      message = tr("Модель не загружена");
+    else if (!cached->second.error.isEmpty())
+      message = cached->second.error;
+    else
+      present = true;
+    rows.push_back(QVariantMap{
+        {QStringLiteral("id"), QStringLiteral("model:%1").arg(model.id)},
+        {QStringLiteral("source"), QStringLiteral("model")},
+        {QStringLiteral("name"), QString::fromStdString(model.name)},
+        {QStringLiteral("translation"),
+         QVariantList{model.translation[0], model.translation[1],
+                      model.translation[2]}},
+        {QStringLiteral("rotation"),
+         QVariantList{model.rotation[0], model.rotation[1], model.rotation[2]}},
+        {QStringLiteral("visible"), model.visible},
+        {QStringLiteral("present"), present},
+        {QStringLiteral("message"), message}});
+  }
   return rows;
+}
+
+bool PartController::assembly_only() const {
+  const auto part = document_.part_definition();
+  return part && part->features.empty() && !part->assembly.models.empty();
+}
+
+void PartController::set_project_directory(const QString& directory) {
+  const QString normalized =
+      directory.isEmpty() ? QString() : QDir(directory).absolutePath();
+  if (normalized == project_directory_) return;
+  project_directory_ = normalized;
+  assembly_model_cache_.clear();
+  if (assembly_mode_ && document_.part_definition()) {
+    revision_seen_.reset();
+    refresh();
+  }
+}
+
+QString PartController::resolve_assembly_model_path(
+    const std::string& path) const {
+  const QString stored = QString::fromStdString(path);
+  if (stored.isEmpty()) return {};
+  const QFileInfo info(stored);
+  if (info.isAbsolute() || project_directory_.isEmpty())
+    return info.absoluteFilePath();
+  return QDir(project_directory_).absoluteFilePath(stored);
+}
+
+const AssemblyModelCacheEntry* PartController::load_assembly_model(
+    const QString& resolved) {
+  const std::string key = resolved.toStdString();
+  auto found = assembly_model_cache_.find(key);
+  if (found != assembly_model_cache_.end()) return &found->second;
+  AssemblyModelCacheEntry entry;
+  QFile file(resolved);
+  if (!file.open(QIODevice::ReadOnly)) {
+    entry.error = tr("Файл модели не найден или недоступен.");
+    return &assembly_model_cache_.emplace(key, std::move(entry)).first->second;
+  }
+  const QByteArray bytes = file.readAll();
+  const auto decoded = sketchcad::decode_project(
+      std::string_view(bytes.constData(), bytes.size()));
+  if (!std::holds_alternative<sketchcad::ProjectData>(decoded)) {
+    entry.error = tr("Файл не является корректным проектом SketchCAD.");
+    return &assembly_model_cache_.emplace(key, std::move(entry)).first->second;
+  }
+  const auto& project = std::get<sketchcad::ProjectData>(decoded);
+  if (!project.part) {
+    entry.error = tr("Файл модели не содержит деталь.");
+    return &assembly_model_cache_.emplace(key, std::move(entry)).first->second;
+  }
+  auto built = sketchcad::rebuild_part(*project.part);
+  if (const auto* failure = std::get_if<sketchcad::PartFailure>(&built)) {
+    entry.error = tr("Не удалось перестроить модель (код %1).")
+                      .arg(int(failure->reason));
+    return &assembly_model_cache_.emplace(key, std::move(entry)).first->second;
+  }
+  const auto& build = std::get<sketchcad::PartBuild>(built);
+  entry.shape = build.body.shape;
+  entry.bounds = build.body.bounds;
+  return &assembly_model_cache_.emplace(key, std::move(entry)).first->second;
+}
+
+bool PartController::import_assembly_model(const QString& path) {
+  if (!assembly_mode_ || !document_.part_definition()) return false;
+  QString local = path;
+  const QUrl url(path);
+  if (url.isLocalFile()) local = url.toLocalFile();
+  local = QFileInfo(local).absoluteFilePath();
+  const auto* loaded = load_assembly_model(local);
+  if (!loaded || !loaded->error.isEmpty()) {
+    assembly_message_ = loaded ? loaded->error
+                               : tr("Не удалось загрузить модель.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  if (part.assembly.next_model_id == 0 ||
+      part.assembly.next_model_id == UINT64_MAX) {
+    assembly_message_ = tr("Не удалось выделить идентификатор компонента.");
+    emit changed();
+    return false;
+  }
+  QString stored = local;
+  if (!project_directory_.isEmpty()) {
+    const QString relative = QDir(project_directory_).relativeFilePath(local);
+    if (!relative.startsWith(QStringLiteral("..")) &&
+        !QDir::isAbsolutePath(relative))
+      stored = relative;
+  }
+  sketchcad::AssemblyModel model;
+  model.id = part.assembly.next_model_id++;
+  model.name = QFileInfo(local).completeBaseName().toStdString();
+  model.path = stored.toStdString();
+  part.assembly.models.push_back(std::move(model));
+  if (!document_.set_part(std::move(part), "Import model")) {
+    if (assembly_message_.isEmpty() && !error_.isEmpty())
+      assembly_message_ = error_;
+    else if (assembly_message_.isEmpty())
+      assembly_message_ = tr("Не удалось добавить модель в сборку.");
+    emit changed();
+    return false;
+  }
+  assembly_message_.clear();
+  revision_seen_.reset();
+  notify_document();
+  return true;
 }
 
 bool PartController::enter_assembly_mode() {
@@ -335,6 +507,7 @@ bool PartController::enter_assembly_mode() {
   assembly_conflicts_.clear();
   assembly_shape_.reset();
   assembly_stl_cache_.clear();
+  assembly_model_cache_.clear();
   assembly_dof_ = -1;
   assembly_status_.clear();
   assembly_violated_.clear();
@@ -351,6 +524,7 @@ void PartController::leave_assembly_mode() {
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_stl_cache_.clear();
+  assembly_model_cache_.clear();
   assembly_dof_ = -1;
   assembly_status_.clear();
   assembly_violated_.clear();
@@ -365,6 +539,7 @@ void PartController::clear_assembly_state() {
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_stl_cache_.clear();
+  assembly_model_cache_.clear();
   assembly_dof_ = -1;
   assembly_status_.clear();
   assembly_violated_.clear();
@@ -386,15 +561,22 @@ bool PartController::set_assembly_placement(const QString& component,
     return false;
   }
   auto part = definition();
-  const sketchcad::AssemblyComponentRef reference{key->mesh, key->id};
+  const sketchcad::AssemblyComponentRef reference = component_ref(*key);
   std::array<double, 3> current_translation{0, 0, 0};
   std::array<double, 3> current_rotation{0, 0, 0};
   bool fixed = false;
-  if (!key->mesh) {
+  if (!key->mesh && !key->model) {
     for (const auto& placement : part.assembly.bodies)
       if (placement.body == key->id) {
         current_translation = placement.translation;
         current_rotation = placement.rotation;
+        break;
+      }
+  } else if (key->model) {
+    for (const auto& model : part.assembly.models)
+      if (model.id == key->id) {
+        current_translation = model.translation;
+        current_rotation = model.rotation;
         break;
       }
   } else {
@@ -415,7 +597,7 @@ bool PartController::set_assembly_placement(const QString& component,
     emit changed();
     return false;
   }
-  if (!key->mesh) {
+  if (!key->mesh && !key->model) {
     bool known_body = false;
     for (const auto id : body_feature_ids_)
       known_body = known_body || id == key->id;
@@ -437,6 +619,16 @@ bool PartController::set_assembly_placement(const QString& component,
     it->visible = visible;
     if (visible && identity_triplet(translation) && identity_triplet(rotation))
       placements.erase(it);
+  } else if (key->model) {
+    auto it = std::find_if(
+        part.assembly.models.begin(), part.assembly.models.end(),
+        [&](const sketchcad::AssemblyModel& model) {
+          return model.id == key->id;
+        });
+    if (it == part.assembly.models.end()) return false;
+    it->translation = translation;
+    it->rotation = rotation;
+    it->visible = visible;
   } else {
     auto it = std::find_if(
         part.assembly.meshes.begin(), part.assembly.meshes.end(),
@@ -480,7 +672,7 @@ bool PartController::set_assembly_visibility(const QString& component,
   const auto key = parse_assembly_key(component);
   if (!key) return false;
   const auto part = definition();
-  if (!key->mesh) {
+  if (!key->mesh && !key->model) {
     for (const auto& placement : part.assembly.bodies)
       if (placement.body == key->id)
         return set_assembly_placement(
@@ -488,6 +680,15 @@ bool PartController::set_assembly_visibility(const QString& component,
             placement.translation[2], placement.rotation[0],
             placement.rotation[1], placement.rotation[2], visible);
     return set_assembly_placement(component, 0, 0, 0, 0, 0, 0, visible);
+  }
+  if (key->model) {
+    for (const auto& model : part.assembly.models)
+      if (model.id == key->id)
+        return set_assembly_placement(
+            component, model.translation[0], model.translation[1],
+            model.translation[2], model.rotation[0], model.rotation[1],
+            model.rotation[2], visible);
+    return false;
   }
   for (const auto& mesh : part.assembly.meshes)
     if (mesh.id == key->id)
@@ -584,6 +785,21 @@ std::vector<sketchcad::AssemblyFrame> PartController::assembly_frames(
     frame.center = bounds_center(cached->second.shells[mesh.shell].bounds);
     frame.translation = mesh.translation;
     frame.rotation = mesh.rotation;
+    frames.push_back(frame);
+  }
+  for (const auto& model : part.assembly.models) {
+    const QString resolved = resolve_assembly_model_path(model.path);
+    const auto cached = assembly_model_cache_.find(resolved.toStdString());
+    if (cached == assembly_model_cache_.end() ||
+        !cached->second.error.isEmpty())
+      continue;
+    sketchcad::AssemblyFrame frame;
+    frame.component.mesh = false;
+    frame.component.model = true;
+    frame.component.id = model.id;
+    frame.center = bounds_center(cached->second.bounds);
+    frame.translation = model.translation;
+    frame.rotation = model.rotation;
     frames.push_back(frame);
   }
   return frames;
@@ -766,8 +982,7 @@ bool PartController::add_assembly_constraint(const QString& kind,
   const auto frames = assembly_frames(part);
   const auto available = [&](const AssemblyKey& key) {
     for (const auto& frame : frames)
-      if (frame.component.mesh == key.mesh && frame.component.id == key.id)
-        return true;
+      if (same_component(frame.component, key)) return true;
     return false;
   };
   if (!available(*first_key) ||
@@ -780,8 +995,7 @@ bool PartController::add_assembly_constraint(const QString& kind,
   if (*parsed_kind == sketchcad::AssemblyConstraintKind::kFixed) {
     for (const auto& constraint : part.assembly.constraints)
       if (constraint.kind == sketchcad::AssemblyConstraintKind::kFixed &&
-          constraint.first.mesh == first_key->mesh &&
-          constraint.first.id == first_key->id) {
+          constraint.first == component_ref(*first_key)) {
         assembly_message_ = tr("Компонент уже зафиксирован.");
         emit changed();
         return false;
@@ -796,8 +1010,8 @@ bool PartController::add_assembly_constraint(const QString& kind,
   sketchcad::AssemblyConstraint constraint;
   constraint.id = part.assembly.next_constraint_id++;
   constraint.kind = *parsed_kind;
-  constraint.first = {first_key->mesh, first_key->id};
-  if (second_key) constraint.second = {second_key->mesh, second_key->id};
+  constraint.first = component_ref(*first_key);
+  if (second_key) constraint.second = component_ref(*second_key);
   if (constraint_uses_axes(*parsed_kind)) {
     constraint.first_axis = *constraint_axis_from_text(first_axis);
     constraint.second_axis = *constraint_axis_from_text(second_axis);
@@ -854,9 +1068,10 @@ bool PartController::add_assembly_reference_constraint(
     emit changed();
     return false;
   }
-  if (first_key->mesh || second_key->mesh) {
+  if (first_key->mesh || first_key->model || second_key->mesh ||
+      second_key->model) {
     assembly_message_ =
-        tr("Геометрические ссылки доступны только для тел детали, не для STL.");
+        tr("Геометрические ссылки доступны только для тел детали, не для STL и внешних моделей.");
     emit changed();
     return false;
   }
@@ -864,8 +1079,7 @@ bool PartController::add_assembly_reference_constraint(
   const auto frames = assembly_frames(part);
   const auto available = [&](const AssemblyKey& key) {
     for (const auto& frame : frames)
-      if (frame.component.mesh == key.mesh && frame.component.id == key.id)
-        return true;
+      if (same_component(frame.component, key)) return true;
     return false;
   };
   if (!available(*first_key) || !available(*second_key)) {
@@ -882,8 +1096,8 @@ bool PartController::add_assembly_reference_constraint(
   sketchcad::AssemblyConstraint constraint;
   constraint.id = part.assembly.next_constraint_id++;
   constraint.kind = *parsed_kind;
-  constraint.first = {first_key->mesh, first_key->id};
-  constraint.second = {second_key->mesh, second_key->id};
+  constraint.first = component_ref(*first_key);
+  constraint.second = component_ref(*second_key);
   constraint.first_reference = *first_parsed;
   constraint.second_reference = *second_parsed;
   if (!sketchcad::valid_assembly_reference_pair(constraint)) {
@@ -919,7 +1133,7 @@ QVariantList PartController::localize_assembly_reference(
   if (!assembly_mode_ || !document_.part_definition()) return {};
   const auto key = parse_assembly_key(component);
   const auto parsed = parse_assembly_reference(world_reference);
-  if (!key || key->mesh || !parsed) return {};
+  if (!key || key->mesh || key->model || !parsed) return {};
   const auto body_count = std::min(bodies_.size(), body_feature_ids_.size());
   for (std::size_t index = 0; index < body_count; ++index) {
     if (body_feature_ids_[index] != key->id) continue;
@@ -999,6 +1213,10 @@ void PartController::update_assembly_geometry() {
   assembly_conflicts_.clear();
   const auto part = document_.part_definition();
   if (!part) return;
+  for (const auto& model : part->assembly.models) {
+    const QString resolved = resolve_assembly_model_path(model.path);
+    if (!resolved.isEmpty()) load_assembly_model(resolved);
+  }
   struct PlacedComponent {
     QString name;
     std::array<double, 6> bounds{};
@@ -1006,14 +1224,19 @@ void PartController::update_assembly_geometry() {
     bool exact = true;
   };
   const QVariantList component_rows = assembly_components();
-  const auto display_name = [&](bool mesh, std::uint64_t id) {
-    const QString key = component_key_text({mesh, id});
+  const auto display_name = [&](bool mesh, bool model, std::uint64_t id) {
+    sketchcad::AssemblyComponentRef ref;
+    ref.mesh = mesh;
+    ref.model = model;
+    ref.id = id;
+    const QString key = component_key_text(ref);
     for (const auto& row : component_rows) {
       const auto map = row.toMap();
       if (map.value(QStringLiteral("id")).toString() == key)
         return map.value(QStringLiteral("name")).toString();
     }
-    return mesh ? tr("STL %1").arg(id) : tr("Тело %1").arg(id);
+    return model ? tr("Модель %1").arg(id)
+                 : mesh ? tr("STL %1").arg(id) : tr("Тело %1").arg(id);
   };
   std::vector<PlacedComponent> placed_components;
   TopoDS_Compound compound;
@@ -1055,7 +1278,7 @@ void PartController::update_assembly_geometry() {
     any = true;
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
-          {display_name(false, id), *bounds, *moved, true});
+          {display_name(false, false, id), *bounds, *moved, true});
   }
   for (const auto& mesh : part->assembly.meshes) {
     auto cached = assembly_stl_cache_.find(mesh.path);
@@ -1089,7 +1312,36 @@ void PartController::update_assembly_geometry() {
     any = true;
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
-          {display_name(true, mesh.id), *bounds, *moved, false});
+          {display_name(true, false, mesh.id), *bounds, *moved, false});
+  }
+  for (const auto& model : part->assembly.models) {
+    const QString resolved = resolve_assembly_model_path(model.path);
+    const auto cached = assembly_model_cache_.find(resolved.toStdString());
+    if (cached == assembly_model_cache_.end()) {
+      append_message(tr("%1: модель не загружена.")
+                         .arg(QString::fromStdString(model.name)));
+      continue;
+    }
+    if (!cached->second.error.isEmpty()) {
+      append_message(tr("%1: %2")
+                         .arg(QString::fromStdString(model.name),
+                              cached->second.error));
+      continue;
+    }
+    if (!model.visible) continue;
+    const auto moved = sketchcad::place_assembly_shape(
+        cached->second.shape, cached->second.bounds, model.translation,
+        model.rotation);
+    if (!moved) {
+      append_message(tr("Не удалось разместить %1.")
+                         .arg(QString::fromStdString(model.name)));
+      continue;
+    }
+    builder.Add(compound, *moved);
+    any = true;
+    if (const auto bounds = sketchcad::shape_bounds(*moved))
+      placed_components.push_back(
+          {display_name(false, true, model.id), *bounds, *moved, true});
   }
   if (any) assembly_shape_ = compound;
   std::vector<sketchcad::AssemblyCheckShape> checks;
@@ -1119,7 +1371,7 @@ void PartController::update_assembly_geometry() {
       continue;
     const auto has_geometry = [&](const sketchcad::AssemblyComponentRef& ref,
                                   const sketchcad::AssemblyReference& reference) {
-      if (ref.mesh) return false;
+      if (ref.mesh || ref.model) return false;
       const auto body_count = std::min(bodies_.size(), body_feature_ids_.size());
       for (std::size_t index = 0; index < body_count; ++index)
         if (body_feature_ids_[index] == ref.id)
@@ -1131,8 +1383,10 @@ void PartController::update_assembly_geometry() {
         !has_geometry(constraint.second, constraint.second_reference))
       append_message(tr("Геометрическая ссылка потеряна: %1 ↔ %2")
                          .arg(display_name(constraint.first.mesh,
+                                           constraint.first.model,
                                            constraint.first.id),
                               display_name(constraint.second.mesh,
+                                           constraint.second.model,
                                            constraint.second.id)));
   }
   update_assembly_diagnosis();

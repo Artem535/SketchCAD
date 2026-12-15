@@ -21,6 +21,12 @@ AssemblyComponentRef mesh(std::uint64_t id) {
   ref.id = id;
   return ref;
 }
+AssemblyComponentRef model(std::uint64_t id) {
+  AssemblyComponentRef ref;
+  ref.model = true;
+  ref.id = id;
+  return ref;
+}
 
 AssemblyFrame frame(AssemblyComponentRef component,
                     std::array<double, 3> center,
@@ -418,5 +424,29 @@ TEST(AssemblySolver, RejectsUnknownReferences) {
   EXPECT_TRUE(solved.components.empty());
   EXPECT_EQ(diagnose_assembly(frames, constraints).status,
             AssemblyDiagnosisStatus::kUnknown);
+}
+
+TEST(AssemblySolver, ModelComponentsAreDistinctFromBodiesAndSolve) {
+  const auto a = body(1);
+  const auto b = model(1);
+  const std::vector<AssemblyFrame> frames = {
+      frame(a, {0, 0, 0}), frame(b, {10, 0, 0})};
+  const std::vector<AssemblyConstraint> constraints = {
+      fixed(1, a), link(2, AssemblyConstraintKind::kCoincident, a, b)};
+  const auto solved = solve_assembly(frames, constraints);
+  ASSERT_EQ(solved.status, AssemblySolveStatus::kSolved);
+  const auto* body_frame = find(solved, a);
+  const auto* model_frame = find(solved, b);
+  ASSERT_NE(body_frame, nullptr);
+  ASSERT_NE(model_frame, nullptr);
+  EXPECT_NEAR(body_frame->translation[0], 0.0, 1e-6);
+  EXPECT_NEAR(body_frame->translation[1], 0.0, 1e-6);
+  EXPECT_NEAR(body_frame->translation[2], 0.0, 1e-6);
+  EXPECT_NEAR(model_frame->translation[0], -10.0, 1e-4);
+  EXPECT_NEAR(model_frame->translation[1], 0.0, 1e-6);
+  EXPECT_NEAR(model_frame->translation[2], 0.0, 1e-6);
+  const auto diagnosis = diagnose_assembly(frames, constraints);
+  EXPECT_EQ(diagnosis.status, AssemblyDiagnosisStatus::kConsistent);
+  EXPECT_EQ(diagnosis.dof, 3);
 }
 }  // namespace sketchcad

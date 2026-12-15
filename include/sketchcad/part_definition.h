@@ -303,11 +303,25 @@ struct AssemblyMesh {
   bool operator==(const AssemblyMesh&) const = default;
 };
 
-// A component of the assembly: a body of the current part or an imported STL
-// shell. Constraints and placements use this stable key.
+// One external .sketchcad model referenced as a rigid assembly component.
+// The path is resolved relative to the assembly project unless it is absolute.
+struct AssemblyModel {
+  std::uint64_t id = 0;
+  std::string name;
+  std::string path;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
+  bool visible = true;
+  bool operator==(const AssemblyModel&) const = default;
+};
+
+// A component of the assembly: a body of the current part, an imported STL
+// shell or an external part model. Constraints and placements use this stable
+// key.
 struct AssemblyComponentRef {
   bool mesh = false;
   std::uint64_t id = 0;
+  bool model = false;
   bool operator==(const AssemblyComponentRef&) const = default;
 };
 
@@ -381,8 +395,10 @@ bool valid_assembly_reference_pair(const AssemblyConstraint& constraint);
 struct PartAssembly {
   std::vector<AssemblyPlacement> bodies;
   std::vector<AssemblyMesh> meshes;
+  std::vector<AssemblyModel> models;
   std::vector<AssemblyConstraint> constraints;
   std::uint64_t next_mesh_id = 1;
+  std::uint64_t next_model_id = 1;
   std::uint64_t next_constraint_id = 1;
   bool operator==(const PartAssembly&) const = default;
 };
