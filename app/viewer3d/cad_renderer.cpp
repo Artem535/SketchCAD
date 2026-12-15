@@ -179,8 +179,15 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
           // then refit so the body stays fully framed.
           case K::kViewTop: view_->SetProj(V3d_Zpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewFront: view_->SetProj(V3d_Yneg); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewLeft: view_->SetProj(V3d_Xneg); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewRight: view_->SetProj(V3d_Xpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewIso: view_->SetProj(V3d_XposYnegZpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewFrontZ: view_->SetProj(V3d_Zneg, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewBackZ: view_->SetProj(V3d_Zpos, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewBackY: view_->SetProj(V3d_Ypos, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewLeftYUp: view_->SetProj(V3d_Xneg, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewRightYUp: view_->SetProj(V3d_Xpos, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewIsoYUp: view_->SetProj(V3d_XposYnegZpos, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kPick:
             pick_at(std::lround(cmd.x * dpr_), std::lround(cmd.y * dpr_));
             break;

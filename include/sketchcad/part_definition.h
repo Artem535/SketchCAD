@@ -98,12 +98,17 @@ struct PartExtrusion {
   // Start a new independent body from a plane sketch even when the part
   // already has bodies. Persisted as format v31.
   bool new_body = false;
+  // Uniform scale of the section at `height`, about the sketch origin.
+  // 1.0 is an ordinary extrusion; other values persist as format v32.
+  double top_scale = 1.0;
   PartExtrusion(FeatureId sketch_id, Length extrusion_height,
-                bool reversed_flag = false, bool independent_body = false)
+                bool reversed_flag = false, bool independent_body = false,
+                double taper_scale = 1.0)
       : sketch(sketch_id),
         height(std::move(extrusion_height)),
         reversed(reversed_flag),
-        new_body(independent_body) {}
+        new_body(independent_body),
+        top_scale(taper_scale) {}
   bool operator==(const PartExtrusion&) const = default;
 };
 

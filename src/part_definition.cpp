@@ -333,12 +333,18 @@ bool valid_part_definition(const PartDefinition& definition) {
       duplicable[f.id] = false;
     } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
       const auto it = sketches.find(e->sketch);
+      const bool tapered = e->top_scale != 1.0;
       if (it == sketches.end() || it->second->support.is_body() ||
           (!e->new_body &&
            (!tips.empty() || e->sketch != definition.features.front().id)) ||
           !resolvable(e->height) ||
           !valid_extrusion_height(resolved(e->height)) ||
-          !profile(it->second->sketch))
+          !profile(it->second->sketch) ||
+          (tapered &&
+           (!std::isfinite(e->top_scale) || e->top_scale <= 0 ||
+            e->top_scale > 100)) ||
+          (tapered &&
+           !analyze_profiles(it->second->sketch).faces.front().holes.empty()))
         return false;
       tips.insert(f.id);
       duplicable[f.id] = false;

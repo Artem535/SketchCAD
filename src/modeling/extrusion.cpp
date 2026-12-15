@@ -10,12 +10,14 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom_Circle.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -206,6 +208,75 @@ ExtrusionResult extrude(const Sketch& sketch, double height,
         !(result.volume > 0) ||
         std::abs(result.volume - expected) >
             std::max({1e-6, expected * 1e-8, *area_uncertainty * height}))
+      return ExtrusionError::kInvalidSolid;
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(result.shape, box, false, false);
+    box.Get(result.bounds[0], result.bounds[1], result.bounds[2],
+            result.bounds[3], result.bounds[4], result.bounds[5]);
+    for (const double value : result.bounds)
+      if (!std::isfinite(value)) return ExtrusionError::kInvalidSolid;
+    return result;
+  } catch (const Standard_Failure&) {
+    return ExtrusionError::kKernelFailure;
+  }
+}
+
+ExtrusionResult extrude_tapered(const Sketch& sketch, double height,
+                               double top_scale, bool reversed) {
+  if (!std::isfinite(height) || height <= 1e-5 || height > 1e6)
+    return ExtrusionError::kInvalidHeight;
+  if (!std::isfinite(top_scale) || top_scale <= 0 || top_scale > 100)
+    return ExtrusionError::kInvalidTaper;
+  if (top_scale == 1.0 && !reversed) return extrude(sketch, height);
+  if (check_constraints(sketch).status != SolveStatus::kSolved)
+    return ExtrusionError::kUnsatisfiedConstraints;
+  const auto profiles = analyze_profiles(sketch);
+  if (!profiles.ready_for_extrude()) return ExtrusionError::kInvalidProfile;
+  if (profiles.faces.size() != 1) return ExtrusionError::kMultipleProfiles;
+  const auto& profile = profiles.faces.front();
+  if (!profile.holes.empty()) return ExtrusionError::kInvalidProfile;
+  try {
+    const auto outer = make_wire(profile.outer);
+    if (!outer) return ExtrusionError::kInvalidProfile;
+    gp_Trsf scale;
+    scale.SetScale(gp_Pnt(0, 0, 0), top_scale);
+    BRepBuilderAPI_Transform scaled(*outer, scale, true);
+    if (!scaled.IsDone() || scaled.Shape().IsNull())
+      return ExtrusionError::kKernelFailure;
+    gp_Trsf lift;
+    lift.SetTranslation(gp_Vec(0, 0, reversed ? -height : height));
+    BRepBuilderAPI_Transform lifted(scaled.Shape(), lift, true);
+    if (!lifted.IsDone() || lifted.Shape().IsNull())
+      return ExtrusionError::kKernelFailure;
+    TopoDS_Wire top;
+    try {
+      top = TopoDS::Wire(lifted.Shape());
+    } catch (const Standard_Failure&) {
+      return ExtrusionError::kKernelFailure;
+    }
+    BRepOffsetAPI_ThruSections loft(true, true, 1e-6);
+    loft.AddWire(*outer);
+    loft.AddWire(top);
+    loft.Build();
+    if (!loft.IsDone()) return ExtrusionError::kKernelFailure;
+    Extrusion result;
+    result.shape = loft.Shape();
+    if (result.shape.IsNull() || !BRepCheck_Analyzer(result.shape).IsValid())
+      return ExtrusionError::kInvalidSolid;
+    int solids = 0;
+    for (TopExp_Explorer it(result.shape, TopAbs_SOLID); it.More(); it.Next())
+      ++solids;
+    if (solids != 1) return ExtrusionError::kInvalidSolid;
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(result.shape, properties);
+    result.volume = properties.Mass();
+    const double end_area = profile.area * top_scale * top_scale;
+    const double expected =
+        height / 3.0 * (profile.area + end_area +
+                        std::sqrt(profile.area * end_area));
+    if (!std::isfinite(expected) || !std::isfinite(result.volume) ||
+        !(result.volume > 0) ||
+        std::abs(result.volume - expected) > std::max(1e-6, expected * 1e-6))
       return ExtrusionError::kInvalidSolid;
     Bnd_Box box;
     BRepBndLib::AddOptimal(result.shape, box, false, false);

@@ -770,6 +770,82 @@ TEST(PartRebuild, NormalExtrusionAfterABodyIsRejected) {
             PartError::kUnsupportedSequence);
 }
 
+
+
+TEST(PartRebuild, TaperedExtrusionBuildsTruncatedPyramid) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(20, 20, {-10, -10}),
+                      SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10, false, false, 0.5}}}};
+  EXPECT_TRUE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.volume, 10.0 / 3.0 * (400.0 + 100.0 + 200.0), 1e-3);
+  EXPECT_NEAR(body.bounds[0], -10.0, 1e-5);
+  EXPECT_NEAR(body.bounds[1], -10.0, 1e-5);
+  EXPECT_NEAR(body.bounds[2], 0.0, 1e-5);
+  EXPECT_NEAR(body.bounds[3], 10.0, 1e-5);
+  EXPECT_NEAR(body.bounds[4], 10.0, 1e-5);
+  EXPECT_NEAR(body.bounds[5], 10.0, 1e-5);
+}
+
+TEST(PartRebuild, TaperedExtrusionCanBuildInward) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(20, 20, {-10, -10}),
+                      SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10, true, false, 0.5}}}};
+  EXPECT_TRUE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.volume, 10.0 / 3.0 * (400.0 + 100.0 + 200.0), 1e-3);
+  EXPECT_NEAR(body.bounds[2], -10.0, 1e-4);
+  EXPECT_NEAR(body.bounds[5], 0.0, 1e-5);
+}
+
+TEST(PartRebuild, TaperedExtrusionStartsAnIndependentFrustumBody) {
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartSketch{rectangle(10, 10, {-5, -5}),
+                      SketchSupport::fixed_plane(
+                          FixedPlane{{0, 0, 20}, {0, 0, 1}, {1, 0, 0}})}},
+       {3, PartExtrusion{2, 5, false, true, 0.5}}}};
+  EXPECT_TRUE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  ASSERT_EQ(build.bodies.size(), std::size_t(2));
+  EXPECT_NEAR(build.bodies[0].volume, 1000.0, 1e-6);
+  EXPECT_NEAR(build.bodies[1].volume, 5.0 / 3.0 * (100.0 + 25.0 + 50.0), 1e-3);
+}
+
+TEST(PartRebuild, TaperedExtrusionRejectsInvalidScaleAndHoles) {
+  PartDefinition valid{
+      {{1, PartSketch{rectangle(20, 20, {-10, -10}),
+                      SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10, false, false, 0.5}}}};
+  ASSERT_TRUE(valid_part_definition(valid));
+  auto& scale = std::get<PartExtrusion>(valid.features[1].operation).top_scale;
+  for (const double bad : {0.0, -1.0, 101.0,
+                           std::numeric_limits<double>::quiet_NaN()}) {
+    scale = bad;
+    EXPECT_FALSE(valid_part_definition(valid));
+  }
+
+  Sketch holed = rectangle(20, 20, {-10, -10});
+  const auto center = holed.create_point({0, 0});
+  ASSERT_TRUE(center);
+  ASSERT_TRUE(holed.create_circle(*center, 4));
+  PartDefinition with_hole{
+      {{1, PartSketch{std::move(holed), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10, false, false, 0.5}}}};
+  EXPECT_FALSE(valid_part_definition(with_hole));
+}
+
 TEST(PartRebuild, NewBodyExtrusionRejectsABodyFaceSupport) {
   PartDefinition part{
       {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},

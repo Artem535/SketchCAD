@@ -738,6 +738,143 @@ int main(int argc, char** argv) {
       });
     });
   }
+  // Load a saved project and capture a real-GL frame. Usage:
+  // --project-smoke <project> <part|assembly> <top|front|left|right|iso> <png>
+  const int project_smoke_at = app.arguments().indexOf("--project-smoke");
+  if (project_smoke_at >= 0 &&
+      project_smoke_at + 4 < app.arguments().size()) {
+    const QString project_path = app.arguments()[project_smoke_at + 1];
+    const QString smoke_mode = app.arguments()[project_smoke_at + 2];
+    const QString view_name = app.arguments()[project_smoke_at + 3];
+    const QString shot = app.arguments()[project_smoke_at + 4];
+    const int hide_at = app.arguments().indexOf("--smoke-hide");
+    const QStringList hidden =
+        hide_at >= 0 && hide_at + 1 < app.arguments().size()
+            ? app.arguments()[hide_at + 1].split(QLatin1Char(','),
+                                                 Qt::SkipEmptyParts)
+            : QStringList{};
+    QTimer::singleShot(500, &app,
+                       [&, project_path, smoke_mode, view_name, shot, hidden] {
+      project.request_open();
+      project.accept_file(QUrl::fromLocalFile(project_path));
+      const bool loaded =
+          project.file_url().toLocalFile() == project_path;
+      QTimer::singleShot(400, &app,
+                         [&, smoke_mode, view_name, shot, loaded, hidden] {
+        bool entered = false;
+        if (smoke_mode == QStringLiteral("part")) {
+          entered = QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+                    main_window->property("partMode").toBool();
+        } else if (smoke_mode == QStringLiteral("assembly")) {
+          entered = QMetaObject::invokeMethod(main_window, "enterAssemblyMode") &&
+                    main_window->property("assemblyMode").toBool();
+        }
+        QTimer::singleShot(1500, &app,
+                           [&, smoke_mode, view_name, shot, loaded, entered,
+                            hidden] {
+          bool hidden_ok = true;
+          if (smoke_mode == QStringLiteral("assembly"))
+            for (const QString& id : hidden)
+              hidden_ok = part.set_assembly_visibility(
+                              QStringLiteral("body:") + id, false) &&
+                          hidden_ok;
+          CadView* view = nullptr;
+          if (smoke_mode == QStringLiteral("part")) {
+            view = main_window->findChild<CadView*>("cadView");
+          } else {
+            auto* loader = main_window->findChild<QObject*>("assemblyPane");
+            auto* pane = loader
+                             ? qvariant_cast<QObject*>(loader->property("item"))
+                             : nullptr;
+            view = pane ? pane->findChild<CadView*>("assemblyCadView") : nullptr;
+          }
+          bool set_view = false;
+          if (view) {
+            set_view = QMetaObject::invokeMethod(
+                view, "set_standard_view", Q_ARG(QString, view_name));
+            view->fit_all();
+          }
+          QTimer::singleShot(1500, &app,
+                             [&, smoke_mode, shot, loaded, entered, set_view,
+                              view, hidden_ok] {
+            const bool frames = view && view->rendered_frames() >= 2 &&
+                                view->error().isEmpty();
+            const auto frame = main_window->grabWindow();
+            QImageWriter probe(shot, "png");
+            const bool saved = !frame.isNull() && probe.write(frame);
+            const bool ok = loaded && entered && set_view && frames && saved &&
+                            hidden_ok;
+            std::fprintf(stderr,
+                         "project smoke: mode=%s loaded=%d entered=%d view=%d "
+                         "frames=%d saved=%d hidden=%d error=%s\n",
+                         smoke_mode.toUtf8().constData(), loaded, entered,
+                         set_view, frames, saved, hidden_ok,
+                         view ? view->error().toUtf8().constData() : "no view");
+            app.exit(ok ? 0 : 12);
+          });
+        });
+      });
+    });
+  }
+  // Render an STL mockup as a single assembly mesh. Usage:
+  // --stl-mockup <stl> <top|front|left|right|iso|frontz|lefty|righty|isoy> <png>
+  const int stl_mockup_at = app.arguments().indexOf("--stl-mockup");
+  if (stl_mockup_at >= 0 && stl_mockup_at + 3 < app.arguments().size()) {
+    const QString stl_path = app.arguments()[stl_mockup_at + 1];
+    const QString view_name = app.arguments()[stl_mockup_at + 2];
+    const QString shot = app.arguments()[stl_mockup_at + 3];
+    QTimer::singleShot(500, &app, [&, stl_path, view_name, shot] {
+      const bool imported =
+          part.import_script_all(QStringLiteral("cube([10, 10, 10]);"), 1);
+      const bool entered =
+          imported && QMetaObject::invokeMethod(main_window, "enterAssemblyMode") &&
+          main_window->property("assemblyMode").toBool();
+      QTimer::singleShot(1200, &app, [&, stl_path, view_name, shot, imported,
+                                      entered] {
+        const bool mesh_imported =
+            entered && part.import_assembly_stl(stl_path);
+        bool hidden = true;
+        int meshes = 0;
+        for (const auto& row : part.assembly_components()) {
+          const auto map = row.toMap();
+          if (map.value("source").toString() == QStringLiteral("body"))
+            hidden = hidden && part.set_assembly_visibility(
+                                   map.value("id").toString(), false);
+          if (map.value("source").toString() == QStringLiteral("mesh"))
+            ++meshes;
+        }
+        auto* loader = main_window->findChild<QObject*>("assemblyPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("assemblyCadView")
+                          : nullptr;
+        bool set_view = false;
+        if (view) {
+          set_view = QMetaObject::invokeMethod(
+              view, "set_standard_view", Q_ARG(QString, view_name));
+          view->fit_all();
+        }
+        QTimer::singleShot(1200, &app,
+                           [&, shot, view_name, imported, entered, mesh_imported,
+                            hidden, meshes, set_view, view] {
+          const bool frames = view && view->rendered_frames() >= 2 &&
+                              view->error().isEmpty();
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const bool ok = imported && entered && mesh_imported && hidden &&
+                          meshes > 0 && set_view && frames && saved;
+          std::fprintf(stderr,
+                       "stl mockup: imported=%d entered=%d mesh=%d meshes=%d "
+                       "hidden=%d view=%d frames=%d saved=%d error=%s\n",
+                       imported, entered, mesh_imported, meshes, hidden,
+                       set_view, frames, saved,
+                       view ? view->error().toUtf8().constData() : "no view");
+          app.exit(ok ? 0 : 13);
+        });
+      });
+    });
+  }
 #endif
   if (app.arguments().contains("--smoke"))
     QTimer::singleShot(500, &app, [&] {

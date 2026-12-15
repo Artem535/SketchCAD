@@ -183,5 +183,44 @@ TEST(Extrusion, MultipleDisjointProfilesWhenExplicitlyAllowed) {
   EXPECT_NEAR(body.volume, 2000.0, 1e-6);
   EXPECT_NEAR(body.bounds[3] - body.bounds[0], 30.0, 1e-6);
 }
+
+
+TEST(Extrusion, TaperedExtrusionBuildsFrustumAndRejectsHoles) {
+  Sketch square;
+  ASSERT_TRUE(square.create_rectangle({-10, -10}, 20, 20));
+  const auto result = extrude_tapered(square, 10, 0.5);
+  ASSERT_TRUE(std::holds_alternative<Extrusion>(result));
+  const auto& frustum = std::get<Extrusion>(result);
+  EXPECT_NEAR(frustum.volume, 10.0 / 3.0 * (400.0 + 100.0 + 200.0), 1e-4);
+  EXPECT_NEAR(frustum.bounds[0], -10.0, 1e-6);
+  EXPECT_NEAR(frustum.bounds[1], -10.0, 1e-6);
+  EXPECT_NEAR(frustum.bounds[2], 0.0, 1e-5);
+  EXPECT_NEAR(frustum.bounds[3], 10.0, 1e-6);
+  EXPECT_NEAR(frustum.bounds[4], 10.0, 1e-6);
+  EXPECT_NEAR(frustum.bounds[5], 10.0, 1e-4);
+
+  Sketch holed;
+  ASSERT_TRUE(holed.create_rectangle({-10, -10}, 20, 20));
+  const auto center = holed.create_point({0, 0});
+  ASSERT_TRUE(center);
+  ASSERT_TRUE(holed.create_circle(*center, 4));
+  EXPECT_EQ(std::get<ExtrusionError>(extrude_tapered(holed, 10, 0.5)),
+            ExtrusionError::kInvalidProfile);
+  EXPECT_EQ(std::get<ExtrusionError>(extrude_tapered(square, 10, 0.0)),
+            ExtrusionError::kInvalidTaper);
+  EXPECT_EQ(std::get<ExtrusionError>(extrude_tapered(square, 10, 101.0)),
+            ExtrusionError::kInvalidTaper);
+}
+
+TEST(Extrusion, TaperedExtrusionCanBuildInward) {
+  Sketch square;
+  ASSERT_TRUE(square.create_rectangle({-10, -10}, 20, 20));
+  const auto result = extrude_tapered(square, 10, 0.5, true);
+  ASSERT_TRUE(std::holds_alternative<Extrusion>(result));
+  const auto& frustum = std::get<Extrusion>(result);
+  EXPECT_NEAR(frustum.volume, 10.0 / 3.0 * (400.0 + 100.0 + 200.0), 1e-4);
+  EXPECT_NEAR(frustum.bounds[2], -10.0, 1e-4);
+  EXPECT_NEAR(frustum.bounds[5], 0.0, 1e-5);
+}
 }  // namespace
 }  // namespace sketchcad

@@ -1010,6 +1010,26 @@ TEST(ProjectIo, NewBodyExtrusionRoundTripAtVersionThirtyOne) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+
+
+TEST(ProjectIo, TaperedExtrusionRoundTripAtVersionThirtyTwo) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({-5, -5}, 10, 10));
+  PartDefinition part{{{1, PartSketch{sketch,
+                                      SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 6, false, false, 205.0 / 210.0}}}};
+  ASSERT_TRUE(valid_part_definition(part));
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":32"), std::string::npos);
+  EXPECT_NE(encoded->find("\"top_scale\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
 TEST(ProjectIo, AssemblyReferenceConstraintsRoundTripAtVersionThirty) {
   PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
   part.assembly.meshes.push_back(

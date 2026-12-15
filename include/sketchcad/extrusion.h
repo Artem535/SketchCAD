@@ -22,6 +22,7 @@ enum class ExtrusionError {
   kInvalidHeight,
   kUnsatisfiedConstraints,
   kInvalidProfile,
+  kInvalidTaper,
   kMultipleProfiles,
   kKernelFailure,
   kInvalidSolid,
@@ -32,6 +33,10 @@ using ExtrusionResult = std::variant<Extrusion, ExtrusionError>;
 // prisms. Public base extrusions keep rejecting multiple profiles.
 ExtrusionResult extrude(const Sketch& sketch, double height,
                         bool allow_multiple = false);
+// Extrudes a single solid profile with a uniformly scaled top section. The top
+// is centred on the sketch origin; holes and multiple profiles are rejected.
+ExtrusionResult extrude_tapered(const Sketch& sketch, double height,
+                                double top_scale, bool reversed = false);
 
 // Moves an extrusion built in the sketch's local XY onto its support frame:
 // `world = origin + u * x + v * y`, swept along +normal. The returned bounds are

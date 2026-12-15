@@ -810,13 +810,18 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (const auto* failed = std::get_if<ParameterFailure>(&height))
           return PartFailure{feature.id, PartError::kInvalidParameter,
                              std::nullopt, *failed};
+        const bool tapered = extrusion->top_scale != 1.0;
         auto candidate =
-            extrude(source->second->sketch, std::get<double>(height));
+            tapered
+                ? extrude_tapered(source->second->sketch,
+                                  std::get<double>(height),
+                                  extrusion->top_scale, extrusion->reversed)
+                : extrude(source->second->sketch, std::get<double>(height));
         if (const auto* error = std::get_if<ExtrusionError>(&candidate))
           return fail(PartError::kInvalidSketch, *error);
         const double resolved_height = std::get<double>(height);
         auto placement = frames.at(extrusion->sketch);
-        if (extrusion->reversed) {
+        if (extrusion->reversed && !tapered) {
           for (std::size_t axis = 0; axis < 3; ++axis)
             placement.origin[axis] -=
                 placement.normal[axis] * resolved_height;

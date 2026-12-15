@@ -17,6 +17,7 @@ QString describe(sketchcad::ExtrusionError error) {
     case E::kInvalidHeight: return QObject::tr("Высота должна быть больше 0,00001 и не больше 1000000 мм.");
     case E::kUnsatisfiedConstraints: return QObject::tr("Геометрия эскиза не соответствует заданным размерам или связям. Исправьте эскиз перед выдавливанием.");
     case E::kInvalidProfile: return QObject::tr("Нужен один замкнутый контур без пересечений.");
+    case E::kInvalidTaper: return QObject::tr("Сужение должно быть больше 0 и не больше 100.");
     case E::kMultipleProfiles: return QObject::tr("Пока поддерживается один внешний контур с отверстиями.");
     case E::kKernelFailure: return QObject::tr("OCCT не смог построить тело.");
     case E::kInvalidSolid: return QObject::tr("Полученное тело не прошло проверку геометрии.");
@@ -103,8 +104,15 @@ bool CadView::set_standard_view(const QString& name) {
   CommandKind kind;
   if (name == QStringLiteral("top")) kind = CommandKind::kViewTop;
   else if (name == QStringLiteral("front")) kind = CommandKind::kViewFront;
+  else if (name == QStringLiteral("left")) kind = CommandKind::kViewLeft;
   else if (name == QStringLiteral("right")) kind = CommandKind::kViewRight;
   else if (name == QStringLiteral("iso")) kind = CommandKind::kViewIso;
+  else if (name == QStringLiteral("frontz")) kind = CommandKind::kViewFrontZ;
+  else if (name == QStringLiteral("backz")) kind = CommandKind::kViewBackZ;
+  else if (name == QStringLiteral("back")) kind = CommandKind::kViewBackY;
+  else if (name == QStringLiteral("lefty")) kind = CommandKind::kViewLeftYUp;
+  else if (name == QStringLiteral("righty")) kind = CommandKind::kViewRightYUp;
+  else if (name == QStringLiteral("isoy")) kind = CommandKind::kViewIsoYUp;
   else return false;
   command(kind);
   return true;

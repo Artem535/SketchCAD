@@ -103,6 +103,7 @@ QString failure(sketchcad::ExtrusionError error) {
     case E::kInvalidHeight: return QObject::tr("Высота должна быть больше 0,00001 и не больше 1000000 мм.");
     case E::kUnsatisfiedConstraints: return QObject::tr("Размеры или связи эскиза не выполнены.");
     case E::kInvalidProfile: return QObject::tr("Нужен замкнутый контур без пересечений.");
+    case E::kInvalidTaper: return QObject::tr("Сужение должно быть больше 0 и не больше 100.");
     case E::kMultipleProfiles: return QObject::tr("Пока поддерживается один внешний контур с отверстиями.");
     case E::kKernelFailure: return QObject::tr("Не удалось построить тело OCCT.");
     case E::kInvalidSolid: return QObject::tr("Тело не прошло проверку геометрии.");

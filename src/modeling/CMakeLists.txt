@@ -85,6 +85,21 @@ if(SKETCHCAD_BUILD_3D_SPIKE)
     ${PROJECT_SOURCE_DIR}/app/script_controller.cpp
     ${PROJECT_SOURCE_DIR}/app/script_controller.h)
   target_link_libraries(sketchcad_part PUBLIC sketchcad_viewer3d sketchcad_controller)
+  add_library(sketchcad_galaxy ${PROJECT_SOURCE_DIR}/app/galaxy_speaker.cpp
+    ${PROJECT_SOURCE_DIR}/app/galaxy_speaker.h)
+  target_include_directories(sketchcad_galaxy PUBLIC ${PROJECT_SOURCE_DIR}/app)
+  target_link_libraries(sketchcad_galaxy PUBLIC sketchcad_part)
+  add_executable(galaxy_speaker_builder ${PROJECT_SOURCE_DIR}/tools/galaxy_speaker_builder.cpp)
+  target_link_libraries(galaxy_speaker_builder PRIVATE sketchcad_galaxy Qt6::Gui)
+  target_compile_definitions(galaxy_speaker_builder PRIVATE
+    SKETCHCAD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+  add_executable(galaxy_speaker_test ${PROJECT_SOURCE_DIR}/tests/galaxy_speaker_test.cpp)
+  target_link_libraries(galaxy_speaker_test PRIVATE sketchcad_galaxy Qt6::Test)
+  target_compile_definitions(galaxy_speaker_test PRIVATE
+    SKETCHCAD_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+  add_test(NAME galaxy_speaker_test COMMAND galaxy_speaker_test)
+  set_tests_properties(galaxy_speaker_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
   add_executable(part_controller_test ${PROJECT_SOURCE_DIR}/tests/part_controller_test.cpp)
   target_link_libraries(part_controller_test PRIVATE sketchcad_part Qt6::Test)
   add_test(NAME part_controller_test COMMAND part_controller_test)
