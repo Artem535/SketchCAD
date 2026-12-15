@@ -1,6 +1,6 @@
 = Многочастная сборка из отдельных .sketchcad-моделей
 
-Статус: активная работа. Issue: https://github.com/Artem535/SketchCAD/issues/174[#174].
+Статус: реализовано 15 декабря 2026. Issue: https://github.com/Artem535/SketchCAD/issues/174[#174].
 
 Связано с xref:assembly.adoc[], xref:assembly-geometric-references.adoc[],
 xref:assembly-interference.adoc[], xref:galaxy-speaker-pair.adoc[] и
@@ -9,7 +9,7 @@ xref:project-format.adoc[].
 == Назначение
 
 Сейчас «Сборка» объединяет тела одной детали и импортированные STL. Для
-Galaxy-колонок нужны разные модели: корпусные детали, решётка, табличка и
+Galaxy-колонок нужны разные модели: корпусные детали, решётка и
 компоненты декора должны быть отдельными `.sketchcad`-файлами, а верхняя
 сборка должна ссылаться на них, размещать и проверять пересечения.
 

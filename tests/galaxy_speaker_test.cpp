@@ -1,9 +1,10 @@
+#include "galaxy_speaker.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,10 +13,10 @@
 #include <string_view>
 #include <vector>
 
-#include "galaxy_speaker.h"
 #include "sketchcad/assembly_geometry.h"
 #include "sketchcad/assembly_interference.h"
 #include "sketchcad/project_io.h"
+#include "sketchcad/sketch_view.h"
 
 class GalaxySpeakerTest : public QObject {
   Q_OBJECT
@@ -104,8 +105,8 @@ class GalaxySpeakerTest : public QObject {
     if (const auto* error = std::get_if<QString>(&built))
       QFAIL(qPrintable(*error));
     const auto& assembly = std::get<galaxy::GalaxyAssembly>(built);
-    QCOMPARE(assembly.models.size(), std::size_t(20));
-    QCOMPARE(assembly.components.size(), std::size_t(62));
+    QCOMPARE(assembly.models.size(), std::size_t(19));
+    QCOMPARE(assembly.components.size(), std::size_t(60));
 
     const QStringList keys{
         QStringLiteral("Section1_GalaxyLeft"),
@@ -114,7 +115,6 @@ class GalaxySpeakerTest : public QObject {
         QStringLiteral("Baffle"),
         QStringLiteral("Port"),
         QStringLiteral("Grille"),
-        QStringLiteral("Plaque"),
         QStringLiteral("GalaxyInlay1"),
         QStringLiteral("GalaxyInlay2"),
         QStringLiteral("GalaxyInlay3"),
@@ -129,8 +129,8 @@ class GalaxySpeakerTest : public QObject {
         QStringLiteral("StarInlay5"),
         QStringLiteral("StarInlay6")};
     QCOMPARE(static_cast<int>(assembly.models.size()), keys.size());
-    for (std::size_t index = 0; index < keys.size(); ++index)
-      QCOMPARE(assembly.models[index].key, keys.at(int(index)));
+    for (int index = 0; index < keys.size(); ++index)
+      QCOMPARE(assembly.models[std::size_t(index)].key, keys.at(index));
 
     std::map<QString, int> expected_instances{
         {QStringLiteral("Section1_GalaxyLeft"), 1},
@@ -138,8 +138,7 @@ class GalaxySpeakerTest : public QObject {
         {QStringLiteral("Section2"), 2},
         {QStringLiteral("Baffle"), 2},
         {QStringLiteral("Port"), 2},
-        {QStringLiteral("Grille"), 2},
-        {QStringLiteral("Plaque"), 2}};
+        {QStringLiteral("Grille"), 2}};
     for (int index = 1; index <= 7; ++index)
       expected_instances[QStringLiteral("GalaxyInlay%1").arg(index)] = 2;
     for (int index = 1; index <= 6; ++index)
@@ -173,16 +172,39 @@ class GalaxySpeakerTest : public QObject {
       QVERIFY(near(bounds[4] - bounds[1], 210.0));
       QVERIFY(near(bounds[5] - bounds[2], 150.0));
     }
-    QVERIFY(near(assembly.honeycomb_cells, 263));
+    QCOMPARE(assembly.honeycomb_cells, 351);
     const auto& grille_bounds = assembly.models[5].build.body.bounds;
     QVERIFY(near(grille_bounds[0], -105.0) && near(grille_bounds[3], 105.0));
     QVERIFY(near(grille_bounds[1], -105.0) && near(grille_bounds[4], 105.0));
     QVERIFY(near(grille_bounds[2], 0.0) && near(grille_bounds[5], 6.0));
-    const auto& plaque_bounds = assembly.models[6].build.body.bounds;
-    QVERIFY(near(plaque_bounds[0], -55.0) && near(plaque_bounds[3], 55.0));
-    QVERIFY(near(plaque_bounds[1], -14.0) && near(plaque_bounds[4], 14.0));
-    QVERIFY(near(plaque_bounds[2], -0.9) && near(plaque_bounds[5], 0.9));
-    for (std::size_t index = 7; index < 20; ++index) {
+    int through_cuts = 0;
+    int bounded_cuts = 0;
+    sketchcad::FeatureId wordmark_sketch = 0;
+    for (const auto& feature : assembly.models[5].definition.features) {
+      if (const auto* cut =
+              std::get_if<sketchcad::PartThroughCut>(&feature.operation)) {
+        ++through_cuts;
+        wordmark_sketch = cut->sketch;
+      }
+      if (std::holds_alternative<sketchcad::PartBoundedCut>(feature.operation))
+        ++bounded_cuts;
+    }
+    QCOMPARE(through_cuts, 2);
+    QCOMPARE(bounded_cuts, 0);
+    const sketchcad::PartSketch* wordmark = nullptr;
+    for (const auto& feature : assembly.models[5].definition.features) {
+      if (feature.id != wordmark_sketch) continue;
+      wordmark = std::get_if<sketchcad::PartSketch>(&feature.operation);
+      break;
+    }
+    QVERIFY(wordmark != nullptr);
+    const auto wordmark_bounds = sketchcad::bounds(wordmark->sketch);
+    QVERIFY(wordmark_bounds.has_value());
+    QVERIFY(near((wordmark_bounds->min.y + wordmark_bounds->max.y) / 2.0, -87.5,
+                 1.0));
+    QVERIFY(near((wordmark_bounds->min.x + wordmark_bounds->max.x) / 2.0, 0.0,
+                 1.0));
+    for (std::size_t index = 6; index < 19; ++index) {
       const auto point = center(assembly.models[index].build.body.bounds);
       QVERIFY(near(point[0], 0.0) && near(point[1], 0.0) &&
               near(point[2], 0.0));
@@ -190,7 +212,7 @@ class GalaxySpeakerTest : public QObject {
       QVERIFY(near(bounds[5] - bounds[2], 1.8));
     }
     std::vector<double> star_widths;
-    for (std::size_t index = 14; index < 20; ++index) {
+    for (std::size_t index = 13; index < 19; ++index) {
       const auto& bounds = assembly.models[index].build.body.bounds;
       star_widths.push_back(bounds[3] - bounds[0]);
     }
@@ -204,9 +226,9 @@ class GalaxySpeakerTest : public QObject {
 
     QVERIFY(assembly.definition.features.empty());
     QVERIFY(sketchcad::valid_part_definition(assembly.definition));
-    QCOMPARE(assembly.definition.assembly.models.size(), std::size_t(62));
-    QCOMPARE(assembly.definition.assembly.next_model_id, std::uint64_t(63));
-    std::vector<int> counts(20, 0);
+    QCOMPARE(assembly.definition.assembly.models.size(), std::size_t(60));
+    QCOMPARE(assembly.definition.assembly.next_model_id, std::uint64_t(61));
+    std::vector<int> counts(19, 0);
     for (std::size_t index = 0; index < assembly.components.size(); ++index) {
       const auto& component = assembly.components[index];
       QVERIFY(component.model_index < assembly.models.size());
@@ -300,10 +322,6 @@ class GalaxySpeakerTest : public QObject {
                          {-225, 0, -18, -15, 210, -12}));
     QVERIFY(check_bounds(QStringLiteral("R Grille"),
                          {15, 0, -18, 225, 210, -12}));
-    QVERIFY(check_bounds(QStringLiteral("L Plaque"),
-                         {-175, 171, -18, -65, 199, -16.2}));
-    QVERIFY(check_bounds(QStringLiteral("R Plaque"),
-                         {65, 171, -18, 175, 199, -16.2}));
 
     const auto overlaps = sketchcad::find_assembly_interference(checks);
     for (const auto& overlap : overlaps)
@@ -326,11 +344,11 @@ class GalaxySpeakerTest : public QObject {
     QCOMPARE(QDir(dir.filePath(QStringLiteral("galaxy_models")))
                  .entryList({QStringLiteral("*.sketchcad")}, QDir::Files)
                  .size(),
-             20);
+             19);
     QCOMPARE(QDir(dir.filePath(QStringLiteral("galaxy_models_stl")))
                  .entryList({QStringLiteral("*.stl")}, QDir::Files)
                  .size(),
-             20);
+             19);
     QFile assembly_file(dir.filePath(QStringLiteral("galaxy_assembly.sketchcad")));
     QVERIFY(assembly_file.open(QIODevice::ReadOnly));
     const QByteArray assembly_bytes = assembly_file.readAll();
@@ -370,6 +388,7 @@ class GalaxySpeakerTest : public QObject {
         QStringLiteral(",2")));
     QVERIFY(manifest_line(QStringLiteral("Grille")).endsWith(
         QStringLiteral(",2")));
+    QVERIFY(manifest_line(QStringLiteral("Plaque")).isEmpty());
     QVERIFY(manifest_line(QStringLiteral("GalaxyInlay1")).endsWith(
         QStringLiteral(",2")));
     for (int index = 1; index <= 6; ++index)

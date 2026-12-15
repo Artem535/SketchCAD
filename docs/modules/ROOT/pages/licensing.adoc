@@ -21,6 +21,13 @@
 До adoption package проверить attribution/copyright всех материалов, исключения для embedded code и third-party content; оформить notices и копию текста.
 Коммерческое распространение документации допускается CC BY и не является продажей application build.
 
+== Third-party and example assets
+
+Отдельные примеры/ассеты и их notices перечислены на странице
+xref:galaxy-assets.adoc[] (Galaxy speakers): Audiowide OFL, оригинальная
+графика и проектный SCAD-скрипт. Старые изображения из Google Картинок
+заменены и не должны распространяться.
+
 == Contribution agreement
 Право relicensing не возникает просто из открытия PR. До внешних вкладов подготовить и подписывать отдельное соглашение, сохраняющее авторство и дающее согласованные copyright/patent permissions.
 

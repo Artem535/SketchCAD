@@ -73,7 +73,7 @@ struct GalaxyAssembly {
   int grille_instances = 0;
 };
 
-// Builds the 16 standalone models and the v33 assembly that references them.
+// Builds the 19 standalone models and the v33 assembly that references them.
 std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
     const SpeakerBuildOptions& options);
 
@@ -92,8 +92,10 @@ struct GrillePart {
   int pocket_count = 0;
 };
 
-// Builds the separate grille detail at the origin: base 210x210 in XY at z=0,
-// tapered along +Z to 205x205 at z=6, with honeycomb and the Galaxy plaque.
+// Builds the historical separate grille detail at the origin: base 210x210 in
+// XY at z=0, tapered along +Z to 205x205 at z=6, with honeycomb and the Galaxy
+// plaque. The final assembly uses the redesigned grille from
+// build_galaxy_assembly.
 std::variant<GrillePart, QString> build_galaxy_grille(
     const SpeakerBuildOptions& options);
 

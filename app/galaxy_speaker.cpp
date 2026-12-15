@@ -49,6 +49,11 @@ constexpr double kGrilleThickness = 6.0;
 constexpr double kGrilleSideInset = 10.0;
 constexpr double kGrilleBottomInset = 10.0;
 constexpr double kGrilleTopBand = 60.0;
+constexpr double kGrilleRedesignSideInset = 5.0;
+constexpr double kGrilleRedesignTopInset = 5.0;
+constexpr double kGrilleRedesignBottomBand = 30.0;
+constexpr double kGrilleWordmarkCenterY =
+    -kGrilleTop / 2.0 + kGrilleRedesignBottomBand / 2.0;
 constexpr double kPlaqueWidth = 110.0;
 constexpr double kPlaqueHeight = 28.0;
 constexpr double kPlaqueCenterY = 80.0;
@@ -768,7 +773,8 @@ std::variant<StarModelVariant, QString> build_star_model_variant(
   return result;
 }
 
-std::variant<GalaxyModel, QString> build_grille_model(int* honeycomb_cells) {
+std::variant<GalaxyModel, QString> build_grille_model(const QString& font_path,
+                                                      int* honeycomb_cells) {
   Builder builder;
   const FixedPlane base_plane =
       grille_plane({0, 0, 0}, {0, 0, 1}, {1, 0, 0});
@@ -784,9 +790,11 @@ std::variant<GalaxyModel, QString> build_grille_model(int* honeycomb_cells) {
                     kGrilleTop / kGrilleBase},
       "main");
 
-  const double half = kGrilleTop / 2.0 - kGrilleSideInset;
-  const double bottom = -kGrilleTop / 2.0 + kGrilleBottomInset;
-  const double top = kGrilleTop / 2.0 - kGrilleTopBand;
+  // Honeycomb fills almost the whole front face; only a narrow bottom band is
+  // reserved for the wordmark.
+  const double half = kGrilleTop / 2.0 - kGrilleRedesignSideInset;
+  const double bottom = -kGrilleTop / 2.0 + kGrilleRedesignBottomBand;
+  const double top = kGrilleTop / 2.0 - kGrilleRedesignTopInset;
   const double zone_center_y = (bottom + top) / 2.0;
   const double zone_height = top - bottom;
   const Sketch perforation =
@@ -805,52 +813,29 @@ std::variant<GalaxyModel, QString> build_grille_model(int* honeycomb_cells) {
   FeatureId current_grille =
       builder.add(PartThroughCut{fill_id, grille_id}, "main");
 
-  const Sketch plaque = rectangle_sketch(0.0, kPlaqueCenterY, kPlaqueWidth,
-                                         kPlaqueHeight);
-  const auto plaque_offset =
-      offset_sketch(plaque, kInlayClearance, OffsetJoin::kRound);
-  if (const auto* error = std::get_if<std::string>(&plaque_offset))
-    return QStringLiteral("Контур кармана таблички не сместился: %1")
-        .arg(QString::fromStdString(*error));
-  const FeatureId pocket_sketch = builder.add(
-      PartSketch{std::get<Sketch>(plaque_offset), front_support}, "main");
-  current_grille = builder.add(
-      PartBoundedCut{pocket_sketch, current_grille, Length{kInlayDepth}},
-      "main");
-  builder.name_body(current_grille, QStringLiteral("Grille"), "main");
-  if (honeycomb_cells) *honeycomb_cells = cells;
-  return finish_galaxy_model(builder, QStringLiteral("Grille"));
-}
-
-std::variant<GalaxyModel, QString> build_plaque_model(
-    const QString& font_path) {
-  Builder builder;
-  const FixedPlane face_plane = grille_plane(
-      {0, 0, kInlayDepth / 2.0}, {0, 0, 1}, {1, 0, 0});
-  const SketchSupport support = SketchSupport::fixed_plane(face_plane);
-  const Sketch plaque = rectangle_sketch(0.0, 0.0, kPlaqueWidth, kPlaqueHeight);
-  const FeatureId plaque_id = builder.add(PartSketch{plaque, support}, "decor");
-  const FeatureId plaque_body =
-      builder.add(PartExtrusion{plaque_id, Length{kInlayDepth}, true, true},
-                  "decor");
+  // The wordmark is a through-cut directly in the grille. There is no separate
+  // plaque body and no pocket.
   auto wordmark = font_text_sketch(font_path, QStringLiteral("Galaxy"),
                                    kWordmarkHeight);
   if (!wordmark)
     return QStringLiteral("Шрифт %1 не прочитан или текст не построен.")
         .arg(font_path);
+  translate_sketch(*wordmark, 0.0, kGrilleWordmarkCenterY);
   const auto wordmark_bounds = sketch_bounds(*wordmark);
-  if (!wordmark_bounds ||
-      (*wordmark_bounds)[0] < -kPlaqueWidth / 2.0 + 2.0 ||
-      (*wordmark_bounds)[2] > kPlaqueWidth / 2.0 - 2.0 ||
-      (*wordmark_bounds)[1] < -kPlaqueHeight / 2.0 + 2.0 ||
-      (*wordmark_bounds)[3] > kPlaqueHeight / 2.0 - 2.0)
-    return QStringLiteral("Надпись Galaxy не помещается в табличку.");
+  const double band_bottom = -kGrilleTop / 2.0;
+  const double band_top = band_bottom + kGrilleRedesignBottomBand;
+  if (!wordmark_bounds || (*wordmark_bounds)[0] < -kGrilleTop / 2.0 + 2.0 ||
+      (*wordmark_bounds)[2] > kGrilleTop / 2.0 - 2.0 ||
+      (*wordmark_bounds)[1] < band_bottom + 2.0 ||
+      (*wordmark_bounds)[3] > band_top - 2.0)
+    return QStringLiteral("Надпись Galaxy не помещается в нижнюю полосу.");
   const FeatureId wordmark_id =
-      builder.add(PartSketch{*wordmark, support}, "decor");
-  const FeatureId final_plaque =
-      builder.add(PartThroughCut{wordmark_id, plaque_body}, "decor");
-  builder.name_body(final_plaque, QStringLiteral("Plaque"), "decor");
-  return finish_galaxy_model(builder, QStringLiteral("Plaque"));
+      builder.add(PartSketch{*wordmark, front_support}, "main");
+  current_grille =
+      builder.add(PartThroughCut{wordmark_id, current_grille}, "main");
+  builder.name_body(current_grille, QStringLiteral("Grille"), "main");
+  if (honeycomb_cells) *honeycomb_cells = cells;
+  return finish_galaxy_model(builder, QStringLiteral("Grille"));
 }
 
 enum class SectionSlot {
@@ -1135,7 +1120,7 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
     panel.pocket_regions = galaxy_regions;
     for (std::size_t index = 0; index < galaxy_regions.size(); ++index) {
       PanelInlay inlay;
-      inlay.model_index = 7 + index;
+      inlay.model_index = 6 + index;
       inlay.name = QStringLiteral("%1 galaxy %2").arg(panel.label).arg(index + 1);
       inlay.center = galaxy_centers[index];
       inlay.angle_degrees = 0.0;
@@ -1167,7 +1152,7 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
       panel.pocket_regions.push_back(transformed_contours(
           variant.scaled_region, variant.region_center, angle, target));
       PanelInlay inlay;
-      inlay.model_index = 14 + star_model;
+      inlay.model_index = 13 + star_model;
       inlay.name = QStringLiteral("%1 star %2").arg(panel.label).arg(cell + 1);
       inlay.center = target;
       inlay.angle_degrees = angle;
@@ -1221,7 +1206,6 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
   GalaxyModel baffle;
   GalaxyModel port;
   GalaxyModel grille;
-  GalaxyModel plaque;
   if (const auto error = require_model(
           build_section_model(QStringLiteral("Section1_GalaxyLeft"),
                               *definitions, calls[0], centers[0], panels,
@@ -1251,28 +1235,24 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
           port))
     return *error;
   int honeycomb_cells = 0;
-  if (const auto error =
-          require_model(build_grille_model(&honeycomb_cells), grille))
-    return *error;
-  if (const auto error =
-          require_model(build_plaque_model(options.font_path), plaque))
+  if (const auto error = require_model(
+          build_grille_model(options.font_path, &honeycomb_cells), grille))
     return *error;
 
   GalaxyAssembly result;
-  result.models.reserve(20);
+  result.models.reserve(19);
   result.models.push_back(std::move(section1_left));
   result.models.push_back(std::move(section1_right));
   result.models.push_back(std::move(section2));
   result.models.push_back(std::move(baffle));
   result.models.push_back(std::move(port));
   result.models.push_back(std::move(grille));
-  result.models.push_back(std::move(plaque));
   for (auto& model : galaxy_models)
     result.models.push_back(std::move(model));
   for (auto& variant : star_variants)
     result.models.push_back(std::move(variant.model));
-  if (result.models.size() != 20)
-    return QStringLiteral("Ожидалось 20 уникальных моделей, получено %1.")
+  if (result.models.size() != 19)
+    return QStringLiteral("Ожидалось 19 уникальных моделей, получено %1.")
         .arg(result.models.size());
 
   const std::array<double, 3> zero{0, 0, 0};
@@ -1301,7 +1281,6 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
                                  (bounds[2] + bounds[5]) / 2.0};
   };
   const auto grille_center = model_center(result.models[5].build.body.bounds);
-  const auto plaque_center = model_center(result.models[6].build.body.bounds);
   const std::array<double, 3> grille_rotation{0, 180, 0};
   for (const bool left : {true, false}) {
     const double speaker_x =
@@ -1314,16 +1293,6 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
     add_component(5, left ? QStringLiteral("L Grille")
                           : QStringLiteral("R Grille"),
                   grille_translation, grille_rotation);
-    const std::array<double, 3> plaque_in_grille{
-        0, kPlaqueCenterY, kGrilleThickness - kInlayDepth / 2.0};
-    const auto plaque_desired =
-        add3(grille_desired, rotate_y_vector(plaque_in_grille, 180.0));
-    const auto plaque_translation =
-        add3(plaque_desired,
-             sub3(rotate_y_vector(plaque_center, 180.0), plaque_center));
-    add_component(6, left ? QStringLiteral("L Plaque")
-                          : QStringLiteral("R Plaque"),
-                  plaque_translation, grille_rotation);
   }
   for (const auto& panel : panels) {
     for (const auto& inlay : panel.inlays) {
@@ -1335,8 +1304,8 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
                     placement.rotation);
     }
   }
-  if (result.components.size() != 62)
-    return QStringLiteral("Ожидалось 62 компонента сборки, получено %1.")
+  if (result.components.size() != 60)
+    return QStringLiteral("Ожидалось 60 компонентов сборки, получено %1.")
         .arg(result.components.size());
   for (const auto& component : result.components) {
     if (component.model_index >= result.models.size())
@@ -1363,7 +1332,7 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
   result.definition = std::move(definition);
   result.honeycomb_cells = honeycomb_cells;
   result.base_instances = 8;
-  result.inlay_instances = 52;
+  result.inlay_instances = 50;
   result.grille_instances = 2;
   return result;
 }

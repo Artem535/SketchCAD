@@ -78,6 +78,7 @@
 ** xref:multi-body-sketch-bodies.adoc[Independent bodies from sketches]
 ** xref:tapered-extrusion.adoc[Суженное выдавливание (усечённая пирамида)]
 ** xref:galaxy-speaker-pair.adoc[Galaxy pair: separate models and assembly]
+** xref:galaxy-assets.adoc[Galaxy assets and licenses]
 ** xref:body-selection.adoc[Body selection for operations]
 ** xref:part-export.adoc[Export the part to STL and STEP]
 ** xref:part-3mf.adoc[Export the part to 3MF]
