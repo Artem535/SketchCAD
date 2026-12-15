@@ -1,4 +1,5 @@
 #include "sketchcad/assembly_geometry.h"
+#include "sketchcad/assembly_interference.h"
 
 #include <gtest/gtest.h>
 
@@ -77,6 +78,74 @@ TEST(AssemblyGeometry, SplitsAnStlIntoConnectedShells) {
   EXPECT_FALSE(imported.shells[1].shape.IsNull());
   std::error_code ignored;
   std::filesystem::remove(path, ignored);
+}
+
+TEST(AssemblyGeometry, ExactInterferenceReportsCommonVolume) {
+  const TopoDS_Shape block = number_block();
+  const auto bounds = shape_bounds(block);
+  ASSERT_TRUE(bounds);
+  const auto moved =
+      place_assembly_shape(block, *bounds, {5, 0, 0}, {0, 0, 0});
+  ASSERT_TRUE(moved);
+  const std::vector<AssemblyCheckShape> shapes{{block, true}, {*moved, true}};
+  const auto overlaps = find_assembly_interference(shapes);
+  ASSERT_EQ(overlaps.size(), std::size_t(1));
+  EXPECT_TRUE(overlaps.front().exact);
+  EXPECT_NEAR(overlaps.front().volume, 3000.0, 1e-3);
+  const auto disjoint = place_assembly_shape(block, *bounds, {20, 0, 0}, {0, 0, 0});
+  ASSERT_TRUE(disjoint);
+  EXPECT_TRUE(find_assembly_interference(
+                  std::vector<AssemblyCheckShape>{{block, true}, {*disjoint, true}})
+                  .empty());
+  const auto touching = place_assembly_shape(block, *bounds, {10, 0, 0}, {0, 0, 0});
+  ASSERT_TRUE(touching);
+  EXPECT_TRUE(find_assembly_interference(
+                  std::vector<AssemblyCheckShape>{{block, true}, {*touching, true}})
+                  .empty());
+}
+
+TEST(AssemblyGeometry, ExactInterferenceIgnoresAabbFalsePositive) {
+  const auto parsed_tube = parse_script(
+      "difference() { cube([20,20,20]); translate([5,5,-5]) "
+      "cube([10,10,30]); }");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed_tube));
+  const auto tube = build_script_model(std::get<ScriptProgram>(parsed_tube));
+  ASSERT_TRUE(std::holds_alternative<ScriptBuild>(tube));
+  ASSERT_FALSE(std::get<ScriptBuild>(tube).solids.empty());
+  const TopoDS_Shape tube_shape = std::get<ScriptBuild>(tube).solids.front();
+  const auto parsed_cube = parse_script("translate([6,6,0]) cube([8,8,20]);");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed_cube));
+  const auto cube = build_script_model(std::get<ScriptProgram>(parsed_cube));
+  ASSERT_TRUE(std::holds_alternative<ScriptBuild>(cube));
+  ASSERT_FALSE(std::get<ScriptBuild>(cube).solids.empty());
+  const TopoDS_Shape cube_shape = std::get<ScriptBuild>(cube).solids.front();
+  const auto bounds = shape_bounds(cube_shape);
+  ASSERT_TRUE(bounds);
+  const std::vector<AssemblyCheckShape> inside{{tube_shape, true},
+                                                {cube_shape, true}};
+  EXPECT_TRUE(find_assembly_interference(inside).empty());
+  const auto moved = place_assembly_shape(cube_shape, *bounds, {2, 0, 0},
+                                          {0, 0, 0});
+  ASSERT_TRUE(moved);
+  const auto overlaps =
+      find_assembly_interference(std::vector<AssemblyCheckShape>{
+          {tube_shape, true}, {*moved, true}});
+  ASSERT_EQ(overlaps.size(), std::size_t(1));
+  EXPECT_TRUE(overlaps.front().exact);
+  EXPECT_GT(overlaps.front().volume, 0.0);
+}
+
+TEST(AssemblyGeometry, MarksStlPairAsApproximateAabb) {
+  const TopoDS_Shape block = number_block();
+  const auto bounds = shape_bounds(block);
+  ASSERT_TRUE(bounds);
+  const auto moved =
+      place_assembly_shape(block, *bounds, {5, 0, 0}, {0, 0, 0});
+  ASSERT_TRUE(moved);
+  const auto overlaps = find_assembly_interference(
+      std::vector<AssemblyCheckShape>{{block, true}, {*moved, false}});
+  ASSERT_EQ(overlaps.size(), std::size_t(1));
+  EXPECT_FALSE(overlaps.front().exact);
 }
 
 TEST(AssemblyGeometry, ReportsMissingAndInvalidStl) {

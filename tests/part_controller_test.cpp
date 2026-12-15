@@ -376,7 +376,51 @@ class PartControllerTest : public QObject {
                               .value("id").toString();
     QVERIFY(part.set_assembly_placement(first, 25, 0, 0, 0, 0, 0, true));
     QVERIFY(!part.assembly_conflicts().isEmpty());
+    QVERIFY(part.assembly_conflicts().first().contains(QStringLiteral("мм³")));
     QVERIFY(sketch.undo());
+    QVERIFY(part.assembly_conflicts().isEmpty());
+  }
+
+  void assembly_exact_interference_skips_hollow_gap() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString script = QStringLiteral(
+        "difference() { cube([20,20,20]); translate([5,5,-5]) "
+        "cube([10,10,30]); }\ntranslate([6,6,0]) cube([8,8,20]);");
+    QVERIFY(part.import_script_all(script, 2));
+    QVERIFY(part.enter_assembly_mode());
+    QCOMPARE(part.assembly_components().size(), 2);
+    QVERIFY(part.assembly_conflicts().isEmpty());
+    const QString second = part.assembly_components().at(1).toMap()
+                               .value("id").toString();
+    QVERIFY(part.set_assembly_placement(second, 2, 0, 0, 0, 0, 0, true));
+    QVERIFY(!part.assembly_conflicts().isEmpty());
+    QVERIFY(part.assembly_conflicts().first().contains(QStringLiteral("мм³")));
+  }
+
+  void assembly_marks_stl_overlap_as_approximate() {
+    SketchController sketch;
+    PartController part(sketch);
+    const QString script = QStringLiteral("cube([10, 10, 10]);");
+    const auto parsed = sketchcad::parse_script(script.toStdString());
+    QVERIFY(std::holds_alternative<sketchcad::ScriptProgram>(parsed));
+    const auto built =
+        sketchcad::build_script_model(std::get<sketchcad::ScriptProgram>(parsed));
+    QVERIFY(std::holds_alternative<sketchcad::ScriptBuild>(built));
+    const auto& shape = std::get<sketchcad::ScriptBuild>(built).shape;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("parts.stl");
+    QVERIFY(sketchcad::write_stl(shape, path.toStdString()));
+    QVERIFY(part.import_script_all(script, 1));
+    QVERIFY(part.enter_assembly_mode());
+    QVERIFY(part.import_assembly_stl(path));
+    QCOMPARE(part.assembly_components().size(), 2);
+    QVERIFY(!part.assembly_conflicts().isEmpty());
+    QVERIFY(part.assembly_conflicts().first().contains(QStringLiteral("AABB")));
+    const QString mesh = part.assembly_components().at(1).toMap()
+                             .value("id").toString();
+    QVERIFY(part.set_assembly_placement(mesh, 20, 0, 0, 0, 0, 0, true));
     QVERIFY(part.assembly_conflicts().isEmpty());
   }
 

@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "sketchcad/assembly_geometry.h"
+#include "sketchcad/assembly_interference.h"
 #include "sketchcad/assembly_solver.h"
 #include "sketch_controller.h"
 
@@ -778,6 +779,8 @@ void PartController::update_assembly_geometry() {
   struct PlacedComponent {
     QString name;
     std::array<double, 6> bounds{};
+    TopoDS_Shape shape;
+    bool exact = true;
   };
   const QVariantList component_rows = assembly_components();
   const auto display_name = [&](bool mesh, std::uint64_t id) {
@@ -829,7 +832,7 @@ void PartController::update_assembly_geometry() {
     any = true;
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
-          {display_name(false, id), *bounds});
+          {display_name(false, id), *bounds, *moved, true});
   }
   for (const auto& mesh : part->assembly.meshes) {
     auto cached = assembly_stl_cache_.find(mesh.path);
@@ -863,27 +866,29 @@ void PartController::update_assembly_geometry() {
     any = true;
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
-          {display_name(true, mesh.id), *bounds});
+          {display_name(true, mesh.id), *bounds, *moved, false});
   }
   if (any) assembly_shape_ = compound;
-  constexpr double kConflictTolerance = 1e-4;
-  for (std::size_t first = 0; first < placed_components.size(); ++first)
-    for (std::size_t second = first + 1; second < placed_components.size();
-         ++second) {
-      const auto& a = placed_components[first].bounds;
-      const auto& b = placed_components[second].bounds;
-      const bool overlap =
-          a[3] > b[0] + kConflictTolerance &&
-          b[3] > a[0] + kConflictTolerance &&
-          a[4] > b[1] + kConflictTolerance &&
-          b[4] > a[1] + kConflictTolerance &&
-          a[5] > b[2] + kConflictTolerance &&
-          b[5] > a[2] + kConflictTolerance;
-      if (overlap)
-        assembly_conflicts_.push_back(
-            QStringLiteral("%1 ↔ %2")
-                .arg(placed_components[first].name,
-                     placed_components[second].name));
+  std::vector<sketchcad::AssemblyCheckShape> checks;
+  checks.reserve(placed_components.size());
+  for (const auto& component : placed_components)
+    checks.push_back({component.shape, component.exact});
+  const auto overlaps = sketchcad::find_assembly_interference(checks);
+  for (const auto& overlap : overlaps) {
+    const auto& first = placed_components[overlap.first];
+    const auto& second = placed_components[overlap.second];
+    if (overlap.exact) {
+      assembly_conflicts_.push_back(
+          tr("%1 ↔ %2 · %3 мм³")
+              .arg(first.name, second.name,
+                   QString::number(overlap.volume, 'g', 6)));
+    } else if (first.exact && second.exact) {
+      assembly_conflicts_.push_back(
+          tr("%1 ↔ %2 · AABB (ошибка B-Rep)").arg(first.name, second.name));
+    } else {
+      assembly_conflicts_.push_back(
+          tr("%1 ↔ %2 · AABB (STL)").arg(first.name, second.name));
     }
+  }
   update_assembly_diagnosis();
 }

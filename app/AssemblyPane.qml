@@ -243,7 +243,7 @@ Rectangle {
                 objectName: "assemblyConflicts"
                 Layout.fillWidth: true
                 visible: part.assembly_conflicts.length > 0
-                text: qsTr("Габариты пересекаются: ") + part.assembly_conflicts.join("; ")
+                text: qsTr("Пересечения (B-Rep; для STL — AABB): ") + part.assembly_conflicts.join("; ")
                 color: pane.errC
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
