@@ -62,6 +62,8 @@ Real-GL `--face-pick-smoke` под Xvfb прошёл:
 `build/issue187-face-sketch.png`, `build/issue189-app-icons.png`; QML-тесты
 сохраняют `settings_dialog.png`, `script_parameters.png`,
 `picked_plane.png` рядом с бинарником.
+Создан PR https://github.com/Artem535/SketchCAD/pull/192[#192] с закрытием
+#186–#191; ветка отправлена в origin.
 
 Ограничения среза: чертёж не ставит допуски и осевое положение цилиндров,
 не размеряет наклонные грани/неосевые цилиндры; параметры скрипта
