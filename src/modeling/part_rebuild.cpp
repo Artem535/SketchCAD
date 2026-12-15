@@ -803,7 +803,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
                      std::get_if<PartExtrusion>(&feature.operation)) {
         const auto source = sketches.find(extrusion->sketch);
         if (source == sketches.end()) return fail(PartError::kInvalidReference);
-        if (!bodies.empty() || source->second->support.is_body())
+        if (source->second->support.is_body() ||
+            (!extrusion->new_body && !bodies.empty()))
           return fail(PartError::kUnsupportedSequence);
         const auto height = extrusion->height.resolve(parameter_values);
         if (const auto* failed = std::get_if<ParameterFailure>(&height))

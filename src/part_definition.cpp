@@ -333,9 +333,9 @@ bool valid_part_definition(const PartDefinition& definition) {
       duplicable[f.id] = false;
     } else if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
       const auto it = sketches.find(e->sketch);
-      if (!tips.empty() || it == sketches.end() ||
-          it->second->support.is_body() ||
-          e->sketch != definition.features.front().id ||
+      if (it == sketches.end() || it->second->support.is_body() ||
+          (!e->new_body &&
+           (!tips.empty() || e->sketch != definition.features.front().id)) ||
           !resolvable(e->height) ||
           !valid_extrusion_height(resolved(e->height)) ||
           !profile(it->second->sketch))
@@ -611,6 +611,7 @@ std::optional<double> part_height(const PartDefinition& definition) {
   const auto& parameter_values = std::get<ParameterValues>(evaluated);
   for (const auto& f : definition.features) {
     if (const auto* e = std::get_if<PartExtrusion>(&f.operation)) {
+      if (e->new_body) continue;
       const auto height = e->height.resolve(parameter_values);
       if (const auto* number = std::get_if<double>(&height)) return *number;
       return std::nullopt;

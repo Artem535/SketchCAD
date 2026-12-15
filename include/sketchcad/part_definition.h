@@ -95,6 +95,15 @@ struct PartExtrusion {
   // Sweep opposite the support normal (from the plane inward). Height stays
   // positive; the flag is persisted as format v27.
   bool reversed = false;
+  // Start a new independent body from a plane sketch even when the part
+  // already has bodies. Persisted as format v31.
+  bool new_body = false;
+  PartExtrusion(FeatureId sketch_id, Length extrusion_height,
+                bool reversed_flag = false, bool independent_body = false)
+      : sketch(sketch_id),
+        height(std::move(extrusion_height)),
+        reversed(reversed_flag),
+        new_body(independent_body) {}
   bool operator==(const PartExtrusion&) const = default;
 };
 

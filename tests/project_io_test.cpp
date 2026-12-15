@@ -989,6 +989,27 @@ TEST(ProjectIo, AssemblyConstraintsRoundTripAtVersionTwentyNine) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, NewBodyExtrusionRoundTripAtVersionThirtyOne) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 10, 10));
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartSketch{sketch,
+                      SketchSupport::fixed_plane(
+                          FixedPlane{{0, 0, 20}, {0, 0, 1}, {1, 0, 0}})}},
+       {3, PartExtrusion{2, 5, false, true}}}};
+  ASSERT_TRUE(valid_part_definition(part));
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":31"), std::string::npos);
+  EXPECT_NE(encoded->find("\"new_body\":true"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
 TEST(ProjectIo, AssemblyReferenceConstraintsRoundTripAtVersionThirty) {
   PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
   part.assembly.meshes.push_back(

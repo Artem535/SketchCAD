@@ -738,6 +738,47 @@ TEST(PartRebuild, MultiBodyAllowsCuttingAnEarlierChain) {
 }
 
 
+TEST(PartRebuild, NewBodyExtrusionStartsASecondBody) {
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartSketch{rectangle(10, 10),
+                      SketchSupport::fixed_plane(
+                          FixedPlane{{0, 0, 20}, {0, 0, 1}, {1, 0, 0}})}},
+       {3, PartExtrusion{2, 5, false, true}}}};
+  EXPECT_TRUE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result))
+      << int(std::get<PartFailure>(result).reason);
+  const auto& build = std::get<PartBuild>(result);
+  ASSERT_EQ(build.bodies.size(), std::size_t(2));
+  EXPECT_NEAR(build.bodies[0].volume, 1000.0, 1e-6);
+  EXPECT_NEAR(build.bodies[1].volume, 500.0, 1e-6);
+  EXPECT_NEAR(build.body.volume, 1500.0, 1e-6);
+}
+
+TEST(PartRebuild, NormalExtrusionAfterABodyIsRejected) {
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartSketch{rectangle(10, 10),
+                      SketchSupport::fixed_plane(
+                          FixedPlane{{0, 0, 20}, {0, 0, 1}, {1, 0, 0}})}},
+       {3, PartExtrusion{2, 5, false, false}}}};
+  EXPECT_FALSE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartFailure>(result));
+  EXPECT_EQ(std::get<PartFailure>(result).reason,
+            PartError::kUnsupportedSequence);
+}
+
+TEST(PartRebuild, NewBodyExtrusionRejectsABodyFaceSupport) {
+  PartDefinition part{
+      {{1, PartScriptBody{"cube([10, 10, 10]);", 0}},
+       {2, PartSketch{rectangle(5, 5),
+                      SketchSupport::body(1, BodyFace::kTop)}},
+       {3, PartExtrusion{2, 5, false, true}}}};
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
 TEST(PartRebuild, AiScriptImportBuildsAValidBody) {
   ModelSession session;
   ASSERT_TRUE(

@@ -208,7 +208,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
-      version != 29 && version != 30)
+      version != 29 && version != 30 && version != 31)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -358,20 +358,40 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
           named_parameters ? T::kStringOrNumber : T::kNumber;
       auto* reversed_value = yyjson_obj_get(f, "reversed");
       const bool reversed_field = version >= 27 && reversed_value;
-      if (reversed_field
-              ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
-                           {"source", T::kString}, {"height", length_type},
-                           {"reversed", T::kBoolean}})
-              : !shape(f, {{"id", T::kString}, {"kind", T::kString},
-                           {"source", T::kString}, {"height", length_type}}))
-        return invalid;
+      auto* new_body_value = yyjson_obj_get(f, "new_body");
+      const bool new_body_field = version >= 31 && new_body_value;
+      bool extrusion_shape = false;
+      if (reversed_field && new_body_field)
+        extrusion_shape = shape(
+            f, {{"id", T::kString}, {"kind", T::kString},
+                {"source", T::kString}, {"height", length_type},
+                {"reversed", T::kBoolean}, {"new_body", T::kBoolean}});
+      else if (reversed_field)
+        extrusion_shape = shape(
+            f, {{"id", T::kString}, {"kind", T::kString},
+                {"source", T::kString}, {"height", length_type},
+                {"reversed", T::kBoolean}});
+      else if (new_body_field)
+        extrusion_shape = shape(
+            f, {{"id", T::kString}, {"kind", T::kString},
+                {"source", T::kString}, {"height", length_type},
+                {"new_body", T::kBoolean}});
+      else
+        extrusion_shape = shape(
+            f, {{"id", T::kString}, {"kind", T::kString},
+                {"source", T::kString}, {"height", length_type}});
+      if (!extrusion_shape) return invalid;
       const auto source = decimal(text(yyjson_obj_get(f, "source")));
       if (!source) return invalid;
       const bool reversed =
           reversed_field && yyjson_get_bool(reversed_value);
+      const bool new_body =
+          new_body_field && yyjson_get_bool(new_body_value);
       if (reversed && version < 27) return invalid;
+      if (new_body && version < 31) return invalid;
       part.features.push_back({*id, PartExtrusion{
-          *source, read_length(yyjson_obj_get(f, "height")), reversed}});
+          *source, read_length(yyjson_obj_get(f, "height")), reversed,
+          new_body}});
     } else if (kind == "through_cut") {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"source", T::kString}, {"body", T::kString}})) return invalid;
@@ -1056,6 +1076,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         const auto* extrusion = std::get_if<PartExtrusion>(&f.operation);
         return extrusion && extrusion->reversed;
       });
+  const bool has_new_body_extrusion = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        const auto* extrusion = std::get_if<PartExtrusion>(&f.operation);
+        return extrusion && extrusion->new_body;
+      });
   const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_reference_constraints = std::any_of(
       project.part->assembly.constraints.begin(),
@@ -1067,6 +1093,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
   const bool has_assembly = !project.part->assembly.bodies.empty() ||
                             !project.part->assembly.meshes.empty() ||
                             has_constraints;
+  const bool has_full_root_fields = has_assembly || has_new_body_extrusion;
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -1131,7 +1158,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_reference_constraints
+      std::string(has_new_body_extrusion
+                      ? "31"
+                      : has_reference_constraints
                       ? "30"
                       : has_constraints
                       ? "29"
@@ -1178,7 +1207,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       std::to_string(project.next_feature_id) + "\"";
   if (has_clearance || has_emboss || has_boolean || has_helix_profile ||
       has_sketch_pattern || has_sketch_mirror || has_sketch_text ||
-      has_layers || has_reversed_extrusion || has_assembly) {
+      has_layers || has_reversed_extrusion || has_full_root_fields) {
     const auto clearance = number_text(project.part->clearance);
     if (!clearance) return std::nullopt;
     bytes += ",\"clearance\":" + *clearance;
@@ -1212,7 +1241,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     }
     bytes += "}";
   } else if (has_text_face || has_layer_parent || has_reversed_extrusion ||
-             has_assembly) {
+             has_full_root_fields) {
     bytes += ",\"layers\":[],\"feature_layers\":{}";
   }
   if (has_parameters || has_expression || has_fixed_plane ||
@@ -1232,7 +1261,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     }
     bytes += ']';
   }
-  if (has_assembly) {
+  if (has_full_root_fields) {
     const auto append_vec3 = [&bytes](const std::array<double, 3>& values) {
       bytes += '[';
       for (std::size_t index = 0; index < 3; ++index) {
@@ -1278,7 +1307,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     }
     bytes += "],\"next_mesh_id\":\"" +
              std::to_string(project.part->assembly.next_mesh_id) + "\"";
-    if (has_constraints) {
+    if (has_constraints || has_new_body_extrusion) {
       bytes += ",\"constraints\":[";
       bool first_constraint = true;
       for (const auto& constraint : project.part->assembly.constraints) {
@@ -1368,6 +1397,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                "\",\"height\":";
       if (!append_length(bytes, e->height)) return std::nullopt;
       if (e->reversed) bytes += ",\"reversed\":true";
+      if (e->new_body) bytes += ",\"new_body\":true";
       bytes += "}";
     } else if (const auto* fillet = std::get_if<PartFilletAllEdges>(&f.operation)) {
       char number[64];

@@ -107,7 +107,8 @@ bool Document::set_extrusion_height(std::optional<double> height) {
       return set_part(std::move(candidate), "Remove extrusion");
     }
     for (auto& f : candidate.features)
-      if (auto* e = std::get_if<PartExtrusion>(&f.operation)) e->height = *height;
+      if (auto* e = std::get_if<PartExtrusion>(&f.operation))
+        if (!e->new_body) e->height = *height;
     return set_part(std::move(candidate), "Extrusion");
   }
   if (gesture_active() || next_revision_ == 0 || !validate_model(live_, height))
