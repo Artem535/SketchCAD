@@ -65,34 +65,21 @@ int main(int argc, char** argv) {
   options.font_path =
       QDir(asset_dir).filePath(QStringLiteral("Audiowide-Regular.ttf"));
 
-  auto built = galaxy::build_galaxy_speaker_pair(options);
+  auto built = galaxy::build_galaxy_assembly(options);
   if (const auto* error = std::get_if<QString>(&built)) {
-    err << "pair build failed: " << *error << '\n';
+    err << "assembly build failed: " << *error << '\n';
     return 1;
   }
-  const auto& pair = std::get<galaxy::SpeakerPair>(built);
-  out << "pair bodies=" << pair.bodies.size() << " base=" << pair.base_bodies
-      << " inlays=" << pair.inlay_bodies << " grilles=" << pair.grille_bodies
-      << " pockets=" << pair.pocket_count
-      << " honeycomb_cells=" << pair.honeycomb_cells << '\n';
-  auto built_grille = galaxy::build_galaxy_grille(options);
-  if (const auto* error = std::get_if<QString>(&built_grille)) {
-    err << "grille build failed: " << *error << '\n';
-    return 1;
-  }
-  const auto& grille = std::get<galaxy::GrillePart>(built_grille);
-  out << "grille bodies=" << grille.bodies.size()
-      << " grille_bodies=" << grille.grille_bodies
-      << " inlays=" << grille.inlay_bodies
-      << " pockets=" << grille.pocket_count
-      << " honeycomb_cells=" << grille.honeycomb_cells << '\n';
+  const auto& assembly = std::get<galaxy::GalaxyAssembly>(built);
+  out << "models=" << assembly.models.size()
+      << " components=" << assembly.components.size()
+      << " base_instances=" << assembly.base_instances
+      << " inlay_instances=" << assembly.inlay_instances
+      << " grille_instances=" << assembly.grille_instances
+      << " honeycomb_cells=" << assembly.honeycomb_cells << '\n';
   QString error;
-  if (!galaxy::write_speaker_pair_artifacts(pair, output_dir, &error)) {
-    err << "pair write failed: " << error << '\n';
-    return 1;
-  }
-  if (!galaxy::write_grille_artifacts(grille, output_dir, &error)) {
-    err << "grille write failed: " << error << '\n';
+  if (!galaxy::write_galaxy_assembly_artifacts(assembly, output_dir, &error)) {
+    err << "assembly write failed: " << error << '\n';
     return 1;
   }
   out << "wrote " << output_dir << '\n';

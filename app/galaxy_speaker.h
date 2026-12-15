@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include <array>
+#include <cstddef>
 #include <variant>
 #include <vector>
 
@@ -41,6 +43,44 @@ struct SpeakerPair {
 // Returns a readable error instead of a partial definition.
 std::variant<SpeakerPair, QString> build_galaxy_speaker_pair(
     const SpeakerBuildOptions& options);
+
+// One unique part model of the Galaxy set. Every model is a standalone
+// .sketchcad project in its own local coordinates.
+struct GalaxyModel {
+  QString key;
+  QString file_name;
+  sketchcad::PartDefinition definition;
+  sketchcad::PartBuild build;
+  std::vector<NamedBody> bodies;
+  int instances = 0;
+};
+
+// One placed instance of a unique model in the top-level assembly.
+struct GalaxyAssemblyComponent {
+  std::size_t model_index = 0;
+  QString name;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
+};
+
+struct GalaxyAssembly {
+  std::vector<GalaxyModel> models;
+  std::vector<GalaxyAssemblyComponent> components;
+  sketchcad::PartDefinition definition;
+  int honeycomb_cells = 0;
+  int base_instances = 0;
+  int inlay_instances = 0;
+  int grille_instances = 0;
+};
+
+// Builds the 16 standalone models and the v33 assembly that references them.
+std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
+    const SpeakerBuildOptions& options);
+
+// Writes galaxy_assembly.sketchcad, galaxy_models/*.sketchcad, the combined
+// galaxy_models.3mf print set and galaxy_models_stl/ with its manifest.
+bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
+                                     const QString& output_dir, QString* error);
 
 struct GrillePart {
   sketchcad::PartDefinition definition;

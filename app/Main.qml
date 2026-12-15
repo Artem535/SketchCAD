@@ -33,6 +33,7 @@ ApplicationWindow {
     }
     function enterAssemblyMode() {
         if (!window.partAvailable || !part.assembly_available) return
+        if (window.assemblyMode && part.assembly_mode()) return
         editor.close()
         window.leavePartMode()
         window.leaveDrawingMode()

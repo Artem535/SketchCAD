@@ -7,8 +7,10 @@
 #include <QTextStream>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <variant>
@@ -16,6 +18,7 @@
 
 #include "font_outline.h"
 #include "image_regions.h"
+#include "sketchcad/assembly_geometry.h"
 #include "sketchcad/part_definition.h"
 #include "sketchcad/part_rebuild.h"
 #include "sketchcad/project_io.h"
@@ -394,6 +397,514 @@ const PartLayer* layer_for(const PartDefinition& definition,
   return nullptr;
 }
 
+
+std::optional<QString> base_script_definitions(const QString& base) {
+  const QString marker = QStringLiteral(
+      "// ------------------------------------------------------------\n"
+      "// Печатная раскладка");
+  const int split = base.indexOf(marker);
+  if (split < 0) return std::nullopt;
+  return base.left(split);
+}
+
+std::array<QString, 8> base_assembly_calls() {
+  return {
+      QStringLiteral("translate([-225, 0, 0]) section1();"),
+      QStringLiteral(
+          "translate([-15, 0, 300]) rotate([0, 180, 0]) section2();"),
+      QStringLiteral(
+          "translate([-225, 210, 0]) rotate([180, 0, 0]) baffle();"),
+      QStringLiteral(
+          "translate([-62, 47, 300]) rotate([180, 0, 0]) port_tube();"),
+      QStringLiteral("translate([15, 0, 0]) section1();"),
+      QStringLiteral(
+          "translate([225, 0, 300]) rotate([0, 180, 0]) section2();"),
+      QStringLiteral(
+          "translate([15, 210, 0]) rotate([180, 0, 0]) baffle();"),
+      QStringLiteral(
+          "translate([178, 47, 300]) rotate([180, 0, 0]) port_tube();")};
+}
+
+QString assembly_script_from_definitions(const QString& definitions) {
+  QString script = definitions;
+  if (!script.endsWith(QLatin1Char('\n'))) script += QLatin1Char('\n');
+  script += QStringLiteral("\nport_len = 120;\n");
+  for (const QString& call : base_assembly_calls())
+    script += call + QLatin1Char('\n');
+  return script;
+}
+
+QString local_base_script(const QString& definitions, const QString& call,
+                          const std::array<double, 3>& center) {
+  const auto number = [](double value) {
+    return QString::number(value, 'g', 15);
+  };
+  QString script = definitions;
+  if (!script.endsWith(QLatin1Char('\n'))) script += QLatin1Char('\n');
+  script += QStringLiteral("\nport_len = 120;\n");
+  script += QStringLiteral("translate([%1, %2, %3]) %4\n")
+                .arg(number(-center[0]))
+                .arg(number(-center[1]))
+                .arg(number(-center[2]))
+                .arg(call);
+  return script;
+}
+
+std::variant<std::vector<std::array<double, 3>>, QString> base_part_centers(
+    const QString& assembly_script) {
+  const auto parsed = parse_script(assembly_script.toStdString());
+  if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
+    return QStringLiteral("Скрипт корпуса, строка %1: %2")
+        .arg(failure->line)
+        .arg(QString::fromStdString(failure->message));
+  const auto built = build_script_model(std::get<ScriptProgram>(parsed));
+  if (const auto* failure = std::get_if<ScriptFailure>(&built))
+    return QStringLiteral("Скрипт корпуса: %1")
+        .arg(QString::fromStdString(failure->message));
+  const auto& build = std::get<ScriptBuild>(built);
+  if (build.solids.size() != 8)
+    return QStringLiteral("Ожидалось 8 базовых тел, получено %1.")
+        .arg(build.solids.size());
+  std::vector<std::array<double, 3>> centers;
+  centers.reserve(build.solids.size());
+  for (const auto& solid : build.solids) {
+    const auto bounds = shape_bounds(solid);
+    if (!bounds)
+      return QStringLiteral("Не удалось получить габариты базового тела.");
+    centers.push_back({((*bounds)[0] + (*bounds)[3]) / 2.0,
+                       ((*bounds)[1] + (*bounds)[4]) / 2.0,
+                       ((*bounds)[2] + (*bounds)[5]) / 2.0});
+  }
+  return centers;
+}
+
+FixedPlane shifted_plane(const FixedPlane& plane,
+                         const std::array<double, 3>& center) {
+  FixedPlane shifted = plane;
+  for (std::size_t index = 0; index < 3; ++index)
+    shifted.origin[index] -= center[index];
+  return shifted;
+}
+
+std::array<double, 3> cross3(const std::array<double, 3>& a,
+                             const std::array<double, 3>& b) {
+  return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+          a[0] * b[1] - a[1] * b[0]};
+}
+
+std::array<double, 3> add3(const std::array<double, 3>& a,
+                           const std::array<double, 3>& b) {
+  return {a[0] + b[0], a[1] + b[1], a[2] + b[2]};
+}
+
+std::array<double, 3> sub3(const std::array<double, 3>& a,
+                           const std::array<double, 3>& b) {
+  return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+}
+
+std::array<double, 3> rotate_y_vector(const std::array<double, 3>& point,
+                                      double degrees) {
+  const double radians = degrees * std::numbers::pi_v<double> / 180.0;
+  const double c = std::cos(radians);
+  const double s = std::sin(radians);
+  return {point[0] * c + point[2] * s, point[1],
+          -point[0] * s + point[2] * c};
+}
+
+using Matrix3 = std::array<std::array<double, 3>, 3>;
+
+Matrix3 rotation_y_matrix(double degrees) {
+  const double radians = degrees * std::numbers::pi_v<double> / 180.0;
+  const double c = std::cos(radians);
+  const double s = std::sin(radians);
+  return {{{c, 0, s}, {0, 1, 0}, {-s, 0, c}}};
+}
+
+Matrix3 rotation_z_matrix(double degrees) {
+  const double radians = degrees * std::numbers::pi_v<double> / 180.0;
+  const double c = std::cos(radians);
+  const double s = std::sin(radians);
+  return {{{c, -s, 0}, {s, c, 0}, {0, 0, 1}}};
+}
+
+Matrix3 multiply_matrix(const Matrix3& a, const Matrix3& b) {
+  Matrix3 result{};
+  for (std::size_t row = 0; row < 3; ++row)
+    for (std::size_t column = 0; column < 3; ++column)
+      for (std::size_t index = 0; index < 3; ++index)
+        result[row][column] += a[row][index] * b[index][column];
+  return result;
+}
+
+std::array<double, 3> apply_matrix(const Matrix3& matrix,
+                                   const std::array<double, 3>& point) {
+  std::array<double, 3> result{};
+  for (std::size_t row = 0; row < 3; ++row)
+    for (std::size_t column = 0; column < 3; ++column)
+      result[row] += matrix[row][column] * point[column];
+  return result;
+}
+
+std::array<double, 3> euler_zyx_degrees(const Matrix3& rotation) {
+  const double sine_y = std::clamp(-rotation[2][0], -1.0, 1.0);
+  constexpr double kGimbal = 1.0 - 1e-9;
+  double x = 0.0;
+  double y = 0.0;
+  double z = 0.0;
+  if (sine_y >= kGimbal) {
+    y = std::numbers::pi_v<double> / 2.0;
+    z = std::atan2(-rotation[0][1], rotation[0][2]);
+  } else if (sine_y <= -kGimbal) {
+    y = -std::numbers::pi_v<double> / 2.0;
+    z = std::atan2(-rotation[0][1], -rotation[0][2]);
+  } else {
+    x = std::atan2(rotation[2][1], rotation[2][2]);
+    y = std::asin(sine_y);
+    z = std::atan2(rotation[1][0], rotation[0][0]);
+  }
+  const double degrees = 180.0 / std::numbers::pi_v<double>;
+  return {x * degrees, y * degrees, z * degrees};
+}
+
+struct InlayPlacement {
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
+};
+
+InlayPlacement place_inlay(const FixedPlane& plane,
+                           const std::array<double, 2>& target_center,
+                           double angle_degrees,
+                           const std::array<double, 3>& model_center) {
+  const double side_angle = plane.normal[0] > 0.0 ? 90.0 : -90.0;
+  const Matrix3 rotation = multiply_matrix(
+      rotation_y_matrix(side_angle), rotation_z_matrix(angle_degrees));
+  const std::array<double, 3> v_axis = cross3(plane.normal, plane.x_axis);
+  std::array<double, 3> desired = plane.origin;
+  for (std::size_t axis = 0; axis < 3; ++axis)
+    desired[axis] += target_center[0] * plane.x_axis[axis] +
+                     target_center[1] * v_axis[axis] -
+                     (kInlayDepth / 2.0) * plane.normal[axis];
+  const auto rotated_center = apply_matrix(rotation, model_center);
+  InlayPlacement placement;
+  placement.translation = add3(desired, sub3(rotated_center, model_center));
+  placement.rotation = euler_zyx_degrees(rotation);
+  return placement;
+}
+
+TraceContours scale_contours(const TraceContours& region, double scale) {
+  const auto scaled_points = [scale](const std::vector<Position>& points) {
+    std::vector<Position> result;
+    result.reserve(points.size());
+    for (const auto& point : points)
+      result.push_back(Position{point.x * scale, point.y * scale});
+    return result;
+  };
+  TraceContours result;
+  result.outer = scaled_points(region.outer);
+  result.holes.reserve(region.holes.size());
+  for (const auto& hole : region.holes)
+    result.holes.push_back(scaled_points(hole));
+  return result;
+}
+
+std::vector<Position> transform_points(
+    const std::vector<Position>& points, const std::array<double, 2>& center,
+    double angle_degrees, const std::array<double, 2>& target) {
+  const double radians = angle_degrees * std::numbers::pi_v<double> / 180.0;
+  const double c = std::cos(radians);
+  const double s = std::sin(radians);
+  std::vector<Position> result;
+  result.reserve(points.size());
+  for (const auto& point : points) {
+    const double x = point.x - center[0];
+    const double y = point.y - center[1];
+    result.push_back(Position{target[0] + x * c - y * s,
+                              target[1] + x * s + y * c});
+  }
+  return result;
+}
+
+TraceContours transformed_contours(const TraceContours& region,
+                                   const std::array<double, 2>& center,
+                                   double angle_degrees,
+                                   const std::array<double, 2>& target) {
+  TraceContours result;
+  result.outer = transform_points(region.outer, center, angle_degrees, target);
+  result.holes.reserve(region.holes.size());
+  for (const auto& hole : region.holes)
+    result.holes.push_back(
+        transform_points(hole, center, angle_degrees, target));
+  return result;
+}
+
+double polygon_area(const std::vector<Position>& points) {
+  double sum = 0.0;
+  for (std::size_t index = 0; index < points.size(); ++index) {
+    const auto& current = points[index];
+    const auto& next = points[(index + 1) % points.size()];
+    sum += current.x * next.y - next.x * current.y;
+  }
+  return std::abs(sum) / 2.0;
+}
+
+double contour_area(const TraceContours& region) {
+  return polygon_area(region.outer);
+}
+
+std::optional<QString> add_section_pocket(
+    Builder& builder, FeatureId& target, const FixedPlane& plane,
+    const std::vector<TraceContours>& regions, const QString& label) {
+  const auto combined = combined_sketch(regions);
+  if (!combined)
+    return QStringLiteral("%1: не удалось построить общий контур.").arg(label);
+  const auto offset = offset_sketch(*combined, kInlayClearance,
+                                    OffsetJoin::kRound);
+  if (const auto* error = std::get_if<std::string>(&offset))
+    return QStringLiteral("%1: смещение контура не построилось: %2")
+        .arg(label, QString::fromStdString(*error));
+  const FeatureId sketch_id = builder.add(
+      PartSketch{std::get<Sketch>(offset),
+                 SketchSupport::fixed_plane(plane)},
+      "main");
+  const FeatureId cut_id =
+      builder.add(PartBoundedCut{sketch_id, target, Length{kInlayDepth}},
+                  "main");
+  target = cut_id;
+  ++builder.pocket_count;
+  return std::nullopt;
+}
+
+std::variant<GalaxyModel, QString> finish_galaxy_model(Builder& builder,
+                                                       const QString& key) {
+  PartDefinition definition;
+  definition.features = std::move(builder.features);
+  definition.layers = {{"main", kMainColor, true, ""},
+                       {"decor", kDecorColor, true, ""}};
+  if (!valid_part_definition(definition))
+    return QStringLiteral("Модель %1 не прошла валидацию.").arg(key);
+  auto rebuilt = rebuild_part(definition);
+  if (const auto* failure = std::get_if<PartFailure>(&rebuilt))
+    return QStringLiteral("Модель %1: фича %2, код %3.")
+        .arg(key)
+        .arg(failure->feature)
+        .arg(int(failure->reason));
+  GalaxyModel model;
+  model.key = key;
+  model.file_name = key + QStringLiteral(".sketchcad");
+  model.definition = std::move(definition);
+  model.build = std::get<PartBuild>(std::move(rebuilt));
+  std::sort(builder.named.begin(), builder.named.end(),
+            [](const NamedBody& a, const NamedBody& b) { return a.id < b.id; });
+  model.bodies = std::move(builder.named);
+  return model;
+}
+
+std::optional<QString> add_inlay_body(Builder& builder,
+                                      const TraceContours& region, double dx,
+                                      double dy, const QString& name) {
+  auto sketch = region_sketch(region);
+  if (!sketch) return QStringLiteral("В контуре вставки слишком много точек.");
+  translate_sketch(*sketch, dx, dy);
+  const FixedPlane plane = grille_plane(
+      {0, 0, kInlayDepth / 2.0}, {0, 0, 1}, {1, 0, 0});
+  const FeatureId sketch_id = builder.add(
+      PartSketch{*sketch, SketchSupport::fixed_plane(plane)}, "decor");
+  const FeatureId body_id =
+      builder.add(PartExtrusion{sketch_id, Length{kInlayDepth}, true, true},
+                  "decor");
+  builder.name_body(body_id, name, "decor");
+  return std::nullopt;
+}
+
+struct InlayModelResult {
+  GalaxyModel model;
+  std::array<double, 2> region_center{0, 0};
+};
+
+std::variant<InlayModelResult, QString> build_inlay_model(
+    const TraceContours& region, const QString& key) {
+  Builder temporary;
+  if (const auto error =
+          add_inlay_body(temporary, region, 0.0, 0.0, QStringLiteral("Temp")))
+    return *error;
+  auto temporary_model = finish_galaxy_model(temporary, QStringLiteral("Temp"));
+  if (const auto* error = std::get_if<QString>(&temporary_model))
+    return *error;
+  const auto& bounds =
+      std::get<GalaxyModel>(temporary_model).build.body.bounds;
+  const std::array<double, 2> center{
+      (bounds[0] + bounds[3]) / 2.0, (bounds[1] + bounds[4]) / 2.0};
+
+  Builder builder;
+  if (const auto error = add_inlay_body(builder, region, -center[0],
+                                        -center[1], key))
+    return *error;
+  auto built = finish_galaxy_model(builder, key);
+  if (const auto* error = std::get_if<QString>(&built)) return *error;
+  InlayModelResult result;
+  result.model = std::get<GalaxyModel>(std::move(built));
+  result.region_center = center;
+  return result;
+}
+
+struct StarModelVariant {
+  GalaxyModel model;
+  TraceContours scaled_region;
+  std::array<double, 2> region_center{0, 0};
+  double scale = 1.0;
+};
+
+std::variant<StarModelVariant, QString> build_star_model_variant(
+    const TraceContours& region, double scale, const QString& key) {
+  const TraceContours scaled = scale_contours(region, scale);
+  auto built = build_inlay_model(scaled, key);
+  if (const auto* error = std::get_if<QString>(&built)) return *error;
+  auto value = std::get<InlayModelResult>(std::move(built));
+  StarModelVariant result;
+  result.model = std::move(value.model);
+  result.scaled_region = scaled;
+  result.region_center = value.region_center;
+  result.scale = scale;
+  return result;
+}
+
+std::variant<GalaxyModel, QString> build_grille_model(int* honeycomb_cells) {
+  Builder builder;
+  const FixedPlane base_plane =
+      grille_plane({0, 0, 0}, {0, 0, 1}, {1, 0, 0});
+  const FixedPlane front_plane =
+      grille_plane({0, 0, kGrilleThickness}, {0, 0, 1}, {1, 0, 0});
+  const SketchSupport base_support = SketchSupport::fixed_plane(base_plane);
+  const SketchSupport front_support = SketchSupport::fixed_plane(front_plane);
+
+  const Sketch base = rectangle_sketch(0.0, 0.0, kGrilleBase, kGrilleBase);
+  const FeatureId base_id = builder.add(PartSketch{base, base_support}, "main");
+  const FeatureId grille_id = builder.add(
+      PartExtrusion{base_id, Length{kGrilleThickness}, false, true,
+                    kGrilleTop / kGrilleBase},
+      "main");
+
+  const double half = kGrilleTop / 2.0 - kGrilleSideInset;
+  const double bottom = -kGrilleTop / 2.0 + kGrilleBottomInset;
+  const double top = kGrilleTop / 2.0 - kGrilleTopBand;
+  const double zone_center_y = (bottom + top) / 2.0;
+  const double zone_height = top - bottom;
+  const Sketch perforation =
+      rectangle_sketch(0.0, zone_center_y, 2.0 * half, zone_height);
+  builder.add(PartSketch{perforation, front_support}, "main");
+  const HoneycombFillParams honeycomb{kHoneycombCell, kHoneycombWall,
+                                      kHoneycombMargin, false};
+  const std::vector<EntityId> no_seeds;
+  const auto filled = honeycomb_fill(perforation, no_seeds, honeycomb);
+  if (!filled)
+    return QStringLiteral("Соты не помещаются в область решётки.");
+  const int cells = int(analyze_profiles(*filled).faces.size());
+  builder.honeycomb_cells += cells;
+  const FeatureId fill_id =
+      builder.add(PartSketch{*filled, front_support}, "main");
+  FeatureId current_grille =
+      builder.add(PartThroughCut{fill_id, grille_id}, "main");
+
+  const Sketch plaque = rectangle_sketch(0.0, kPlaqueCenterY, kPlaqueWidth,
+                                         kPlaqueHeight);
+  const auto plaque_offset =
+      offset_sketch(plaque, kInlayClearance, OffsetJoin::kRound);
+  if (const auto* error = std::get_if<std::string>(&plaque_offset))
+    return QStringLiteral("Контур кармана таблички не сместился: %1")
+        .arg(QString::fromStdString(*error));
+  const FeatureId pocket_sketch = builder.add(
+      PartSketch{std::get<Sketch>(plaque_offset), front_support}, "main");
+  current_grille = builder.add(
+      PartBoundedCut{pocket_sketch, current_grille, Length{kInlayDepth}},
+      "main");
+  builder.name_body(current_grille, QStringLiteral("Grille"), "main");
+  if (honeycomb_cells) *honeycomb_cells = cells;
+  return finish_galaxy_model(builder, QStringLiteral("Grille"));
+}
+
+std::variant<GalaxyModel, QString> build_plaque_model(
+    const QString& font_path) {
+  Builder builder;
+  const FixedPlane face_plane = grille_plane(
+      {0, 0, kInlayDepth / 2.0}, {0, 0, 1}, {1, 0, 0});
+  const SketchSupport support = SketchSupport::fixed_plane(face_plane);
+  const Sketch plaque = rectangle_sketch(0.0, 0.0, kPlaqueWidth, kPlaqueHeight);
+  const FeatureId plaque_id = builder.add(PartSketch{plaque, support}, "decor");
+  const FeatureId plaque_body =
+      builder.add(PartExtrusion{plaque_id, Length{kInlayDepth}, true, true},
+                  "decor");
+  auto wordmark = font_text_sketch(font_path, QStringLiteral("Galaxy"),
+                                   kWordmarkHeight);
+  if (!wordmark)
+    return QStringLiteral("Шрифт %1 не прочитан или текст не построен.")
+        .arg(font_path);
+  const auto wordmark_bounds = sketch_bounds(*wordmark);
+  if (!wordmark_bounds ||
+      (*wordmark_bounds)[0] < -kPlaqueWidth / 2.0 + 2.0 ||
+      (*wordmark_bounds)[2] > kPlaqueWidth / 2.0 - 2.0 ||
+      (*wordmark_bounds)[1] < -kPlaqueHeight / 2.0 + 2.0 ||
+      (*wordmark_bounds)[3] > kPlaqueHeight / 2.0 - 2.0)
+    return QStringLiteral("Надпись Galaxy не помещается в табличку.");
+  const FeatureId wordmark_id =
+      builder.add(PartSketch{*wordmark, support}, "decor");
+  const FeatureId final_plaque =
+      builder.add(PartThroughCut{wordmark_id, plaque_body}, "decor");
+  builder.name_body(final_plaque, QStringLiteral("Plaque"), "decor");
+  return finish_galaxy_model(builder, QStringLiteral("Plaque"));
+}
+
+enum class SectionSlot {
+  kLeftFront,
+  kLeftBack,
+  kRightFront,
+  kRightBack,
+};
+
+struct PanelInlay {
+  std::size_t model_index = 0;
+  QString name;
+  std::array<double, 2> center{0, 0};
+  double angle_degrees = 0.0;
+};
+
+struct PanelSpec {
+  QString label;
+  SectionSlot slot;
+  FixedPlane plane;
+  std::vector<TraceContours> pocket_regions;
+  std::vector<PanelInlay> inlays;
+};
+
+std::variant<GalaxyModel, QString> build_section_model(
+    const QString& key, const QString& definitions, const QString& call,
+    const std::array<double, 3>& center, const std::vector<PanelSpec>& panels,
+    SectionSlot slot) {
+  const QString script = local_base_script(definitions, call, center);
+  Builder builder;
+  FeatureId target =
+      builder.add(PartScriptBody{script.toStdString(), 0}, "main");
+  for (const auto& panel : panels) {
+    if (panel.slot != slot) continue;
+    if (const auto error = add_section_pocket(
+            builder, target, shifted_plane(panel.plane, center),
+            panel.pocket_regions, panel.label + QStringLiteral(" pocket")))
+      return *error;
+  }
+  builder.name_body(target, key, "main");
+  return finish_galaxy_model(builder, key);
+}
+
+std::variant<GalaxyModel, QString> build_base_solid_model(
+    const QString& key, const QString& definitions, const QString& call,
+    const std::array<double, 3>& center) {
+  const QString script = local_base_script(definitions, call, center);
+  Builder builder;
+  const FeatureId body =
+      builder.add(PartScriptBody{script.toStdString(), 0}, "main");
+  builder.name_body(body, key, "main");
+  return finish_galaxy_model(builder, key);
+}
+
 }  // namespace
 
 std::variant<SpeakerPair, QString> build_galaxy_speaker_pair(
@@ -552,6 +1063,309 @@ std::variant<SpeakerPair, QString> build_galaxy_speaker_pair(
   pair.pocket_count = builder.pocket_count;
   pair.honeycomb_cells = builder.honeycomb_cells;
   return pair;
+}
+
+std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
+    const SpeakerBuildOptions& options) {
+  for (const QString& path : {options.base_script_path,
+                              options.galaxy_image_path,
+                              options.star_image_path, options.font_path})
+    if (!QFileInfo::exists(path))
+      return QStringLiteral("Нет входного файла: %1").arg(path);
+  const auto base = read_text(options.base_script_path);
+  if (!base) return QStringLiteral("Не удалось прочитать базовый скрипт.");
+  const auto definitions = base_script_definitions(*base);
+  if (!definitions)
+    return QStringLiteral("В базовом скрипте не найден блок печатной раскладки.");
+  const QString assembly_script = assembly_script_from_definitions(*definitions);
+  const auto centers_result = base_part_centers(assembly_script);
+  if (const auto* error = std::get_if<QString>(&centers_result))
+    return *error;
+  const auto& centers =
+      std::get<std::vector<std::array<double, 3>>>(centers_result);
+
+  const auto galaxy_regions = trace_image_regions(
+      options.galaxy_image_path,
+      ImageRegionTraceOptions{kGalaxyWidth, true, false, true});
+  const auto star_regions = trace_image_regions(
+      options.star_image_path,
+      ImageRegionTraceOptions{kStarWidth, true, false, true});
+  if (galaxy_regions.size() != 7 || star_regions.size() != 2)
+    return QStringLiteral("Ожидалось 7 компонентов галактики и 2 звезды.");
+  std::vector<TraceContours> star_sources = star_regions;
+  std::sort(star_sources.begin(), star_sources.end(),
+            [](const TraceContours& a, const TraceContours& b) {
+              return contour_area(a) > contour_area(b);
+            });
+
+  std::vector<GalaxyModel> galaxy_models;
+  std::vector<std::array<double, 2>> galaxy_centers;
+  for (std::size_t index = 0; index < galaxy_regions.size(); ++index) {
+    auto built = build_inlay_model(
+        galaxy_regions[index],
+        QStringLiteral("GalaxyInlay%1").arg(index + 1));
+    if (const auto* error = std::get_if<QString>(&built)) return *error;
+    auto value = std::get<InlayModelResult>(std::move(built));
+    galaxy_centers.push_back(value.region_center);
+    galaxy_models.push_back(std::move(value.model));
+  }
+  const std::array<double, 6> star_scales{0.80, 0.60, 0.45,
+                                          1.60, 1.20, 0.90};
+  const std::array<std::size_t, 6> star_components{0, 0, 0, 1, 1, 1};
+  std::vector<StarModelVariant> star_variants;
+  for (std::size_t index = 0; index < star_scales.size(); ++index) {
+    auto built = build_star_model_variant(
+        star_sources[star_components[index]], star_scales[index],
+        QStringLiteral("StarInlay%1").arg(index + 1));
+    if (const auto* error = std::get_if<QString>(&built)) return *error;
+    star_variants.push_back(std::get<StarModelVariant>(std::move(built)));
+  }
+
+  const double speaker_centers_y = kSpeakerHeight / 2.0;
+  const double front_center_z = kSectionDepth / 2.0;
+  const double back_center_z = kSectionDepth + kSectionDepth / 2.0;
+  std::vector<PanelSpec> panels;
+  panels.reserve(8);
+  const auto push_galaxy_panel = [&](const char* label, SectionSlot slot,
+                                     const FixedPlane& plane) {
+    PanelSpec panel;
+    panel.label = QString::fromLatin1(label);
+    panel.slot = slot;
+    panel.plane = plane;
+    panel.pocket_regions = galaxy_regions;
+    for (std::size_t index = 0; index < galaxy_regions.size(); ++index) {
+      PanelInlay inlay;
+      inlay.model_index = 7 + index;
+      inlay.name = QStringLiteral("%1 galaxy %2").arg(panel.label).arg(index + 1);
+      inlay.center = galaxy_centers[index];
+      inlay.angle_degrees = 0.0;
+      panel.inlays.push_back(std::move(inlay));
+    }
+    panels.push_back(std::move(panel));
+  };
+  const std::array<std::array<double, 2>, 6> star_cells{{
+      {-36.0, 68.0}, {36.0, 68.0}, {-36.0, 0.0},
+      {36.0, 0.0},   {-36.0, -68.0}, {36.0, -68.0}}};
+  const std::array<double, 6> star_angles{13.0, -27.0, 41.0,
+                                          -58.0, 73.0, -39.0};
+  int star_panel_index = 0;
+  const auto push_star_panel = [&](const char* label, SectionSlot slot,
+                                   const FixedPlane& plane, int layout) {
+    PanelSpec panel;
+    panel.label = QString::fromLatin1(label);
+    panel.slot = slot;
+    panel.plane = plane;
+    for (std::size_t cell = 0; cell < 6; ++cell) {
+      const std::size_t star_model = (cell + std::size_t(layout)) % 6;
+      const double angle =
+          star_angles[(cell + 2 * std::size_t(layout)) % 6];
+      const double phase = double(layout * 6 + int(cell));
+      const std::array<double, 2> target{
+          star_cells[cell][0] + 2.5 * std::sin(0.7 * phase + 0.4),
+          star_cells[cell][1] + 2.0 * std::cos(0.9 * phase + 1.1)};
+      const auto& variant = star_variants[star_model];
+      panel.pocket_regions.push_back(transformed_contours(
+          variant.scaled_region, variant.region_center, angle, target));
+      PanelInlay inlay;
+      inlay.model_index = 14 + star_model;
+      inlay.name = QStringLiteral("%1 star %2").arg(panel.label).arg(cell + 1);
+      inlay.center = target;
+      inlay.angle_degrees = angle;
+      panel.inlays.push_back(std::move(inlay));
+    }
+    ++star_panel_index;
+    panels.push_back(std::move(panel));
+  };
+  push_galaxy_panel("L S1 left", SectionSlot::kLeftFront,
+                    side_plane(kLeftX, speaker_centers_y, front_center_z,
+                               false));
+  push_star_panel("L S1 right", SectionSlot::kLeftFront,
+                  side_plane(kLeftX + kSpeakerWidth, speaker_centers_y,
+                             front_center_z, true),
+                  1);
+  push_star_panel("L S2 left", SectionSlot::kLeftBack,
+                  side_plane(kLeftX, speaker_centers_y, back_center_z, false),
+                  0);
+  push_star_panel("L S2 right", SectionSlot::kLeftBack,
+                  side_plane(kLeftX + kSpeakerWidth, speaker_centers_y,
+                             back_center_z, true),
+                  0);
+  push_star_panel("R S1 left", SectionSlot::kRightFront,
+                  side_plane(kRightX, speaker_centers_y, front_center_z,
+                             false),
+                  2);
+  push_galaxy_panel("R S1 right", SectionSlot::kRightFront,
+                    side_plane(kRightX + kSpeakerWidth, speaker_centers_y,
+                               front_center_z, true));
+  push_star_panel("R S2 left", SectionSlot::kRightBack,
+                  side_plane(kRightX, speaker_centers_y, back_center_z, false),
+                  0);
+  push_star_panel("R S2 right", SectionSlot::kRightBack,
+                  side_plane(kRightX + kSpeakerWidth, speaker_centers_y,
+                             back_center_z, true),
+                  0);
+  if (star_panel_index != 6)
+    return QStringLiteral("Ожидалось 6 звёздных панелей.");
+
+  const auto calls = base_assembly_calls();
+  const auto require_model =
+      [](std::variant<GalaxyModel, QString>&& built,
+         GalaxyModel& model) -> std::optional<QString> {
+    if (const auto* error = std::get_if<QString>(&built)) return *error;
+    model = std::get<GalaxyModel>(std::move(built));
+    return std::nullopt;
+  };
+  GalaxyModel section1_left;
+  GalaxyModel section1_right;
+  GalaxyModel section2;
+  GalaxyModel baffle;
+  GalaxyModel port;
+  GalaxyModel grille;
+  GalaxyModel plaque;
+  if (const auto error = require_model(
+          build_section_model(QStringLiteral("Section1_GalaxyLeft"),
+                              *definitions, calls[0], centers[0], panels,
+                              SectionSlot::kLeftFront),
+          section1_left))
+    return *error;
+  if (const auto error = require_model(
+          build_section_model(QStringLiteral("Section1_GalaxyRight"),
+                              *definitions, calls[4], centers[4], panels,
+                              SectionSlot::kRightFront),
+          section1_right))
+    return *error;
+  if (const auto error = require_model(
+          build_section_model(QStringLiteral("Section2"), *definitions,
+                              calls[1], centers[1], panels,
+                              SectionSlot::kLeftBack),
+          section2))
+    return *error;
+  if (const auto error = require_model(
+          build_base_solid_model(QStringLiteral("Baffle"), *definitions,
+                                 calls[2], centers[2]),
+          baffle))
+    return *error;
+  if (const auto error = require_model(
+          build_base_solid_model(QStringLiteral("Port"), *definitions,
+                                 calls[3], centers[3]),
+          port))
+    return *error;
+  int honeycomb_cells = 0;
+  if (const auto error =
+          require_model(build_grille_model(&honeycomb_cells), grille))
+    return *error;
+  if (const auto error =
+          require_model(build_plaque_model(options.font_path), plaque))
+    return *error;
+
+  GalaxyAssembly result;
+  result.models.reserve(20);
+  result.models.push_back(std::move(section1_left));
+  result.models.push_back(std::move(section1_right));
+  result.models.push_back(std::move(section2));
+  result.models.push_back(std::move(baffle));
+  result.models.push_back(std::move(port));
+  result.models.push_back(std::move(grille));
+  result.models.push_back(std::move(plaque));
+  for (auto& model : galaxy_models)
+    result.models.push_back(std::move(model));
+  for (auto& variant : star_variants)
+    result.models.push_back(std::move(variant.model));
+  if (result.models.size() != 20)
+    return QStringLiteral("Ожидалось 20 уникальных моделей, получено %1.")
+        .arg(result.models.size());
+
+  const std::array<double, 3> zero{0, 0, 0};
+  const auto add_component = [&](std::size_t model_index, const QString& name,
+                                 const std::array<double, 3>& translation,
+                                 const std::array<double, 3>& rotation) {
+    GalaxyAssemblyComponent component;
+    component.model_index = model_index;
+    component.name = name;
+    component.translation = translation;
+    component.rotation = rotation;
+    result.components.push_back(std::move(component));
+  };
+  add_component(0, QStringLiteral("L Section1 GalaxyLeft"), centers[0], zero);
+  add_component(2, QStringLiteral("L Section2"), centers[1], zero);
+  add_component(1, QStringLiteral("R Section1 GalaxyRight"), centers[4], zero);
+  add_component(2, QStringLiteral("R Section2"), centers[5], zero);
+  add_component(3, QStringLiteral("L Baffle"), centers[2], zero);
+  add_component(3, QStringLiteral("R Baffle"), centers[6], zero);
+  add_component(4, QStringLiteral("L Port"), centers[3], zero);
+  add_component(4, QStringLiteral("R Port"), centers[7], zero);
+
+  const auto model_center = [](const std::array<double, 6>& bounds) {
+    return std::array<double, 3>{(bounds[0] + bounds[3]) / 2.0,
+                                 (bounds[1] + bounds[4]) / 2.0,
+                                 (bounds[2] + bounds[5]) / 2.0};
+  };
+  const auto grille_center = model_center(result.models[5].build.body.bounds);
+  const auto plaque_center = model_center(result.models[6].build.body.bounds);
+  const std::array<double, 3> grille_rotation{0, 180, 0};
+  for (const bool left : {true, false}) {
+    const double speaker_x =
+        (left ? kLeftX : kRightX) + kSpeakerWidth / 2.0;
+    const std::array<double, 3> grille_desired{
+        speaker_x, speaker_centers_y, -kBaffleThickness};
+    const auto grille_translation =
+        add3(grille_desired,
+             sub3(rotate_y_vector(grille_center, 180.0), grille_center));
+    add_component(5, left ? QStringLiteral("L Grille")
+                          : QStringLiteral("R Grille"),
+                  grille_translation, grille_rotation);
+    const std::array<double, 3> plaque_in_grille{
+        0, kPlaqueCenterY, kGrilleThickness - kInlayDepth / 2.0};
+    const auto plaque_desired =
+        add3(grille_desired, rotate_y_vector(plaque_in_grille, 180.0));
+    const auto plaque_translation =
+        add3(plaque_desired,
+             sub3(rotate_y_vector(plaque_center, 180.0), plaque_center));
+    add_component(6, left ? QStringLiteral("L Plaque")
+                          : QStringLiteral("R Plaque"),
+                  plaque_translation, grille_rotation);
+  }
+  for (const auto& panel : panels) {
+    for (const auto& inlay : panel.inlays) {
+      const auto local_center =
+          model_center(result.models[inlay.model_index].build.body.bounds);
+      const auto placement = place_inlay(panel.plane, inlay.center,
+                                         inlay.angle_degrees, local_center);
+      add_component(inlay.model_index, inlay.name, placement.translation,
+                    placement.rotation);
+    }
+  }
+  if (result.components.size() != 62)
+    return QStringLiteral("Ожидалось 62 компонента сборки, получено %1.")
+        .arg(result.components.size());
+  for (const auto& component : result.components) {
+    if (component.model_index >= result.models.size())
+      return QStringLiteral("Компонент ссылается на неизвестную модель.");
+    ++result.models[component.model_index].instances;
+  }
+
+  PartDefinition definition;
+  std::uint64_t next_model_id = 1;
+  for (const auto& component : result.components) {
+    AssemblyModel entry;
+    entry.id = next_model_id++;
+    entry.name = component.name.toStdString();
+    entry.path = (QStringLiteral("galaxy_models/") +
+                  result.models[component.model_index].file_name)
+                     .toStdString();
+    entry.translation = component.translation;
+    entry.rotation = component.rotation;
+    definition.assembly.models.push_back(std::move(entry));
+  }
+  definition.assembly.next_model_id = next_model_id;
+  if (!valid_part_definition(definition))
+    return QStringLiteral("Сборка Galaxy не прошла валидацию.");
+  result.definition = std::move(definition);
+  result.honeycomb_cells = honeycomb_cells;
+  result.base_instances = 8;
+  result.inlay_instances = 52;
+  result.grille_instances = 2;
+  return result;
 }
 
 std::variant<GrillePart, QString> build_galaxy_grille(
@@ -722,6 +1536,117 @@ bool write_grille_artifacts(const GrillePart& part, const QString& output_dir,
   return write_part_artifacts(part.definition, part.build, part.bodies,
                               QStringLiteral("galaxy_grille"), QString(),
                               output_dir, error);
+}
+
+
+bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
+                                     const QString& output_dir, QString* error) {
+  const auto fail = [&](const QString& message) {
+    if (error) *error = message;
+    return false;
+  };
+  if (!QDir().mkpath(output_dir))
+    return fail(QStringLiteral("Не удалось создать каталог %1.").arg(output_dir));
+  const QString models_dir = QDir(output_dir).filePath(QStringLiteral("galaxy_models"));
+  if (!QDir().mkpath(models_dir))
+    return fail(QStringLiteral("Не удалось создать каталог %1.").arg(models_dir));
+  for (const QString& old :
+       QDir(models_dir).entryList({QStringLiteral("*.sketchcad")}, QDir::Files))
+    QFile::remove(QDir(models_dir).filePath(old));
+
+  const auto write_project = [&](const QString& path,
+                                 const PartDefinition& definition) {
+    ProjectData project;
+    project.part = definition;
+    FeatureId max_id = 0;
+    for (const auto& feature : definition.features)
+      max_id = std::max(max_id, feature.id);
+    project.next_feature_id = max_id + 1;
+    const auto encoded = encode_project(project);
+    if (!encoded) {
+      fail(QStringLiteral("Не удалось закодировать %1.").arg(path));
+      return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) ||
+        file.write(encoded->data(), qint64(encoded->size())) !=
+            qint64(encoded->size()) ||
+        !file.commit()) {
+      fail(QStringLiteral("Не удалось записать %1.").arg(path));
+      return false;
+    }
+    return true;
+  };
+
+  for (const auto& model : assembly.models)
+    if (!write_project(QDir(models_dir).filePath(model.file_name),
+                       model.definition))
+      return false;
+  if (!write_project(
+          QDir(output_dir).filePath(QStringLiteral("galaxy_assembly.sketchcad")),
+          assembly.definition))
+    return false;
+
+  std::vector<TopoDS_Shape> shapes;
+  std::vector<ThreeMfStyle> styles;
+  shapes.reserve(assembly.models.size());
+  styles.reserve(assembly.models.size());
+  for (const auto& model : assembly.models) {
+    shapes.push_back(model.build.body.shape);
+    ThreeMfStyle style;
+    const NamedBody* named = model.bodies.empty() ? nullptr : &model.bodies.front();
+    const std::string body_name =
+        named ? named->name.toStdString() : model.key.toStdString();
+    const std::string layer =
+        named ? named->layer.toStdString() : std::string("main");
+    style.name = body_name;
+    style.material = layer;
+    if (const PartLayer* found = layer_for(model.definition, layer))
+      style.color = found->color;
+    else
+      style.color = kMainColor;
+    styles.push_back(std::move(style));
+  }
+  if (!write_3mf_styles(
+          shapes, styles,
+          QDir(output_dir).filePath(QStringLiteral("galaxy_models.3mf")).toStdString()))
+    return fail(QStringLiteral("Не удалось записать 3MF уникальных моделей."));
+
+  const QString stl_dir =
+      QDir(output_dir).filePath(QStringLiteral("galaxy_models_stl"));
+  if (!QDir().mkpath(stl_dir))
+    return fail(QStringLiteral("Не удалось создать каталог %1.").arg(stl_dir));
+  for (const QString& old :
+       QDir(stl_dir).entryList({QStringLiteral("*.stl")}, QDir::Files))
+    QFile::remove(QDir(stl_dir).filePath(old));
+  QString manifest;
+  QTextStream stream(&manifest);
+  stream << "model,file,body,layer,volume_mm3,instances\n";
+  for (const auto& model : assembly.models) {
+    const NamedBody* named = model.bodies.empty() ? nullptr : &model.bodies.front();
+    const std::string body_name =
+        named ? named->name.toStdString() : model.key.toStdString();
+    const std::string layer =
+        named ? named->layer.toStdString() : std::string("main");
+    const QString file = model.key + QStringLiteral(".stl");
+    if (!write_stl(model.build.body.shape,
+                   QDir(stl_dir).filePath(file).toStdString()))
+      return fail(QStringLiteral("Не удалось записать %1.").arg(file));
+    stream << model.key << ',' << file << ',' << '"'
+           << QString::fromStdString(body_name) << '"' << ','
+           << QString::fromStdString(layer) << ',' << model.build.body.volume
+           << ',' << model.instances << '\n';
+  }
+  for (const QString& path :
+       {QDir(stl_dir).filePath(QStringLiteral("manifest.csv")),
+        QDir(output_dir).filePath(QStringLiteral("galaxy_models_manifest.csv"))}) {
+    QFile manifest_file(path);
+    if (!manifest_file.open(QIODevice::WriteOnly) ||
+        manifest_file.write(manifest.toUtf8()) != manifest.toUtf8().size())
+      return fail(QStringLiteral("Не удалось записать %1.").arg(path));
+  }
+  if (error) error->clear();
+  return true;
 }
 
 }  // namespace galaxy
