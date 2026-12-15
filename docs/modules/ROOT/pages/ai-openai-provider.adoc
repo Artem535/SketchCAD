@@ -17,7 +17,7 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/83[#83].
 
 == Контракт
 
-* Endpoint: `POST {base_url}/chat/completions`; хвостовой `/` у `base_url`
+* Endpoint: `POST \{base_url\}/chat/completions`; хвостовой `/` у `base_url`
   нормализуется.
 * Конфигурация: `api_key`, `model`, `base_url`. Значения по умолчанию для
   модели и URL не навязываются классом; CLI подставляет DeepSeek только если
