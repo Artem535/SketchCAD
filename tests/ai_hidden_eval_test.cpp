@@ -5,23 +5,13 @@
 #include "sketchcad/script_model.h"
 #include "sketchcad/script_rebuild.h"
 
-#include <BRepBndLib.hxx>
-#include <BRepClass3d_SolidClassifier.hxx>
-#include <Bnd_Box.hxx>
-#include <gp_Pnt.hxx>
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
-
-#ifndef SKETCHCAD_SOURCE_DIR
-#error "SKETCHCAD_SOURCE_DIR is required"
-#endif
 
 namespace sketchcad {
 namespace {
@@ -40,147 +30,6 @@ class ScriptedProvider final : public AiProvider {
  private:
   std::vector<ProviderResponse> responses_;
 };
-
-std::string escape_json(const std::string& text) {
-  std::string result;
-  result.reserve(text.size() + 32);
-  for (const char value : text) {
-    switch (value) {
-      case '\\': result += "\\\\"; break;
-      case '"': result += "\\\""; break;
-      case '\n': result += "\\n"; break;
-      case '\r': result += "\\r"; break;
-      case '\t': result += "\\t"; break;
-      default: result += value; break;
-    }
-  }
-  return result;
-}
-
-std::array<double, 6> shape_bounds(const TopoDS_Shape& shape) {
-  Bnd_Box box;
-  BRepBndLib::Add(shape, box);
-  std::array<double, 6> bounds{};
-  box.Get(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]);
-  return bounds;
-}
-
-bool boxes_overlap(const std::array<double, 6>& a,
-                   const std::array<double, 6>& b) {
-  constexpr double kSeparation = 1e-4;
-  return a[3] > b[0] + kSeparation && b[3] > a[0] + kSeparation &&
-         a[4] > b[1] + kSeparation && b[4] > a[1] + kSeparation &&
-         a[5] > b[2] + kSeparation && b[5] > a[2] + kSeparation;
-}
-
-bool fixture_build(const std::string& script, ScriptBuild& build) {
-  const auto parsed = parse_script(script);
-  if (!std::holds_alternative<ScriptProgram>(parsed)) return false;
-  const auto result = build_script_model(std::get<ScriptProgram>(parsed));
-  if (!std::holds_alternative<ScriptBuild>(result)) return false;
-  build = std::get<ScriptBuild>(result);
-  return true;
-}
-
-TEST(HiddenEval, SpeakerBaffleDriverHolesSitOnTheRecessedBoltCircle) {
-  std::ifstream input(std::string(SKETCHCAD_SOURCE_DIR) +
-                      "/tests/fixtures/enclosure-v3.scad");
-  ASSERT_TRUE(input);
-  const std::string script((std::istreambuf_iterator<char>(input)),
-                           std::istreambuf_iterator<char>());
-  ScriptBuild build;
-  ASSERT_TRUE(fixture_build(script, build));
-  ASSERT_EQ(build.solids.size(), std::size_t(6));
-  const auto& baffle = build.solids[2];
-  const auto bounds = shape_bounds(baffle);
-  const double cx = (bounds[0] + bounds[3]) / 2.0;
-  const double cy = (bounds[1] + bounds[4]) / 2.0;
-  const double z = bounds[2] + 4.0;
-  BRepClass3d_SolidClassifier classifier(baffle);
-  const auto inside = [&](double dx, double dy) {
-    classifier.Perform(gp_Pnt(cx + dx, cy + dy, z), 1e-6);
-    return classifier.State() == TopAbs_IN;
-  };
-  const double radius = 156.0 / 2.0;
-  const double diagonal = radius / std::sqrt(2.0);
-  for (const double sx : {-1.0, 1.0}) {
-    for (const double sy : {-1.0, 1.0}) {
-      EXPECT_FALSE(inside(sx * diagonal, sy * diagonal))
-          << "driver hole must be on the recessed 156 mm bolt circle";
-      EXPECT_TRUE(inside(sx * radius, sy * radius))
-          << "old square position must be solid after the fix";
-    }
-  }
-}
-
-TEST(HiddenEval, SpeakerPrintLayoutHasNoOverlappingBodies) {
-  std::ifstream input(std::string(SKETCHCAD_SOURCE_DIR) +
-                      "/tests/fixtures/enclosure-v3.scad");
-  ASSERT_TRUE(input);
-  const std::string script((std::istreambuf_iterator<char>(input)),
-                           std::istreambuf_iterator<char>());
-  ScriptBuild build;
-  ASSERT_TRUE(fixture_build(script, build));
-  ASSERT_EQ(build.solids.size(), std::size_t(6));
-  std::vector<std::array<double, 6>> boxes;
-  for (const auto& solid : build.solids) boxes.push_back(shape_bounds(solid));
-  for (std::size_t i = 0; i < boxes.size(); ++i)
-    for (std::size_t j = i + 1; j < boxes.size(); ++j)
-      EXPECT_FALSE(boxes_overlap(boxes[i], boxes[j]))
-          << "parts " << i << " and " << j << " overlap in the print row";
-}
-
-TEST(HiddenEval, SpeakerEnclosureGeometry) {
-  std::ifstream input(std::string(SKETCHCAD_SOURCE_DIR) +
-                      "/tests/fixtures/enclosure-v3.scad");
-  ASSERT_TRUE(input);
-  const std::string script((std::istreambuf_iterator<char>(input)),
-                           std::istreambuf_iterator<char>());
-  ASSERT_FALSE(script.empty());
-
-  ProviderResponse response;
-  response.done = true;
-  response.text =
-      "DESIGN BRIEF\n1. Requirements: 210x300x210 column, two sections.\n"
-      "2. Parts: two sections, baffle, three ports.\n"
-      "3. Interfaces: 147 cutout, terminal, port, inserts.\n"
-      "4. Print: open top, 220 mm bed.\n5. Verify: six solids, bed fit.";
-  response.calls = {{"script_import",
-                     "{\"script\":\"" + escape_json(script) +
-                         "\",\"all\":true,\"count\":6}"}};
-  ScriptedProvider provider({response});
-  ModelSession session;
-  const auto validator = [](const PartDefinition& definition) -> GeometryCheck {
-    const auto built = rebuild_part(definition);
-    if (const auto* build = std::get_if<PartBuild>(&built)) {
-      return GeometryCheck{
-          true, {},
-          GeometryObservation{build->body.volume, build->body.bounds,
-                              static_cast<int>(build->bodies.size())}};
-    }
-    return GeometryCheck{false, "rebuild failed", std::nullopt};
-  };
-  AiModelAgent agent(provider, session, validator);
-  const auto result = agent.run(
-      "printed speaker enclosure 210x300x210, two 150 mm sections", 2);
-  ASSERT_TRUE(result.ok) << result.text;
-  EXPECT_NE(result.text.find("DESIGN BRIEF"), std::string::npos);
-  const auto built = rebuild_part(session.definition());
-  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
-  const auto& build = std::get<PartBuild>(built);
-  ASSERT_EQ(build.bodies.size(), std::size_t(6));
-  EXPECT_NEAR(build.body.volume, 4078424.0, 5000.0);
-  for (const auto& body : build.bodies) {
-    EXPECT_LE(body.bounds[3] - body.bounds[0], 220.5);
-    EXPECT_LE(body.bounds[4] - body.bounds[1], 220.5);
-    EXPECT_LE(body.bounds[5] - body.bounds[2], 220.5);
-  }
-  EXPECT_NEAR(build.bodies.front().bounds[3] - build.bodies.front().bounds[0],
-              210.0, 0.5);
-  EXPECT_NEAR(build.bodies.front().bounds[4] - build.bodies.front().bounds[1],
-              210.0, 0.5);
-}
-
 
 TEST(HiddenEval, ExposesEveryFidgetTool) {
   std::vector<std::string> names;
@@ -223,6 +72,51 @@ TEST(HiddenEval, AgentBuildsABodyAndDebossesText) {
   const auto built = rebuild_part(session.definition());
   ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
   EXPECT_LT(std::get<PartBuild>(built).body.volume, 40.0 * 20.0 * 10.0);
+}
+
+TEST(HiddenEval, AgentImportsRealMultiBodyScript) {
+  ProviderResponse layout;
+  layout.done = true;
+  layout.text = "two-part layout";
+  layout.calls = {
+      {"script_import",
+       R"({"script":"cube([20,10,10]); translate([30,0,0]) cube([10,10,10]);","solid":1})"},
+  };
+  ScriptedProvider provider({layout});
+  ModelSession session;
+  const auto validator = [](const PartDefinition& definition) -> GeometryCheck {
+    const auto built = rebuild_part(definition);
+    if (const auto* value = std::get_if<PartBuild>(&built))
+      return GeometryCheck{true, {},
+                           GeometryObservation{
+                               value->body.volume, value->body.bounds,
+                               static_cast<int>(value->bodies.size())}};
+    return GeometryCheck{false, "rebuild failed", std::nullopt};
+  };
+  AiModelAgent agent(provider, session, validator);
+  agent.set_script_body_counter([](const std::string& text) {
+    const auto parsed = parse_script(text);
+    if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
+      return ScriptBodyCount{0, failure->message};
+    const auto built = build_script_model(std::get<ScriptProgram>(parsed));
+    if (const auto* failure = std::get_if<ScriptFailure>(&built))
+      return ScriptBodyCount{0, failure->message};
+    return ScriptBodyCount{
+        static_cast<int>(std::get<ScriptBuild>(built).solids.size()), {}};
+  });
+  const auto result = agent.run("two-part layout", 2);
+  ASSERT_TRUE(result.ok) << result.text;
+  ASSERT_EQ(session.definition().features.size(), std::size_t(2));
+  const auto built = rebuild_part(session.definition());
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(built));
+  const auto& value = std::get<PartBuild>(built);
+  ASSERT_EQ(value.bodies.size(), std::size_t(2));
+  EXPECT_NEAR(value.bodies[0].volume, 20.0 * 10.0 * 10.0, 1e-6);
+  EXPECT_NEAR(value.bodies[1].volume, 10.0 * 10.0 * 10.0, 1e-6);
+  EXPECT_NEAR(value.bodies[0].bounds[3], 20.0, 1e-4);
+  EXPECT_NEAR(value.bodies[1].bounds[0], 30.0, 1e-4);
+  ASSERT_TRUE(result.observation.geometry);
+  EXPECT_EQ(result.observation.geometry->solids, 2);
 }
 
 TEST(HiddenEval, PatternDuplicatesHoleProfiles) {

@@ -6,51 +6,37 @@
 #include <QtTest>
 
 namespace {
-const QString kSpeakerScript = QStringLiteral(R"scad(
-module section2() {
+const QString kLayoutScript = QStringLiteral(R"scad(
+module cut_block() {
     difference() {
-        cube([215, 150, 215]);
-        translate([12, 0, 12]) cube([191, 138, 191]);
+        cube([20, 10, 10]);
+        translate([5, 0, 5]) cube([10, 10, 5]);
     }
 }
-module section1() {
-    difference() {
-        cube([215, 150, 215]);
-        translate([12, -1, 12]) cube([191, 152, 191]);
-    }
-}
-module baffle() {
-    difference() {
-        cube([215, 12, 215]);
-        translate([107.5, -1, 107.5]) rotate([-90, 0, 0]) cylinder(h=14, d=147);
-    }
-}
-section2();
-translate([0, 160, 0]) section1();
-translate([0, 320, 0]) baffle();
+cut_block();
+translate([0, 20, 0]) cut_block();
+translate([0, 40, 0]) cube([20, 10, 10]);
 )scad");
 }
 
 class ScriptControllerTest : public QObject {
   Q_OBJECT
  private slots:
-  void builds_and_exports_the_speaker_layout() {
+  void builds_and_exports_a_multi_body_layout() {
     ScriptController controller;
-    QVERIFY(controller.build(kSpeakerScript));
+    QVERIFY(controller.build(kLayoutScript));
     QCOMPARE(controller.solids(), 3);
     QVERIFY(controller.built());
     QVERIFY(controller.error().isEmpty());
-    const double section2 = 215.0 * 150.0 * 215.0 - 191.0 * 138.0 * 191.0;
-    const double section1 = 215.0 * 150.0 * 215.0 - 191.0 * 191.0 * 150.0;
-    const double baffle =
-        215.0 * 12.0 * 215.0 - 3.14159265358979323846 * 73.5 * 73.5 * 12.0;
-    QVERIFY(std::abs(controller.volume() - (section2 + section1 + baffle)) <
+    const double cut_block = 20.0 * 10.0 * 10.0 - 10.0 * 10.0 * 5.0;
+    const double solid_block = 20.0 * 10.0 * 10.0;
+    QVERIFY(std::abs(controller.volume() - (2.0 * cut_block + solid_block)) <
             0.5);
     QVERIFY(controller.status().contains(QStringLiteral("3")));
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString path = dir.filePath("plate.stl");
-    QVERIFY(controller.export_stl(kSpeakerScript, path));
+    QVERIFY(controller.export_stl(kLayoutScript, path));
     QFileInfo file(path);
     QVERIFY(file.exists());
     QVERIFY(file.size() > 84);

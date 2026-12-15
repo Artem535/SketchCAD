@@ -56,6 +56,8 @@ strategy, but adapt dimensions, coordinates and feature choices...
   статический промпт не содержит координат барана.
 . Добавление примера не требует менять парсер/схему; новые тесты покрывают
   выборку.
+. Пример с `script_import` не передаёт `solid`/`all`/`count`: выбор тел
+  оставлен приложению.
 . Core-only и Qt-сборки, `-Werror`, Antora и `git diff --check` зелёные.
 
 == Ограничения
@@ -72,7 +74,8 @@ strategy, but adapt dimensions, coordinates and feature choices...
 * Жёсткий sheep-рецепт удалён из статического промпта; остались общие правила
   пропорций и отсылка к примерам.
 * Тесты `ai_examples_test`: целостность банка, выборка RU/EN, лимит/дубликаты,
-  текст адаптации; `openai_provider_test` проверяет, что тело запроса содержит
-  выбранный пример.
+  текст адаптации, отсутствие `count`/`solid` в script-примере;
+  `openai_provider_test` проверяет, что тело запроса содержит выбранный
+  пример.
 * Release 430/430 (`build/examples-ctest.log`), Debug `-Werror` собирается;
   реальный LLM-прогон не выполнялся (нет ключа в окружении).

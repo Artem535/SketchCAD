@@ -656,7 +656,7 @@ TEST(AiProvider, AgentImportsTheWholePrintedLayout) {
                                     int(bodies)}};
   };
   AiModelAgent agent(provider, session, validator);
-  const auto result = agent.run("printed speaker enclosure", 2);
+  const auto result = agent.run("printed multi-part layout", 2);
   ASSERT_TRUE(result.ok) << result.text;
   const auto& definition = session.definition();
   ASSERT_EQ(definition.features.size(), std::size_t(2));

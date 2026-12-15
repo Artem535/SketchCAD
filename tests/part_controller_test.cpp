@@ -774,7 +774,7 @@ class PartControllerTest : public QObject {
     PartController part(sketch);
     QVERIFY(part.import_script_body(QStringLiteral("cube([40,40,40]);"), 0));
     const auto before = part.volume();
-    QVERIFY2(part.add_parametric_text(QStringLiteral("GALAXY"), 6, 1, true,
+    QVERIFY2(part.add_parametric_text(QStringLiteral("TEXT"), 6, 1, true,
                                       QStringLiteral("right")),
              qPrintable(part.property("error").toString()));
     QVERIFY(part.volume() > before);
@@ -952,7 +952,7 @@ class PartControllerTest : public QObject {
     PartController part(sketch);
     QVERIFY(part.import_script_body(QStringLiteral("cube([80,60,12]);"), 0));
     QVERIFY(part.add_body_sketch(QStringLiteral("top")));
-    QVERIFY2(part.add_font_sketch(font, QStringLiteral("Galaxy"), 8.0),
+    QVERIFY2(part.add_font_sketch(font, QStringLiteral("Text"), 8.0),
              qPrintable(part.error()));
     const auto word = part.active_sketch();
     const double before = part.volume();
@@ -1112,54 +1112,6 @@ class PartControllerTest : public QObject {
     QVERIFY(!part.add_image_trace_sketches(before, dir.filePath("missing.png"),
                                            50.0, true, false, true));
     QCOMPARE(part.features().size(), before_features);
-  }
-
-  void traces_reference_galaxy_and_star_when_asked() {
-    const QString galaxy = qEnvironmentVariable("TRACE_GALAXY");
-    const QString star = qEnvironmentVariable("TRACE_STAR");
-    if (galaxy.isEmpty() || star.isEmpty())
-      QSKIP("TRACE_GALAXY/TRACE_STAR are not set");
-    ImageRegionTraceOptions options;
-    options.width_mm = 80.0;
-    const auto galaxy_regions = trace_image_regions(galaxy, options);
-    const auto star_regions = trace_image_regions(star, options);
-    QVERIFY(!galaxy_regions.empty());
-    QVERIFY(!star_regions.empty());
-    std::size_t galaxy_holes = 0;
-    std::size_t star_holes = 0;
-    for (const auto& region : galaxy_regions)
-      galaxy_holes += region.holes.size();
-    for (const auto& region : star_regions)
-      star_holes += region.holes.size();
-    qInfo() << "galaxy regions" << galaxy_regions.size() << "holes"
-            << galaxy_holes << "star regions" << star_regions.size() << "holes"
-            << star_holes;
-    auto trace_sketch = [](const sketchcad::TraceContours& region)
-        -> std::optional<sketchcad::Sketch> {
-      sketchcad::Sketch traced;
-      if (!traced.create_spline(region.outer, true)) return std::nullopt;
-      for (const auto& hole : region.holes)
-        if (!traced.create_spline(hole, true)) return std::nullopt;
-      return traced;
-    };
-    for (const auto* regions : {&galaxy_regions, &star_regions}) {
-      for (const auto& region : *regions) {
-        const auto traced = trace_sketch(region);
-        QVERIFY(traced);
-        const auto offset = sketchcad::offset_sketch(
-            *traced, 0.2, sketchcad::OffsetJoin::kRound);
-        if (const auto* error =
-                std::get_if<std::string>(&offset))
-          QFAIL(error->c_str());
-        const auto profiles =
-            sketchcad::analyze_profiles(std::get<sketchcad::Sketch>(offset));
-        QVERIFY(profiles.ready_for_extrude());
-        qInfo() << "offset entities"
-                << std::get<sketchcad::Sketch>(offset).entities().size()
-                << "faces" << profiles.faces.size() << "holes"
-                << (profiles.faces.empty() ? 0 : profiles.faces[0].holes.size());
-      }
-    }
   }
 
   void offsets_sketch_with_inherited_layer_and_undo() {

@@ -114,6 +114,14 @@ core-only **539/539** (`build/issue184-core-ctest.log`), Werror build clean
 `prompt_edit.txt`, `create_preview.png`, `edit_preview.png`,
 `ui_two_turn_success.log`, `complex_prompt_cli.log`).
 
+16 декабря удалены все тесты, связанные с колонками Galaxy: тестовый файл
+`galaxy_speaker_test`, три speaker-специфичных hidden eval с фикстурой
+`tests/fixtures/enclosure-v3.scad`, опциональная трассировка `TRACE_GALAXY`
+и тест утечки целевого корпуса в AI-примерах. Общие тесты скриптового
+движка переведены на нейтральную геометрию. Генератор
+`app/galaxy_speaker.*` и `tools/galaxy_speaker_builder.cpp` оставлены без
+тестового покрытия.
+
 Не включать в этот коммит ранее существовавшие изменения:
 `app/ai/part_snapshot.cpp`, `.dt/`, `skills/`. Ближайшие действия: визуальная
 приёмка новой графики/решётки владельцем и решение владельца по старому

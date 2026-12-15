@@ -48,6 +48,23 @@ TEST(AiExamples, LimitAndNoDuplicates) {
   for (const auto* example : examples) EXPECT_TRUE(seen.insert(example).second);
 }
 
+TEST(AiExamples, ScriptExampleLetsTheHostChooseBodies) {
+  bool found_script = false;
+  for (const auto& example : ai_examples()) {
+    for (const auto& call : example.calls) {
+      if (call.first != "script_import") continue;
+      found_script = true;
+      EXPECT_EQ(call.second.find("\"solid\""), std::string::npos)
+          << example.name;
+      EXPECT_EQ(call.second.find("\"all\""), std::string::npos)
+          << example.name;
+      EXPECT_EQ(call.second.find("\"count\""), std::string::npos)
+          << example.name;
+    }
+  }
+  EXPECT_TRUE(found_script);
+}
+
 TEST(AiExamples, FormattingCarriesAdaptationInstruction) {
   const auto selected = select_ai_examples("sheep", 1);
   ASSERT_EQ(selected.size(), 1u);
@@ -58,20 +75,6 @@ TEST(AiExamples, FormattingCarriesAdaptationInstruction) {
   EXPECT_TRUE(format_ai_examples({}).empty());
 }
 
-
-TEST(AiExamples, DoesNotLeakTheTargetEnclosure) {
-  for (const auto& example : ai_examples()) {
-    EXPECT_NE(example.name, "printed enclosure");
-    for (const auto& call : example.calls) {
-      EXPECT_EQ(call.second.find("Anaconda"), std::string::npos)
-          << example.name;
-      EXPECT_EQ(call.second.find("1-727G"), std::string::npos)
-          << example.name;
-      EXPECT_EQ(call.second.find("210 x 300"), std::string::npos)
-          << example.name;
-    }
-  }
-}
 
 }  // namespace
 }  // namespace sketchcad

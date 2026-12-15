@@ -1245,7 +1245,7 @@ TEST(ProjectIo, ReversedExtrusionRoundTripsAtVersionTwentySeven) {
 
 TEST(ProjectIo, TextFaceRoundTripsAtVersionTwentySix) {
   PartDefinition part{{{1, PartScriptBody{"cube([40, 40, 20]);", 0}},
-                       {2, PartSketchText{1, "GALAXY", 6, BodyFace::kRight}},
+                       {2, PartSketchText{1, "TEXT", 6, BodyFace::kRight}},
                        {3, PartBoundedCut{2, 1, 1.0}}}};
   const auto encoded = encode_project(ProjectData{Sketch{}, 0, 20, part, 4});
   ASSERT_TRUE(encoded);

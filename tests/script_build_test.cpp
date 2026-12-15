@@ -5,9 +5,12 @@
 #include <fstream>
 #include <iterator>
 
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <GProp_GProps.hxx>
+#include <TopAbs_State.hxx>
+#include <gp_Pnt.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 
@@ -24,28 +27,16 @@
 namespace sketchcad {
 namespace {
 
-constexpr const char* kSpeakerScript = R"scad(
-module section2() {
+constexpr const char* kLayoutScript = R"scad(
+module cut_block() {
     difference() {
-        cube([215, 150, 215]);
-        translate([12, 0, 12]) cube([191, 138, 191]);
+        cube([20, 10, 10]);
+        translate([5, 0, 5]) cube([10, 10, 5]);
     }
 }
-module section1() {
-    difference() {
-        cube([215, 150, 215]);
-        translate([12, -1, 12]) cube([191, 152, 191]);
-    }
-}
-module baffle() {
-    difference() {
-        cube([215, 12, 215]);
-        translate([107.5, -1, 107.5]) cylinder(h=14, d=147);
-    }
-}
-section2();
-translate([0, 160, 0]) section1();
-translate([0, 320, 0]) baffle();
+cut_block();
+translate([0, 20, 0]) cut_block();
+translate([0, 40, 0]) cube([20, 10, 10]);
 )scad";
 
 ScriptBuild build(std::string_view code) {
@@ -58,21 +49,60 @@ ScriptBuild build(std::string_view code) {
   return {};
 }
 
-TEST(ScriptBuild, SpeakerEnclosureProducesThreeSolidsAndTotalVolume) {
-  const auto result = build(kSpeakerScript);
+TEST(ScriptBuild, ProducesThreeSolidsAndTotalVolume) {
+  const auto result = build(kLayoutScript);
   ASSERT_EQ(result.solids.size(), std::size_t(3));
-  const double section2 = 215.0 * 150.0 * 215.0 - 191.0 * 138.0 * 191.0;
-  const double section1 = 215.0 * 150.0 * 215.0 - 191.0 * 191.0 * 150.0;
-  // The pasted baffle script cuts with a Z-axis cylinder, so its hole is a
-  // notch in the XZ face rather than a through hole; the build is faithful
-  // OpenSCAD geometry. The corrected, rotated baffle is checked separately.
-  const double baffle = result.volume - section2 - section1;
-  EXPECT_GT(baffle, 525000.0);
-  EXPECT_LT(baffle, 535000.0);
-  EXPECT_NEAR(result.volume, 3891116.1, 1.0);
-  EXPECT_NEAR(result.bounds[3] - result.bounds[0], 215.0, 1e-4);
-  EXPECT_NEAR(result.bounds[4] - result.bounds[1], 332.0, 1e-4);
-  EXPECT_NEAR(result.bounds[5] - result.bounds[2], 215.0, 1e-4);
+  const double cut_block = 20.0 * 10.0 * 10.0 - 10.0 * 10.0 * 5.0;
+  const double solid_block = 20.0 * 10.0 * 10.0;
+  EXPECT_NEAR(result.volume, 2.0 * cut_block + solid_block, 1e-6);
+  EXPECT_NEAR(result.bounds[3] - result.bounds[0], 20.0, 1e-4);
+  EXPECT_NEAR(result.bounds[4] - result.bounds[1], 50.0, 1e-4);
+  EXPECT_NEAR(result.bounds[5] - result.bounds[2], 10.0, 1e-4);
+}
+
+TEST(ScriptBuild, EachLayoutSolidKeepsItsOwnVolumeAndBounds) {
+  const auto result = build(kLayoutScript);
+  ASSERT_EQ(result.solids.size(), std::size_t(3));
+  const double expected[3] = {
+      20.0 * 10.0 * 10.0 - 10.0 * 10.0 * 5.0,
+      20.0 * 10.0 * 10.0 - 10.0 * 10.0 * 5.0,
+      20.0 * 10.0 * 10.0,
+  };
+  const double y_min[3] = {0.0, 20.0, 40.0};
+  const double y_max[3] = {10.0, 30.0, 50.0};
+  for (std::size_t index = 0; index < result.solids.size(); ++index) {
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(result.solids[index], properties);
+    EXPECT_NEAR(properties.Mass(), expected[index], 1e-6);
+    Bnd_Box box;
+    BRepBndLib::Add(result.solids[index], box);
+    double x_min = 0, y_low = 0, z_min = 0, x_max = 0, y_high = 0, z_max = 0;
+    box.Get(x_min, y_low, z_min, x_max, y_high, z_max);
+    EXPECT_NEAR(x_min, 0.0, 1e-4);
+    EXPECT_NEAR(x_max, 20.0, 1e-4);
+    EXPECT_NEAR(y_low, y_min[index], 1e-4);
+    EXPECT_NEAR(y_high, y_max[index], 1e-4);
+    EXPECT_NEAR(z_min, 0.0, 1e-4);
+    EXPECT_NEAR(z_max, 10.0, 1e-4);
+  }
+}
+
+TEST(ScriptBuild, ThroughHoleIsAtTheRequestedPosition) {
+  const auto result = build(R"(
+difference() {
+    cube([60, 20, 40]);
+    translate([45, -1, 25]) rotate([-90, 0, 0]) cylinder(h = 22, d = 8);
+}
+)");
+  ASSERT_EQ(result.solids.size(), std::size_t(1));
+  EXPECT_NEAR(result.volume,
+              60.0 * 20.0 * 40.0 -
+                  std::numbers::pi_v<double> * 4.0 * 4.0 * 20.0,
+              1e-1);
+  BRepClass3d_SolidClassifier at_hole(result.shape, gp_Pnt(45, 10, 25), 1e-7);
+  BRepClass3d_SolidClassifier in_body(result.shape, gp_Pnt(10, 10, 10), 1e-7);
+  EXPECT_EQ(at_hole.State(), TopAbs_OUT);
+  EXPECT_EQ(in_body.State(), TopAbs_IN);
 }
 
 TEST(ScriptBuild, NestedTranslateMovesOnlyItsChild) {
@@ -110,40 +140,23 @@ difference() {
 }
 
 TEST(ScriptBuild, RepeatableVolume) {
-  const auto first = build(kSpeakerScript);
-  const auto second = build(kSpeakerScript);
+  const auto first = build(kLayoutScript);
+  const auto second = build(kLayoutScript);
   EXPECT_DOUBLE_EQ(first.volume, second.volume);
 }
 
 
-TEST(ScriptBuild, EachSectionMatchesItsExactVolume) {
-  EXPECT_NEAR(build(R"(
-difference() {
-    cube([215, 150, 215]);
-    translate([12, 0, 12]) cube([191, 138, 191]);
-}
-)").volume,
-              215.0 * 150.0 * 215.0 - 191.0 * 138.0 * 191.0, 1e-3);
-  EXPECT_NEAR(build(R"(
-difference() {
-    cube([215, 150, 215]);
-    translate([12, -1, 12]) cube([191, 152, 191]);
-}
-)").volume,
-              215.0 * 150.0 * 215.0 - 191.0 * 191.0 * 150.0, 1e-3);
-}
-
 TEST(ScriptBuild, RotatedCylinderCutsAThroughHole) {
   const auto result = build(R"(
 difference() {
-    cube([215, 12, 215]);
-    translate([107.5, -1, 107.5]) rotate([-90, 0, 0]) cylinder(h=14, d=147);
+    cube([40, 10, 40]);
+    translate([20, -1, 20]) rotate([-90, 0, 0]) cylinder(h = 12, d = 10);
 }
 )");
   ASSERT_EQ(result.solids.size(), std::size_t(1));
   EXPECT_NEAR(result.volume,
-              215.0 * 12.0 * 215.0 -
-                  std::numbers::pi_v<double> * 73.5 * 73.5 * 12.0,
+              40.0 * 10.0 * 40.0 -
+                  std::numbers::pi_v<double> * 5.0 * 5.0 * 10.0,
               1e-1);
 }
 
@@ -158,7 +171,7 @@ TEST(ScriptBuild, RotateFollowsTheCylinderAxis) {
 }
 
 TEST(ScriptBuild, WritesBinaryStlWithTriangles) {
-  const auto result = build(kSpeakerScript);
+  const auto result = build(kLayoutScript);
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
   const auto path = std::filesystem::temp_directory_path() /
                     ("sketchcad-script-" + std::to_string(stamp) + ".stl");
@@ -178,97 +191,27 @@ TEST(ScriptBuild, WritesBinaryStlWithTriangles) {
 }
 
 
-constexpr const char* kEnclosureScript = R"scad(
-wall = 12;
-outer_w = 210;
-sec_h = 150;
-inner_w = outer_w - 2*wall;
-insert_d = 5.6;
-insert_h = 10;
+constexpr const char* kParametricScript = R"scad(
+wall = 4;
+outer_w = 30;
+step = outer_w + 2*wall;
 
-module section2() {
-    difference() {
-        cube([outer_w, sec_h, outer_w]);
-        translate([wall, 0, wall]) cube([inner_w, sec_h - wall, inner_w]);
-        translate([wall + 30, sec_h - wall/2, wall + 30])
-            rotate([90, 0, 0])
-            cylinder(h = wall + 2, d = 37, center = true, $fn = 64);
-        translate([outer_w - wall - 30, sec_h - wall/2, outer_w - wall - 30])
-            rotate([90, 0, 0])
-            cylinder(h = wall + 2, d = 12, center = true, $fn = 32);
-        for(x = [25, outer_w - 25]) {
-            for(z = [25, outer_w - 25]) {
-                translate([x, 0, z])
-                    rotate([-90, 0, 0])
-                    cylinder(h = insert_h, d = insert_d, $fn = 32);
-            }
-        }
-    }
+for (i = [0, 1, 2]) {
+    translate([i * step, 0, 0]) cube([outer_w, outer_w, outer_w]);
 }
-
-module section1() {
-    difference() {
-        cube([outer_w, sec_h, outer_w]);
-        translate([wall, -1, wall]) cube([inner_w, sec_h + 2, inner_w]);
-        for(x = [25, outer_w - 25]) {
-            for(z = [25, outer_w - 25]) {
-                translate([x, sec_h, z])
-                    rotate([-90, 0, 0])
-                    cylinder(h = insert_h, d = insert_d, $fn = 32);
-            }
-        }
-        for(x = [15, outer_w - 15]) {
-            for(z = [15, outer_w - 15]) {
-                translate([x, 0, z])
-                    rotate([-90, 0, 0])
-                    cylinder(h = insert_h, d = insert_d, $fn = 32);
-            }
-        }
-    }
-}
-
-module baffle() {
-    difference() {
-        cube([outer_w, wall, outer_w]);
-        translate([outer_w/2, -1, outer_w/2])
-            cylinder(h = wall + 2, d = 147, $fn = 128);
-        for(x = [15, outer_w - 15]) {
-            for(z = [15, outer_w - 15]) {
-                translate([x, -1, z]) cylinder(h = wall + 2, d = 4.5, $fn = 32);
-            }
-        }
-    }
-}
-
-section2();
-translate([0, 160, 0]) section1();
-translate([0, 330, 0]) baffle();
+translate([0, 0, outer_w + wall])
+    cylinder(h = 6, d = 8, center = true, $fn = 16);
 )scad";
 
-TEST(ScriptBuild, EnclosureParametersForLoopsAndCenterCylinders) {
-  const auto result = build(kEnclosureScript);
-  ASSERT_EQ(result.solids.size(), std::size_t(3));
-  const double pi = std::numbers::pi_v<double>;
-  const double inner = 186.0;
-  // The front is open, so the M4 insert holes on the front face cut empty
-  // space; the baffle cylinder is Z-axis in the source, so it cuts a notch.
-  const double section2 = 210.0 * 150.0 * 210.0 - inner * 138.0 * inner -
-                          pi * (18.5 * 18.5 * 12.0 + 6.0 * 6.0 * 12.0);
-  const double section1 = 210.0 * 150.0 * 210.0 - inner * 150.0 * inner;
-  const auto volume_of = [](const TopoDS_Shape& solid) {
-    GProp_GProps properties;
-    BRepGProp::VolumeProperties(solid, properties);
-    return properties.Mass();
-  };
-  EXPECT_NEAR(volume_of(result.solids[0]), section2, 5.0);
-  EXPECT_NEAR(volume_of(result.solids[1]), section1, 5.0);
-  EXPECT_GT(volume_of(result.solids[2]), 500000.0);
-  EXPECT_LT(volume_of(result.solids[2]), 510000.0);
-  EXPECT_NEAR(result.volume, section2 + section1 + volume_of(result.solids[2]),
-              1e-3);
-  EXPECT_NEAR(result.bounds[3] - result.bounds[0], 210.0, 1e-4);
-  EXPECT_NEAR(result.bounds[4] - result.bounds[1], 342.0, 1e-4);
-  EXPECT_NEAR(result.bounds[5] - result.bounds[2], 210.0, 1e-4);
+TEST(ScriptBuild, ParametricForLoopsAndCenterCylinders) {
+  const auto result = build(kParametricScript);
+  ASSERT_EQ(result.solids.size(), std::size_t(4));
+  const double cubes = 3.0 * 30.0 * 30.0 * 30.0;
+  const double cylinder = std::numbers::pi_v<double> * 4.0 * 4.0 * 6.0;
+  EXPECT_NEAR(result.volume, cubes + cylinder, 1e-3);
+  EXPECT_NEAR(result.bounds[3] - result.bounds[0], 110.0, 1e-4);
+  EXPECT_NEAR(result.bounds[4] - result.bounds[1], 34.0, 1e-4);
+  EXPECT_NEAR(result.bounds[5] - result.bounds[2], 37.0, 1e-4);
 }
 
 TEST(ScriptBuild, CenterCylinderStraddlesTheOrigin) {

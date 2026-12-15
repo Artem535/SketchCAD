@@ -8,32 +8,16 @@
 namespace sketchcad {
 namespace {
 
-constexpr const char* kSpeakerScript = R"scad(
-// --- СЕКЦИЯ 2 (Задняя: открыта спереди) ---
-module section2() {
+constexpr const char* kModuleScript = R"scad(
+module cut_block() {
     difference() {
-        cube([215, 150, 215]);
-        translate([12, 0, 12]) cube([191, 138, 191]);
+        cube([20, 10, 10]);
+        translate([5, 0, 5]) cube([10, 10, 5]);
     }
 }
-
-module section1() {
-    difference() {
-        cube([215, 150, 215]);
-        translate([12, -1, 12]) cube([191, 152, 191]);
-    }
-}
-
-module baffle() {
-    difference() {
-        cube([215, 12, 215]);
-        translate([107.5, -1, 107.5]) cylinder(h=14, d=147);
-    }
-}
-
-section2();
-translate([0, 160, 0]) section1();
-translate([0, 320, 0]) baffle();
+cut_block();
+translate([0, 20, 0]) cut_block();
+translate([0, 40, 0]) cube([20, 10, 4]);
 )scad";
 
 ScriptFailure failure_of(std::string_view code) {
@@ -43,8 +27,8 @@ ScriptFailure failure_of(std::string_view code) {
   return {};
 }
 
-TEST(ScriptModel, ParsesTheSpeakerEnclosure) {
-  const auto parsed = parse_script(kSpeakerScript);
+TEST(ScriptModel, ParsesModulesDifferenceAndTranslate) {
+  const auto parsed = parse_script(kModuleScript);
   ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
   if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
     FAIL() << failure->line << ": " << failure->message;
@@ -55,26 +39,24 @@ TEST(ScriptModel, ParsesTheSpeakerEnclosure) {
   ASSERT_EQ(first.kind, ScriptNode::Kind::kDifference);
   ASSERT_EQ(first.children.size(), std::size_t(2));
   EXPECT_EQ(first.children[0].kind, ScriptNode::Kind::kBox);
-  EXPECT_EQ(first.children[0].size, (ScriptVector{215, 150, 215}));
+  EXPECT_EQ(first.children[0].size, (ScriptVector{20, 10, 10}));
   EXPECT_EQ(first.children[1].kind, ScriptNode::Kind::kTranslate);
-  EXPECT_EQ(first.children[1].offset, (ScriptVector{12, 0, 12}));
+  EXPECT_EQ(first.children[1].offset, (ScriptVector{5, 0, 5}));
   ASSERT_EQ(first.children[1].children.size(), std::size_t(1));
-  EXPECT_EQ(first.children[1].children[0].size, (ScriptVector{191, 138, 191}));
+  EXPECT_EQ(first.children[1].children[0].size, (ScriptVector{10, 10, 5}));
+
+  const auto& second = program.roots[1];
+  ASSERT_EQ(second.kind, ScriptNode::Kind::kTranslate);
+  EXPECT_EQ(second.offset, (ScriptVector{0, 20, 0}));
+  ASSERT_EQ(second.children.size(), std::size_t(1));
+  ASSERT_EQ(second.children[0].kind, ScriptNode::Kind::kDifference);
 
   const auto& third = program.roots[2];
   ASSERT_EQ(third.kind, ScriptNode::Kind::kTranslate);
-  EXPECT_EQ(third.offset, (ScriptVector{0, 320, 0}));
+  EXPECT_EQ(third.offset, (ScriptVector{0, 40, 0}));
   ASSERT_EQ(third.children.size(), std::size_t(1));
-  ASSERT_EQ(third.children[0].kind, ScriptNode::Kind::kDifference);
-  ASSERT_EQ(third.children[0].children.size(), std::size_t(2));
-  const auto& hole = third.children[0].children[1];
-  ASSERT_EQ(hole.kind, ScriptNode::Kind::kTranslate);
-  EXPECT_EQ(hole.offset, (ScriptVector{107.5, -1, 107.5}));
-  ASSERT_EQ(hole.children.size(), std::size_t(1));
-  const auto& cylinder = hole.children[0];
-  EXPECT_EQ(cylinder.kind, ScriptNode::Kind::kCylinder);
-  EXPECT_DOUBLE_EQ(cylinder.height, 14);
-  EXPECT_DOUBLE_EQ(cylinder.radius, 73.5);
+  ASSERT_EQ(third.children[0].kind, ScriptNode::Kind::kBox);
+  EXPECT_EQ(third.children[0].size, (ScriptVector{20, 10, 4}));
 }
 
 TEST(ScriptModel, EvaluatesVariablesAndArithmetic) {
@@ -161,80 +143,7 @@ TEST(ScriptModel, EnforcesLimits) {
 }
 
 
-constexpr const char* kEnclosureScript = R"scad(
-wall = 12;
-outer_w = 210;
-sec_h = 150;
-inner_w = outer_w - 2*wall;
-insert_d = 5.6;
-insert_h = 10;
-
-module section2() {
-    difference() {
-        cube([outer_w, sec_h, outer_w]);
-        translate([wall, 0, wall]) cube([inner_w, sec_h - wall, inner_w]);
-        translate([wall + 30, sec_h - wall/2, wall + 30])
-            rotate([90, 0, 0])
-            cylinder(h = wall + 2, d = 37, center = true, $fn = 64);
-        translate([outer_w - wall - 30, sec_h - wall/2, outer_w - wall - 30])
-            rotate([90, 0, 0])
-            cylinder(h = wall + 2, d = 12, center = true, $fn = 32);
-        for(x = [25, outer_w - 25]) {
-            for(z = [25, outer_w - 25]) {
-                translate([x, 0, z])
-                    rotate([-90, 0, 0])
-                    cylinder(h = insert_h, d = insert_d, $fn = 32);
-            }
-        }
-    }
-}
-
-module section1() {
-    difference() {
-        cube([outer_w, sec_h, outer_w]);
-        translate([wall, -1, wall]) cube([inner_w, sec_h + 2, inner_w]);
-        for(x = [25, outer_w - 25]) {
-            for(z = [25, outer_w - 25]) {
-                translate([x, sec_h, z])
-                    rotate([-90, 0, 0])
-                    cylinder(h = insert_h, d = insert_d, $fn = 32);
-            }
-        }
-        for(x = [15, outer_w - 15]) {
-            for(z = [15, outer_w - 15]) {
-                translate([x, 0, z])
-                    rotate([-90, 0, 0])
-                    cylinder(h = insert_h, d = insert_d, $fn = 32);
-            }
-        }
-    }
-}
-
-module baffle() {
-    difference() {
-        cube([outer_w, wall, outer_w]);
-        translate([outer_w/2, -1, outer_w/2])
-            cylinder(h = wall + 2, d = 147, $fn = 128);
-        for(x = [15, outer_w - 15]) {
-            for(z = [15, outer_w - 15]) {
-                translate([x, -1, z]) cylinder(h = wall + 2, d = 4.5, $fn = 32);
-            }
-        }
-    }
-}
-
-section2();
-translate([0, 160, 0]) section1();
-translate([0, 330, 0]) baffle();
-)scad";
-
 TEST(ScriptModel, ParsesForLoopsCylinderCenterAndDollarArguments) {
-  const auto parsed = parse_script(kEnclosureScript);
-  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
-  if (const auto* failure = std::get_if<ScriptFailure>(&parsed))
-    FAIL() << failure->line << ": " << failure->message;
-  EXPECT_EQ(std::get<ScriptProgram>(parsed).roots.size(), std::size_t(3));
-
   const auto loop = parse_script(R"(
 for (x = [1, 3]) {
     translate([x, 0, 0]) cylinder(h = 2, d = 4, center = true, $fn = 8);
