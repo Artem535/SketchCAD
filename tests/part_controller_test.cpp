@@ -381,6 +381,45 @@ class PartControllerTest : public QObject {
     QVERIFY(part.assembly_conflicts().isEmpty());
   }
 
+  void assembly_reference_constraint_moves_bodies() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_all(
+        QStringLiteral("cube([10,10,10]);\ntranslate([20,0,0]) "
+                       "cube([10,10,10]);"),
+        2));
+    QVERIFY(part.enter_assembly_mode());
+    const QString first = part.assembly_components().at(0).toMap()
+                              .value("id").toString();
+    const QString second = part.assembly_components().at(1).toMap()
+                               .value("id").toString();
+    QVERIFY(part.add_assembly_constraint(QStringLiteral("fixed"), first,
+                                         QString(), QStringLiteral("z"),
+                                         QStringLiteral("z"), 0));
+    const QVariantList first_reference{
+        QStringLiteral("point"), 5.0, 5.0, 5.0, 0.0, 0.0, 0.0};
+    const QVariantList second_reference{
+        QStringLiteral("point"), 25.0, 5.0, 5.0, 0.0, 0.0, 0.0};
+    QVERIFY2(part.add_assembly_reference_constraint(
+                 QStringLiteral("coincident"), first, second, first_reference,
+                 second_reference),
+             qPrintable(part.assembly_message()));
+    QCOMPARE(part.assembly_constraints().size(), 2);
+    QVERIFY(part.assembly_constraints().back().toMap().value("text").toString()
+                .contains(QStringLiteral("Совпадение точек")));
+    QVariantMap moved;
+    for (const auto& row : part.assembly_components())
+      if (row.toMap().value("id").toString() == second) moved = row.toMap();
+    QVERIFY(!moved.isEmpty());
+    QVERIFY(std::abs(moved.value("translation").toList().at(0).toDouble() +
+                     20.0) < 1e-5);
+    const QVariantList mismatched{
+        QStringLiteral("plane"), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0};
+    QVERIFY(!part.add_assembly_reference_constraint(
+        QStringLiteral("coaxial"), first, second, mismatched,
+        second_reference));
+  }
+
   void assembly_exact_interference_skips_hollow_gap() {
     SketchController sketch;
     PartController part(sketch);

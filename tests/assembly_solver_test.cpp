@@ -281,6 +281,133 @@ TEST(AssemblySolver, BodyAndStlComponentsUseTheSameFrameSolver) {
   EXPECT_EQ(diagnose_assembly(frames, constraints).dof, 3);
 }
 
+AssemblyReference point_reference(const std::array<double, 3>& point) {
+  AssemblyReference reference;
+  reference.kind = AssemblyReferenceKind::kPoint;
+  reference.point = point;
+  return reference;
+}
+
+AssemblyReference axis_reference(const std::array<double, 3>& point,
+                                 const std::array<double, 3>& direction) {
+  AssemblyReference reference;
+  reference.kind = AssemblyReferenceKind::kAxis;
+  reference.point = point;
+  reference.direction = direction;
+  return reference;
+}
+
+AssemblyReference plane_reference(const std::array<double, 3>& point,
+                                  const std::array<double, 3>& direction) {
+  AssemblyReference reference;
+  reference.kind = AssemblyReferenceKind::kPlane;
+  reference.point = point;
+  reference.direction = direction;
+  return reference;
+}
+
+TEST(AssemblySolver, ReferencePointsMoveComponentsTogether) {
+  const auto a = body(1);
+  const auto b = body(2);
+  const std::vector<AssemblyFrame> frames = {
+      frame(a, {0, 0, 0}), frame(b, {10, 5, 0})};
+  AssemblyConstraint constraint =
+      link(2, AssemblyConstraintKind::kCoincident, a, b);
+  constraint.first_reference = point_reference({0, 0, 0});
+  constraint.second_reference = point_reference({10, 5, 0});
+  const std::vector<AssemblyConstraint> constraints = {fixed(1, a), constraint};
+  const auto solved = solve_assembly(frames, constraints);
+  ASSERT_EQ(solved.status, AssemblySolveStatus::kSolved);
+  const auto center = assembly_center(*find(solved, b));
+  EXPECT_NEAR(center[0], 0.0, 1e-6);
+  EXPECT_NEAR(center[1], 0.0, 1e-6);
+  EXPECT_NEAR(center[2], 0.0, 1e-6);
+  EXPECT_EQ(diagnose_assembly(frames, constraints).dof, 3);
+}
+
+TEST(AssemblySolver, ReferencePlanesCoincide) {
+  const auto a = body(1);
+  const auto b = body(2);
+  const std::vector<AssemblyFrame> frames = {
+      frame(a, {0, 0, 0}), frame(b, {0, 0, 10})};
+  AssemblyConstraint constraint =
+      link(2, AssemblyConstraintKind::kCoincident, a, b);
+  constraint.first_reference = plane_reference({0, 0, 0}, {0, 0, 1});
+  constraint.second_reference = plane_reference({0, 0, 10}, {0, 0, 1});
+  const std::vector<AssemblyConstraint> constraints = {fixed(1, a), constraint};
+  const auto solved = solve_assembly(frames, constraints);
+  ASSERT_EQ(solved.status, AssemblySolveStatus::kSolved);
+  const auto center = assembly_center(*find(solved, b));
+  EXPECT_NEAR(center[2], 0.0, 1e-6);
+  EXPECT_EQ(diagnose_assembly(frames, constraints).dof, 3);
+}
+
+TEST(AssemblySolver, ReferencePlaneNormalsAlign) {
+  const auto a = body(1);
+  const auto b = body(2);
+  const std::vector<AssemblyFrame> frames = {
+      frame(a, {0, 0, 0}), frame(b, {0, 0, 0})};
+  AssemblyConstraint constraint =
+      link(2, AssemblyConstraintKind::kCoincident, a, b);
+  constraint.first_reference = plane_reference({0, 0, 0}, {0, 0, 1});
+  constraint.second_reference = plane_reference({0, 0, 0}, {1, 0, 0});
+  const std::vector<AssemblyConstraint> constraints = {fixed(1, a), constraint};
+  const auto solved = solve_assembly(frames, constraints);
+  ASSERT_EQ(solved.status, AssemblySolveStatus::kSolved);
+  const auto normal =
+      axis_direction(find(solved, b)->rotation, PrimitiveAxis::kX);
+  EXPECT_NEAR(std::abs(normal[2]), 1.0, 1e-5);
+}
+
+TEST(AssemblySolver, ReferenceAxisDirectionsAlign) {
+  const auto a = body(1);
+  const auto b = body(2);
+  const std::vector<AssemblyFrame> frames = {
+      frame(a, {0, 0, 0}), frame(b, {0, 0, 0})};
+  AssemblyConstraint constraint =
+      link(2, AssemblyConstraintKind::kCoaxial, a, b);
+  constraint.first_reference = axis_reference({0, 0, 0}, {0, 0, 1});
+  constraint.second_reference = axis_reference({0, 0, 0}, {1, 0, 0});
+  const std::vector<AssemblyConstraint> constraints = {fixed(1, a), constraint};
+  const auto solved = solve_assembly(frames, constraints);
+  ASSERT_EQ(solved.status, AssemblySolveStatus::kSolved);
+  const auto direction =
+      axis_direction(find(solved, b)->rotation, PrimitiveAxis::kX);
+  EXPECT_NEAR(std::abs(direction[2]), 1.0, 1e-5);
+}
+
+TEST(AssemblySolver, ReferenceAxesBecomeCoaxial) {
+  const auto a = body(1);
+  const auto b = body(2);
+  const std::vector<AssemblyFrame> frames = {
+      frame(a, {0, 0, 0}), frame(b, {10, 5, 0})};
+  AssemblyConstraint constraint =
+      link(2, AssemblyConstraintKind::kCoaxial, a, b);
+  constraint.first_reference = axis_reference({0, 0, 0}, {0, 0, 1});
+  constraint.second_reference = axis_reference({10, 5, 0}, {0, 0, 1});
+  const std::vector<AssemblyConstraint> constraints = {fixed(1, a), constraint};
+  const auto solved = solve_assembly(frames, constraints);
+  ASSERT_EQ(solved.status, AssemblySolveStatus::kSolved);
+  const auto center = assembly_center(*find(solved, b));
+  EXPECT_NEAR(center[0], 0.0, 1e-6);
+  EXPECT_NEAR(center[1], 0.0, 1e-6);
+  EXPECT_EQ(diagnose_assembly(frames, constraints).dof, 2);
+}
+
+TEST(AssemblySolver, ReferenceKindsMustMatchTheConstraint) {
+  const auto a = body(1);
+  const auto b = body(2);
+  const std::vector<AssemblyFrame> frames = {
+      frame(a, {0, 0, 0}), frame(b, {10, 0, 0})};
+  AssemblyConstraint constraint =
+      link(2, AssemblyConstraintKind::kCoincident, a, b);
+  constraint.first_reference = point_reference({0, 0, 0});
+  constraint.second_reference = axis_reference({10, 0, 0}, {0, 0, 1});
+  const auto solved =
+      solve_assembly(frames, {fixed(1, a), constraint});
+  EXPECT_EQ(solved.status, AssemblySolveStatus::kInvalidInput);
+}
+
 TEST(AssemblySolver, RejectsUnknownReferences) {
   const auto a = body(1);
   const std::vector<AssemblyFrame> frames = {frame(a, {0, 0, 0})};

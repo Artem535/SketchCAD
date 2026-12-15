@@ -119,6 +119,59 @@ bool erase_feature(PartDefinition& definition, FeatureId id) {
   return true;
 }
 
+namespace {
+
+bool finite3(const std::array<double, 3>& values) {
+  return std::isfinite(values[0]) && std::isfinite(values[1]) &&
+         std::isfinite(values[2]);
+}
+
+bool valid_reference_geometry(const AssemblyReference& reference) {
+  if (reference.kind == AssemblyReferenceKind::kNone) return true;
+  if (!finite3(reference.point)) return false;
+  if (reference.kind == AssemblyReferenceKind::kPoint) return true;
+  const double length =
+      std::sqrt(reference.direction[0] * reference.direction[0] +
+                reference.direction[1] * reference.direction[1] +
+                reference.direction[2] * reference.direction[2]);
+  return finite3(reference.direction) && length > 1e-9;
+}
+
+bool reference_pair_aligned(const AssemblyConstraint& constraint) {
+  if (!valid_reference_geometry(constraint.first_reference) ||
+      !valid_reference_geometry(constraint.second_reference))
+    return false;
+  const bool first = constraint.first_reference.kind !=
+                     AssemblyReferenceKind::kNone;
+  const bool second = constraint.second_reference.kind !=
+                      AssemblyReferenceKind::kNone;
+  if (!first && !second) return true;
+  if (!first || !second) return false;
+  if (constraint.kind == AssemblyConstraintKind::kCoincident) {
+    return (constraint.first_reference.kind ==
+                AssemblyReferenceKind::kPoint &&
+            constraint.second_reference.kind ==
+                AssemblyReferenceKind::kPoint) ||
+           (constraint.first_reference.kind ==
+                AssemblyReferenceKind::kPlane &&
+            constraint.second_reference.kind ==
+                AssemblyReferenceKind::kPlane);
+  }
+  if (constraint.kind == AssemblyConstraintKind::kCoaxial) {
+    return constraint.first_reference.kind ==
+               AssemblyReferenceKind::kAxis &&
+           constraint.second_reference.kind ==
+               AssemblyReferenceKind::kAxis;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool valid_assembly_reference_pair(const AssemblyConstraint& constraint) {
+  return reference_pair_aligned(constraint);
+}
+
 bool valid_part_definition(const PartDefinition& definition) {
   if (!std::isfinite(definition.clearance) || definition.clearance < 0 ||
       definition.clearance > 100)
@@ -497,6 +550,7 @@ bool valid_part_definition(const PartDefinition& definition) {
           (!std::isfinite(constraint.value) || constraint.value < 0 ||
            constraint.value > 180))
         return false;
+      if (!valid_assembly_reference_pair(constraint)) return false;
       largest_constraint_id =
           std::max(largest_constraint_id, constraint.id);
     }

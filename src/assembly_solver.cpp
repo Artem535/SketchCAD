@@ -88,14 +88,22 @@ int residual_count(AssemblyConstraintKind kind) {
   return 0;
 }
 
-bool residual_ok(AssemblyConstraintKind kind, int index, double value) {
-  const double tolerance =
-      kind == AssemblyConstraintKind::kCoaxial && index >= 2
-          ? kAssemblyLengthTolerance
-          : kind == AssemblyConstraintKind::kCoincident ||
-                    kind == AssemblyConstraintKind::kDistance
-                ? kAssemblyLengthTolerance
-                : kAssemblyAxisTolerance;
+bool residual_is_length(const AssemblyConstraint& constraint, int index) {
+  if (constraint.kind == AssemblyConstraintKind::kCoaxial) return index >= 2;
+  if (constraint.kind == AssemblyConstraintKind::kDistance) return true;
+  if (constraint.kind == AssemblyConstraintKind::kCoincident) {
+    if (constraint.first_reference.kind == AssemblyReferenceKind::kPlane)
+      return index >= 2;
+    return true;
+  }
+  return false;
+}
+
+bool residual_ok(const AssemblyConstraint& constraint, int index,
+                 double value) {
+  const double tolerance = residual_is_length(constraint, index)
+                               ? kAssemblyLengthTolerance
+                               : kAssemblyAxisTolerance;
   return std::isfinite(value) && std::abs(value) <= tolerance;
 }
 
@@ -138,6 +146,7 @@ bool validate(const std::vector<AssemblyFrame>& components,
         (!valid_axis(constraint.first_axis) ||
          !valid_axis(constraint.second_axis)))
       return false;
+    if (!valid_assembly_reference_pair(constraint)) return false;
     if (constraint.kind == AssemblyConstraintKind::kDistance &&
         (!std::isfinite(constraint.value) || constraint.value <= 0))
       return false;
@@ -199,6 +208,107 @@ Kinematics<T> kinematics(const T* parameter,
   return result;
 }
 
+std::array<double, 3> normalized_reference(
+    const std::array<double, 3>& direction) {
+  const double length = std::sqrt(direction[0] * direction[0] +
+                                  direction[1] * direction[1] +
+                                  direction[2] * direction[2]);
+  if (!(length > 1e-9)) return direction;
+  return {direction[0] / length, direction[1] / length,
+          direction[2] / length};
+}
+
+struct TangentBasis {
+  std::array<double, 3> u{};
+  std::array<double, 3> v{};
+};
+
+TangentBasis tangent_basis(const std::array<double, 3>& direction) {
+  const auto n = normalized_reference(direction);
+  std::array<double, 3> axis{0, 0, 1};
+  if (std::abs(n[0]) <= std::abs(n[1]) && std::abs(n[0]) <= std::abs(n[2]))
+    axis = {1, 0, 0};
+  else if (std::abs(n[1]) <= std::abs(n[2]))
+    axis = {0, 1, 0};
+  const std::array<double, 3> u{
+      n[1] * axis[2] - n[2] * axis[1],
+      n[2] * axis[0] - n[0] * axis[2],
+      n[0] * axis[1] - n[1] * axis[0]};
+  const auto unit = normalized_reference(u);
+  const std::array<double, 3> v{n[1] * unit[2] - n[2] * unit[1],
+                                n[2] * unit[0] - n[0] * unit[2],
+                                n[0] * unit[1] - n[1] * unit[0]};
+  return {unit, v};
+}
+
+template <typename T>
+std::array<T, 3> rotate_vector(const Kinematics<T>& k,
+                               const std::array<double, 3>& local) {
+  return {k.axes[0][0] * T(local[0]) + k.axes[1][0] * T(local[1]) +
+              k.axes[2][0] * T(local[2]),
+          k.axes[0][1] * T(local[0]) + k.axes[1][1] * T(local[1]) +
+              k.axes[2][1] * T(local[2]),
+          k.axes[0][2] * T(local[0]) + k.axes[1][2] * T(local[1]) +
+              k.axes[2][2] * T(local[2])};
+}
+
+template <typename T>
+std::array<T, 3> world_reference_point(const Kinematics<T>& k,
+                                       const std::array<double, 3>& center,
+                                       const std::array<double, 3>& local) {
+  const std::array<double, 3> relative{local[0] - center[0],
+                                       local[1] - center[1],
+                                       local[2] - center[2]};
+  const auto rotated = rotate_vector(k, relative);
+  return {k.center[0] + rotated[0], k.center[1] + rotated[1],
+          k.center[2] + rotated[2]};
+}
+
+template <typename T>
+void reference_residuals(const AssemblyConstraint& constraint,
+                         const Kinematics<T>& a, const Kinematics<T>& b,
+                         const std::array<double, 3>& center_a,
+                         const std::array<double, 3>& center_b, T* r) {
+  const AssemblyReference& first = constraint.first_reference;
+  const AssemblyReference& second = constraint.second_reference;
+  const auto p_a = world_reference_point(a, center_a, first.point);
+  const auto p_b = world_reference_point(b, center_b, second.point);
+  const auto d_a =
+      rotate_vector(a, normalized_reference(first.direction));
+  const auto d_b =
+      rotate_vector(b, normalized_reference(second.direction));
+  if (constraint.kind == AssemblyConstraintKind::kCoincident) {
+    if (first.kind == AssemblyReferenceKind::kPoint) {
+      for (int index = 0; index < 3; ++index)
+        r[index] = p_b[index] - p_a[index];
+      return;
+    }
+    const TangentBasis local_basis = tangent_basis(first.direction);
+    const auto u = rotate_vector(a, local_basis.u);
+    const auto v = rotate_vector(a, local_basis.v);
+    r[0] = d_b[0] * u[0] + d_b[1] * u[1] + d_b[2] * u[2];
+    r[1] = d_b[0] * v[0] + d_b[1] * v[1] + d_b[2] * v[2];
+    r[2] = (p_b[0] - p_a[0]) * d_a[0] +
+           (p_b[1] - p_a[1]) * d_a[1] +
+           (p_b[2] - p_a[2]) * d_a[2];
+    return;
+  }
+  if (constraint.kind == AssemblyConstraintKind::kCoaxial) {
+    const TangentBasis local_basis = tangent_basis(first.direction);
+    const auto u = rotate_vector(a, local_basis.u);
+    const auto v = rotate_vector(a, local_basis.v);
+    r[0] = d_b[0] * u[0] + d_b[1] * u[1] + d_b[2] * u[2];
+    r[1] = d_b[0] * v[0] + d_b[1] * v[1] + d_b[2] * v[2];
+    r[2] = (p_b[0] - p_a[0]) * u[0] +
+           (p_b[1] - p_a[1]) * u[1] +
+           (p_b[2] - p_a[2]) * u[2];
+    r[3] = (p_b[0] - p_a[0]) * v[0] +
+           (p_b[1] - p_a[1]) * v[1] +
+           (p_b[2] - p_a[2]) * v[2];
+    return;
+  }
+}
+
 template <typename T>
 void constraint_residuals(const AssemblyConstraint& constraint,
                           const std::array<double, 3>& center_a,
@@ -210,6 +320,10 @@ void constraint_residuals(const AssemblyConstraint& constraint,
   if (constraint.kind == AssemblyConstraintKind::kFixed) return;
   const Kinematics<T> a = kinematics<T>(parameter_a, center_a);
   const Kinematics<T> b = kinematics<T>(parameter_b, center_b);
+  if (constraint.first_reference.kind != AssemblyReferenceKind::kNone) {
+    reference_residuals<T>(constraint, a, b, center_a, center_b, r);
+    return;
+  }
   const std::array<T, 3> delta = {
       b.center[0] - a.center[0], b.center[1] - a.center[1],
       b.center[2] - a.center[2]};
@@ -315,14 +429,11 @@ Evaluation evaluate(const std::vector<AssemblyFrame>& components,
         continue;
       }
       const double magnitude = std::abs(residual[row]);
-      const bool length =
-          constraint.kind == AssemblyConstraintKind::kCoincident ||
-          constraint.kind == AssemblyConstraintKind::kDistance ||
-          (constraint.kind == AssemblyConstraintKind::kCoaxial && row >= 2);
+      const bool length = residual_is_length(constraint, row);
       double& maximum =
           length ? result.max_length_residual : result.max_axis_residual;
       maximum = std::max(maximum, magnitude);
-      if (!residual_ok(constraint.kind, row, residual[row])) failed = true;
+      if (!residual_ok(constraint, row, residual[row])) failed = true;
     }
     if (failed) result.violated.push_back(constraint.id);
   }
@@ -434,8 +545,14 @@ AssemblySolveResult solve_assembly(
   // satisfying the real constraint.
   constexpr double kNudge = 1e-3;
   for (const auto& constraint : constraints) {
+    const bool reference_alignment =
+        (constraint.kind == AssemblyConstraintKind::kCoaxial &&
+         constraint.first_reference.kind == AssemblyReferenceKind::kAxis) ||
+        (constraint.kind == AssemblyConstraintKind::kCoincident &&
+         constraint.first_reference.kind == AssemblyReferenceKind::kPlane);
     if (constraint.kind != AssemblyConstraintKind::kPerpendicular &&
-        constraint.kind != AssemblyConstraintKind::kAngle)
+        constraint.kind != AssemblyConstraintKind::kAngle &&
+        !reference_alignment)
       continue;
     if (std::find(before.violated.begin(), before.violated.end(),
                   constraint.id) == before.violated.end())

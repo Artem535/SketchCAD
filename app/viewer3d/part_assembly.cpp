@@ -129,6 +129,38 @@ bool constraint_uses_axes(sketchcad::AssemblyConstraintKind kind) {
          kind == sketchcad::AssemblyConstraintKind::kAngle;
 }
 
+std::optional<sketchcad::AssemblyReference> parse_assembly_reference(
+    const QVariantList& values) {
+  if (values.size() != 7) return std::nullopt;
+  const QString kind = values.at(0).toString().toLower();
+  sketchcad::AssemblyReference reference;
+  if (kind == QStringLiteral("point")) {
+    reference.kind = sketchcad::AssemblyReferenceKind::kPoint;
+  } else if (kind == QStringLiteral("axis")) {
+    reference.kind = sketchcad::AssemblyReferenceKind::kAxis;
+  } else if (kind == QStringLiteral("plane")) {
+    reference.kind = sketchcad::AssemblyReferenceKind::kPlane;
+  } else {
+    return std::nullopt;
+  }
+  for (int index = 0; index < 3; ++index) {
+    bool ok = false;
+    reference.point[index] = values.at(1 + index).toDouble(&ok);
+    if (!ok || !std::isfinite(reference.point[index])) return std::nullopt;
+    reference.direction[index] = values.at(4 + index).toDouble(&ok);
+    if (!ok || !std::isfinite(reference.direction[index]))
+      return std::nullopt;
+  }
+  if (reference.kind != sketchcad::AssemblyReferenceKind::kPoint) {
+    const double length =
+        std::sqrt(reference.direction[0] * reference.direction[0] +
+                  reference.direction[1] * reference.direction[1] +
+                  reference.direction[2] * reference.direction[2]);
+    if (!(length > 1e-9)) return std::nullopt;
+  }
+  return reference;
+}
+
 QString component_key_text(const sketchcad::AssemblyComponentRef& component) {
   return QStringLiteral("%1:%2")
       .arg(component.mesh ? QStringLiteral("mesh") : QStringLiteral("body"))
@@ -589,11 +621,30 @@ QVariantList PartController::assembly_constraints() const {
         text = tr("Фиксация: %1").arg(first_name);
         break;
       case sketchcad::AssemblyConstraintKind::kCoincident:
-        text = tr("Совпадение центров: %1 ↔ %2").arg(first_name, second_name);
+        if (constraint.first_reference.kind ==
+                sketchcad::AssemblyReferenceKind::kPoint &&
+            constraint.second_reference.kind ==
+                sketchcad::AssemblyReferenceKind::kPoint) {
+          text = tr("Совпадение точек: %1 ↔ %2").arg(first_name, second_name);
+        } else if (constraint.first_reference.kind ==
+                       sketchcad::AssemblyReferenceKind::kPlane &&
+                   constraint.second_reference.kind ==
+                       sketchcad::AssemblyReferenceKind::kPlane) {
+          text = tr("Совпадение граней: %1 ↔ %2").arg(first_name, second_name);
+        } else {
+          text = tr("Совпадение центров: %1 ↔ %2").arg(first_name, second_name);
+        }
         break;
       case sketchcad::AssemblyConstraintKind::kCoaxial:
-        text = tr("Соосность: %1.%2 ↔ %3.%4")
-                   .arg(first_name, first_axis, second_name, second_axis);
+        if (constraint.first_reference.kind ==
+                sketchcad::AssemblyReferenceKind::kAxis &&
+            constraint.second_reference.kind ==
+                sketchcad::AssemblyReferenceKind::kAxis) {
+          text = tr("Соосность осей: %1 ↔ %2").arg(first_name, second_name);
+        } else {
+          text = tr("Соосность: %1.%2 ↔ %3.%4")
+                     .arg(first_name, first_axis, second_name, second_axis);
+        }
         break;
       case sketchcad::AssemblyConstraintKind::kParallel:
         text = tr("Параллельность: %1.%2 ↔ %3.%4")
@@ -746,6 +797,89 @@ bool PartController::add_assembly_constraint(const QString& kind,
   notify_document();
   return true;
 }
+
+bool PartController::add_assembly_reference_constraint(
+    const QString& kind, const QString& first, const QString& second,
+    const QVariantList& first_reference,
+    const QVariantList& second_reference) {
+  if (!assembly_mode_ || !document_.part_definition()) return false;
+  const auto parsed_kind = constraint_kind_from_text(kind);
+  if (!parsed_kind ||
+      (*parsed_kind != sketchcad::AssemblyConstraintKind::kCoincident &&
+       *parsed_kind != sketchcad::AssemblyConstraintKind::kCoaxial)) {
+    assembly_message_ = tr("Для геометрических ссылок доступны совпадение и соосность.");
+    emit changed();
+    return false;
+  }
+  const auto first_key = parse_assembly_key(first);
+  const auto second_key = parse_assembly_key(second);
+  const auto first_parsed = parse_assembly_reference(first_reference);
+  const auto second_parsed = parse_assembly_reference(second_reference);
+  if (!first_key || !second_key || *first_key == *second_key ||
+      !first_parsed || !second_parsed) {
+    assembly_message_ = tr("Выберите два разных тела и две корректные ссылки.");
+    emit changed();
+    return false;
+  }
+  if (first_key->mesh || second_key->mesh) {
+    assembly_message_ =
+        tr("Геометрические ссылки доступны только для тел детали, не для STL.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  const auto frames = assembly_frames(part);
+  const auto available = [&](const AssemblyKey& key) {
+    for (const auto& frame : frames)
+      if (frame.component.mesh == key.mesh && frame.component.id == key.id)
+        return true;
+    return false;
+  };
+  if (!available(*first_key) || !available(*second_key)) {
+    assembly_message_ = tr("Компонент недоступен для связи.");
+    emit changed();
+    return false;
+  }
+  if (part.assembly.next_constraint_id == 0 ||
+      part.assembly.next_constraint_id == UINT64_MAX) {
+    assembly_message_ = tr("Не удалось выделить идентификатор связи.");
+    emit changed();
+    return false;
+  }
+  sketchcad::AssemblyConstraint constraint;
+  constraint.id = part.assembly.next_constraint_id++;
+  constraint.kind = *parsed_kind;
+  constraint.first = {first_key->mesh, first_key->id};
+  constraint.second = {second_key->mesh, second_key->id};
+  constraint.first_reference = *first_parsed;
+  constraint.second_reference = *second_parsed;
+  if (!sketchcad::valid_assembly_reference_pair(constraint)) {
+    assembly_message_ = tr("Тип ссылки не подходит к выбранной связи.");
+    emit changed();
+    return false;
+  }
+  part.assembly.constraints.push_back(constraint);
+  const auto solved =
+      sketchcad::solve_assembly(frames, part.assembly.constraints);
+  if (solved.status == sketchcad::AssemblySolveStatus::kInvalidInput ||
+      solved.status == sketchcad::AssemblySolveStatus::kNumericalFailure) {
+    assembly_message_ =
+        tr("Не удалось решить связи; ссылочная связь не добавлена.");
+    emit changed();
+    return false;
+  }
+  if (solved.status == sketchcad::AssemblySolveStatus::kSolved)
+    apply_assembly_frames(part, solved.components);
+  if (!document_.set_part(std::move(part), "Add assembly reference constraint")) {
+    if (!error_.isEmpty()) assembly_message_ = error_;
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 
 bool PartController::remove_assembly_constraint(const QString& id) {
   if (!assembly_mode_ || !document_.part_definition()) return false;

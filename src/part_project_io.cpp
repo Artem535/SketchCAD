@@ -104,6 +104,24 @@ std::optional<AssemblyConstraintKind> constraint_kind_from_text(
   return std::nullopt;
 }
 
+const char* reference_kind_text(AssemblyReferenceKind kind) {
+  switch (kind) {
+    case AssemblyReferenceKind::kNone: return "none";
+    case AssemblyReferenceKind::kPoint: return "point";
+    case AssemblyReferenceKind::kAxis: return "axis";
+    case AssemblyReferenceKind::kPlane: return "plane";
+  }
+  return "";
+}
+
+std::optional<AssemblyReferenceKind> reference_kind_from_text(
+    std::string_view value) {
+  if (value == "point") return AssemblyReferenceKind::kPoint;
+  if (value == "axis") return AssemblyReferenceKind::kAxis;
+  if (value == "plane") return AssemblyReferenceKind::kPlane;
+  return std::nullopt;
+}
+
 std::string component_text(const AssemblyComponentRef& component) {
   return std::string(component.mesh ? "mesh:" : "body:") +
          std::to_string(component.id);
@@ -190,7 +208,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 12 && version != 13 && version != 14 && version != 15 &&
       version != 16 && version != 17 && version != 18 && version != 19 &&
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
-      version != 29)
+      version != 29 && version != 30)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -840,14 +858,36 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
     if (version >= 29) {
       yyjson_arr_foreach(yyjson_obj_get(assembly, "constraints"), index, count,
                          entry) {
-        if (!shape(entry, {{"id", T::kString},
-                           {"kind", T::kString},
-                           {"first", T::kString},
-                           {"second", T::kString},
-                           {"first_axis", T::kString},
-                           {"second_axis", T::kString},
-                           {"value", T::kNumber}}))
+        yyjson_val* first_reference_value =
+            yyjson_obj_get(entry, "first_reference");
+        yyjson_val* second_reference_value =
+            yyjson_obj_get(entry, "second_reference");
+        const bool has_references =
+            first_reference_value != nullptr || second_reference_value != nullptr;
+        if (has_references &&
+            (version < 30 || !first_reference_value ||
+             !second_reference_value))
           return invalid;
+        if (has_references) {
+          if (!shape(entry, {{"id", T::kString},
+                             {"kind", T::kString},
+                             {"first", T::kString},
+                             {"second", T::kString},
+                             {"first_axis", T::kString},
+                             {"second_axis", T::kString},
+                             {"value", T::kNumber},
+                             {"first_reference", T::kObject},
+                             {"second_reference", T::kObject}}))
+            return invalid;
+        } else if (!shape(entry, {{"id", T::kString},
+                                  {"kind", T::kString},
+                                  {"first", T::kString},
+                                  {"second", T::kString},
+                                  {"first_axis", T::kString},
+                                  {"second_axis", T::kString},
+                                  {"value", T::kNumber}})) {
+          return invalid;
+        }
         const auto id = decimal(text(yyjson_obj_get(entry, "id")));
         const auto kind = constraint_kind_from_text(
             text(yyjson_obj_get(entry, "kind")));
@@ -874,6 +914,27 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
         constraint.first_axis = *first_axis;
         constraint.second_axis = *second_axis;
         constraint.value = yyjson_get_num(value);
+        if (has_references) {
+          const auto read_reference = [&](yyjson_val* object,
+                                          AssemblyReference& reference) {
+            if (!shape(object, {{"kind", T::kString},
+                                {"point", T::kArray},
+                                {"direction", T::kArray}}))
+              return false;
+            const auto reference_kind = reference_kind_from_text(
+                text(yyjson_obj_get(object, "kind")));
+            if (!reference_kind) return false;
+            reference.kind = *reference_kind;
+            return read_vec3(object, "point", reference.point) &&
+                   read_vec3(object, "direction", reference.direction);
+          };
+          if (!read_reference(first_reference_value,
+                              constraint.first_reference) ||
+              !read_reference(second_reference_value,
+                              constraint.second_reference) ||
+              !valid_assembly_reference_pair(constraint))
+            return invalid;
+        }
         part.assembly.constraints.push_back(constraint);
       }
       const auto next_constraint_id = decimal(
@@ -996,6 +1057,13 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return extrusion && extrusion->reversed;
       });
   const bool has_constraints = !project.part->assembly.constraints.empty();
+  const bool has_reference_constraints = std::any_of(
+      project.part->assembly.constraints.begin(),
+      project.part->assembly.constraints.end(),
+      [](const AssemblyConstraint& constraint) {
+        return constraint.first_reference.kind != AssemblyReferenceKind::kNone ||
+               constraint.second_reference.kind != AssemblyReferenceKind::kNone;
+      });
   const bool has_assembly = !project.part->assembly.bodies.empty() ||
                             !project.part->assembly.meshes.empty() ||
                             has_constraints;
@@ -1063,7 +1131,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_constraints
+      std::string(has_reference_constraints
+                      ? "30"
+                      : has_constraints
                       ? "29"
                       : has_assembly
                       ? "28"
@@ -1232,7 +1302,28 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
           return std::nullopt;
         const auto value = number_text(constraint.value);
         if (!value) return std::nullopt;
-        bytes += ",\"value\":" + *value + "}";
+        bytes += ",\"value\":" + *value;
+        if (constraint.first_reference.kind != AssemblyReferenceKind::kNone &&
+            constraint.second_reference.kind != AssemblyReferenceKind::kNone) {
+          const auto append_reference = [&](const AssemblyReference& reference) {
+            bytes += "{\"kind\":";
+            if (!append_json_string(bytes, reference_kind_text(reference.kind)))
+              return false;
+            bytes += ",\"point\":";
+            if (!append_vec3(reference.point)) return false;
+            bytes += ",\"direction\":";
+            if (!append_vec3(reference.direction)) return false;
+            bytes += '}';
+            return true;
+          };
+          bytes += ",\"first_reference\":";
+          if (!append_reference(constraint.first_reference))
+            return std::nullopt;
+          bytes += ",\"second_reference\":";
+          if (!append_reference(constraint.second_reference))
+            return std::nullopt;
+        }
+        bytes += "}";
       }
       bytes += "],\"next_constraint_id\":\"" +
                std::to_string(project.part->assembly.next_constraint_id) +

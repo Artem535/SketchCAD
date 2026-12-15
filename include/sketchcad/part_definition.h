@@ -297,10 +297,31 @@ struct AssemblyComponentRef {
   bool operator==(const AssemblyComponentRef&) const = default;
 };
 
+// A geometric reference on a body, stored in the body's original local
+// coordinates (before assembly placement). `point` lies on the reference;
+// `direction` is the normal of a plane or the direction of an axis. `kPoint`
+// uses only `point`; `kAxis` and `kPlane` use both.
+enum class AssemblyReferenceKind {
+  kNone,
+  kPoint,
+  kAxis,
+  kPlane,
+};
+
+struct AssemblyReference {
+  AssemblyReferenceKind kind = AssemblyReferenceKind::kNone;
+  std::array<double, 3> point{0, 0, 0};
+  std::array<double, 3> direction{0, 0, 0};
+  bool operator==(const AssemblyReference&) const = default;
+};
+
 // The first constraint increment works on a component frame: its bounds
 // centre and X/Y/Z axes. `kCoincident` makes two centres equal; `kCoaxial`
 // aligns the selected axes and their centre line; `kDistance` is the centre
 // distance in mm; axes are oriented for `kAngle`, whose value is in degrees.
+// When both references are present, `kCoincident` constrains two points or
+// two planes and `kCoaxial` constrains two axes; references are not allowed
+// on other kinds.
 enum class AssemblyConstraintKind {
   kFixed,
   kCoincident,
@@ -312,6 +333,20 @@ enum class AssemblyConstraintKind {
 };
 
 struct AssemblyConstraint {
+  AssemblyConstraint() = default;
+  AssemblyConstraint(std::uint64_t id_value,
+                     AssemblyConstraintKind kind_value,
+                     AssemblyComponentRef first_value,
+                     AssemblyComponentRef second_value,
+                     PrimitiveAxis first_axis_value,
+                     PrimitiveAxis second_axis_value, double value_value)
+      : id(id_value),
+        kind(kind_value),
+        first(first_value),
+        second(second_value),
+        first_axis(first_axis_value),
+        second_axis(second_axis_value),
+        value(value_value) {}
   std::uint64_t id = 0;
   AssemblyConstraintKind kind = AssemblyConstraintKind::kFixed;
   AssemblyComponentRef first;
@@ -319,8 +354,15 @@ struct AssemblyConstraint {
   PrimitiveAxis first_axis = PrimitiveAxis::kZ;
   PrimitiveAxis second_axis = PrimitiveAxis::kZ;
   double value = 0;
+  AssemblyReference first_reference;
+  AssemblyReference second_reference;
   bool operator==(const AssemblyConstraint&) const = default;
 };
+
+// True when the optional reference geometry matches the constraint kind:
+// both absent, both points/two planes for kCoincident, or two axes for
+// kCoaxial. References on other constraint kinds are rejected.
+bool valid_assembly_reference_pair(const AssemblyConstraint& constraint);
 
 struct PartAssembly {
   std::vector<AssemblyPlacement> bodies;

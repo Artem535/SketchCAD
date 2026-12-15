@@ -989,6 +989,57 @@ TEST(ProjectIo, AssemblyConstraintsRoundTripAtVersionTwentyNine) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, AssemblyReferenceConstraintsRoundTripAtVersionThirty) {
+  PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+  part.assembly.meshes.push_back(
+      {3, "port", "/tmp/port.stl", 0, {0, 0, 0}, {0, 0, 0}, true});
+  part.assembly.next_mesh_id = 4;
+  AssemblyConstraint plane;
+  plane.id = 1;
+  plane.kind = AssemblyConstraintKind::kCoincident;
+  plane.first = {false, 1};
+  plane.second = {true, 3};
+  plane.first_reference.kind = AssemblyReferenceKind::kPlane;
+  plane.first_reference.point = {0, 0, 0};
+  plane.first_reference.direction = {0, 0, 1};
+  plane.second_reference.kind = AssemblyReferenceKind::kPlane;
+  plane.second_reference.point = {0, 0, 5};
+  plane.second_reference.direction = {0, 0, -1};
+  part.assembly.constraints.push_back(plane);
+  AssemblyConstraint axis;
+  axis.id = 2;
+  axis.kind = AssemblyConstraintKind::kCoaxial;
+  axis.first = {false, 1};
+  axis.second = {true, 3};
+  axis.first_reference.kind = AssemblyReferenceKind::kAxis;
+  axis.first_reference.point = {5, 5, 0};
+  axis.first_reference.direction = {0, 0, 1};
+  axis.second_reference.kind = AssemblyReferenceKind::kAxis;
+  axis.second_reference.point = {5, 5, 0};
+  axis.second_reference.direction = {0, 0, 1};
+  part.assembly.constraints.push_back(axis);
+  // Store has an undeclared third type on purpose: validation must reject it.
+  part.assembly.constraints.push_back(axis);
+  part.assembly.constraints.back().id = 3;
+  part.assembly.constraints.back().second_reference.kind =
+      AssemblyReferenceKind::kPlane;
+  part.assembly.next_constraint_id = 4;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.assembly.constraints.pop_back();
+  part.assembly.next_constraint_id = 3;
+  ASSERT_TRUE(valid_part_definition(part));
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, part, 2});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":30"), std::string::npos);
+  EXPECT_NE(encoded->find("\"first_reference\""), std::string::npos);
+  EXPECT_NE(encoded->find("\"kind\":\"plane\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
 TEST(ProjectIo, AssemblyConstraintValidationRejectsBadLinks) {
   PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
   part.assembly.meshes.push_back(

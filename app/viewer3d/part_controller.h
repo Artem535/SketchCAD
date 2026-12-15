@@ -180,6 +180,13 @@ class PartController : public QObject {
                                            const QString& first_axis,
                                            const QString& second_axis,
                                            double value);
+  // Adds a coincident/coaxial constraint from local point/axis/plane
+  // references. Each reference list is [kind, px,py,pz, dx,dy,dz] with kind
+  // "point", "axis" or "plane". Only body components are accepted.
+  Q_INVOKABLE bool add_assembly_reference_constraint(
+      const QString& kind, const QString& first, const QString& second,
+      const QVariantList& first_reference,
+      const QVariantList& second_reference);
   Q_INVOKABLE bool remove_assembly_constraint(const QString& id);
   Q_INVOKABLE bool confirm();
   Q_INVOKABLE void cancel();
