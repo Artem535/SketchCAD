@@ -16,6 +16,7 @@
 #include "sketchcad/assembly_geometry.h"
 #include "sketchcad/assembly_interference.h"
 #include "sketchcad/project_io.h"
+#include "sketchcad/sketch.h"
 #include "sketchcad/sketch_view.h"
 
 class GalaxySpeakerTest : public QObject {
@@ -172,7 +173,7 @@ class GalaxySpeakerTest : public QObject {
       QVERIFY(near(bounds[4] - bounds[1], 210.0));
       QVERIFY(near(bounds[5] - bounds[2], 150.0));
     }
-    QCOMPARE(assembly.honeycomb_cells, 637);
+    QCOMPARE(assembly.honeycomb_cells, 771);
     const auto& grille_bounds = assembly.models[5].build.body.bounds;
     QVERIFY(near(grille_bounds[0], -105.0) && near(grille_bounds[3], 105.0));
     QVERIFY(near(grille_bounds[1], -105.0) && near(grille_bounds[4], 105.0));
@@ -204,6 +205,19 @@ class GalaxySpeakerTest : public QObject {
                  1.0));
     QVERIFY(near((wordmark_bounds->min.x + wordmark_bounds->max.x) / 2.0, 0.0,
                  1.0));
+    bool notch_outline = false;
+    for (const auto& feature : assembly.models[5].definition.features) {
+      const auto* sketch =
+          std::get_if<sketchcad::PartSketch>(&feature.operation);
+      if (sketch == nullptr) continue;
+      int line_count = 0;
+      for (const auto& entity : sketch->sketch.entities()) {
+        if (std::holds_alternative<sketchcad::SketchLine>(entity.second))
+          ++line_count;
+      }
+      if (line_count == 8) notch_outline = true;
+    }
+    QVERIFY(notch_outline);
     for (std::size_t index = 6; index < 19; ++index) {
       const auto point = center(assembly.models[index].build.body.bounds);
       QVERIFY(near(point[0], 0.0) && near(point[1], 0.0) &&

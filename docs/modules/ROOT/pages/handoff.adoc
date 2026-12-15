@@ -29,8 +29,10 @@ Grille, 7 `GalaxyInlay` и 6 `StarInlay`; таблички `Plaque` больше
 xref:multi-part-assembly.adoc[].
 
 Решётка: внешние 210×210 в XY при z=0, вытяжка +Z на 6 мм, верх 205×205.
-Соты занимают зону 195×170 мм с отступами 5/5 мм и нижней полосой 30 мм;
-`honeycomb_cells=637` (было 351; ячейка 6 мм, стенка 1,2 мм, отступ 2 мм). Слово «Galaxy» набрано Audiowide и вырезано
+Соты занимают зону 199×199 мм с отступами 3 мм и локальным нижним
+вырезом 80×22 мм под слово; нижние углы вокруг него тоже заполнены.
+`honeycomb_cells=771` (было 637; ячейка 6 мм, стенка 1,2 мм, отступ 2 мм).
+Слово «Galaxy» набрано Audiowide и вырезано
 **сквозным вырезом прямо в решётке** внизу; отдельной `Plaque` и кармана под
 неё нет. У модели `Grille` две сквозные операции (соты и слово) и нет
 `cut_depth`. В сборке 2 экземпляра `Grille`.
@@ -56,26 +58,26 @@ Git) остаются производные старые артефакты; и
 `grille_model_front_2x.png`, `grille_model_iso_2x.png`,
 `section2_model_iso_2x.png`. Все семь — реальный OpenGL через
 `sketchcad --project-smoke`; суффикс `_2x` — историческое имя файла.
-После #179 обновлены `grille_model_front/iso` и `assembly_front`: grille
-снят с дисплея :0 (1268×1544), assembly front — через Xvfb/llvmpipe
-(1280×800), потому что на :0 в этот запуск появился
-`glXMakeCurrent() has failed`. Остальные снимки сняты раньше и решётку не
+После #181 обновлены `grille_model_front/iso` и `assembly_front`; все три
+сняты через Xvfb/llvmpipe (1280×800) с отдельным `--recovery-root`. На :0
+бывал `glXMakeCurrent() has failed`, а всплывающее восстановление от
+AI-демо перекрывало кадр. Остальные снимки сняты раньше и решётку не
 показывают. Отдельная `Grille` снималась в виде `top` (вид `frontz` смотрит
 с −Z и зеркалит слово), сборка — в `frontz`. Максимизацию окна через
 `wmctrl` не использовать: она давала `failed to create drawable`.
 
-Проверки: Release CTest **693/693** (`build/issue180-release-ctest.log`),
-core-only **535/535** (`build/issue180-core-ctest.log`),
-Werror build clean (`build/issue180-werror-build.log`), Antora green
-(`build/issue180-antora.log`), `git diff --check` clean. Дополнительный
+Проверки: Release CTest **693/693** (`build/issue181-release-ctest.log`),
+core-only **535/535** (`build/issue181-core-ctest.log`),
+Werror build clean (`build/issue181-werror-build.log`), Antora green
+(`build/issue181-antora.log`), `git diff --check` clean. Дополнительный
 полный Debug/Werror CTest — 690/691 (`build/issue177-werror-ctest.log`):
 тяжёлый `galaxy_speaker_test` упирался в 5-минутный QtTest watchdog
 в Debug (Release проходит). Для тяжёлого теста теперь поднят
 `QTEST_FUNCTION_TIMEOUT`; полный Debug-прогон после этого не повторялся.
-Тест генератора проверяет 19/60, 637 ячеек, две сквозные операции и
+Тест генератора проверяет 19/60, 771 ячейку, две сквозные операции и
 центр слова, отсутствие пересечений, round-trip v33 и печатный набор.
-Push и PR не выполнялись. Issues #174–#179 закрыты 15 декабря 2026;
-#180 (AI reasoning history) исправлен и проверен.
+Push и PR не выполнялись. Issues #174–#180 закрыты 15 декабря 2026;
+#181 (локальный вырез под слово) реализован и проверен.
 
 15 декабря также исправлен AI-провайдер (#180): assistant-сообщения
 сохраняют `reasoning_content`, полностью пустые assistant-записи не уходят в API.

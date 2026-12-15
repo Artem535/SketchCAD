@@ -49,11 +49,13 @@ constexpr double kGrilleThickness = 6.0;
 constexpr double kGrilleSideInset = 10.0;
 constexpr double kGrilleBottomInset = 10.0;
 constexpr double kGrilleTopBand = 60.0;
-constexpr double kGrilleRedesignSideInset = 5.0;
-constexpr double kGrilleRedesignTopInset = 5.0;
-constexpr double kGrilleRedesignBottomBand = 30.0;
-constexpr double kGrilleWordmarkCenterY =
-    -kGrilleTop / 2.0 + kGrilleRedesignBottomBand / 2.0;
+constexpr double kGrilleRedesignSideInset = 3.0;
+constexpr double kGrilleRedesignTopInset = 3.0;
+constexpr double kGrilleRedesignBottomInset = 3.0;
+constexpr double kGrilleRedesignNotchWidth = 80.0;
+// Keep the wordmark at its previous low centre while the honeycomb gains the
+// bottom corners around it.
+constexpr double kGrilleWordmarkCenterY = -kGrilleTop / 2.0 + 15.0;
 constexpr double kPlaqueWidth = 110.0;
 constexpr double kPlaqueHeight = 28.0;
 constexpr double kPlaqueCenterY = 80.0;
@@ -181,6 +183,23 @@ Sketch rectangle_sketch(double center_x, double center_y, double width,
   Sketch sketch;
   sketch.create_rectangle({center_x - width / 2.0, center_y - height / 2.0},
                           width, height);
+  return sketch;
+}
+
+std::optional<Sketch> polygon_sketch(const std::vector<Position>& points) {
+  if (points.size() < 3) return std::nullopt;
+  Sketch sketch;
+  std::vector<EntityId> ids;
+  ids.reserve(points.size());
+  for (const Position& point : points) {
+    const auto id = sketch.create_point(point);
+    if (!id) return std::nullopt;
+    ids.push_back(*id);
+  }
+  for (std::size_t index = 0; index < ids.size(); ++index) {
+    if (!sketch.create_line(ids[index], ids[(index + 1) % ids.size()]))
+      return std::nullopt;
+  }
   return sketch;
 }
 
@@ -795,21 +814,29 @@ std::variant<GalaxyModel, QString> build_grille_model(const QString& font_path,
                     kGrilleTop / kGrilleBase},
       "main");
 
-  // Honeycomb fills almost the whole front face; only a narrow bottom band is
-  // reserved for the wordmark.
+  // Honeycomb fills almost the whole front face and reaches the lower corners
+  // around a local, centred notch reserved for the wordmark. There is no
+  // full-width bottom band.
   const double half = kGrilleTop / 2.0 - kGrilleRedesignSideInset;
-  const double bottom = -kGrilleTop / 2.0 + kGrilleRedesignBottomBand;
+  const double bottom = -kGrilleTop / 2.0 + kGrilleRedesignBottomInset;
   const double top = kGrilleTop / 2.0 - kGrilleRedesignTopInset;
-  const double zone_center_y = (bottom + top) / 2.0;
-  const double zone_height = top - bottom;
-  const Sketch perforation =
-      rectangle_sketch(0.0, zone_center_y, 2.0 * half, zone_height);
-  builder.add(PartSketch{perforation, front_support}, "main");
+  const double notch_half = kGrilleRedesignNotchWidth / 2.0;
+  const double notch_top =
+      kGrilleWordmarkCenterY + kWordmarkHeight / 2.0 + 3.0;
+  const std::vector<Position> boundary{
+      {-half, bottom},          {-notch_half, bottom},
+      {-notch_half, notch_top}, {notch_half, notch_top},
+      {notch_half, bottom},     {half, bottom},
+      {half, top},              {-half, top}};
+  const auto perforation = polygon_sketch(boundary);
+  if (!perforation)
+    return QStringLiteral("Не удалось построить область сот.");
+  builder.add(PartSketch{*perforation, front_support}, "main");
   const HoneycombFillParams honeycomb{kFinalHoneycombCell,
                                       kFinalHoneycombWall,
                                       kFinalHoneycombMargin, false};
   const std::vector<EntityId> no_seeds;
-  const auto filled = honeycomb_fill(perforation, no_seeds, honeycomb);
+  const auto filled = honeycomb_fill(*perforation, no_seeds, honeycomb);
   if (!filled)
     return QStringLiteral("Соты не помещаются в область решётки.");
   const int cells = int(analyze_profiles(*filled).faces.size());
@@ -828,13 +855,13 @@ std::variant<GalaxyModel, QString> build_grille_model(const QString& font_path,
         .arg(font_path);
   translate_sketch(*wordmark, 0.0, kGrilleWordmarkCenterY);
   const auto wordmark_bounds = sketch_bounds(*wordmark);
-  const double band_bottom = -kGrilleTop / 2.0;
-  const double band_top = band_bottom + kGrilleRedesignBottomBand;
-  if (!wordmark_bounds || (*wordmark_bounds)[0] < -kGrilleTop / 2.0 + 2.0 ||
-      (*wordmark_bounds)[2] > kGrilleTop / 2.0 - 2.0 ||
-      (*wordmark_bounds)[1] < band_bottom + 2.0 ||
-      (*wordmark_bounds)[3] > band_top - 2.0)
-    return QStringLiteral("Надпись Galaxy не помещается в нижнюю полосу.");
+  const double notch_bottom = -kGrilleTop / 2.0 + kGrilleRedesignBottomInset;
+  if (!wordmark_bounds ||
+      (*wordmark_bounds)[0] < -notch_half + 2.0 ||
+      (*wordmark_bounds)[2] > notch_half - 2.0 ||
+      (*wordmark_bounds)[1] < notch_bottom + 2.0 ||
+      (*wordmark_bounds)[3] > notch_top - 2.0)
+    return QStringLiteral("Надпись Galaxy не помещается в локальный вырез.");
   const FeatureId wordmark_id =
       builder.add(PartSketch{*wordmark, front_support}, "main");
   current_grille =
