@@ -1,0 +1,129 @@
+= Сборка SketchCAD под Android
+
+Статус: активная попытка. Issue: https://github.com/Artem535/SketchCAD/issues/193[#193].
+
+== Цель
+
+Проверить и выполнить реальную сборку APK текущего Qt-приложения для
+arm64 Android, а для запуска на доступном x86_64-эмуляторе — и для
+x86_64. Не выдавать сборку за полную Android-поддержку или проверку
+планшета.
+
+== Контур сборки
+
+* Основной ABI — `arm64-v8a` (кит Qt 6.12.1 `android_arm64_v8a`);
+  дополнительный — `x86_64` (`android_x86_64`) для имеющегося
+  x86_64-эмулятора Android 34. Host-инструменты — `gcc_64` и Qt Tools
+  CMake, Android SDK 36, NDK r30, JDK 17 для Gradle.
+* Зависимости ядра (Ceres, Eigen, GTest, reflect-cpp) собираются
+  vcpkg-триплетами `arm64-android`/`x64-android` в отдельные install-root.
+* CMake запускается через Qt Android toolchain с `QT_USE_VCPKG=ON`,
+  `QT_HOST_PATH`, `VCPKG_TARGET_TRIPLET`, `VCPKG_INSTALLED_DIR` и
+  `ANDROID_*`; modeling/OCCT выключен.
+* Цель сборки: `sketchcad`, затем `apk`.
+
+== Исправление для Clang/Android
+
+Reflect-cpp проверяет агрегаты через placeholder-преобразование, в том
+числе для типов внутри `std::optional`. Clang/NDK отвергает такое
+преобразование для типов с внутренним сцеплением из анонимного
+namespace. Поэтому wire-структуры reflect-cpp в
+`ai_provider.cpp`, `openai_provider.cpp`, `project_io.cpp` и
+`recovery_io.cpp` перенесены в именованные namespace, уникальные для
+файла; остальной код использует `using namespace`. Публичный C++ API и
+формат JSON не меняются.
+
+== Критерии приёмки
+
+* До исправления Android-сборка падает на reflect-cpp/Clang с
+  `function ... type does not have linkage`; лог RED сохраняется.
+* После исправления `sketchcad` и APK собираются без правок ручного
+  генератора Gradle.
+* Получен APK `arm64-v8a`; `apksigner verify` успешен после подписи
+  debug-ключом; `aapt2 dump badging` подтверждает пакет, SDK и ABI.
+* Desktop Release/core/Werror-сборки остаются зелёными — изменение не
+  должно ломать текущие платформы.
+* Документированы точные команды и ограничения.
+
+== Ограничения
+
+* Собирается 2D-приложение (sketch); OCCT/Part-режим на Android не
+  собирается и не проверяется.
+* APK подписывается локальным debug-ключом для установки; release-ключ
+  и продуктовая подпись не выбираются.
+* Имя пакета и иконка остаются сгенерированными Qt по умолчанию;
+  продуктовое имя/иконка — отдельное решение.
+* Реальный планшет/тач и ключевое хранилище Android не проверяются
+  этой сборкой; это не Android-приёмка.
+* CI-джоб для Android пока не добавлен.
+
+
+== Команды сборки
+
+Значения путей ниже — пример стенда; меняются через переменные
+`QT_ANDROID`, `QT_HOST_PATH`, `ANDROID_SDK_ROOT`, `ANDROID_NDK_ROOT`,
+`JAVA_HOME`, `VCPKG_ROOT`.
+
+[source,shell]
+----
+vcpkg install --triplet arm64-android --host-triplet x64-linux \
+  --x-install-root="$PWD/build/android-vcpkg"
+
+"$QT_ANDROID/bin/qt-cmake" -S . -B build/android-arm64 -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DQT_USE_VCPKG=ON \
+  -DVCPKG_TARGET_TRIPLET=arm64-android -DVCPKG_HOST_TRIPLET=x64-linux \
+  -DVCPKG_INSTALLED_DIR="$PWD/build/android-vcpkg" \
+  -DQT_HOST_PATH="$QT_HOST_PATH" \
+  -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+  -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+  -DSKETCHCAD_BUILD_MODELING=OFF
+
+"$QT_ANDROID/bin/qt-cmake" --build build/android-arm64 --target apk
+----
+
+Для `x86_64` повторяется с триплетом `x64-android`, китом
+`android_x86_64` и отдельными build/install-каталогами. Подпись для
+установки на эмулятор/устройство:
+
+[source,shell]
+----
+"$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" sign \
+  --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+  --key-pass pass:android --ks-key-alias androiddebugkey \
+  --out build/android-output/sketchcad-android-arm64-debug.apk \
+  build/android-arm64/android-build/build/outputs/apk/release/android-build-release-unsigned.apk
+apksigner verify --verbose build/android-output/sketchcad-android-arm64-debug.apk
+----
+
+== Результаты
+
+* `build/android-arm64/android-build/build/outputs/apk/release/android-build-release-unsigned.apk`
+  и `build/android-x86_64/...` собраны Gradle 9.5.1.
+* Подписанные debug-копии лежат в `build/android-output/`:
+  `sketchcad-android-arm64-debug.apk` (~68 МиБ) и
+  `sketchcad-android-x86_64-debug.apk`. `apksigner verify` проходит,
+  подпись v3, сертификат Android Debug.
+* `aapt2 dump badging` для arm64: пакет
+  `org.qtproject.example.sketchcad`, `minSdkVersion=28`,
+  `targetSdkVersion=37`, `native-code='arm64-v8a'`, activity
+  `org.qtproject.qt.android.bindings.QtActivity`.
+* x86_64 APK установлен и запущен на эмуляторе `getby` (Android 34,
+  x86_64): процесс не падал, activity стала resumed, снят экран
+  запуска. Это smoke-проверка запуска, не проверка ввода/планшета.
+* RED-логи и зелёные логи: `build/issue193-android-red.log`,
+  `build/issue193-android-build.log`,
+  `build/issue193-android-apk.log`,
+  `build/issue193-android-apk-verify.log`.
+* Desktop после изменения: Release CTest **699/699**, core **542/542**,
+  2D Qt **550/550**, Werror-сборка чистая, Antora зелёная.
+
+== Найденные ограничения запуска
+
+* На телефонном эмуляторе (1080×2340, 440 dpi) интерфейс обрезается:
+  приложение рассчитано на планшет 720+ dp и не учитывает Android
+  safe-area/status bar. В ландшафте также не хватает высоты для
+  полноценного рейла. Это требует отдельной адаптации под планшет.
+* Android-Keychain (`QtKeychain` Android-keychain backend) собрался и
+  включён в APK, но реальное сохранение ключа в AndroidKeyStore на
+  эмуляторе не проверялось.
+* Part/3D-режим (OCCT) в APK отсутствует.

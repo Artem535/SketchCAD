@@ -63,7 +63,29 @@ Real-GL `--face-pick-smoke` под Xvfb прошёл:
 сохраняют `settings_dialog.png`, `script_parameters.png`,
 `picked_plane.png` рядом с бинарником.
 Создан PR https://github.com/Artem535/SketchCAD/pull/192[#192] с закрытием
-#186–#191; ветка отправлена в origin.
+#186–#193; ветка отправлена в origin.
+
+== Срез 16 декабря 2026: попытка Android-сборки (#193)
+
+В ту же ветку добавлена проверенная сборка 2D-приложения под Android:
+Qt 6.12.1 Android-киты `android_arm64_v8a`/`android_x86_64`, NDK r30,
+Android SDK 36, JDK 17, vcpkg-триплеты `arm64-android`/`x64-android`,
+моделирование/OCCT выключено. Собраны и подписаны debug-ключом APK
+`build/android-output/sketchcad-android-arm64-debug.apk` и
+`sketchcad-android-x86_64-debug.apk`; x86_64 APK установлен и запущен на
+эмуляторе Android 34. Команды и ограничения — в
+xref:android-build.adoc[].
+
+Блокер Clang/NDK: reflect-cpp не принимает placeholder-преобразование к
+типам с внутренним сцеплением из анонимного namespace внутри
+`std::optional`. Wire-структуры в `ai_provider.cpp`,
+`openai_provider.cpp`, `project_io.cpp`, `recovery_io.cpp` перенесены в
+именованные per-file namespace; публичный API и JSON не менялись.
+Проверки после изменения: Release **699/699**, core **542/542**, 2D Qt
+**550/550**, Werror-сборка чистая. Это 2D-приложение: Part/3D-режим в
+APK отсутствует. На телефонном эмуляторе UI обрезается (safe-area и
+планшетная раскладка не адаптированы); AndroidKeyStore и тач на планшете
+не проверялись. CI-джоба для Android пока нет; push и PR — тот же #192.
 
 Ограничения среза: чертёж не ставит допуски и осевое положение цилиндров,
 не размеряет наклонные грани/неосевые цилиндры; параметры скрипта

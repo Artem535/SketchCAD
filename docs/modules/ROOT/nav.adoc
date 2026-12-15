@@ -28,6 +28,7 @@
 ** xref:prototype.adoc[Prototype specification]
 ** xref:implementation-plan.adoc[Implementation plan]
 ** xref:build.adoc[Build and validation]
+** xref:android-build.adoc[Android build attempt]
 ** xref:handoff.adoc[Project handoff]
 *** xref:handoff-cube.adoc[M05 to rounded cube: detailed handoff]
 ** xref:sketch-model.adoc[Sketch model contract]

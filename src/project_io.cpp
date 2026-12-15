@@ -18,7 +18,9 @@
 #include "sketchcad/solver.h"
 
 namespace sketchcad {
-namespace {
+// Named (not anonymous) so reflect-cpp wire types have external linkage on
+// Clang/Android as well as GCC. The namespace name is unique per source file.
+namespace project_io_detail {
 // Persistence never repairs derived arc caches: bound contacts must already
 // coincide with the stored arc endpoints within the geometric length tolerance.
 bool valid_bound_arc_endpoints(const Sketch& sketch) {
@@ -249,7 +251,9 @@ bool constraint_shape(yyjson_val* c, unsigned version) {
                                                         {"along", T::kNumber},
                                                         {"angle", T::kNumber}});
 }
-}  // namespace
+}  // namespace project_io_detail
+
+using namespace project_io_detail;
 
 ProjectDecodeResult decode_project(std::string_view bytes) {
   if (bytes.size() > kProjectMaxBytes) return ProjectError::kTooLarge;

@@ -10,7 +10,9 @@
 #include <vector>
 
 namespace sketchcad {
-namespace {
+// Named (not anonymous) so reflect-cpp wire types have external linkage on
+// Clang/Android as well as GCC. The namespace name is unique per source file.
+namespace openai_provider_detail {
 
 struct ChatFunctionCall {
   rfl::Field<"name", std::string> name;
@@ -542,7 +544,9 @@ std::string api_error(const std::string& body, int status) {
   return "AI API HTTP " + std::to_string(status);
 }
 
-}  // namespace
+}  // namespace openai_provider_detail
+
+using namespace openai_provider_detail;
 
 OpenAiCompatibleProvider::OpenAiCompatibleProvider(OpenAiCompatibleConfig config,
                                    HttpTransport& transport)
