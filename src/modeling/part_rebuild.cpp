@@ -44,6 +44,11 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Wire.hxx>
+#include <BRepTools_WireExplorer.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <Geom_Plane.hxx>
+#include <gp_Pln.hxx>
 #include <BRep_Builder.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Quaternion.hxx>
@@ -1198,6 +1203,78 @@ std::optional<PartFailure> PartModel::update(const PartDefinition& definition) {
       PartSnapshot{definition, std::get<PartBuild>(std::move(result))});
   snapshot_.swap(candidate);
   return std::nullopt;
+}
+
+
+std::vector<std::vector<Position>> face_reference_contours(
+    const TopoDS_Shape& shape, const SketchFrame& frame, double tolerance) {
+  std::vector<std::vector<Position>> loops;
+  if (shape.IsNull() || !valid_frame(frame) || !(tolerance > 0)) return loops;
+  const auto local = [&](const gp_Pnt& point) {
+    const double dx = point.X() - frame.origin[0];
+    const double dy = point.Y() - frame.origin[1];
+    const double dz = point.Z() - frame.origin[2];
+    return Position{dx * frame.u[0] + dy * frame.u[1] + dz * frame.u[2],
+                    dx * frame.v[0] + dy * frame.v[1] + dz * frame.v[2]};
+  };
+  const auto near = [](const Position& a, const Position& b) {
+    return std::hypot(a.x - b.x, a.y - b.y) < 1e-5;
+  };
+  for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next()) {
+    const TopoDS_Face face = TopoDS::Face(faces.Current());
+    TopLoc_Location location;
+    const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+    const Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast(surface);
+    if (plane.IsNull()) continue;
+    gp_Pln geometry = plane->Pln().Transformed(location.Transformation());
+    gp_Dir normal = geometry.Axis().Direction();
+    if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+    const gp_Dir frame_normal(frame.normal[0], frame.normal[1],
+                              frame.normal[2]);
+    if (normal.Dot(frame_normal) < 1.0 - 1e-4) continue;
+    const gp_Pnt origin(frame.origin[0], frame.origin[1], frame.origin[2]);
+    if (std::abs(gp_Vec(geometry.Location(), origin).Dot(
+                     gp_Vec(frame_normal))) > std::max(tolerance, 1e-4))
+      continue;
+    for (TopExp_Explorer wires(face, TopAbs_WIRE); wires.More();
+         wires.Next()) {
+      const TopoDS_Wire wire = TopoDS::Wire(wires.Current());
+      std::vector<Position> loop;
+      BRepTools_WireExplorer explorer(wire);
+      for (; explorer.More(); explorer.Next()) {
+        const TopoDS_Edge edge = explorer.Current();
+        BRepAdaptor_Curve curve(edge);
+        const double first = curve.FirstParameter();
+        const double last = curve.LastParameter();
+        if (!std::isfinite(first) || !std::isfinite(last) || last <= first)
+          continue;
+        int segments = 16;
+        if (curve.GetType() == GeomAbs_Line)
+          segments = 1;
+        else if (curve.GetType() == GeomAbs_Circle)
+          segments = 40;
+        std::vector<Position> edge_points;
+        edge_points.reserve(static_cast<std::size_t>(segments) + 1);
+        for (int index = 0; index <= segments; ++index) {
+          const double parameter =
+              first + (last - first) * static_cast<double>(index) /
+                          static_cast<double>(segments);
+          edge_points.push_back(local(curve.Value(parameter)));
+        }
+        if (!loop.empty() && !edge_points.empty() &&
+            near(loop.back(), edge_points.back()) &&
+            !near(loop.back(), edge_points.front()))
+          std::reverse(edge_points.begin(), edge_points.end());
+        for (const Position& point : edge_points) {
+          if (loop.empty() || !near(loop.back(), point)) loop.push_back(point);
+        }
+      }
+      while (loop.size() > 1 && near(loop.front(), loop.back()))
+        loop.pop_back();
+      if (loop.size() >= 3) loops.push_back(std::move(loop));
+    }
+  }
+  return loops;
 }
 
 }  // namespace sketchcad

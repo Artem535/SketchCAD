@@ -5,6 +5,8 @@
 #include <QUrl>
 #include <QtTest>
 
+#include <cmath>
+
 namespace {
 const QString kLayoutScript = QStringLiteral(R"scad(
 module cut_block() {
@@ -41,6 +43,32 @@ class ScriptControllerTest : public QObject {
     QVERIFY(file.exists());
     QVERIFY(file.size() > 84);
     QVERIFY(controller.status().contains(path));
+  }
+
+  void exposes_and_edits_top_level_parameters() {
+    ScriptController controller;
+    const QString source = QStringLiteral(
+        "width = 80;\nheight = 20;\ncube([width, height, 10]);\n");
+    QVERIFY(controller.build(source));
+    QCOMPARE(controller.parameters().size(), 2);
+    const auto width = controller.parameters()[0].toMap();
+    QCOMPARE(width.value("name").toString(), QStringLiteral("width"));
+    QCOMPARE(width.value("expression").toString(), QStringLiteral("80"));
+    QCOMPARE(width.value("value").toDouble(), 80.0);
+    const double before = controller.volume();
+    QVERIFY(controller.set_parameter(QStringLiteral("width"),
+                                     QStringLiteral("40")));
+    QVERIFY(controller.code().contains(QStringLiteral("width = 40;")));
+    QVERIFY(std::abs(controller.volume() - before / 2.0) < 1e-3);
+    QCOMPARE(controller.parameters()[0].toMap().value("value").toDouble(),
+             40.0);
+    const QString good_code = controller.code();
+    QVERIFY(!controller.set_parameter(QStringLiteral("width"),
+                                      QStringLiteral("1/0")));
+    QVERIFY(!controller.error().isEmpty());
+    QCOMPARE(controller.code(), good_code);
+    QCOMPARE(controller.parameters()[0].toMap().value("value").toDouble(),
+             40.0);
   }
 
   void accepts_file_urls_for_export() {

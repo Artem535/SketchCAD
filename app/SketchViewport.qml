@@ -83,6 +83,7 @@ Item {
             strokeStyle: ShapePath.DashLine
             dashPattern: [5, 3]
             fillColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.06)
+            fillRule: ShapePath.OddEvenFill
             PathSvg { path: root.controller.support_reference_path }
         }
         // Closed profile fill (U13); OddEvenFill leaves inner holes clear.

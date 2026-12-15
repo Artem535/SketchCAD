@@ -143,6 +143,10 @@ bool CadView::pick_face(double x, double y) {
   return true;
 }
 
+void CadView::clear_face_highlight() {
+  command(CommandKind::kClearFaceHighlight);
+}
+
 bool CadView::pick_assembly_reference(double x, double y, int mode) {
   if (!std::isfinite(x) || !std::isfinite(y) || mode < 0 || mode > 3)
     return false;

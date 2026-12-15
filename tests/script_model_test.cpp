@@ -89,6 +89,74 @@ cube([size, 1, 1]);
   EXPECT_EQ(program.roots[1].size, (ScriptVector{4, 1, 1}));
 }
 
+TEST(ScriptModel, ExposesOnlyTopLevelScalarParameters) {
+  const auto parsed = parse_script(R"(
+// dimensions
+width = 80;
+half = width / 2;
+name = "plate";
+size = [1, 2, 3];
+module inner() {
+    hidden = 9;
+    cube([hidden, 1, 1]);
+}
+{ block_local = 4; }
+inner();
+cube([width, half, 1]);
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& parameters = std::get<ScriptProgram>(parsed).parameters;
+  ASSERT_EQ(parameters.size(), std::size_t(2));
+  EXPECT_EQ(parameters[0].name, "width");
+  EXPECT_DOUBLE_EQ(parameters[0].value, 80.0);
+  EXPECT_EQ(parameters[0].expression, "80");
+  EXPECT_EQ(parameters[1].name, "half");
+  EXPECT_DOUBLE_EQ(parameters[1].value, 40.0);
+  EXPECT_EQ(parameters[1].expression, "width / 2");
+  const std::string source = R"(
+// dimensions
+width = 80;
+half = width / 2;
+name = "plate";
+size = [1, 2, 3];
+module inner() {
+    hidden = 9;
+    cube([hidden, 1, 1]);
+}
+{ block_local = 4; }
+inner();
+cube([width, half, 1]);
+)";
+  EXPECT_EQ(source.substr(parameters[0].begin,
+                          parameters[0].end - parameters[0].begin),
+            "80");
+  EXPECT_EQ(source.substr(parameters[1].begin,
+                          parameters[1].end - parameters[1].begin),
+            "width / 2");
+}
+
+TEST(ScriptModel, RewritesOneParameterExpressionAndValidatesTheResult) {
+  const std::string source = R"(// keep this comment
+width = 80; // and this one
+height = 20;
+cube([width, height, 10]);
+)";
+  const auto rewritten = rewrite_script_parameter(source, "width", "10 + 5");
+  ASSERT_TRUE(rewritten);
+  EXPECT_NE(rewritten->find("// keep this comment"), std::string::npos);
+  EXPECT_NE(rewritten->find("width = 10 + 5; // and this one"),
+            std::string::npos);
+  const auto parsed = parse_script(*rewritten);
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& roots = std::get<ScriptProgram>(parsed).roots;
+  ASSERT_EQ(roots.size(), std::size_t(1));
+  EXPECT_EQ(roots[0].size, (ScriptVector{15, 20, 10}));
+  EXPECT_FALSE(rewrite_script_parameter(source, "width", "1/0"));
+  EXPECT_FALSE(rewrite_script_parameter(source, "width", "80; cube([1,1,1]);"));
+  EXPECT_FALSE(rewrite_script_parameter(source, "missing", "1"));
+  EXPECT_FALSE(rewrite_script_parameter(source, "width", ""));
+}
+
 TEST(ScriptModel, SupportsUnionAndNestedTranslate) {
   const auto parsed = parse_script(R"(
 union() {

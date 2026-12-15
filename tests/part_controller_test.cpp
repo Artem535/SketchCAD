@@ -800,6 +800,32 @@ class PartControllerTest : public QObject {
     QVERIFY(x && y && z);
   }
 
+  void drawing_lists_geometry_dimensions() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral(
+        "difference() {\n"
+        "  union() { cube([80, 60, 10]); translate([30,20,10]) cube([20,20,20]); }\n"
+        "  translate([40,30,-1]) cylinder(h = 12, d = 10);\n"
+        "}\n"),
+        0));
+    QVERIFY(part.render_drawing_sheet(800, 600).startsWith(
+        QStringLiteral("data:image/png;base64,")));
+    bool diameter = false;
+    bool linear = false;
+    for (const auto& row : part.drawing_dimensions()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == QStringLiteral("diameter") &&
+          std::abs(map.value("value").toDouble() - 10.0) < 1e-6)
+        diameter = true;
+      if (map.value("kind").toString() == QStringLiteral("linear") &&
+          map.value("detail").toString().contains(QStringLiteral("view=top")))
+        linear = true;
+    }
+    QVERIFY(diameter);
+    QVERIFY(linear);
+  }
+
   void shows_the_top_face_reference_in_the_sketch() {
     SketchController sketch;
     PartController part(sketch);
@@ -812,6 +838,23 @@ class PartControllerTest : public QObject {
              qPrintable(label));
     QVERIFY2(label.contains(QStringLiteral("80")), qPrintable(label));
     QVERIFY2(label.contains(QStringLiteral("60")), qPrintable(label));
+  }
+
+  void sketch_support_shows_face_holes_as_inner_loops() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral(
+        "difference() { cube([40,30,10]); "
+        "translate([20,15,-1]) cylinder(h = 12, d = 10); }"),
+        0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    QVERIFY(sketch.has_support_reference());
+    const QString path = sketch.support_reference_path();
+    QVERIFY2(path.count(QStringLiteral("M ")) >= 2,
+             qPrintable(path));
+    QVERIFY2(sketch.support_reference_label().contains(
+                 QStringLiteral("отверсти")),
+             qPrintable(sketch.support_reference_label()));
   }
 
   void fills_a_top_face_with_diamonds_and_cuts_them() {

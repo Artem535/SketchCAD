@@ -28,8 +28,11 @@ Rectangle {
     property string aiImageHint: ""
     property string edgeHint: ""
     property string layerColorName: ""
-    // Arbitrary-plane pick mode: the next tap resolves a planar face.
+    // Arbitrary-plane pick mode: the next tap resolves a planar face. The
+    // picked face stays highlighted until the user creates or cancels the
+    // sketch; the tap does not create a feature by itself.
     property bool pickingPlane: false
+    property var selectedPlane: null
     property string planeHint: ""
     signal scriptRequested()
     property var theme: null
@@ -105,6 +108,13 @@ Rectangle {
             onReleased: (mouse) => {
                 if (dragged || mouse.button !== Qt.LeftButton || part.previewing)
                     return
+                // A fresh tap ends a previous face-selection preview. The tap
+                // still falls through to the normal edge pick.
+                if (pane.selectedPlane !== null) {
+                    pane.selectedPlane = null
+                    pane.planeHint = ""
+                    cad.clear_face_highlight()
+                }
                 if (pane.pickingPlane) cad.pick_face(mouse.x, mouse.y)
                 else cad.pick_edge(mouse.x, mouse.y)
             }
@@ -260,6 +270,8 @@ Rectangle {
                 text: qsTr("Плоскость")
                 Layout.preferredWidth: 64
                 onClicked: {
+                    pane.selectedPlane = null
+                    cad.clear_face_highlight()
                     pane.pickingPlane = true
                     pane.planeHint = qsTr("Коснитесь плоской грани в 3D. Верхняя грань — кнопка «Эскиз на верхней грани».")
                 }
@@ -520,6 +532,38 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             wrapMode: Text.WordWrap
+        }
+        ColumnLayout {
+            visible: pane.selectedPlane !== null
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: 6
+            Button {
+                objectName: "createPickedPlaneSketch"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Создать эскиз на грани")
+                onClicked: {
+                    const plane = pane.selectedPlane
+                    pane.selectedPlane = null
+                    pane.planeHint = ""
+                    cad.clear_face_highlight()
+                    if (part.add_fixed_plane_sketch(plane))
+                        pane.exitToSketch(false)
+                }
+            }
+            Button {
+                objectName: "cancelPickedPlane"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Отмена выбора")
+                flat: true
+                onClicked: {
+                    pane.selectedPlane = null
+                    cad.clear_face_highlight()
+                    pane.planeHint = qsTr("Выбор грани отменён.")
+                }
+            }
         }
         Label {
             objectName: "edgeHint"
@@ -1865,19 +1909,28 @@ Rectangle {
         function onFace_picked(plane) {
             if (!pane.pickingPlane) return
             pane.pickingPlane = false
-            pane.planeHint = ""
-            if (part.add_fixed_plane_sketch(plane)) pane.exitToSketch(false)
+            pane.selectedPlane = plane
+            pane.planeHint = qsTr("Грань выбрана и подсвечена. Создайте эскиз или отмените выбор.")
         }
         function onFace_pick_unsupported() {
+            pane.selectedPlane = null
+            pane.pickingPlane = false
             pane.planeHint = qsTr("Нужна плоская грань: выберите плоскость, а не скругление.")
         }
         function onFace_pick_missed() {
+            pane.selectedPlane = null
+            pane.pickingPlane = false
             pane.planeHint = qsTr("Грань не выбрана. Коснитесь плоской грани.")
         }
     }
     Connections {
         target: part
         function onChanged() {
+            if (pane.selectedPlane !== null && !part.previewing) {
+                pane.selectedPlane = null
+                pane.planeHint = ""
+                cad.clear_face_highlight()
+            }
             const rows = part.features
             let found = false
             for (let i = 0; i < rows.length; ++i) found = found || rows[i].id === pane.selectedId

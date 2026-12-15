@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <numbers>
 
+#include "ai_settings.h"
 #include "project_session.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
@@ -41,7 +42,9 @@ int main(int argc, char** argv) {
     qputenv("QSG_RHI_BACKEND", "opengl");
 #endif
   QGuiApplication app(argc, argv);
-  // Before any standard path lookup: names the recovery directory.
+  // Before any standard path lookup: names the recovery directory and the
+  // QSettings scope used by AI settings.
+  QCoreApplication::setOrganizationName("SketchCAD");
   QCoreApplication::setApplicationName("SketchCAD");
   QQuickStyle::setStyle("Material");
   SketchController controller;
@@ -56,12 +59,13 @@ int main(int argc, char** argv) {
              qPrintable(store->root()));
   RecoveryCoordinator recovery(controller, project, std::move(store));
   project.set_recovery(&recovery);
+  AiSettings ai_settings;
 #ifdef SKETCHCAD_WITH_MODELING
   // Part mode: registered before the engine so Main.qml sees the `part`
   // context property; the pane itself is loaded lazily from PartPane.qml.
   qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
   PartController part(controller);
-  AiController ai(part);
+  AiController ai(part, &ai_settings);
   ScriptController script;
   const auto sync_project_directory = [&project, &part] {
     const QUrl url = project.file_url();
@@ -80,6 +84,7 @@ int main(int argc, char** argv) {
   engine.rootContext()->setContextProperty("sketch", &controller);
   engine.rootContext()->setContextProperty("project", &project);
   engine.rootContext()->setContextProperty("recovery", &recovery);
+  engine.rootContext()->setContextProperty("aiSettings", &ai_settings);
 #ifdef SKETCHCAD_WITH_MODELING
   engine.rootContext()->setContextProperty("part", &part);
   engine.rootContext()->setContextProperty("ai", &ai);
@@ -512,31 +517,62 @@ int main(int argc, char** argv) {
             QTimer::singleShot(1200, &app,
                                [&, shot, set, entered, top_view, pick_mode,
                                 frames, picked, tap] {
-              bool top_sketch = false;
-              if (const auto part_def = controller.document().part_definition()) {
-                if (!part_def->features.empty()) {
-                  if (const auto* sketch = std::get_if<sketchcad::PartSketch>(
-                          &part_def->features.back().operation)) {
-                    top_sketch =
-                        sketch->support.is_fixed() &&
-                        std::abs(sketch->support.fixed.normal[2] - 1) < 1e-6 &&
-                        std::abs(sketch->support.fixed.origin[2] - 5) < 1e-6;
+              auto* create_sketch =
+                  main_window->findChild<QObject*>("createPickedPlaneSketch");
+              const bool selected_without_create =
+                  (controller.document().part_definition()
+                       ? controller.document().part_definition()->features.size()
+                       : 0) == 2;
+              // Evidence for the visual selection step: the highlighted face
+              // must be visible before the user confirms it.
+              const QString selected_shot =
+                  QFileInfo(shot).absolutePath() + "/" +
+                  QFileInfo(shot).completeBaseName() + "_selected.png";
+              const auto selected_frame = main_window->grabWindow();
+              QImageWriter selected_probe(selected_shot, "png");
+              const bool selected_saved = !selected_frame.isNull() &&
+                                          selected_probe.write(selected_frame);
+              const bool confirmed =
+                  create_sketch &&
+                  QMetaObject::invokeMethod(create_sketch, "clicked");
+              QTimer::singleShot(700, &app,
+                                 [&, shot, set, entered, top_view, pick_mode,
+                                  frames, picked, tap,
+                                  selected_without_create, selected_saved,
+                                  confirmed] {
+                bool top_sketch = false;
+                if (const auto part_def =
+                        controller.document().part_definition()) {
+                  if (!part_def->features.empty()) {
+                    if (const auto* sketch =
+                            std::get_if<sketchcad::PartSketch>(
+                                &part_def->features.back().operation)) {
+                      top_sketch =
+                          sketch->support.is_fixed() &&
+                          std::abs(sketch->support.fixed.normal[2] - 1) < 1e-6 &&
+                          std::abs(sketch->support.fixed.origin[2] - 5) < 1e-6;
+                    }
                   }
                 }
-              }
-              const bool left_part = !main_window->property("partMode").toBool();
-              const auto frame = main_window->grabWindow();
-              QImageWriter probe(shot, "png");
-              const bool saved = !frame.isNull() && probe.write(frame);
-              const bool ok = set && entered && top_view && pick_mode && frames &&
-                              picked && top_sketch && left_part && saved;
-              std::fprintf(stderr,
-                           "face-pick smoke: set=%d enter=%d top=%d mode=%d "
-                           "frames=%d picked=%d top_sketch=%d left=%d saved=%d "
-                           "tap=(%.1f,%.1f)\n",
-                           set, entered, top_view, pick_mode, frames, picked,
-                           top_sketch, left_part, saved, tap.x(), tap.y());
-              app.exit(ok ? 0 : 10);
+                const bool left_part =
+                    !main_window->property("partMode").toBool();
+                const auto frame = main_window->grabWindow();
+                QImageWriter probe(shot, "png");
+                const bool saved = !frame.isNull() && probe.write(frame);
+                const bool ok =
+                    set && entered && top_view && pick_mode && frames &&
+                    picked && selected_without_create && selected_saved &&
+                    confirmed && top_sketch && left_part && saved;
+                std::fprintf(stderr,
+                             "face-pick smoke: set=%d enter=%d top=%d mode=%d "
+                             "frames=%d picked=%d no_auto=%d selected_saved=%d "
+                             "confirm=%d top_sketch=%d left=%d saved=%d "
+                             "tap=(%.1f,%.1f)\n",
+                             set, entered, top_view, pick_mode, frames, picked,
+                             selected_without_create, selected_saved, confirmed,
+                             top_sketch, left_part, saved, tap.x(), tap.y());
+                app.exit(ok ? 0 : 10);
+              });
             });
           });
         });

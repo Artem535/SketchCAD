@@ -104,6 +104,22 @@ std::optional<SketchFrame> fixed_plane_frame(const FixedPlane& plane) {
   return frame;
 }
 
+std::optional<SketchFrame> canonical_plane_frame(
+    const WorldPoint& origin, const WorldDirection& normal) {
+  if (!finite(origin) || !finite(normal)) return std::nullopt;
+  const double length = std::sqrt(normal[0] * normal[0] +
+                                  normal[1] * normal[1] +
+                                  normal[2] * normal[2]);
+  if (length < kAxisTolerance) return std::nullopt;
+  WorldDirection reference{1, 0, 0};
+  // A face normal along X uses Y; the sign keeps the frame identical to the
+  // semantic body faces (right: +Y, left: -Y).
+  if (std::abs(normal[0] / length) > 0.999) {
+    reference = {0, normal[0] >= 0 ? 1.0 : -1.0, 0};
+  }
+  return fixed_plane_frame(FixedPlane{origin, normal, reference});
+}
+
 std::optional<SketchFrame> body_frame(const std::array<double, 6>& bounds,
                                       BodyFace face) {
   if (!valid_bounds(bounds)) return std::nullopt;

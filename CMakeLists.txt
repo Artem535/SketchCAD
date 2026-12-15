@@ -46,9 +46,66 @@ endif()
 if(SKETCHCAD_BUILD_APP)
  find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 QuickTest Test Network)
  set(CMAKE_AUTOMOC ON)
+ find_package(Qt6Keychain CONFIG QUIET)
+ set(_sketchcad_fetched_qtkeychain OFF)
+ if(NOT TARGET Qt6Keychain::Qt6Keychain)
+  include(FetchContent)
+  set(BUILD_WITH_QT6 ON CACHE BOOL "Build QtKeychain with Qt6" FORCE)
+  set(BUILD_TEST_APPLICATION OFF CACHE BOOL "Build QtKeychain test app" FORCE)
+  set(BUILD_TRANSLATIONS OFF CACHE BOOL "Build QtKeychain translations" FORCE)
+  set(BUILD_QTQUICK_DEMO OFF CACHE BOOL "Build QtKeychain demo" FORCE)
+  set(_sketchcad_build_testing ${BUILD_TESTING})
+  set(_sketchcad_automoc ${CMAKE_AUTOMOC})
+  if(DEFINED BUILD_SHARED_LIBS)
+    set(_sketchcad_shared_defined ON)
+    set(_sketchcad_shared_saved ${BUILD_SHARED_LIBS})
+  else()
+    set(_sketchcad_shared_defined OFF)
+  endif()
+  set(BUILD_TESTING OFF CACHE BOOL "Disable fetched dependency tests" FORCE)
+  set(CMAKE_AUTOMOC OFF)
+  # QtKeychain's CMakeLists declares its own BUILD_SHARED_LIBS option; keep the
+  # fetched dependency static so it does not change this project's libraries.
+  set(BUILD_SHARED_LIBS OFF)
+  FetchContent_Declare(qtkeychain
+    GIT_REPOSITORY https://github.com/frankosterfeld/qtkeychain.git
+    GIT_TAG 0.16.0
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(qtkeychain)
+  set(_sketchcad_fetched_qtkeychain ON)
+  if(NOT _sketchcad_shared_defined)
+    unset(BUILD_SHARED_LIBS CACHE)
+    unset(BUILD_SHARED_LIBS)
+  elseif(_sketchcad_shared_saved)
+    set(BUILD_SHARED_LIBS ${_sketchcad_shared_saved})
+  endif()
+  set(CMAKE_AUTOMOC ${_sketchcad_automoc})
+  set(BUILD_TESTING ${_sketchcad_build_testing} CACHE BOOL "Build project tests" FORCE)
+ endif()
+ if(TARGET qt6keychain AND NOT TARGET Qt6Keychain::Qt6Keychain)
+  add_library(Qt6Keychain::Qt6Keychain ALIAS qt6keychain)
+ endif()
+ if(_sketchcad_fetched_qtkeychain AND TARGET qt6keychain)
+  # A project configured with -Werror must not make third-party warnings fatal.
+  if(MSVC)
+   target_compile_options(qt6keychain PRIVATE /WX-)
+  else()
+   target_compile_options(qt6keychain PRIVATE -Wno-error)
+  endif()
+ endif()
+ add_library(sketchcad_settings app/ai/ai_key.cpp app/ai/ai_key.h
+   app/ai/ai_settings.cpp app/ai/ai_settings.h
+   app/ai/keychain_secret_store.cpp app/ai/keychain_secret_store.h)
+ target_include_directories(sketchcad_settings PUBLIC app/ai)
+ target_link_libraries(sketchcad_settings PUBLIC Qt6::Core Qt6Keychain::Qt6Keychain)
+ add_executable(ai_settings_test tests/ai_settings_test.cpp)
+ target_link_libraries(ai_settings_test PRIVATE sketchcad_settings Qt6::Test)
+ add_test(NAME ai_settings_test COMMAND ai_settings_test)
+ set_tests_properties(ai_settings_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
-   app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml)
+   app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml
+  app/SettingsDialog.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
   app/sketch_controller.h)
@@ -77,8 +134,8 @@ if(SKETCHCAD_BUILD_APP)
   Qt6::Test)
  add_test(NAME sketch_controller_test COMMAND sketch_controller_test)
  qt_add_executable(sketchcad app/main.cpp)
- target_link_libraries(sketchcad PRIVATE sketchcad_controller Qt6::Quick
-  Qt6::QuickControls2)
+ target_link_libraries(sketchcad PRIVATE sketchcad_controller sketchcad_settings
+  Qt6::Quick Qt6::QuickControls2)
  qt_add_resources(sketchcad "qml" PREFIX "/" BASE app
    FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
  # Part mode: the OCCT pane loads only when the optional backend is linked in;
@@ -93,12 +150,12 @@ if(SKETCHCAD_BUILD_APP)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)
  if(TARGET sketchcad_part)
   add_library(sketchcad_ai app/ai/ai_controller.cpp app/ai/ai_controller.h
-    app/ai/ai_key.cpp app/ai/ai_key.h app/ai/reference_trace.cpp
+    app/ai/reference_trace.cpp
     app/ai/reference_trace.h app/ai/part_snapshot.cpp
     app/ai/part_snapshot.h)
   target_include_directories(sketchcad_ai PUBLIC app/ai)
   target_link_libraries(sketchcad_ai PUBLIC sketchcad_ai_http sketchcad_part
-    sketchcad_modeling Qt6::Gui)
+    sketchcad_modeling sketchcad_settings Qt6::Gui)
   target_link_libraries(sketchcad PRIVATE sketchcad_ai)
   add_executable(ai_controller_test tests/ai_controller_test.cpp)
   target_link_libraries(ai_controller_test PRIVATE sketchcad_ai Qt6::Test)

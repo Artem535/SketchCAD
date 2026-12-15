@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -47,8 +48,20 @@ struct ScriptNode {
   std::vector<ScriptNode> children;
 };
 
+// A scalar top-level assignment (`name = expression;`). Module/block/loop
+// locals, vectors and strings are not script parameters.
+struct ScriptParameter {
+  std::string name;
+  double value = 0;
+  std::string expression;
+  std::size_t begin = 0;  // byte range of the right-hand side in the source
+  std::size_t end = 0;
+  bool operator==(const ScriptParameter&) const = default;
+};
+
 struct ScriptProgram {
   std::vector<ScriptNode> roots;
+  std::vector<ScriptParameter> parameters;
 };
 
 inline constexpr std::size_t kScriptMaxBytes = 256 * 1024;
@@ -59,5 +72,12 @@ inline constexpr int kScriptMaxDepth = 32;
 inline constexpr std::size_t kScriptMaxLoopValues = 256;
 
 std::variant<ScriptProgram, ScriptFailure> parse_script(std::string_view code);
+
+// Replaces only the right-hand side of the named top-level scalar parameter.
+// Returns std::nullopt when the parameter is absent, the expression is unsafe
+// (semicolon/newline/braces) or the resulting script no longer parses.
+std::optional<std::string> rewrite_script_parameter(
+    std::string_view code, const std::string& name,
+    std::string_view expression);
 
 }  // namespace sketchcad

@@ -8,11 +8,14 @@
 #include <QTimer>
 #include <QVariantList>
 
+#include <memory>
+
 #include "sketchcad/model_builder.h"
 #include "sketchcad/part_definition.h"
 
 class PartController;
 class SketchController;
+class AiSettings;
 
 struct AiBuildResult {
   bool ok = false;
@@ -32,7 +35,8 @@ class AiWorker : public QObject {
   Q_INVOKABLE void run(const QString& goal, const QString& image_path,
                        quint64 generation,
                        const sketchcad::PartDefinition& context,
-                       const QString& conversation);
+                       const QString& conversation, const QString& base_url,
+                       const QString& model, const QString& api_key);
 
  signals:
   void finished(quint64 generation, AiBuildResult result);
@@ -55,7 +59,8 @@ class AiController : public QObject {
   Q_PROPERTY(QString streamingText READ streamingText NOTIFY changed)
 
  public:
-  explicit AiController(PartController& part, QObject* parent = nullptr);
+  explicit AiController(PartController& part, AiSettings* settings = nullptr,
+                        QObject* parent = nullptr);
   ~AiController() override;
 
   bool running() const { return running_; }
@@ -89,6 +94,8 @@ class AiController : public QObject {
   void preview(quint64 generation, AiBuildResult result);
 
   PartController& part_;
+  std::unique_ptr<AiSettings> owned_settings_;
+  AiSettings* settings_ = nullptr;
   QThread thread_;
   AiWorker* worker_ = nullptr;
   quint64 generation_ = 0;

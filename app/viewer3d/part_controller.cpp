@@ -180,8 +180,10 @@ void PartController::update_sketch_support_reference() {
     return std::array<double, 3>{
         x ? b[3] : b[0], y ? b[4] : b[1], z ? b[5] : b[2]};
   };
-  std::vector<sketchcad::Position> points;
-  QString label;
+  std::optional<sketchcad::SketchFrame> frame;
+  const TopoDS_Shape* shape = nullptr;
+  QString face;
+  std::vector<sketchcad::Position> fallback;
   if (sketch->support.is_body()) {
     const auto bounds = body_bounds(sketch->support.support);
     if (!bounds) {
@@ -193,7 +195,6 @@ void PartController::update_sketch_support_reference() {
     const double span_z = (*bounds)[5] - (*bounds)[2];
     double width = 0;
     double height = 0;
-    QString face;
     switch (sketch->support.face) {
       case sketchcad::BodyFace::kTop:
         width = span_x;
@@ -230,50 +231,108 @@ void PartController::update_sketch_support_reference() {
       controller_.clear_support_reference();
       return;
     }
-    points = {{-width / 2.0, -height / 2.0},
-              {width / 2.0, -height / 2.0},
-              {width / 2.0, height / 2.0},
-              {-width / 2.0, height / 2.0}};
-    label = tr("Опора: %1 · %2 × %3 мм")
-                .arg(face, format_mm(width), format_mm(height));
+    frame = sketchcad::body_frame(*bounds, sketch->support.face);
+    fallback = {{-width / 2.0, -height / 2.0},
+                {width / 2.0, -height / 2.0},
+                {width / 2.0, height / 2.0},
+                {-width / 2.0, height / 2.0}};
+    for (std::size_t index = 0;
+         index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+      if (body_feature_ids_[index] == sketch->support.support)
+        shape = &bodies_[index].shape;
   } else {
-    const auto frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+    frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+    face = tr("выбранная грань");
     const auto bounds = fallback_bounds();
-    if (!frame || !bounds) {
-      controller_.clear_support_reference();
-      return;
+    if (frame && bounds) {
+      double min_u = std::numeric_limits<double>::infinity();
+      double max_u = -std::numeric_limits<double>::infinity();
+      double min_v = std::numeric_limits<double>::infinity();
+      double max_v = -std::numeric_limits<double>::infinity();
+      for (int x = 0; x < 2; ++x)
+        for (int y = 0; y < 2; ++y)
+          for (int z = 0; z < 2; ++z) {
+            const auto corner = add_corner(*bounds, x, y, z);
+            const double dx = corner[0] - frame->origin[0];
+            const double dy = corner[1] - frame->origin[1];
+            const double dz = corner[2] - frame->origin[2];
+            const double u =
+                dx * frame->u[0] + dy * frame->u[1] + dz * frame->u[2];
+            const double v =
+                dx * frame->v[0] + dy * frame->v[1] + dz * frame->v[2];
+            min_u = std::min(min_u, u);
+            max_u = std::max(max_u, u);
+            min_v = std::min(min_v, v);
+            max_v = std::max(max_v, v);
+          }
+      if (max_u > min_u && max_v > min_v)
+        fallback = {{min_u, min_v},
+                    {max_u, min_v},
+                    {max_u, max_v},
+                    {min_u, max_v}};
     }
-    double min_u = std::numeric_limits<double>::infinity();
-    double max_u = -std::numeric_limits<double>::infinity();
-    double min_v = std::numeric_limits<double>::infinity();
-    double max_v = -std::numeric_limits<double>::infinity();
-    for (int x = 0; x < 2; ++x) {
-      for (int y = 0; y < 2; ++y) {
-        for (int z = 0; z < 2; ++z) {
-          const auto corner = add_corner(*bounds, x, y, z);
-          const double dx = corner[0] - frame->origin[0];
-          const double dy = corner[1] - frame->origin[1];
-          const double dz = corner[2] - frame->origin[2];
-          const double u = dx * frame->u[0] + dy * frame->u[1] +
-                           dz * frame->u[2];
-          const double v = dx * frame->v[0] + dy * frame->v[1] +
-                           dz * frame->v[2];
-          min_u = std::min(min_u, u);
-          max_u = std::max(max_u, u);
-          min_v = std::min(min_v, v);
-          max_v = std::max(max_v, v);
-        }
-      }
-    }
-    if (!(max_u > min_u) || !(max_v > min_v)) {
-      controller_.clear_support_reference();
-      return;
-    }
-    points = {{min_u, min_v}, {max_u, min_v}, {max_u, max_v}, {min_u, max_v}};
-    label = tr("Опора: выбранная грань · %1 × %2 мм")
-                .arg(format_mm(max_u - min_u), format_mm(max_v - min_v));
   }
-  controller_.set_support_reference(points, label);
+  if (committed_ && !shape) shape = &committed_->shape;
+  if (frame && shape && !shape->IsNull()) {
+    const auto loops = sketchcad::face_reference_contours(*shape, *frame);
+    if (!loops.empty()) {
+      double min_u = std::numeric_limits<double>::infinity();
+      double max_u = -std::numeric_limits<double>::infinity();
+      double min_v = std::numeric_limits<double>::infinity();
+      double max_v = -std::numeric_limits<double>::infinity();
+      for (const auto& loop : loops)
+        for (const auto& point : loop) {
+          min_u = std::min(min_u, point.x);
+          max_u = std::max(max_u, point.x);
+          min_v = std::min(min_v, point.y);
+          max_v = std::max(max_v, point.y);
+        }
+      // Count contours nested inside another contour: those are the hole wires
+      // of the selected face.
+      int holes = 0;
+      for (std::size_t index = 0; index < loops.size(); ++index) {
+        if (loops[index].empty()) continue;
+        const auto& point = loops[index].front();
+        bool inside = false;
+        for (std::size_t other = 0; other < loops.size() && !inside; ++other) {
+          if (other == index || loops[other].size() < 3) continue;
+          bool hit = false;
+          const auto& polygon = loops[other];
+          for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size();
+               j = i++) {
+            const auto& a = polygon[i];
+            const auto& b = polygon[j];
+            if (((a.y > point.y) != (b.y > point.y)) &&
+                (point.x < (b.x - a.x) * (point.y - a.y) /
+                                   (b.y - a.y) +
+                               a.x))
+              hit = !hit;
+          }
+          inside = hit;
+        }
+        if (inside) ++holes;
+      }
+      QString label = tr("Опора: %1 · %2 × %3 мм")
+                          .arg(face, format_mm(max_u - min_u),
+                               format_mm(max_v - min_v));
+      if (holes > 0) label += tr(" · отверстий: %1").arg(holes);
+      controller_.set_support_reference(loops, label);
+      return;
+    }
+  }
+  if (fallback.empty()) {
+    controller_.clear_support_reference();
+    return;
+  }
+  double width = 0;
+  double height = 0;
+  for (const auto& point : fallback) {
+    width = std::max(width, point.x - fallback.front().x);
+    height = std::max(height, point.y - fallback.front().y);
+  }
+  const QString label = tr("Опора: %1 · %2 × %3 мм")
+                            .arg(face, format_mm(width), format_mm(height));
+  controller_.set_support_reference(fallback, label);
 }
 
 void PartController::refresh() {
@@ -1058,10 +1117,32 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
 }
 
 QString PartController::render_drawing_sheet(int width, int height) const {
-  if (!committed_) return {};
+  if (!committed_) {
+    drawing_auto_dimensions_.clear();
+    drawing_auto_revision_ = -1;
+    return {};
+  }
+  std::vector<sketchcad::DrawingAutoDimension> auto_dimensions;
   const auto url =
-      sketchcad::render_part_drawing_data_url(definition(), width, height);
-  return url ? QString::fromStdString(*url) : QString();
+      sketchcad::render_part_drawing_data_url(definition(), width, height,
+                                              &auto_dimensions);
+  if (!url) return {};
+  drawing_auto_dimensions_.clear();
+  for (const auto& dimension : auto_dimensions) {
+    const QString view = QString::fromStdString(dimension.view);
+    QString detail = QStringLiteral("view=%1").arg(view);
+    if (dimension.count > 1)
+      detail = QStringLiteral("count=%1; ").arg(dimension.count) + detail;
+    drawing_auto_dimensions_.push_back(
+        QVariantMap{{"kind", QString::fromStdString(dimension.kind)},
+                    {"label", QString::fromStdString(dimension.label)},
+                    {"value", dimension.value},
+                    {"unit", QStringLiteral("mm")},
+                    {"feature", QStringLiteral("geometry")},
+                    {"detail", detail}});
+  }
+  drawing_auto_revision_ = static_cast<qint64>(document_.revision());
+  return QString::fromStdString(*url);
 }
 
 QVariantList PartController::drawing_dimensions() const {
@@ -1078,6 +1159,27 @@ QVariantList PartController::drawing_dimensions() const {
         {"feature", QString::fromStdString(dimension.feature)},
         {"detail", QString::fromStdString(dimension.detail)}});
   }
+  if (drawing_auto_revision_ != static_cast<qint64>(document_.revision())) {
+    // The sheet was not rendered in this revision (for example a test asks
+    // for the list directly): extract the same dimensions without an image.
+    drawing_auto_dimensions_.clear();
+    for (const auto& dimension :
+         sketchcad::collect_part_auto_dimensions(definition())) {
+      const QString view = QString::fromStdString(dimension.view);
+      QString detail = QStringLiteral("view=%1").arg(view);
+      if (dimension.count > 1)
+        detail = QStringLiteral("count=%1; ").arg(dimension.count) + detail;
+      drawing_auto_dimensions_.push_back(
+          QVariantMap{{"kind", QString::fromStdString(dimension.kind)},
+                      {"label", QString::fromStdString(dimension.label)},
+                      {"value", dimension.value},
+                      {"unit", QStringLiteral("mm")},
+                      {"feature", QStringLiteral("geometry")},
+                      {"detail", detail}});
+    }
+    drawing_auto_revision_ = static_cast<qint64>(document_.revision());
+  }
+  for (const auto& row : drawing_auto_dimensions_) rows.push_back(row);
   return rows;
 }
 

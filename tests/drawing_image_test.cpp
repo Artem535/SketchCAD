@@ -5,6 +5,9 @@
 
 #include "sketchcad/model_builder.h"
 
+#include <algorithm>
+#include <string>
+
 namespace {
 
 sketchcad::ModelSession air_part() {
@@ -140,9 +143,73 @@ class DrawingImageTest : public QObject {
                  note.find("count=15") != std::string::npos;
         });
     QVERIFY(has_rhombus_note);
-    QCOMPARE(drawing->view_dimensions.size(), std::size_t(2));
+    // The rhombus dimensions stay first; the sheet now adds B-Rep feature
+    // dimensions after them.
+    QVERIFY(drawing->view_dimensions.size() >= 2);
     QCOMPARE(drawing->view_dimensions[0], std::string("6"));
     QCOMPARE(drawing->view_dimensions[1], std::string("6"));
+  }
+
+  void dimensions_stepped_geometry_and_holes() {
+    // The script is a deliberately method-independent part: a base plate, a
+    // boss and a through hole. The drawing must derive dimensions from the
+    // final B-Rep, not from feature metadata alone.
+    sketchcad::PartDefinition part{{{1, sketchcad::PartScriptBody{
+        "difference() {\n"
+        "  union() {\n"
+        "    cube([80, 60, 10]);\n"
+        "    translate([30, 20, 10]) cube([20, 20, 20]);\n"
+        "  }\n"
+        "  translate([40, 30, -1]) cylinder(h = 12, d = 10);\n"
+        "}\n",
+        0}}}};
+    const auto drawing = sketchcad::render_part_drawing(part, 1200, 850);
+    QVERIFY(drawing);
+    QVERIFY(drawing->image.save(QCoreApplication::applicationDirPath() +
+                                "/drawing_stepped_test.png"));
+    const auto has = [&](const std::string& token) {
+      return std::find(drawing->view_dimensions.begin(),
+                       drawing->view_dimensions.end(),
+                       token) != drawing->view_dimensions.end();
+    };
+    QVERIFY2(has("Ø10"),
+             qPrintable(QStringLiteral("view_dimensions=%1")
+                            .arg(QString::fromStdString(
+                                [&] {
+                                  std::string all;
+                                  for (const auto& item :
+                                       drawing->view_dimensions) {
+                                    if (!all.empty()) all += ",";
+                                    all += item;
+                                  }
+                                  return all;
+                                }()))));
+    QVERIFY(has("20"));
+    QVERIFY(has("30"));
+    QVERIFY(has("10"));
+  }
+
+  void dimensions_hole_centre_positions_inside_overall_bounds() {
+    sketchcad::PartDefinition part{{{1, sketchcad::PartScriptBody{
+        "difference() { cube([80, 60, 20]); "
+        "translate([10, 15, -1]) cylinder(h = 22, d = 6); }",
+        0}}}};
+    const auto drawing = sketchcad::render_part_drawing(part, 1200, 850);
+    QVERIFY(drawing);
+    QVERIFY(drawing->image.save(QCoreApplication::applicationDirPath() +
+                                "/drawing_hole_centre_test.png"));
+    const auto has = [&](const std::string& token) {
+      return std::find(drawing->view_dimensions.begin(),
+                       drawing->view_dimensions.end(),
+                       token) != drawing->view_dimensions.end();
+    };
+    // The two-plane overall chain is not duplicated; inserting the hole centre
+    // creates 10 + 70 on X and 15 + 45 on Y.
+    QVERIFY(has("10"));
+    QVERIFY(has("70"));
+    QVERIFY(has("15"));
+    QVERIFY(has("45"));
+    QVERIFY(has("Ø6"));
   }
 
   void returns_a_png_data_url() {

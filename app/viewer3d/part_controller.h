@@ -310,4 +310,8 @@ class PartController : public QObject {
   bool assembly_async_enabled_ = true;
   std::uint64_t assembly_generation_ = 0;
   std::uint64_t assembly_load_revision_ = 0;
+  // Cached geometry-derived drawing dimensions from the last sheet render.
+  mutable QVariantList drawing_auto_dimensions_;
+  mutable qint64 drawing_auto_revision_ = -1;
+
 };

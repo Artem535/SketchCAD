@@ -3,6 +3,8 @@
 Tracked by https://github.com/Artem535/SketchCAD/issues/110[#110].
 Связано с xref:part-parameters.adoc[], xref:part-primitives.adoc[] и
 xref:ai-layer-plan.adoc[].
+Верхнеуровневые скалярные переменные и их правка в диалоге —
+xref:script-parameters-ui.adoc[].
 
 == Назначение
 

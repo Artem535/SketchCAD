@@ -39,6 +39,8 @@ struct Token {
   double number = 0;
   std::string text;
   int line = 1;
+  std::size_t begin = 0;
+  std::size_t end = 0;
 };
 
 struct LexFailure {
@@ -83,6 +85,7 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
       continue;
     }
     if (token == '"') {
+      const std::size_t begin = position;
       ++position;
       std::string text;
       while (position < code.size() && code[position] != '"') {
@@ -102,7 +105,7 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
       if (position >= code.size())
         return failure("unterminated string");
       ++position;
-      tokens.push_back({TokenKind::kString, 0, std::move(text), line});
+      tokens.push_back({TokenKind::kString, 0, std::move(text), line, begin, position});
       continue;
     }
     if (token == '/' && position + 1 < code.size() &&
@@ -153,7 +156,7 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
       value = std::strtod(text.c_str(), &end);
       if (end != text.c_str() + text.size() || !std::isfinite(value))
         return failure("invalid number '" + text + "'");
-      tokens.push_back({TokenKind::kNumber, value, {}, line});
+      tokens.push_back({TokenKind::kNumber, value, {}, line, begin, position});
       continue;
     }
     if (identifier_start(token) || token == '$') {
@@ -168,7 +171,7 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
         ++position;
       tokens.push_back({TokenKind::kIdentifier, 0,
                         std::string(code.substr(begin, position - begin)),
-                        line});
+                        line, begin, position});
       continue;
     }
     TokenKind kind = TokenKind::kEnd;
@@ -189,10 +192,10 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
       default:
         return failure(std::string("unexpected character '") + token + "'");
     }
-    tokens.push_back({kind, 0, {}, line});
+    tokens.push_back({kind, 0, {}, line, position, position + 1});
     ++position;
   }
-  tokens.push_back({TokenKind::kEnd, 0, {}, line});
+  tokens.push_back({TokenKind::kEnd, 0, {}, line, code.size(), code.size()});
   return tokens;
 }
 
@@ -205,12 +208,15 @@ struct Argument {
 
 class Parser {
  public:
-  explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
+  Parser(std::vector<Token> tokens, std::string_view source)
+      : tokens_(std::move(tokens)), source_(source) {}
 
   std::variant<ScriptProgram, ScriptFailure> run() {
     ScriptProgram program;
     Environment environment;
-    if (!statements(environment, program.roots, 0, false)) return failure();
+    if (!statements(environment, program.roots, 0, false, true))
+      return failure();
+    program.parameters = parameters_;
     return program;
   }
 
@@ -254,20 +260,20 @@ class Parser {
   }
 
   bool statements(Environment& environment, std::vector<ScriptNode>& out,
-                  int depth, bool stop_at_brace) {
+                  int depth, bool stop_at_brace, bool top_level = false) {
     while (!failed() && !at(TokenKind::kEnd) &&
            !(stop_at_brace && at(TokenKind::kRBrace))) {
       if (at(TokenKind::kSemicolon)) {
         ++position_;
         continue;
       }
-      if (!statement(environment, out, depth)) return false;
+      if (!statement(environment, out, depth, top_level)) return false;
     }
     return !failed();
   }
 
   bool statement(Environment& environment, std::vector<ScriptNode>& out,
-                 int depth) {
+                 int depth, bool top_level = false) {
     const Token& token = peek();
     if (token.kind == TokenKind::kSemicolon) {
       ++position_;
@@ -286,7 +292,8 @@ class Parser {
     if (token.kind == TokenKind::kIdentifier) {
       if (token.text == "module") return module_declaration();
       if (token.text == "for") return for_loop(environment, out, depth);
-      if (peek(1).kind == TokenKind::kAssign) return assignment(environment);
+      if (peek(1).kind == TokenKind::kAssign)
+        return assignment(environment, top_level);
       if (peek(1).kind == TokenKind::kLParen)
         return call(environment, out, depth);
       return fail("unexpected identifier '" + token.text + "'");
@@ -385,12 +392,33 @@ class Parser {
     return true;
   }
 
-  bool assignment(Environment& environment) {
+  bool assignment(Environment& environment, bool record = false) {
     const std::string name = peek().text;
     position_ += 2;
+    const std::size_t first = position_;
     Value value;
     if (!parse_value(environment, value)) return false;
     if (!at(TokenKind::kSemicolon)) return fail("expected ';'");
+    if (record && std::holds_alternative<double>(value)) {
+      const Token& first_token = tokens_[first];
+      const Token& last_token = tokens_[position_ - 1];
+      ScriptParameter parameter;
+      parameter.name = name;
+      parameter.value = std::get<double>(value);
+      parameter.expression = std::string(
+          source_.substr(first_token.begin,
+                         last_token.end - first_token.begin));
+      parameter.begin = first_token.begin;
+      parameter.end = last_token.end;
+      bool replaced = false;
+      for (auto& existing : parameters_) {
+        if (existing.name != name) continue;
+        existing = parameter;
+        replaced = true;
+        break;
+      }
+      if (!replaced) parameters_.push_back(std::move(parameter));
+    }
     ++position_;
     environment[name] = std::move(value);
     return true;
@@ -737,6 +765,8 @@ class Parser {
   std::size_t position_ = 0;
   std::size_t nodes_ = 0;
   std::map<std::string, Module> modules_;
+  std::vector<ScriptParameter> parameters_;
+  std::string_view source_;
   std::optional<ScriptFailure> failure_;
 };
 
@@ -746,7 +776,30 @@ std::variant<ScriptProgram, ScriptFailure> parse_script(std::string_view code) {
   auto tokens = lex(code);
   if (auto* failure = std::get_if<LexFailure>(&tokens))
     return ScriptFailure{failure->line, failure->message};
-  return Parser(std::get<std::vector<Token>>(std::move(tokens))).run();
+  return Parser(std::get<std::vector<Token>>(std::move(tokens)), code).run();
+}
+
+std::optional<std::string> rewrite_script_parameter(
+    std::string_view code, const std::string& name,
+    std::string_view expression) {
+  if (expression.empty() || expression.find_first_of(";{}\n\r") !=
+                                std::string_view::npos)
+    return std::nullopt;
+  const auto parsed = parse_script(code);
+  if (!std::holds_alternative<ScriptProgram>(parsed)) return std::nullopt;
+  const auto& program = std::get<ScriptProgram>(parsed);
+  for (const auto& parameter : program.parameters) {
+    if (parameter.name != name) continue;
+    std::string rewritten;
+    rewritten.reserve(code.size() + expression.size());
+    rewritten.append(code.substr(0, parameter.begin));
+    rewritten.append(expression);
+    rewritten.append(code.substr(parameter.end));
+    if (!std::holds_alternative<ScriptProgram>(parse_script(rewritten)))
+      return std::nullopt;
+    return rewritten;
+  }
+  return std::nullopt;
 }
 
 }  // namespace sketchcad

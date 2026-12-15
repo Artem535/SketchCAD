@@ -59,6 +59,14 @@ struct PartBuild {
 using PartBuildResult = std::variant<PartBuild, PartFailure>;
 PartBuildResult rebuild_part(const PartDefinition& definition);
 
+// Projected planar-face contours of `shape` coplanar with `frame` and facing
+// the same outward normal. Outer boundaries and inner hole wires are all
+// returned as closed polylines in the sketch's local millimetres; callers use
+// odd-even fill so holes stay empty.
+std::vector<std::vector<Position>> face_reference_contours(
+    const TopoDS_Shape& shape, const SketchFrame& frame,
+    double tolerance = 1e-4);
+
 // Normalized endpoints identify an axis-aligned straight edge relative to its
 // parent solid (EdgeReference in part_definition.h). Resolution must reject
 // absent or ambiguous matches.

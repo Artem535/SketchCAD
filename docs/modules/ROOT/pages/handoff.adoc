@@ -17,6 +17,61 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
+== Срез 16 декабря 2026: отклик пользователя (#186–#191)
+
+Ветка `feat/user-feedback-six-improvements` от `main` (HEAD `5eb906c`).
+Реализованы шесть задач по отклику пользователя; каждый пункт имеет
+отдельную Antora-спецификацию и GitHub issue:
+
+* #186, xref:drawing-full-dimensions.adoc[] — автоматический чертёж
+  извлекает из B-Rep не только общие X/Y/Z, но и цепочки координат
+  плоских граней/осей цилиндров (уступы, толщины, положение центров),
+  а также сгруппированные выноски `n×Ø`/`n×R`. Извлечённые размеры
+  входят в `PartDrawing.auto_dimensions` и правую панель.
+* #187, xref:face-pick-visual-orientation.adoc[] — выбор грани в 3D стал
+  двухшаговым: подсветка + карточка «Создать эскиз на грани»/«Отмена
+  выбора», без автоматического создания фичи. Кадр строится канонически
+  от центра габарита грани и совпадает с `body_frame`; опора эскиза
+  показывает фактические контуры всех копланарных граней, включая
+  отверстия (несколько петель, `OddEvenFill`).
+* #188, xref:script-parameters-ui.adoc[] — верхнеуровневые скалярные
+  присваивания скрипта стали параметрами: парсер хранит их имена,
+  значения и байтовые диапазоны RHS, `ScriptController` отдаёт
+  `parameters`/`code`/`set_parameter`, а диалог — панель «Параметры».
+  Правка переписывает только RHS, пересобирает модель и при ошибке
+  сохраняет прежний код/модель.
+* #189, xref:icon-set.adoc[] — 27 самодельных SVG заменены официальными
+  Lucide (ISC), добавлены `mirror`, `settings`, `key`; лицензия и
+  соответствие имён — в `app/icons/README.md` и
+  `app/icons/LICENSE-lucide.txt`.
+* #190, xref:ai-settings-ui.adoc[] и #191,
+  xref:secure-key-storage.adoc[] — экран настроек AI (`baseUrl`, модель,
+  парольный ключ) в шапке; несекретные значения хранятся в QSettings,
+  ключ — только через Qt Keychain (`Qt6Keychain`, сервис `SketchCAD`,
+  `ai-api-key`, без plaintext fallback). AI-запрос использует сохранённые
+  URL/модель/ключ. CMake находит `Qt6Keychain` или получает 0.16.0 через
+  `FetchContent`; для Linux-fallback CI ставит `libsecret-1-dev`.
+
+Проверки: Release CTest **699/699** (`build/issue186-191-release-ctest.log`),
+core-only **542/542** (`build/issue186-191-core-ctest.log`), 2D Qt-сборка
+**550/550** (`build/issue186-191-qt2d-ctest.log`), Werror-сборка чистая
+(`build/issue186-191-werror-build.log`), `git diff --check` чист.
+Real-GL `--face-pick-smoke` под Xvfb прошёл:
+`picked=1 no_auto=1 selected_saved=1 confirm=1 top_sketch=1 left=1`.
+Скриншоты: `build/issue187-face-selected.png`,
+`build/issue187-face-sketch.png`, `build/issue189-app-icons.png`; QML-тесты
+сохраняют `settings_dialog.png`, `script_parameters.png`,
+`picked_plane.png` рядом с бинарником.
+
+Ограничения среза: чертёж не ставит допуски и осевое положение цилиндров,
+не размеряет наклонные грани/неосевые цилиндры; параметры скрипта
+редактируются только в одноразовом диалоге (не в дереве импортированной
+детали) и только для верхнеуровневых скаляров; выбор грани работает для
+плоских граней и не имеет stable topological naming; keychain-операции
+ждут асинхронный job во вложенном event loop; Android/тач не проверялись.
+Ранее существовавшее несвязанное изменение `app/ai/part_snapshot.cpp` не
+входит в этот срез.
+
 == Срез 15 декабря 2026: Galaxy как набор моделей (#174–#178)
 
 Актуальный срез; хроника ниже сохранена как история. Galaxy-пара собрана из

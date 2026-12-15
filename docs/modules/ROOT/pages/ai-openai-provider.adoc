@@ -22,8 +22,11 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/83[#83].
 * Конфигурация: `api_key`, `model`, `base_url`. Значения по умолчанию для
   модели и URL не навязываются классом; CLI подставляет DeepSeek только если
   пользователь не задал их явно.
-* Ключ: `AI_API_KEY`, `OPENAI_API_KEY` или `DEEPSEEK_API_KEY`; либо первая
-  строка `~/.config/sketchcad/ai.key`, `openai.key` или `deepseek.key`. Ключ не
+* Ключ: в desktop-приложении его можно ввести в
+  xref:ai-settings-ui.adoc[настройках AI], где он хранится через Qt Keychain
+  (xref:secure-key-storage.adoc[]). Запасной путь — `AI_API_KEY`,
+  `OPENAI_API_KEY` или `DEEPSEEK_API_KEY`; либо первая строка
+  `~/.config/sketchcad/ai.key`, `openai.key` или `deepseek.key`. Ключ не
   входит в проект, JSON, recovery, логи и сообщения об ошибках.
 * Заголовки: `Authorization: Bearer <key>`, `Content-Type: application/json`,
   `Accept: application/json`.
@@ -57,8 +60,10 @@ Tracked by https://github.com/Artem535/SketchCAD/issues/83[#83].
 
 == Ограничения
 
-* Нет UI, стриминга, выбора модели в интерфейсе и хранения ключа в keychain;
-  ключ — env или локальный файл.
+* CLI по-прежнему берёт ключ из env/файла; системное хранилище и выбор модели
+  доступны в desktop-настройках (xref:ai-settings-ui.adoc[]).
+* Ключ в системном хранилище зависит от доступного бэкенда ОС; при его
+  отсутствии UI сообщает ошибку и не пишет секрет в файл.
 * Нет автоматического повтора HTTP-ошибок; цикл ремонта относится к tool calls.
 * Реальный smoke зависит от сети, баланса и доступности провайдера; в CI только
   fake transport.
