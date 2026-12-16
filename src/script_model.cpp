@@ -727,6 +727,32 @@ class Parser {
       node.children = std::move(child);
       return append(out, std::move(node));
     }
+    if (name == "mirror") {
+      ScriptVector normal;
+      bool have_normal = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (!argument.name.empty())
+          return fail_at(line, "unknown mirror argument '" + argument.name +
+                                   "'");
+        if (have_normal) return fail_at(line, "mirror needs one normal");
+        if (!as_vector(argument.value, normal))
+          return fail_at(line, "mirror needs [x, y, z]");
+        have_normal = true;
+      }
+      if (!have_normal) return fail_at(line, "mirror needs [x, y, z]");
+      if (!std::isfinite(normal.x) || !std::isfinite(normal.y) ||
+          !std::isfinite(normal.z))
+        return fail_at(line, "mirror normal must be finite");
+      if (normal.x * normal.x + normal.y * normal.y + normal.z * normal.z <= 0)
+        return fail_at(line, "mirror normal must be non-zero");
+      if (child.empty()) return fail_at(line, "mirror needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kMirror;
+      node.normal = normal;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
     if (name == "rotate") {
       if (arguments.size() != 1)
         return fail_at(line, "rotate needs [x, y, z]");

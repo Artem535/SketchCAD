@@ -358,5 +358,32 @@ TEST(ScriptModel, RejectsInvalidEdgeToolArguments) {
       parse_script("fillet(radius=1, distance=2) cube([20,20,20]);")));
 }
 
+TEST(ScriptModel, ParsesMirror) {
+  const auto parsed = parse_script(R"(
+mirror([1, 0, 0]) translate([20, 0, 0]) cube([10, 10, 10]);
+mirror([0, 1]) cube([5, 5, 5]);
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& roots = std::get<ScriptProgram>(parsed).roots;
+  ASSERT_EQ(roots.size(), std::size_t(2));
+  EXPECT_EQ(roots[0].kind, ScriptNode::Kind::kMirror);
+  EXPECT_EQ(roots[0].normal, (ScriptVector{1, 0, 0}));
+  ASSERT_EQ(roots[0].children.size(), std::size_t(1));
+  EXPECT_EQ(roots[0].children[0].kind, ScriptNode::Kind::kTranslate);
+  EXPECT_EQ(roots[1].kind, ScriptNode::Kind::kMirror);
+  EXPECT_EQ(roots[1].normal, (ScriptVector{0, 1, 0}));
+}
+
+TEST(ScriptModel, RejectsInvalidMirrorArguments) {
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("mirror([0,0,0]) cube([10,10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("mirror(1) cube([10,10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("mirror([1,0,0]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("mirror([1,0,0], foo=2) cube([10,10,10]);")));
+}
+
 }  // namespace
 }  // namespace sketchcad

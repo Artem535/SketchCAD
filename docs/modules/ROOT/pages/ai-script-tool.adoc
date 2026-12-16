@@ -84,8 +84,8 @@ AI-агент умеет собирать деталь типизированн�
   раскладку.
 * Нет произвольного OpenSCAD (`hull`, `minkowski`, `twist`/`scale`,
   `include`, файловый/сетевой доступ). 2D-профили (`polygon`, `square`,
-  `circle`), 2D-`union`/`difference`, `linear_extrude`, `rotate_extrude` и
-  расширения `chamfer`/`fillet` доступны через
+  `circle`), 2D-`union`/`difference`, `linear_extrude`, `rotate_extrude`,
+  расширения `chamfer`/`fillet` и `mirror` доступны через
   `script_import`/`script_revise`.
 * AI не проверяет эстетику кода; геометрия валидируется ядром.
 * Android не проверялся.

@@ -35,6 +35,7 @@ struct ScriptNode {
     kRotateExtrude,
     kChamfer,
     kFillet,
+    kMirror,
     kTranslate,
     kRotate,
     kDifference,
@@ -57,6 +58,8 @@ struct ScriptNode {
   std::vector<ScriptVector> points;
   // kTranslate.
   ScriptVector offset;
+  // kMirror: plane normal through the origin; must be non-zero.
+  ScriptVector normal;
   // kRotate: intrinsic XYZ degrees, applied around the origin.
   ScriptVector angles;
   std::vector<ScriptNode> children;

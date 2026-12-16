@@ -480,5 +480,39 @@ TEST(ScriptBuild, RejectsBadEdgeToolChildren) {
   EXPECT_TRUE(rejected("fillet(100) cube([20,20,20]);"));
 }
 
+TEST(ScriptBuild, MirrorsCubesAndComposesWithTransforms) {
+  const auto mirrored = build(R"(
+mirror([1,0,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(mirrored.volume, 1000.0, 1e-6);
+  EXPECT_NEAR(mirrored.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(mirrored.bounds[3], -20.0, 1e-6);
+  const auto two_d = build(R"(
+mirror([1,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(two_d.bounds[0], -30.0, 1e-6);
+  const auto grouped = build(R"(
+mirror([1,0,0]) {
+  cube([10,10,10]);
+  translate([20,0,0]) cube([10,10,10]);
+}
+)");
+  EXPECT_NEAR(grouped.volume, 2000.0, 1e-6);
+  EXPECT_NEAR(grouped.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(grouped.bounds[3], 0.0, 1e-6);
+  const auto composed = build(R"(
+translate([100,0,0]) mirror([1,0,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(composed.bounds[0], 70.0, 1e-6);
+  EXPECT_NEAR(composed.bounds[3], 80.0, 1e-6);
+}
+
+TEST(ScriptBuild, RejectsInvalidMirrorGeometry) {
+  EXPECT_TRUE(rejected("mirror([0,0,0]) cube([10,10,10]);"));
+  EXPECT_TRUE(rejected("mirror([1,0,0]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) mirror([1,0,0]) square([10,10]);"));
+}
+
 }  // namespace
 }  // namespace sketchcad

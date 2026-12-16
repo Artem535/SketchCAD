@@ -467,6 +467,30 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
       if (!operation.IsDone()) return failure("fillet failed for this geometry");
       return TopoDS_Shape(operation.Shape());
     }
+    case ScriptNode::Kind::kMirror: {
+      if (node.children.empty()) return failure("mirror needs a child");
+      const double length_squared = node.normal.x * node.normal.x +
+                                    node.normal.y * node.normal.y +
+                                    node.normal.z * node.normal.z;
+      if (!(length_squared > 0))
+        return failure("mirror normal must be non-zero");
+      std::vector<TopoDS_Shape> children;
+      for (const auto& child : node.children) {
+        auto shape = evaluate(child, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        children.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(children);
+      if (!fused) return failure("mirror could not combine its children");
+      gp_Trsf transform;
+      transform.SetMirror(gp_Ax2(
+          gp_Pnt(0, 0, 0),
+          gp_Dir(node.normal.x, node.normal.y, node.normal.z)));
+      BRepBuilderAPI_Transform moved(*fused, transform, true);
+      if (!moved.IsDone() || moved.Shape().IsNull())
+        return failure("mirror failed");
+      return TopoDS_Shape(moved.Shape());
+    }
     case ScriptNode::Kind::kTranslate: {
       if (node.children.empty()) return failure("translate has no child");
       std::vector<TopoDS_Shape> children;

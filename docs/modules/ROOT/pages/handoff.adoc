@@ -161,10 +161,14 @@ xref:script-profiles.adoc[], xref:script-revolve.adoc[],
 xref:solid-edge-chamfer.adoc[], xref:script-edge-tools.adoc[],
 issues #195–#198. Затем начато направление параметрики/удобства: поле
 «Смещение плоскости, мм» после выбора грани, fixed-опора со сдвигом начала и
-QML/C++-тесты: xref:offset-plane-sketch.adoc[], issue #199. Остаются
-3D-оболочка/отверстие/массивы/зеркала в Part-режиме и скрипте; из
-параметрики — именованные и средние плоскости, stable topological naming и
-развитие дерева операций.
+QML/C++-тесты: xref:offset-plane-sketch.adoc[], issue #199. В скрипт/AI
+добавлен `mirror([x,y,z])` для 3D-результата:
+xref:script-mirror.adoc[], issue #200 (массивы остаются через `for`).
+Тесты: `script_model_test` — 21/21, `script_build_test` — 30/30; полный
+прогон: Release **724/724**, core **554/554**, 2D Qt **562/562**,
+Werror-сборка чистая, Antora зелёная. Остаются 3D-оболочка/отверстие и
+Part-уровневые массивы/зеркала; из параметрики — именованные и средние
+плоскости, stable topological naming и развитие дерева операций.
 
 == Срез 15 декабря 2026: Galaxy как набор моделей (#174–#178)
 
