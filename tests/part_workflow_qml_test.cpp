@@ -1633,6 +1633,9 @@ class PartWorkflowQmlTest : public QObject {
     auto* key = window->findChild<QObject*>("settingsApiKey");
     auto* save = window->findChild<QObject*>("settingsSave");
     QVERIFY(base_url && model && key && save);
+    auto* operation_status = window->findChild<QObject*>("settingsStatus");
+    QVERIFY(operation_status);
+    QVERIFY(operation_status->property("text").toString().isEmpty());
     base_url->setProperty("text", "https://gateway.example/v1");
     model->setProperty("text", "model-x");
     key->setProperty("text", "sk-qml-secret");
@@ -1649,6 +1652,10 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(status);
     QTRY_VERIFY(status->property("text").toString().contains(
         QStringLiteral("сохранён")));
+    QCOMPARE(operation_status->property("text").toString(),
+             QStringLiteral("Адрес и модель сохранены."));
+    QVERIFY(status->property("text").toString() !=
+            operation_status->property("text").toString());
     QVERIFY(window->grabWindow().save(
         QCoreApplication::applicationDirPath() + "/settings_dialog.png"));
     auto* remove = window->findChild<QObject*>("settingsRemoveKey");

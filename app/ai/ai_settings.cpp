@@ -81,8 +81,6 @@ void AiSettings::load() {
       error_ = store_error;
     }
   }
-  status_ = has_key_ ? tr("Ключ сохранён в системном хранилище.")
-                     : tr("Ключ не сохранён.");
 }
 
 bool AiSettings::persist_non_secret() {
@@ -143,11 +141,9 @@ bool AiSettings::save(const QString& base_url, const QString& model,
     api_key_ = clean_key;
     has_key_ = true;
     keychain_available_ = true;
-    status_ = tr("Настройки сохранены; ключ — в системном хранилище.");
+    status_ = tr("Адрес и модель сохранены.");
   } else {
-    status_ = has_key_
-                  ? tr("Адрес и модель сохранены; ключ уже в системном хранилище.")
-                  : tr("Адрес и модель сохранены. Ключ не задан.");
+    status_ = tr("Адрес и модель сохранены.");
   }
   emit changed();
   return true;

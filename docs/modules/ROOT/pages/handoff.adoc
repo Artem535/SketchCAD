@@ -61,7 +61,8 @@ Real-GL `--face-pick-smoke` под Xvfb прошёл:
 Скриншоты: `build/issue187-face-selected.png`,
 `build/issue187-face-sketch.png`, `build/issue189-app-icons.png`; QML-тесты
 сохраняют `settings_dialog.png`, `script_parameters.png`,
-`picked_plane.png` рядом с бинарником.
+`picked_plane.png` рядом с бинарником. При открытии настроек показывается
+один статус ключа; строка результата операции не дублирует его.
 Создан PR https://github.com/Artem535/SketchCAD/pull/192[#192] с закрытием
 #186–#194; ветка отправлена в origin.
 
