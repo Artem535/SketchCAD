@@ -510,8 +510,6 @@ translate([100,0,0]) mirror([1,0,0]) translate([20,0,0]) cube([10,10,10]);
 TEST(ScriptBuild, RejectsInvalidMirrorGeometry) {
   EXPECT_TRUE(rejected("mirror([0,0,0]) cube([10,10,10]);"));
   EXPECT_TRUE(rejected("mirror([1,0,0]) square([10,10]);"));
-  EXPECT_TRUE(rejected(
-      "linear_extrude(height=5) mirror([1,0,0]) square([10,10]);"));
 }
 
 
@@ -532,6 +530,31 @@ TEST(ScriptBuild, ShellHollowsCubesAndOpensSelectedSide) {
 TEST(ScriptBuild, RejectsBadShellChildrenAndSizes) {
   EXPECT_TRUE(rejected("shell(2) square([10,10]);"));
   EXPECT_TRUE(rejected("shell(100) cube([20,20,20]);"));
+}
+
+
+TEST(ScriptBuild, Mirrors2DProfilesInExtrudeAndRevolve) {
+  const auto extruded = build(R"(
+linear_extrude(height=5) mirror([1,0,0]) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(extruded.volume, 1000.0, 1e-6);
+  EXPECT_NEAR(extruded.bounds[0], -20.0, 1e-6);
+  EXPECT_NEAR(extruded.bounds[3], -10.0, 1e-6);
+  const auto revolved = build(R"(
+rotate_extrude(angle=360) mirror([0,1,0]) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(revolved.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0,
+              1e-1);
+  EXPECT_NEAR(revolved.bounds[2], -20.0, 1e-6);
+  EXPECT_NEAR(revolved.bounds[5], 0.0, 1e-6);
+}
+
+TEST(ScriptBuild, RejectsOutOfPlane2DMirror) {
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) mirror([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude(angle=360) mirror([1,0,1]) square([10,10]);"));
 }
 
 }  // namespace

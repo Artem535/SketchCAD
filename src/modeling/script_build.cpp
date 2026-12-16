@@ -207,6 +207,28 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
       if (!result) return failure("linear_extrude difference failed");
       return std::move(*result);
     }
+    case ScriptNode::Kind::kMirror: {
+      if (node.children.empty()) return failure("mirror has no 2D child");
+      if (node.normal.z != 0)
+        return failure("2D mirror normal must stay in the XY plane");
+      if (node.normal.x == 0 && node.normal.y == 0)
+        return failure("mirror normal must be non-zero");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape = extrude_2d(child, height, centered, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto combined = fuse(shapes);
+      if (!combined) return failure("linear_extrude mirror failed");
+      gp_Trsf transform;
+      transform.SetMirror(gp_Ax2(
+          gp_Pnt(0, 0, 0), gp_Dir(node.normal.x, node.normal.y, 0)));
+      BRepBuilderAPI_Transform moved(*combined, transform, true);
+      if (!moved.IsDone() || moved.Shape().IsNull())
+        return failure("linear_extrude mirror failed");
+      return TopoDS_Shape(moved.Shape());
+    }
     case ScriptNode::Kind::kTranslate: {
       if (node.children.empty()) return failure("translate has no 2D child");
       if (node.offset.z != 0)
@@ -331,6 +353,27 @@ std::variant<TopoDS_Shape, ScriptFailure> revolve_2d(
       auto result = cut(std::get<TopoDS_Shape>(source), *fused_tools);
       if (!result) return failure("rotate_extrude difference failed");
       return std::move(*result);
+    }
+    case ScriptNode::Kind::kMirror: {
+      if (node.children.empty()) return failure("mirror has no 2D child");
+      if (node.normal.z != 0)
+        return failure("2D mirror normal must stay in the XY plane");
+      if (node.normal.x == 0 && node.normal.y == 0)
+        return failure("mirror normal must be non-zero");
+      gp_Trsf local;
+      local.SetMirror(
+          gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(node.normal.x, node.normal.y, 0)));
+      const gp_Trsf child_transform = accumulated * local;
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape =
+            revolve_2d(child, angle_degrees, child_transform, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto combined = fuse(shapes);
+      if (!combined) return failure("rotate_extrude mirror failed");
+      return *combined;
     }
     case ScriptNode::Kind::kTranslate: {
       if (node.children.empty())

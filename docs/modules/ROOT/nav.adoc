@@ -81,6 +81,7 @@
 ** xref:script-revolve.adoc[Вращение 2D-профиля: rotate_extrude]
 ** xref:script-edge-tools.adoc[3D-фаска и скругление в скрипте]
 ** xref:script-mirror.adoc[Зеркальное отражение в скрипте: mirror]
+** xref:script-2d-mirror.adoc[Зеркальное отражение 2D-профиля]
 ** xref:script-shell.adoc[Оболочка 3D-результата в скрипте]
 ** xref:script-import.adoc[Import a script body into the workspace]
 ** xref:multi-body.adoc[Multi-body parts]
