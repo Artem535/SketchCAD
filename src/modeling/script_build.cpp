@@ -9,6 +9,8 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -25,6 +27,7 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <Poly_Triangle.hxx>
 #include <Poly_Triangulation.hxx>
@@ -424,6 +427,45 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
       if (!fused)
         return failure("rotate_extrude could not combine its children");
       return *fused;
+    }
+    case ScriptNode::Kind::kChamfer:
+    case ScriptNode::Kind::kFillet: {
+      const bool chamfer = node.kind == ScriptNode::Kind::kChamfer;
+      const double amount = chamfer ? node.distance : node.radius;
+      if (!(amount > 0))
+        return failure(chamfer ? "chamfer distance must be positive"
+                               : "fillet radius must be positive");
+      if (node.children.empty())
+        return failure(chamfer ? "chamfer needs a child" : "fillet needs a child");
+      std::vector<TopoDS_Shape> children;
+      for (const auto& child : node.children) {
+        auto shape = evaluate(child, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        children.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(children);
+      if (!fused)
+        return failure(chamfer ? "chamfer could not combine its children"
+                               : "fillet could not combine its children");
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+      TopExp::MapShapes(*fused, TopAbs_EDGE, edges);
+      if (edges.IsEmpty())
+        return failure(chamfer ? "chamfer has no edges" : "fillet has no edges");
+      if (chamfer) {
+        BRepFilletAPI_MakeChamfer operation(*fused);
+        for (int i = 1; i <= edges.Extent(); ++i)
+          operation.Add(amount, TopoDS::Edge(edges(i)));
+        operation.Build();
+        if (!operation.IsDone())
+          return failure("chamfer failed for this geometry");
+        return TopoDS_Shape(operation.Shape());
+      }
+      BRepFilletAPI_MakeFillet operation(*fused);
+      for (int i = 1; i <= edges.Extent(); ++i)
+        operation.Add(amount, TopoDS::Edge(edges(i)));
+      operation.Build();
+      if (!operation.IsDone()) return failure("fillet failed for this geometry");
+      return TopoDS_Shape(operation.Shape());
     }
     case ScriptNode::Kind::kTranslate: {
       if (node.children.empty()) return failure("translate has no child");

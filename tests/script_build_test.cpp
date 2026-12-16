@@ -458,5 +458,27 @@ TEST(ScriptBuild, RejectsInvalidRotateExtrudeGeometry) {
       "rotate_extrude() rotate([90,0,0]) square([10,10]);"));
 }
 
+TEST(ScriptBuild, ChamfersAndFilletsAllEdges) {
+  const auto chamfer = build("chamfer(2) cube([20,20,20]);");
+  EXPECT_LT(chamfer.volume, 8000);
+  EXPECT_GT(chamfer.volume, 7000);
+  EXPECT_NEAR(chamfer.bounds[0], 0.0, 1e-6);
+  EXPECT_NEAR(chamfer.bounds[3], 20.0, 1e-6);
+  const auto fillet = build("fillet(2) cube([20,20,20]);");
+  EXPECT_LT(fillet.volume, 8000);
+  EXPECT_GT(fillet.volume, 7000);
+  const auto smaller_chamfer = build("chamfer(1) cube([20,20,20]);");
+  EXPECT_GT(smaller_chamfer.volume, chamfer.volume);
+  const auto smaller_fillet = build("fillet(1) cube([20,20,20]);");
+  EXPECT_GT(smaller_fillet.volume, fillet.volume);
+}
+
+TEST(ScriptBuild, RejectsBadEdgeToolChildren) {
+  EXPECT_TRUE(rejected("chamfer(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("fillet(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("chamfer(100) cube([20,20,20]);"));
+  EXPECT_TRUE(rejected("fillet(100) cube([20,20,20]);"));
+}
+
 }  // namespace
 }  // namespace sketchcad

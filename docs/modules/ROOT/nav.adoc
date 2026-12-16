@@ -77,6 +77,7 @@
 ** xref:script-model.adoc[OpenSCAD-subset script import]
 ** xref:script-profiles.adoc[2D-профили и linear_extrude]
 ** xref:script-revolve.adoc[Вращение 2D-профиля: rotate_extrude]
+** xref:script-edge-tools.adoc[3D-фаска и скругление в скрипте]
 ** xref:script-import.adoc[Import a script body into the workspace]
 ** xref:multi-body.adoc[Multi-body parts]
 ** xref:multi-body-sketch-bodies.adoc[Independent bodies from sketches]

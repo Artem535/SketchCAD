@@ -675,6 +675,58 @@ class Parser {
       node.children = std::move(child);
       return append(out, std::move(node));
     }
+    if (name == "chamfer") {
+      double distance = 0;
+      bool have_distance = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name.empty() || argument.name == "distance") {
+          if (have_distance)
+            return fail_at(line, "chamfer needs one distance");
+          if (!as_scalar(argument.value, distance))
+            return fail_at(line, "chamfer distance must be a number");
+          have_distance = true;
+          continue;
+        }
+        return fail_at(line, "unknown chamfer argument '" + argument.name +
+                                 "'");
+      }
+      if (!have_distance)
+        return fail_at(line, "chamfer needs a distance");
+      if (!positive(distance))
+        return fail_at(line, "chamfer distance must be positive");
+      if (child.empty()) return fail_at(line, "chamfer needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kChamfer;
+      node.distance = distance;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
+    if (name == "fillet") {
+      double radius = 0;
+      bool have_radius = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name.empty() || argument.name == "radius") {
+          if (have_radius) return fail_at(line, "fillet needs one radius");
+          if (!as_scalar(argument.value, radius))
+            return fail_at(line, "fillet radius must be a number");
+          have_radius = true;
+          continue;
+        }
+        return fail_at(line, "unknown fillet argument '" + argument.name +
+                                 "'");
+      }
+      if (!have_radius) return fail_at(line, "fillet needs a radius");
+      if (!positive(radius))
+        return fail_at(line, "fillet radius must be positive");
+      if (child.empty()) return fail_at(line, "fillet needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kFillet;
+      node.radius = radius;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
     if (name == "rotate") {
       if (arguments.size() != 1)
         return fail_at(line, "rotate needs [x, y, z]");

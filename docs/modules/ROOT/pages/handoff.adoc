@@ -147,15 +147,18 @@ top_sketch=1`. Ручная real-GL проверка на тестовой де�
 Следующий инкремент направления 3D — фаска в Part-режиме:
 xref:solid-edge-chamfer.adoc[], issue #197. Реализованы
 `PartChamferAllEdges`/`PartChamferEdges`, предпросмотр/подтверждение/отмена,
-QML-кнопки и поле размера, формат проекта v34. Тесты: chamfer-срезы
-`PartRebuild` (2/2), `ProjectIo` (2/2), `PartController` (2/2), QML
+QML-кнопки и поле размера, формат проекта v34. Затем в скрипт/AI добавлены
+`chamfer(distance)`/`fillet(radius)` для всех рёбер 3D-результата:
+xref:script-edge-tools.adoc[], issue #198. Тесты:
+`script_model_test` — 19/19, `script_build_test` — 28/28; chamfer-срезы
+`PartRebuild` 2/2, `ProjectIo` 2/2, `PartController` 2/2, QML
 `main_shell_preview_cancel_confirm_and_history`. Полный прогон после
-инкрементов: Release **716/716**, core **550/550**, 2D Qt **558/558**,
+инкрементов: Release **720/720**, core **552/552**, 2D Qt **560/560**,
 Werror-сборка чистая, Antora зелёная. Спецификации:
 xref:script-profiles.adoc[], xref:script-revolve.adoc[],
-xref:solid-edge-chamfer.adoc[], issues #195–#197.
-Остаются скриптовые 3D-операции (фаска/оболочка/отверстие/массивы/зеркала),
-3D-оболочка/отверстие в Part-режиме и параметрика.
+xref:solid-edge-chamfer.adoc[], xref:script-edge-tools.adoc[],
+issues #195–#198. Остаются 3D-оболочка/отверстие/массивы/зеркала в
+Part-режиме и скрипте и параметрика.
 
 == Срез 15 декабря 2026: Galaxy как набор моделей (#174–#178)
 

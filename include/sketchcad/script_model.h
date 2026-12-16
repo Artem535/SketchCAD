@@ -33,6 +33,8 @@ struct ScriptNode {
     kCircle2D,
     kLinearExtrude,
     kRotateExtrude,
+    kChamfer,
+    kFillet,
     kTranslate,
     kRotate,
     kDifference,
@@ -45,8 +47,9 @@ struct ScriptNode {
   // kCylinder/kLinearExtrude: height; `centered` shifts the solid by -height/2
   // so its midpoint is the origin (OpenSCAD center=true).
   double height = 0;
-  // kCylinder/kCircle2D radius.
+  // kCylinder/kCircle2D/kFillet radius; kChamfer distance in millimetres.
   double radius = 0;
+  double distance = 0;
   bool centered = false;
   // kRotateExtrude: revolution angle in degrees, 0 < angle <= 360.
   double angle = 360.0;

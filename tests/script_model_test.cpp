@@ -322,5 +322,38 @@ TEST(ScriptModel, RejectsInvalidRotateExtrudeArguments) {
       parse_script("rotate_extrude(angle=90);")));
 }
 
+TEST(ScriptModel, ParsesChamferAndFillet) {
+  const auto parsed = parse_script(R"(
+chamfer(2) cube([20, 20, 20]);
+fillet(radius = 3) translate([0, 0, 0]) cube([10, 10, 10]);
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& roots = std::get<ScriptProgram>(parsed).roots;
+  ASSERT_EQ(roots.size(), std::size_t(2));
+  EXPECT_EQ(roots[0].kind, ScriptNode::Kind::kChamfer);
+  EXPECT_DOUBLE_EQ(roots[0].distance, 2.0);
+  ASSERT_EQ(roots[0].children.size(), std::size_t(1));
+  EXPECT_EQ(roots[0].children[0].kind, ScriptNode::Kind::kBox);
+  EXPECT_EQ(roots[1].kind, ScriptNode::Kind::kFillet);
+  EXPECT_DOUBLE_EQ(roots[1].radius, 3.0);
+  ASSERT_EQ(roots[1].children.size(), std::size_t(1));
+  EXPECT_EQ(roots[1].children[0].kind, ScriptNode::Kind::kTranslate);
+}
+
+TEST(ScriptModel, RejectsInvalidEdgeToolArguments) {
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("chamfer() cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("chamfer(2);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("chamfer(0) cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("fillet(-1) cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("chamfer(foo=2) cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("fillet(radius=1, distance=2) cube([20,20,20]);")));
+}
+
 }  // namespace
 }  // namespace sketchcad
