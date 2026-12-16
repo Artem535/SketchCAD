@@ -2040,6 +2040,78 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.redo());
     QVERIFY(part.volume() < original);
   }
+  void all_edges_chamfer_preview_commit_undo_and_redo() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const double original = part.volume();
+    const auto revision = sketch.document().revision();
+    QVERIFY(part.begin_chamfer(2));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.volume() < original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!part.preview_chamfer(1000));
+    QVERIFY(!part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.preview_chamfer(2));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < original);
+  }
+  void selected_edges_chamfer_preview_commit_undo_and_redo() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const double original = part.volume();
+    const auto revision = sketch.document().revision();
+    const sketchcad::PartDefinition current{
+        {{1, sketchcad::PartSketch{sketch.document().sketch(),
+                                   sketchcad::SketchSupport::plane(
+                                       sketchcad::SketchPlane::kXy)}},
+         {2, sketchcad::PartExtrusion{1, *sketch.document().extrusion_height()}}}};
+    const auto built = sketchcad::rebuild_part(current);
+    QVERIFY(std::holds_alternative<sketchcad::PartBuild>(built));
+    const auto& shape = std::get<sketchcad::PartBuild>(built).body.shape;
+    std::optional<sketchcad::EdgeReference> vertical;
+    for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More() && !vertical; it.Next())
+      if (auto described = sketchcad::describe_straight_edge(shape, it.Current());
+          described && (*described)[2] == 0 && (*described)[5] == 1)
+        vertical = described;
+    QVERIFY(vertical);
+    const QVariantList reference{(*vertical)[0], (*vertical)[1], (*vertical)[2],
+                                 (*vertical)[3], (*vertical)[4], (*vertical)[5]};
+    QVERIFY(!part.begin_chamfer_edges(QVariantList{}));
+    QVERIFY(!part.previewing());
+    QVERIFY(!part.begin_chamfer_edges(QVariantList{QVariantList{0, 0, 0, 0, 0}}));
+    QVERIFY(!part.previewing());
+    QVERIFY(part.begin_chamfer_edges(QVariantList{reference}));
+    QVERIFY(part.previewing());
+    part.cancel();
+    QVERIFY(!part.previewing());
+    QCOMPARE(part.volume(), original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.begin_chamfer_edges(QVariantList{reference}));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.volume() < original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!part.preview_chamfer(1000));
+    QVERIFY(!part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.preview_chamfer(1));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < original);
+  }
   void selected_edges_fillet_preview_commit_undo_and_redo() {
     SketchController sketch;
     PartController part(sketch);

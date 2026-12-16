@@ -27,6 +27,7 @@
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <BRepGProp.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -612,6 +613,10 @@ PartDefinition coat_last_order(const PartDefinition& definition) {
       fillet->body = remap(fillet->body);
     } else if (auto* fillet = std::get_if<PartFilletEdges>(&copy.operation)) {
       fillet->body = remap(fillet->body);
+    } else if (auto* chamfer = std::get_if<PartChamferAllEdges>(&copy.operation)) {
+      chamfer->body = remap(chamfer->body);
+    } else if (auto* chamfer = std::get_if<PartChamferEdges>(&copy.operation)) {
+      chamfer->body = remap(chamfer->body);
     } else if (auto* box = std::get_if<PartBoxPrimitive>(&copy.operation)) {
       box->body = remap(box->body);
     } else if (auto* value = std::get_if<PartEllipsoidPrimitive>(
@@ -882,6 +887,47 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
         commit_body(fillet->body);
+      } else if (const auto* chamfer = std::get_if<PartChamferAllEdges>(&feature.operation)) {
+        auto* target = target_body(chamfer->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        if (!std::isfinite(chamfer->distance) || chamfer->distance <= 0)
+          return fail(PartError::kKernelFailure);
+        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+        TopExp::MapShapes(result.body.shape, TopAbs_EDGE, edges);
+        if (edges.IsEmpty()) return fail(PartError::kKernelFailure);
+        BRepFilletAPI_MakeChamfer operation(result.body.shape);
+        for (int i = 1; i <= edges.Extent(); ++i)
+          operation.Add(chamfer->distance, TopoDS::Edge(edges(i)));
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        commit_body(chamfer->body);
+      } else if (const auto* chamfer = std::get_if<PartChamferEdges>(&feature.operation)) {
+        auto* target = target_body(chamfer->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        if (!std::isfinite(chamfer->distance) || chamfer->distance <= 0)
+          return fail(PartError::kKernelFailure);
+        std::set<EdgeReference> unique;
+        BRepFilletAPI_MakeChamfer operation(result.body.shape);
+        for (const auto& reference : chamfer->edges) {
+          if (!unique.insert(reference).second)
+            return fail(PartError::kInvalidReference);
+          const auto edge = resolve_straight_edge(result.body.shape, reference);
+          if (!edge) return fail(PartError::kInvalidReference);
+          operation.Add(chamfer->distance, TopoDS::Edge(*edge));
+        }
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        commit_body(chamfer->body);
       } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
         const bool first = bodies.empty();
         if (first ? (box->body != 0 || box->cut)

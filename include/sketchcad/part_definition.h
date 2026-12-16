@@ -157,6 +157,22 @@ struct PartFilletEdges {
   bool operator==(const PartFilletEdges&) const = default;
 };
 
+// Chamfers exactly the referenced edges, or all edges when the `AllEdges`
+// variant is used. The distance is measured symmetrically on both adjacent
+// faces, in millimetres.
+struct PartChamferAllEdges {
+  FeatureId body;
+  double distance;
+  bool operator==(const PartChamferAllEdges&) const = default;
+};
+
+struct PartChamferEdges {
+  FeatureId body;
+  double distance;
+  std::vector<EdgeReference> edges;
+  bool operator==(const PartChamferEdges&) const = default;
+};
+
 // Solid primitives. `body` is the current tip; `cut` subtracts the primitive
 // instead of adding it. Coordinates are millimetres, Z is up. `rotation` holds
 // intrinsic XYZ Euler angles in degrees around the primitive's local origin
@@ -267,7 +283,8 @@ struct PartLayer {
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
-               PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoolean,
+               PartFilletAllEdges, PartFilletEdges, PartChamferAllEdges,
+               PartChamferEdges, PartEmboss, PartBoolean,
                PartSketchPattern, PartSketchMirror, PartSketchText, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,

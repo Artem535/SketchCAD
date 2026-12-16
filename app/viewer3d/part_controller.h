@@ -88,6 +88,7 @@ class PartController : public QObject {
   QString preview_kind() const {
     if (preview_ai_) return "ai";
     if (preview_fillet_) return "fillet";
+    if (preview_chamfer_) return "chamfer";
     if (preview_cut_) return preview_bounded_cut_ ? "cut_depth" : "cut";
     return "extrusion";
   }
@@ -190,13 +191,18 @@ class PartController : public QObject {
   Q_INVOKABLE bool begin_fillet(double radius,
                                 const QString& body = QString());
   Q_INVOKABLE bool begin_fillet_edges(const QVariantList& edges);
+  Q_INVOKABLE bool begin_chamfer(double distance,
+                                 const QString& body = QString());
+  Q_INVOKABLE bool begin_chamfer_edges(const QVariantList& edges);
   Q_INVOKABLE bool toggle_edge(const QVariantList& reference);
   Q_INVOKABLE void clear_edges();
   Q_INVOKABLE bool begin_selected_fillet();
+  Q_INVOKABLE bool begin_selected_chamfer();
   // Preview a complete scripted/AI definition without committing it.
   bool begin_ai_preview(const sketchcad::PartDefinition& definition,
                         std::string label = "AI build");
   Q_INVOKABLE bool preview_fillet(double radius);
+  Q_INVOKABLE bool preview_chamfer(double distance);
   Q_INVOKABLE bool preview_height(const QVariant& height);
   Q_INVOKABLE bool set_extrusion_direction(bool inward);
   Q_INVOKABLE bool enter_assembly_mode();
@@ -289,6 +295,7 @@ class PartController : public QObject {
   bool preview_ai_ = false;
   std::string preview_label_;
   bool preview_fillet_ = false;
+  bool preview_chamfer_ = false;
   double input_cut_depth_ = 1;
   bool extrusion_reversed_ = false;
   std::optional<sketchcad::PartDefinition> candidate_definition_;

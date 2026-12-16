@@ -168,6 +168,63 @@ TEST(PartRebuild, SelectedAndAllEdgeFilletsCompose) {
   EXPECT_LT(std::get<PartBuild>(chained).body.volume, single);
 }
 
+TEST(PartRebuild, AllEdgesChamferRebuildsAndRejectsInvalidDistance) {
+  PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}, {3, PartChamferAllEdges{2, 2}}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  const double volume = model.snapshot()->build.body.volume;
+  EXPECT_LT(volume, 8000);
+  EXPECT_GT(volume, 7000);
+  const auto* previous = model.snapshot();
+  std::get<PartChamferAllEdges>(part.features.back().operation).distance = 100;
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), previous);
+  std::get<PartChamferAllEdges>(part.features.back().operation).distance = 0;
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), previous);
+}
+
+TEST(PartRebuild, SelectedEdgeChamferTracksResizeAndRejectsBadReferences) {
+  PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 16}}}};
+  PartModel base;
+  ASSERT_FALSE(base.update(part));
+  const auto corner = low_corner_vertical(base.snapshot()->build.body.shape);
+  ASSERT_TRUE(corner);
+  const double cut = 16 * 0.5 * 3.0 * 3.0;
+  part.features.push_back({3, PartChamferEdges{2, 3, {*corner}}});
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 60 * 40 * 16 - cut, 1e-4);
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(80, 40);
+  ASSERT_FALSE(model.update(part));
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 80 * 40 * 16 - cut, 1e-4);
+  const auto* last_good = model.snapshot();
+  auto missing = *corner;
+  missing[0] = .5;
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(60, 40);
+  auto& edges = std::get<PartChamferEdges>(part.features.back().operation).edges;
+  edges = {missing};
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), last_good);
+  edges = {*corner, *corner};
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), last_good);
+  auto& chamfer = std::get<PartChamferEdges>(part.features.back().operation);
+  for (const double distance : {0., -2., std::numeric_limits<double>::quiet_NaN()}) {
+    chamfer.distance = distance;
+    EXPECT_TRUE(model.update(part));
+    EXPECT_EQ(model.snapshot(), last_good);
+  }
+  const PartDefinition unfiltered{
+      {{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 16}}, {3, PartChamferEdges{2, 3, {}}}}};
+  EXPECT_FALSE(valid_part_definition(unfiltered));
+}
+
 TEST(PartRebuild, ExactHoleAndSemanticSupportOrigin) {
   const auto definition = drilled_part();
   const auto original = definition;

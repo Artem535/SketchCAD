@@ -57,6 +57,12 @@ void collect_references(const PartFeature& feature,
   } else if (const auto* fillet =
                  std::get_if<PartFilletEdges>(&feature.operation)) {
     references.push_back(fillet->body);
+  } else if (const auto* chamfer =
+                 std::get_if<PartChamferAllEdges>(&feature.operation)) {
+    references.push_back(chamfer->body);
+  } else if (const auto* chamfer =
+                 std::get_if<PartChamferEdges>(&feature.operation)) {
+    references.push_back(chamfer->body);
   } else if (const auto* box =
                  std::get_if<PartBoxPrimitive>(&feature.operation)) {
     if (box->body != 0) references.push_back(box->body);
@@ -366,6 +372,25 @@ bool valid_part_definition(const PartDefinition& definition) {
         for (const double value : edge)
           if (!std::isfinite(value) || value < 0 || value > 1) return false;
       tips.erase(fillet->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferAllEdges>(&f.operation)) {
+      if (!tips.contains(chamfer->body) || !std::isfinite(chamfer->distance) ||
+          chamfer->distance <= 0)
+        return false;
+      tips.erase(chamfer->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferEdges>(&f.operation)) {
+      if (!tips.contains(chamfer->body) || !std::isfinite(chamfer->distance) ||
+          chamfer->distance <= 0 || chamfer->edges.empty())
+        return false;
+      for (const auto& edge : chamfer->edges)
+        for (const double value : edge)
+          if (!std::isfinite(value) || value < 0 || value > 1) return false;
+      tips.erase(chamfer->body);
       tips.insert(f.id);
       duplicable[f.id] = false;
     } else if (const auto* c = std::get_if<PartBoundedCut>(&f.operation)) {

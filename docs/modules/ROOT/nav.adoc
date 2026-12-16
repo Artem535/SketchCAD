@@ -67,6 +67,7 @@
 ** xref:part-chain-workflow.adoc[M05: Editable chain and through-cut workflow]
 ** xref:part-frames.adoc[M06: Spatial sketch supports and model planes]
 ** xref:solid-edge-fillet.adoc[3D edge fillet and edge selection]
+** xref:solid-edge-chamfer.adoc[3D edge chamfer]
 ** xref:bounded-cut.adoc[Bounded-depth cut and top engraving]
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 ** xref:part-primitives.adoc[Solid primitives and booleans]

@@ -350,6 +350,7 @@ void PartController::refresh() {
     preview_bounded_cut_ = false;
     preview_ai_ = false;
     preview_fillet_ = false;
+  preview_chamfer_ = false;
     candidate_.reset();
   }
   revision_seen_ = document_.revision();
@@ -421,6 +422,7 @@ bool PartController::begin_fillet(double radius, const QString& body) {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = true;
+  preview_chamfer_ = false;
   previewing_ = true;
   return preview_fillet(radius);
 }
@@ -504,6 +506,22 @@ bool PartController::begin_selected_fillet() {
   return started;
 }
 
+bool PartController::begin_selected_chamfer() {
+  if (selected_edges_.empty()) {
+    error_ = tr("Сначала выберите хотя бы одно ребро в окне детали.");
+    emit changed();
+    return false;
+  }
+  const auto references = selected_edges_;
+  const bool started = begin_chamfer_edges(selected_edges());
+  if (previewing_) {
+    selected_edges_ = references;
+    publish_selection();
+    emit changed();
+  }
+  return started;
+}
+
 bool PartController::begin_fillet_edges(const QVariantList& edges) {
   if (!has_extrusion() || edges.isEmpty()) return false;
   // Malformed input is rejected before any state changes; well-formed
@@ -528,6 +546,7 @@ bool PartController::begin_fillet_edges(const QVariantList& edges) {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = true;
+  preview_chamfer_ = false;
   previewing_ = true;
   return preview_fillet(1);
 }
@@ -541,6 +560,88 @@ bool PartController::preview_fillet(double radius) {
   else if (auto* selected = std::get_if<sketchcad::PartFilletEdges>(&operation))
     selected->radius = radius;
   else return false;
+  error_.clear();
+  candidate_ = build(*candidate_definition_);
+  publish();
+  emit changed();
+  return candidate_.has_value();
+}
+
+bool PartController::begin_chamfer(double distance, const QString& body) {
+  if (!has_extrusion()) return false;
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back({*id, sketchcad::PartChamferAllEdges{tip, distance}});
+  candidate_definition_ = std::move(part);
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_bounded_cut_ = false;
+  preview_ai_ = false;
+  preview_fillet_ = false;
+  preview_chamfer_ = true;
+  previewing_ = true;
+  return preview_chamfer(distance);
+}
+
+bool PartController::begin_chamfer_edges(const QVariantList& edges) {
+  if (!has_extrusion() || edges.isEmpty()) return false;
+  std::vector<sketchcad::EdgeReference> references;
+  for (const auto& item : edges) {
+    const auto reference = parse_edge_reference(item.toList());
+    if (!reference) return false;
+    references.push_back(*reference);
+  }
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  for (const auto& feature : part.features)
+    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+      tip = feature.id;
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartChamferEdges{tip, 1, std::move(references)}});
+  candidate_definition_ = std::move(part);
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_bounded_cut_ = false;
+  preview_ai_ = false;
+  preview_fillet_ = false;
+  preview_chamfer_ = true;
+  previewing_ = true;
+  return preview_chamfer(1);
+}
+
+bool PartController::preview_chamfer(double distance) {
+  if (!previewing_ || !preview_chamfer_ || !candidate_definition_ ||
+      document_.revision() != preview_revision_ ||
+      document_.gesture_active())
+    return false;
+  auto& operation = candidate_definition_->features.back().operation;
+  if (auto* all = std::get_if<sketchcad::PartChamferAllEdges>(&operation))
+    all->distance = distance;
+  else if (auto* selected =
+               std::get_if<sketchcad::PartChamferEdges>(&operation))
+    selected->distance = distance;
+  else
+    return false;
   error_.clear();
   candidate_ = build(*candidate_definition_);
   publish();
@@ -569,6 +670,7 @@ bool PartController::begin_preview() {
   preview_cut_ = false;
   preview_bounded_cut_ = false;
   preview_fillet_ = false;
+  preview_chamfer_ = false;
   previewing_ = true;
   sync_extrusion_direction();
   input_height_ = document_.extrusion_height().value_or(10);
@@ -618,7 +720,7 @@ bool PartController::begin_preview() {
 bool PartController::preview_height(const QVariant& height) {
   if (!previewing_ || document_.revision() != preview_revision_ ||
       document_.gesture_active()) return false;
-  if (preview_cut_ || preview_fillet_) return false;
+  if (preview_cut_ || preview_fillet_ || preview_chamfer_) return false;
   const auto length = parse_length(height);
   if (!length) {
     error_ = tr("Высота должна быть числом или формулой.");
@@ -672,7 +774,8 @@ bool PartController::preview_height(const QVariant& height) {
 }
 
 bool PartController::set_extrusion_direction(bool inward) {
-  if (!previewing_ || preview_cut_ || preview_fillet_ || preview_ai_ ||
+  if (!previewing_ || preview_cut_ || preview_fillet_ ||
+      preview_chamfer_ || preview_ai_ ||
       document_.revision() != preview_revision_)
     return false;
   if (extrusion_reversed_ == inward) return true;
@@ -702,6 +805,7 @@ bool PartController::confirm() {
   if (!can_confirm()) return false;
   const std::string label = preview_ai_ ? preview_label_
       : preview_fillet_ ? "Fillet"
+      : preview_chamfer_ ? "Chamfer"
       : preview_bounded_cut_ ? "Bounded cut"
       : preview_cut_ ? "Through cut" : "Extrusion";
   const bool ok = candidate_definition_
@@ -714,6 +818,7 @@ bool PartController::confirm() {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = false;
+  preview_chamfer_ = false;
   candidate_.reset();
   candidate_definition_.reset();
   revision_seen_.reset();
@@ -727,6 +832,7 @@ void PartController::cancel() {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = false;
+  preview_chamfer_ = false;
   candidate_definition_.reset();
   candidate_.reset();
   error_.clear();
@@ -2312,6 +2418,7 @@ bool PartController::begin_ai_preview(
     preview_cut_ = false;
     preview_bounded_cut_ = false;
     preview_fillet_ = false;
+  preview_chamfer_ = false;
   }
   candidate_definition_ = definition;
   preview_ai_ = true;
@@ -2879,6 +2986,14 @@ QVariantList PartController::features() const {
       title = tr("Скругление · R%1 мм · рёбер: %2")
                   .arg(fillet->radius)
                   .arg(fillet->edges.size());
+    } else if (const auto* chamfer = std::get_if<sketchcad::PartChamferAllEdges>(&f.operation)) {
+      kind = "chamfer";
+      title = tr("Фаска · %1 мм").arg(chamfer->distance);
+    } else if (const auto* chamfer = std::get_if<sketchcad::PartChamferEdges>(&f.operation)) {
+      kind = "chamfer";
+      title = tr("Фаска · %1 мм · рёбер: %2")
+                  .arg(chamfer->distance)
+                  .arg(chamfer->edges.size());
     } else if (const auto* cut = std::get_if<sketchcad::PartBoundedCut>(&f.operation)) {
       kind = "cut";
       title = tr("Вырез %1 · %2 мм")

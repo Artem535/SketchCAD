@@ -242,6 +242,17 @@ Rectangle {
                 }
             }
             PartToolButton {
+                objectName: "beginChamfer"
+                iconName: "chamfer"
+                visible: part.has_extrusion
+                Layout.preferredWidth: 64
+                text: qsTr("Фаска")
+                onClicked: {
+                    chamferDistance.text = "1"
+                    part.begin_chamfer(1, pane.selectedBodyId())
+                }
+            }
+            PartToolButton {
                 objectName: "addTopSketch"
                 iconName: "rectangle"
                 visible: part.has_extrusion
@@ -411,6 +422,7 @@ Rectangle {
             text: part.previewing ? (part.preview_kind === "cut_depth" ? qsTr("Вырез на глубину — предпросмотр")
                                       : part.preview_kind === "cut" ? qsTr("Вырез — предпросмотр")
                                       : part.preview_kind === "fillet" ? qsTr("Скругление — предпросмотр")
+                                      : part.preview_kind === "chamfer" ? qsTr("Фаска — предпросмотр")
                                       : qsTr("Выдавливание — предпросмотр"))
                                   : qsTr("Построение детали")
             color: pane.inkC
@@ -500,6 +512,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             onClicked: part.begin_selected_fillet()
+        }
+        Button {
+            objectName: "chamferSelected"
+            visible: !part.previewing && part.selected_edge_count > 0
+            text: qsTr("Снять фаску с выбранных")
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            onClicked: part.begin_selected_chamfer()
         }
         Button {
             objectName: "clearEdgeSelection"
@@ -694,6 +714,33 @@ Rectangle {
             Button {
                 objectName: "confirmFillet"
                 visible: part.previewing && part.preview_kind === "fillet"
+                enabled: part.can_confirm
+                text: qsTr("Применить")
+                Layout.fillWidth: true
+                onClicked: part.confirm()
+            }
+
+            Label {
+                visible: part.previewing && part.preview_kind === "chamfer"
+                text: qsTr("Размер фаски, мм")
+                color: pane.mutedC
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: chamferDistance
+                objectName: "chamferDistance"
+                visible: part.previewing && part.preview_kind === "chamfer"
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+                onTextEdited: {
+                    const value = Number(text.replace(",", "."))
+                    part.preview_chamfer(value)
+                }
+            }
+            Button {
+                objectName: "confirmChamfer"
+                visible: part.previewing && part.preview_kind === "chamfer"
                 enabled: part.can_confirm
                 text: qsTr("Применить")
                 Layout.fillWidth: true

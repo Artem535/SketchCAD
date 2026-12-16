@@ -216,7 +216,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 16 && version != 17 && version != 18 && version != 19 &&
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
       version != 29 && version != 30 && version != 31 && version != 32 &&
-      version != 33)
+      version != 33 && version != 34)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -492,6 +492,42 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       records += fillet.edges.size();
       if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
       part.features.push_back({*id, std::move(fillet)});
+    } else if (kind == "chamfer_all" && version >= 34) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"distance", T::kNumber}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      part.features.push_back(
+          {*id, PartChamferAllEdges{*body,
+                                    yyjson_get_num(yyjson_obj_get(f, "distance"))}});
+    } else if (kind == "chamfer_edges" && version >= 34) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"distance", T::kNumber},
+                     {"edges", T::kArray}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      PartChamferEdges chamfer{*body,
+                               yyjson_get_num(yyjson_obj_get(f, "distance")),
+                               {}};
+      std::size_t i, count;
+      yyjson_val* edge;
+      yyjson_arr_foreach(yyjson_obj_get(f, "edges"), i, count, edge) {
+        if (!yyjson_is_arr(edge) || yyjson_arr_size(edge) != 6) return invalid;
+        EdgeReference reference;
+        std::size_t j, values;
+        yyjson_val* value;
+        yyjson_arr_foreach(edge, j, values, value) {
+          if (!yyjson_is_num(value)) return invalid;
+          reference[j] = yyjson_get_num(value);
+          if (!std::isfinite(reference[j])) return invalid;
+        }
+        chamfer.edges.push_back(reference);
+      }
+      records += chamfer.edges.size();
+      if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
+      part.features.push_back({*id, std::move(chamfer)});
     } else if (kind == "mirror" && version >= 11) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"body", T::kString}, {"axis", T::kString}}))
@@ -1116,6 +1152,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       [](const PartFeature& f) { return std::holds_alternative<PartFilletEdges>(f.operation); });
   const bool has_fillet = std::any_of(project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) { return std::holds_alternative<PartFilletAllEdges>(f.operation); });
+  const bool has_chamfer = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartChamferAllEdges>(f.operation) ||
+               std::holds_alternative<PartChamferEdges>(f.operation);
+      });
   const bool has_bounded = std::any_of(project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) { return std::holds_alternative<PartBoundedCut>(f.operation); });
   const bool has_primitive = std::any_of(
@@ -1179,6 +1221,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return extrusion && extrusion->top_scale != 1.0;
       });
   const bool has_models = !project.part->assembly.models.empty();
+  const bool needs_model_fields = has_models || has_chamfer;
   const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_reference_constraints = std::any_of(
       project.part->assembly.constraints.begin(),
@@ -1191,7 +1234,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                             !project.part->assembly.meshes.empty() ||
                             has_models || has_constraints;
   const bool has_full_root_fields =
-      has_assembly || has_new_body_extrusion || has_taper_extrusion;
+      has_assembly || has_new_body_extrusion || has_taper_extrusion ||
+      has_chamfer;
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -1262,7 +1306,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_models
+      std::string(has_chamfer
+                      ? "34"
+                      : has_models
                       ? "33"
                       : has_taper_extrusion
                       ? "32"
@@ -1415,7 +1461,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     }
     bytes += "],\"next_mesh_id\":\"" +
              std::to_string(project.part->assembly.next_mesh_id) + "\"";
-    if (has_models) {
+    if (needs_model_fields) {
       bytes += ",\"models\":[";
       bool first_model = true;
       for (const auto& component : project.part->assembly.models) {
@@ -1437,7 +1483,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       bytes += "],\"next_model_id\":\"" +
                std::to_string(project.part->assembly.next_model_id) + "\"";
     }
-    if (has_constraints || has_models || has_new_body_extrusion ||
+    if (has_constraints || needs_model_fields || has_new_body_extrusion ||
         has_taper_extrusion) {
       bytes += ",\"constraints\":[";
       bool first_constraint = true;
@@ -1549,6 +1595,35 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                "\",\"radius\":" + std::string(number, radius.ptr) + ",\"edges\":[";
       bool first_edge = true;
       for (const auto& reference : fillet->edges) {
+        if (!first_edge) bytes += ',';
+        first_edge = false;
+        bytes += '[';
+        bool first_value = true;
+        for (const double value : reference) {
+          if (!first_value) bytes += ',';
+          first_value = false;
+          const auto cell = std::to_chars(number, number + sizeof(number), value);
+          if (cell.ec != std::errc{}) return std::nullopt;
+          bytes += std::string(number, cell.ptr);
+        }
+        bytes += ']';
+        ++records;
+      }
+      bytes += "]}";
+    } else if (const auto* chamfer = std::get_if<PartChamferAllEdges>(&f.operation)) {
+      char number[64];
+      const auto result = std::to_chars(number, number + sizeof(number), chamfer->distance);
+      if (result.ec != std::errc{}) return std::nullopt;
+      bytes += "chamfer_all\",\"body\":\"" + std::to_string(chamfer->body) +
+               "\",\"distance\":" + std::string(number, result.ptr) + "}";
+    } else if (const auto* chamfer = std::get_if<PartChamferEdges>(&f.operation)) {
+      char number[64];
+      const auto distance = std::to_chars(number, number + sizeof(number), chamfer->distance);
+      if (distance.ec != std::errc{}) return std::nullopt;
+      bytes += "chamfer_edges\",\"body\":\"" + std::to_string(chamfer->body) +
+               "\",\"distance\":" + std::string(number, distance.ptr) + ",\"edges\":[";
+      bool first_edge = true;
+      for (const auto& reference : chamfer->edges) {
         if (!first_edge) bytes += ',';
         first_edge = false;
         bytes += '[';

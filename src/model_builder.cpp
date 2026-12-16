@@ -1135,6 +1135,13 @@ std::vector<DimensionObservation> collect_dimensions(
                    std::get_if<PartFilletEdges>(&feature.operation)) {
       add("fillet", "radius", fillet->radius, "mm", feature_name,
           "edges=" + std::to_string(fillet->edges.size()));
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferAllEdges>(&feature.operation)) {
+      add("chamfer", "distance", chamfer->distance, "mm", feature_name);
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferEdges>(&feature.operation)) {
+      add("chamfer", "distance", chamfer->distance, "mm", feature_name,
+          "edges=" + std::to_string(chamfer->edges.size()));
     } else if (const auto* box =
                    std::get_if<PartBoxPrimitive>(&feature.operation)) {
       add("box", "width", 2.0 * box->half_extents[0], "mm", feature_name);
@@ -1243,6 +1250,17 @@ ModelObservation observe_model(
       row.kind = "fillet_edges";
       row.parameters["radius"] = fillet->radius;
       row.parameters["edges"] = double(fillet->edges.size());
+      result.tip = feature.id;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferAllEdges>(&feature.operation)) {
+      row.kind = "chamfer_all";
+      row.parameters["distance"] = chamfer->distance;
+      result.tip = feature.id;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferEdges>(&feature.operation)) {
+      row.kind = "chamfer_edges";
+      row.parameters["distance"] = chamfer->distance;
+      row.parameters["edges"] = double(chamfer->edges.size());
       result.tip = feature.id;
     } else if (const auto* script =
                    std::get_if<PartScriptBody>(&feature.operation)) {

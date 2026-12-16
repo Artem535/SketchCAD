@@ -201,6 +201,44 @@ TEST(ProjectIo, RejectsSelectedEdgeFilletViolations) {
         << value;
 }
 
+TEST(ProjectIo, ChamferFeaturesRoundTripAtVersionThirtyFour) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartChamferAllEdges{2, 2}},
+                       {4, PartChamferEdges{3, 1, {{0, 0, 0, 0, 0, 1}}}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 5});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":34"), std::string::npos);
+  EXPECT_NE(encoded->find("\"chamfer_all\""), std::string::npos);
+  EXPECT_NE(encoded->find("\"chamfer_edges\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, RejectsChamferViolationsAndOldVersions) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartChamferEdges{2, 2, {{0, 0, 0, 0, 0, 1}}}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  const std::vector<std::string> bad = {
+      changed(*encoded, "\"version\":34", "\"version\":33"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,1,2]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,\"x\"]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,1e999]]")};
+  for (const auto& value : bad)
+    EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(value)))
+        << value;
+}
+
 TEST(ProjectIo, BoundedCutRoundTripAtVersionEight) {
   Sketch sketch;
   ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
