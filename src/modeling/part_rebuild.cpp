@@ -135,6 +135,49 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   return result;
 }
 
+// Body mirrors and arrays may leave several disconnected solids in one body.
+std::optional<Extrusion> inspect_body_shape(const TopoDS_Shape& shape) {
+  if (shape.IsNull()) return std::nullopt;
+  int solids = 0;
+  double volume = 0;
+  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
+    if (!BRepCheck_Analyzer(it.Current()).IsValid()) return std::nullopt;
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(it.Current(), properties);
+    const double mass = properties.Mass();
+    if (!std::isfinite(mass) || mass <= 0) return std::nullopt;
+    volume += mass;
+    ++solids;
+  }
+  if (solids == 0) return std::nullopt;
+  Extrusion result;
+  result.shape = shape;
+  result.volume = volume;
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape, box, false, false);
+  if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+  box.Get(result.bounds[0], result.bounds[1], result.bounds[2],
+          result.bounds[3], result.bounds[4], result.bounds[5]);
+  for (double value : result.bounds)
+    if (!std::isfinite(value)) return std::nullopt;
+  return result;
+}
+
+std::optional<Extrusion> fuse_body_shape(const Extrusion& body,
+                                         const TopoDS_Shape& tool) {
+  if (tool.IsNull()) return std::nullopt;
+  BRepAlgoAPI_Fuse operation;
+  operation.SetNonDestructive(true);
+  NCollection_List<TopoDS_Shape> arguments, tools;
+  arguments.Append(body.shape);
+  tools.Append(tool);
+  operation.SetArguments(arguments);
+  operation.SetTools(tools);
+  operation.Build();
+  if (!operation.IsDone() || operation.HasErrors()) return std::nullopt;
+  return inspect_body_shape(operation.Shape());
+}
+
 bool collect_opening_faces(
     const TopoDS_Shape& body, const std::array<double, 6>& bounds,
     BodyFace opening, NCollection_List<TopoDS_Shape>& closing) {
@@ -645,6 +688,10 @@ PartDefinition coat_last_order(const PartDefinition& definition) {
       chamfer->body = remap(chamfer->body);
     } else if (auto* shell = std::get_if<PartShell>(&copy.operation)) {
       shell->body = remap(shell->body);
+    } else if (auto* mirror = std::get_if<PartBodyMirror>(&copy.operation)) {
+      mirror->body = remap(mirror->body);
+    } else if (auto* pattern = std::get_if<PartBodyPattern>(&copy.operation)) {
+      pattern->body = remap(pattern->body);
     } else if (auto* box = std::get_if<PartBoxPrimitive>(&copy.operation)) {
       box->body = remap(box->body);
     } else if (auto* value = std::get_if<PartEllipsoidPrimitive>(
@@ -1095,6 +1142,39 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             BRepBuilderAPI_Transform moved(*source, transform, true);
             if (!moved.IsDone()) return fail(PartError::kKernelFailure);
             auto next = boolean_body(result.body, moved.Shape(), false);
+            if (!next) return fail(PartError::kKernelFailure);
+            result.body = std::move(*next);
+          }
+        }
+        commit_body(pattern->body);
+      } else if (const auto* mirror =
+                     std::get_if<PartBodyMirror>(&feature.operation)) {
+        auto* target = target_body(mirror->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        gp_Trsf transform;
+        transform.SetMirror(
+            gp_Ax2(gp_Pnt(0, 0, 0), axis_direction(mirror->axis)));
+        BRepBuilderAPI_Transform moved(target->shape, transform, true);
+        if (!moved.IsDone()) return fail(PartError::kKernelFailure);
+        auto next = fuse_body_shape(*target, moved.Shape());
+        if (!next) return fail(PartError::kKernelFailure);
+        result.body = std::move(*next);
+        commit_body(mirror->body);
+      } else if (const auto* pattern =
+                     std::get_if<PartBodyPattern>(&feature.operation)) {
+        auto* target = target_body(pattern->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        for (int x = 0; x < pattern->count_x; ++x) {
+          for (int y = 0; y < pattern->count_y; ++y) {
+            if (x == 0 && y == 0) continue;
+            gp_Trsf transform;
+            transform.SetTranslation(
+                gp_Vec(x * pattern->step_x, y * pattern->step_y, 0));
+            BRepBuilderAPI_Transform moved(target->shape, transform, true);
+            if (!moved.IsDone()) return fail(PartError::kKernelFailure);
+            auto next = fuse_body_shape(result.body, moved.Shape());
             if (!next) return fail(PartError::kKernelFailure);
             result.body = std::move(*next);
           }

@@ -1518,6 +1518,108 @@ bool PartController::add_through_hole(const QVariantList& plane,
   return true;
 }
 
+bool PartController::add_body_mirror(int axis, const QString& body) {
+  if (previewing_ || axis < 0 || axis > 2) return false;
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  if (!tip) {
+    error_ = tr("Сначала постройте тело.");
+    emit changed();
+    return false;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartBodyMirror{
+                tip, static_cast<sketchcad::PrimitiveAxis>(axis)}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Зеркало тела недоступно для выбранной последовательности.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Mirror body")) {
+    error_ = tr("Не удалось отразить тело.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+bool PartController::add_body_pattern(int count_x, int count_y, double step_x,
+                                      double step_y, const QString& body) {
+  if (previewing_) return false;
+  const int copies = count_x * count_y;
+  if (count_x < 1 || count_y < 1 || count_x > 32 || count_y > 32 ||
+      copies < 2 || copies > 64 || !std::isfinite(step_x) ||
+      !std::isfinite(step_y) || std::abs(step_x) > 1000 ||
+      std::abs(step_y) > 1000 || (count_x > 1 && step_x == 0) ||
+      (count_y > 1 && step_y == 0)) {
+    error_ = tr("Параметры массива недопустимы.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  if (!tip) {
+    error_ = tr("Сначала постройте тело.");
+    emit changed();
+    return false;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartBodyPattern{tip, count_x, count_y, step_x, step_y}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Массив тела недоступен для выбранной последовательности.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Pattern body")) {
+    error_ = tr("Не удалось построить массив тела.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 bool PartController::add_top_sketch() {
   return add_body_sketch(QStringLiteral("top"));
 }
@@ -3241,6 +3343,19 @@ QVariantList PartController::features() const {
       else if (shell->opening == sketchcad::BodyFace::kRight) face = tr("право");
       else if (shell->opening == sketchcad::BodyFace::kLeft) face = tr("лево");
       title = tr("Оболочка · %1 мм · %2").arg(shell->thickness).arg(face);
+    } else if (const auto* mirror =
+                   std::get_if<sketchcad::PartBodyMirror>(&f.operation)) {
+      kind = "body_mirror";
+      QString axis = QStringLiteral("X");
+      if (mirror->axis == sketchcad::PrimitiveAxis::kY) axis = QStringLiteral("Y");
+      else if (mirror->axis == sketchcad::PrimitiveAxis::kZ) axis = QStringLiteral("Z");
+      title = tr("Зеркало тела · %1").arg(axis);
+    } else if (const auto* pattern =
+                   std::get_if<sketchcad::PartBodyPattern>(&f.operation)) {
+      kind = "body_pattern";
+      title = tr("Массив тела · %1×%2")
+                  .arg(pattern->count_x)
+                  .arg(pattern->count_y);
     } else if (const auto* cut = std::get_if<sketchcad::PartBoundedCut>(&f.operation)) {
       kind = "cut";
       title = tr("Вырез %1 · %2 мм")

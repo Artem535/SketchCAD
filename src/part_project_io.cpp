@@ -216,7 +216,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 16 && version != 17 && version != 18 && version != 19 &&
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
       version != 29 && version != 30 && version != 31 && version != 32 &&
-      version != 33 && version != 34 && version != 35)
+      version != 33 && version != 34 && version != 35 && version != 36)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -572,6 +572,32 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
                                 yyjson_obj_get(f, "count_y"))),
                             yyjson_get_num(yyjson_obj_get(f, "step_x")),
                             yyjson_get_num(yyjson_obj_get(f, "step_y"))}});
+    } else if (kind == "body_mirror" && version >= 36) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"axis", T::kString}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      const auto axis = text(yyjson_obj_get(f, "axis"));
+      if (axis != "x" && axis != "y" && axis != "z") return invalid;
+      part.features.push_back(
+          {*id, PartBodyMirror{*body, axis_from_text(axis)}});
+    } else if (kind == "body_pattern" && version >= 36) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"count_x", T::kInteger},
+                     {"count_y", T::kInteger}, {"step_x", T::kNumber},
+                     {"step_y", T::kNumber}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      part.features.push_back(
+          {*id, PartBodyPattern{*body,
+                                static_cast<int>(yyjson_get_int(
+                                    yyjson_obj_get(f, "count_x"))),
+                                static_cast<int>(yyjson_get_int(
+                                    yyjson_obj_get(f, "count_y"))),
+                                yyjson_get_num(yyjson_obj_get(f, "step_x")),
+                                yyjson_get_num(yyjson_obj_get(f, "step_y"))}});
     } else if (kind == "box" && version >= 9) {
       const bool rotated = version >= 10;
       if (!rotated ? !shape(f, {{"id", T::kString}, {"kind", T::kString},
@@ -1182,6 +1208,12 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       [](const PartFeature& f) {
         return std::holds_alternative<PartShell>(f.operation);
       });
+  const bool has_body_array = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartBodyMirror>(f.operation) ||
+               std::holds_alternative<PartBodyPattern>(f.operation);
+      });
   const bool has_bounded = std::any_of(project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) { return std::holds_alternative<PartBoundedCut>(f.operation); });
   const bool has_primitive = std::any_of(
@@ -1245,7 +1277,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return extrusion && extrusion->top_scale != 1.0;
       });
   const bool has_models = !project.part->assembly.models.empty();
-  const bool needs_model_fields = has_models || has_chamfer || has_shell;
+  const bool needs_model_fields =
+      has_models || has_chamfer || has_shell || has_body_array;
   const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_reference_constraints = std::any_of(
       project.part->assembly.constraints.begin(),
@@ -1259,7 +1292,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                             has_models || has_constraints;
   const bool has_full_root_fields =
       has_assembly || has_new_body_extrusion || has_taper_extrusion ||
-      has_chamfer || has_shell;
+      has_chamfer || has_shell || has_body_array;
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -1330,7 +1363,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_shell
+      std::string(has_body_array
+                      ? "36"
+                      : has_shell
                       ? "35"
                       : has_chamfer
                       ? "34"
@@ -1697,6 +1732,23 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       const auto step_y = number_text(pattern->step_y);
       if (!step_x || !step_y) return std::nullopt;
       bytes += "pattern\",\"body\":\"" + std::to_string(pattern->body) +
+               "\",\"count_x\":" + std::to_string(pattern->count_x) +
+               ",\"count_y\":" + std::to_string(pattern->count_y) +
+               ",\"step_x\":" + *step_x + ",\"step_y\":" + *step_y + "}";
+      ++records;
+    } else if (const auto* mirror =
+                   std::get_if<PartBodyMirror>(&f.operation)) {
+      bytes += "body_mirror\",\"body\":\"" +
+               std::to_string(mirror->body) + "\",\"axis\":\"" +
+               axis_text(mirror->axis) + "\"}";
+      ++records;
+    } else if (const auto* pattern =
+                   std::get_if<PartBodyPattern>(&f.operation)) {
+      const auto step_x = number_text(pattern->step_x);
+      const auto step_y = number_text(pattern->step_y);
+      if (!step_x || !step_y) return std::nullopt;
+      bytes += "body_pattern\",\"body\":\"" +
+               std::to_string(pattern->body) +
                "\",\"count_x\":" + std::to_string(pattern->count_x) +
                ",\"count_y\":" + std::to_string(pattern->count_y) +
                ",\"step_x\":" + *step_x + ",\"step_y\":" + *step_y + "}";

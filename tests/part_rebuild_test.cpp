@@ -225,6 +225,36 @@ TEST(PartRebuild, SelectedEdgeChamferTracksResizeAndRejectsBadReferences) {
   EXPECT_FALSE(valid_part_definition(unfiltered));
 }
 
+TEST(PartRebuild, BodyMirrorAndPatternProduceCompounds) {
+  PartDefinition mirrored{
+      {{1, PartSketch{rectangle(10, 10, {20, 0}),
+                      SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10}},
+       {3, PartBodyMirror{2, PrimitiveAxis::kX}}}};
+  const auto mirror_result = rebuild_part(mirrored);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(mirror_result));
+  const auto& mirror_body = std::get<PartBuild>(mirror_result).body;
+  EXPECT_NEAR(mirror_body.volume, 2000.0, 1e-4);
+  EXPECT_NEAR(mirror_body.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(mirror_body.bounds[3], 30.0, 1e-6);
+
+  PartDefinition patterned{
+      {{1, PartSketch{rectangle(10, 10), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10}},
+       {3, PartBodyPattern{2, 2, 2, 20, 20}}}};
+  const auto pattern_result = rebuild_part(patterned);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(pattern_result));
+  const auto& pattern_body = std::get<PartBuild>(pattern_result).body;
+  EXPECT_NEAR(pattern_body.volume, 4000.0, 1e-4);
+  EXPECT_NEAR(pattern_body.bounds[3], 30.0, 1e-6);
+  EXPECT_NEAR(pattern_body.bounds[4], 30.0, 1e-6);
+  PartDefinition invalid{
+      {{1, PartSketch{rectangle(10, 10), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10}},
+       {3, PartBodyPattern{2, 1, 1, 20, 0}}}};
+  EXPECT_FALSE(valid_part_definition(invalid));
+}
+
 TEST(PartRebuild, ExactHoleAndSemanticSupportOrigin) {
   const auto definition = drilled_part();
   const auto original = definition;

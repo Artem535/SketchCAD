@@ -1774,6 +1774,93 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(part.volume() < before_volume - 1.0);
   }
 
+  void body_array_dialogs_create_pattern_and_mirror() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(
+        QStringLiteral("translate([20,0,0]) cube([10,10,10]);"), 0));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    const int before = part.features().size();
+    const double original = part.volume();
+
+    auto* mirror = find_visual(QStringLiteral("beginBodyMirror"));
+    QVERIFY(mirror);
+    QVERIFY(QMetaObject::invokeMethod(mirror, "clicked"));
+    auto* mirror_dialog = window->findChild<QObject*>("bodyMirrorDialog");
+    QVERIFY(mirror_dialog);
+    QTRY_VERIFY(mirror_dialog->property("visible").toBool());
+    auto* mirror_axis = find_visual(QStringLiteral("bodyMirrorAxis"));
+    QVERIFY(mirror_axis);
+    mirror_axis->setProperty("currentIndex", 0);
+    auto* mirror_apply = find_visual(QStringLiteral("bodyMirrorApply"));
+    QVERIFY(mirror_apply);
+    QVERIFY(QMetaObject::invokeMethod(mirror_apply, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(part.volume() > original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+
+    auto* pattern = find_visual(QStringLiteral("beginBodyPattern"));
+    QVERIFY(pattern);
+    QVERIFY(QMetaObject::invokeMethod(pattern, "clicked"));
+    auto* pattern_dialog = window->findChild<QObject*>("bodyPatternDialog");
+    QVERIFY(pattern_dialog);
+    QTRY_VERIFY(pattern_dialog->property("visible").toBool());
+    for (const auto& entry : {std::pair<const char*, const char*>{
+             "bodyPatternCountX", "2"},
+                              {"bodyPatternCountY", "2"},
+                              {"bodyPatternStepX", "20"},
+                              {"bodyPatternStepY", "20"}}) {
+      auto* field = find_visual(QString::fromLatin1(entry.first));
+      QVERIFY(field);
+      field->setProperty("text", entry.second);
+    }
+    auto* pattern_apply = find_visual(QStringLiteral("bodyPatternApply"));
+    QVERIFY(pattern_apply);
+    QVERIFY(QMetaObject::invokeMethod(pattern_apply, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(std::abs(part.volume() - 4000.0) < 1e-2);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+  }
+
   void settings_dialog_saves_connection_and_secret() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

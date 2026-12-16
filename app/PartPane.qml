@@ -706,6 +706,35 @@ Rectangle {
                 wrapMode: Text.WordWrap
             }
 
+            RowLayout {
+                visible: !part.previewing && part.has_extrusion
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 6
+                Button {
+                    objectName: "beginBodyPattern"
+                    text: qsTr("Массив тела")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    onClicked: {
+                        bodyPatternCountX.text = "2"
+                        bodyPatternCountY.text = "2"
+                        bodyPatternStepX.text = "20"
+                        bodyPatternStepY.text = "20"
+                        bodyPatternDialog.open()
+                    }
+                }
+                Button {
+                    objectName: "beginBodyMirror"
+                    text: qsTr("Зеркало тела")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    onClicked: {
+                        bodyMirrorAxis.currentIndex = 0
+                        bodyMirrorDialog.open()
+                    }
+                }
+            }
             Label {
                 visible: part.previewing && part.preview_kind === "fillet"
                 text: qsTr("Радиус скругления, мм")
@@ -2082,6 +2111,105 @@ Rectangle {
                         pane.holePlane = null
                         holeError.text = ""
                     }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: bodyMirrorDialog
+        objectName: "bodyMirrorDialog"
+        title: qsTr("Зеркало тела")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Плоскость проходит через начало координат.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: qsTr("Ось плоскости") }
+            ComboBox {
+                id: bodyMirrorAxis
+                objectName: "bodyMirrorAxis"
+                Layout.fillWidth: true
+                currentIndex: 0
+                model: ["X", "Y", "Z"]
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "bodyMirrorApply"
+                    text: qsTr("Применить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (part.add_body_mirror(bodyMirrorAxis.currentIndex,
+                                                 pane.selectedBodyId()))
+                            bodyMirrorDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "bodyMirrorCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: bodyMirrorDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: bodyPatternDialog
+        objectName: "bodyPatternDialog"
+        title: qsTr("Массив тела")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Копии тела по сетке X/Y; оригинал остаётся в (0,0).")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                Label { text: qsTr("Копий по X") }
+                TextField { id: bodyPatternCountX; objectName: "bodyPatternCountX"; text: "2" }
+                Label { text: qsTr("Шаг по X") }
+                TextField { id: bodyPatternStepX; objectName: "bodyPatternStepX"; text: "20" }
+                Label { text: qsTr("Копий по Y") }
+                TextField { id: bodyPatternCountY; objectName: "bodyPatternCountY"; text: "2" }
+                Label { text: qsTr("Шаг по Y") }
+                TextField { id: bodyPatternStepY; objectName: "bodyPatternStepY"; text: "20" }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "bodyPatternApply"
+                    text: qsTr("Применить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const cx = Number(bodyPatternCountX.text)
+                        const sx = Number(bodyPatternStepX.text)
+                        const cy = Number(bodyPatternCountY.text)
+                        const sy = Number(bodyPatternStepY.text)
+                        if (![cx, sx, cy, sy].every(Number.isFinite)) return
+                        if (part.add_body_pattern(cx, cy, sx, sy,
+                                                  pane.selectedBodyId()))
+                            bodyPatternDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "bodyPatternCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: bodyPatternDialog.close()
                 }
             }
         }

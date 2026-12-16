@@ -86,6 +86,12 @@ void collect_references(const PartFeature& feature,
   } else if (const auto* pattern =
                  std::get_if<PartPattern>(&feature.operation)) {
     references.push_back(pattern->body);
+  } else if (const auto* mirror =
+                 std::get_if<PartBodyMirror>(&feature.operation)) {
+    references.push_back(mirror->body);
+  } else if (const auto* pattern =
+                 std::get_if<PartBodyPattern>(&feature.operation)) {
+    references.push_back(pattern->body);
   }
 }
 }  // namespace
@@ -525,6 +531,29 @@ bool valid_part_definition(const PartDefinition& definition) {
           pattern->count_x < 1 || pattern->count_y < 1 ||
           pattern->count_x > 32 || pattern->count_y > 32 || copies < 2 ||
           copies > 64 || !std::isfinite(pattern->step_x) ||
+          !std::isfinite(pattern->step_y) ||
+          std::abs(pattern->step_x) > 1000 ||
+          std::abs(pattern->step_y) > 1000 ||
+          (pattern->count_x > 1 && pattern->step_x == 0) ||
+          (pattern->count_y > 1 && pattern->step_y == 0))
+        return false;
+      tips.erase(pattern->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* mirror =
+                   std::get_if<PartBodyMirror>(&f.operation)) {
+      if (!tips.contains(mirror->body) || !valid_axis(mirror->axis))
+        return false;
+      tips.erase(mirror->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* pattern =
+                   std::get_if<PartBodyPattern>(&f.operation)) {
+      const int copies = pattern->count_x * pattern->count_y;
+      if (!tips.contains(pattern->body) || pattern->count_x < 1 ||
+          pattern->count_y < 1 || pattern->count_x > 32 ||
+          pattern->count_y > 32 || copies < 2 || copies > 64 ||
+          !std::isfinite(pattern->step_x) ||
           !std::isfinite(pattern->step_y) ||
           std::abs(pattern->step_x) > 1000 ||
           std::abs(pattern->step_y) > 1000 ||

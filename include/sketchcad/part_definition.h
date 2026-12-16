@@ -260,6 +260,23 @@ struct PartPattern {
 
 // Base body produced by the OpenSCAD-subset interpreter (ADR-0006). Only the
 // first feature of a chain may be a script body.
+// Mirrors or duplicates the whole current body, not only an additive
+// primitive. Copies are fused; disjoint copies remain solids in one compound.
+struct PartBodyMirror {
+  FeatureId body = 0;
+  PrimitiveAxis axis = PrimitiveAxis::kX;
+  bool operator==(const PartBodyMirror&) const = default;
+};
+
+struct PartBodyPattern {
+  FeatureId body = 0;
+  int count_x = 1;
+  int count_y = 1;
+  double step_x = 0;
+  double step_y = 0;
+  bool operator==(const PartBodyPattern&) const = default;
+};
+
 struct PartScriptBody {
   std::string script;
   int solid = 0;  // zero-based index among the script solids.
@@ -297,7 +314,7 @@ struct PartFeature {
                PartSketchPattern, PartSketchMirror, PartSketchText, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
-               PartScriptBody, PartHelixSweep>
+               PartBodyMirror, PartBodyPattern, PartScriptBody, PartHelixSweep>
       operation;
   std::string layer = "main";
   bool operator==(const PartFeature&) const = default;

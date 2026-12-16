@@ -179,6 +179,9 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_through_hole(const QVariantList& plane, double diameter,
                                     double offset_x, double offset_y,
                                     const QString& body);
+  Q_INVOKABLE bool add_body_mirror(int axis, const QString& body);
+  Q_INVOKABLE bool add_body_pattern(int count_x, int count_y, double step_x,
+                                    double step_y, const QString& body);
   Q_INVOKABLE bool add_shell(double thickness, int opening,
                              const QString& body);
   Q_INVOKABLE bool edit_sketch(const QString& id);

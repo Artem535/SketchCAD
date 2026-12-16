@@ -1345,6 +1345,19 @@ ModelObservation observe_model(
       row.parameters["step_x"] = pattern->step_x;
       row.parameters["step_y"] = pattern->step_y;
       result.tip = feature.id;
+    } else if (const auto* mirror =
+                   std::get_if<PartBodyMirror>(&feature.operation)) {
+      row.kind = "body_mirror";
+      row.parameters["axis"] = double(static_cast<int>(mirror->axis));
+      result.tip = feature.id;
+    } else if (const auto* pattern =
+                   std::get_if<PartBodyPattern>(&feature.operation)) {
+      row.kind = "body_pattern";
+      row.parameters["count_x"] = pattern->count_x;
+      row.parameters["count_y"] = pattern->count_y;
+      row.parameters["step_x"] = pattern->step_x;
+      row.parameters["step_y"] = pattern->step_y;
+      result.tip = feature.id;
     } else if (const auto* wool =
                    std::get_if<PartWoolPrimitive>(&feature.operation)) {
       row.kind = "wool";

@@ -1771,6 +1771,38 @@ class PartControllerTest : public QObject {
     QVERIFY(std::abs(part.volume() -
                      (8000.0 - std::numbers::pi_v<double> * 3.0 * 3.0 * 20.0)) < 1e-1);
   }
+  void body_mirror_and_pattern_create_compounds() {
+    SketchController mirror_sketch;
+    PartController mirror_part(mirror_sketch);
+    QVERIFY(mirror_part.import_script_body(
+        QStringLiteral("translate([20,0,0]) cube([10,10,10]);"), 0));
+    const double mirror_original = mirror_part.volume();
+    QVERIFY(!mirror_part.add_body_mirror(99, QString()));
+    QVERIFY(std::abs(mirror_part.volume() - mirror_original) < 1e-4);
+    QVERIFY(mirror_part.add_body_mirror(0, QString()));
+    QVERIFY(std::abs(mirror_part.volume() - 2000.0) < 1e-3);
+    QCOMPARE(mirror_part.features().last().toMap().value("kind").toString(),
+             QStringLiteral("body_mirror"));
+    QVERIFY(mirror_sketch.undo());
+    QVERIFY(std::abs(mirror_part.volume() - mirror_original) < 1e-4);
+    QVERIFY(mirror_sketch.redo());
+    QVERIFY(std::abs(mirror_part.volume() - 2000.0) < 1e-3);
+
+    SketchController pattern_sketch;
+    PartController pattern_part(pattern_sketch);
+    QVERIFY(pattern_part.import_script_body(
+        QStringLiteral("cube([10,10,10]);"), 0));
+    QVERIFY(!pattern_part.add_body_pattern(1, 1, 0, 0, QString()));
+    QVERIFY(std::abs(pattern_part.volume() - 1000.0) < 1e-3);
+    QVERIFY(pattern_part.add_body_pattern(2, 2, 20, 20, QString()));
+    QVERIFY(std::abs(pattern_part.volume() - 4000.0) < 1e-3);
+    QCOMPARE(pattern_part.features().last().toMap().value("kind").toString(),
+             QStringLiteral("body_pattern"));
+    QVERIFY(pattern_sketch.undo());
+    QVERIFY(std::abs(pattern_part.volume() - 1000.0) < 1e-3);
+    QVERIFY(pattern_sketch.redo());
+    QVERIFY(std::abs(pattern_part.volume() - 4000.0) < 1e-3);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);
