@@ -326,10 +326,11 @@ TEST(ScriptModel, ParsesChamferAndFillet) {
   const auto parsed = parse_script(R"(
 chamfer(2) cube([20, 20, 20]);
 fillet(radius = 3) translate([0, 0, 0]) cube([10, 10, 10]);
+chamfer(2, $fn = 16) cube([20, 20, 20]);
 )");
   ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
   const auto& roots = std::get<ScriptProgram>(parsed).roots;
-  ASSERT_EQ(roots.size(), std::size_t(2));
+  ASSERT_EQ(roots.size(), std::size_t(3));
   EXPECT_EQ(roots[0].kind, ScriptNode::Kind::kChamfer);
   EXPECT_DOUBLE_EQ(roots[0].distance, 2.0);
   ASSERT_EQ(roots[0].children.size(), std::size_t(1));
@@ -338,6 +339,8 @@ fillet(radius = 3) translate([0, 0, 0]) cube([10, 10, 10]);
   EXPECT_DOUBLE_EQ(roots[1].radius, 3.0);
   ASSERT_EQ(roots[1].children.size(), std::size_t(1));
   EXPECT_EQ(roots[1].children[0].kind, ScriptNode::Kind::kTranslate);
+  EXPECT_EQ(roots[2].kind, ScriptNode::Kind::kChamfer);
+  EXPECT_DOUBLE_EQ(roots[2].distance, 2.0);
 }
 
 TEST(ScriptModel, RejectsInvalidEdgeToolArguments) {
