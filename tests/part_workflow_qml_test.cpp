@@ -1861,6 +1861,73 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(std::abs(part.volume() - original) < 1e-4);
   }
 
+  void feature_reorder_buttons_move_selected_operation() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.add_fixed_plane_sketch(
+        QVariantList{10., 10., 20., 0., 0., 1., 1., 0., 0.}));
+    QVERIFY(part.add_shell(2, 0, QString()));
+    const auto initial = part.features();
+    QCOMPARE(initial.size(), 3);
+    const QString script_id = initial[0].toMap().value("id").toString();
+    const QString sketch_id = initial[1].toMap().value("id").toString();
+    const QString shell_id = initial[2].toMap().value("id").toString();
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto* up = find_visual(QStringLiteral("featureMoveUp"));
+    auto* down = find_visual(QStringLiteral("featureMoveDown"));
+    QVERIFY(up);
+    QVERIFY(down);
+    pane->setProperty("selectedId", sketch_id);
+    QTRY_VERIFY(down->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(down, "clicked"));
+    QTRY_COMPARE(part.features()[1].toMap().value("id").toString(), shell_id);
+    QCOMPARE(part.features()[2].toMap().value("id").toString(), sketch_id);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features()[1].toMap().value("id").toString(), sketch_id);
+    pane->setProperty("selectedId", script_id);
+    QTRY_VERIFY(!up->isEnabled());
+    pane->setProperty("selectedId", shell_id);
+    QTRY_VERIFY(!down->isEnabled());
+  }
+
   void settings_dialog_saves_connection_and_secret() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

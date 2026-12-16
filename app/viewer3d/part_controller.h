@@ -201,6 +201,7 @@ class PartController : public QObject {
   Q_INVOKABLE bool import_script_all(const QString& script, int solids);
   Q_INVOKABLE bool remove_parameter(const QString& name);
   Q_INVOKABLE bool remove_feature(const QString& id);
+  Q_INVOKABLE bool move_feature(const QString& id, int direction);
   Q_INVOKABLE bool begin_preview();
   Q_INVOKABLE bool begin_fillet(double radius,
                                 const QString& body = QString());

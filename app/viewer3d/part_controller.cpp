@@ -2948,6 +2948,44 @@ bool PartController::remove_feature(const QString& id) {
   return true;
 }
 
+bool PartController::move_feature(const QString& id, int direction) {
+  if (previewing_ || (direction != -1 && direction != 1)) return false;
+  if (!document_.part_definition()) return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  auto it = std::find_if(
+      part.features.begin(), part.features.end(),
+      [requested](const sketchcad::PartFeature& feature) {
+        return feature.id == requested;
+      });
+  if (it == part.features.end()) return false;
+  const auto index = static_cast<std::size_t>(it - part.features.begin());
+  const auto target = static_cast<std::ptrdiff_t>(index) + direction;
+  if (target < 0 || target >= static_cast<std::ptrdiff_t>(part.features.size()))
+    return false;
+  std::swap(part.features[index], part.features[static_cast<std::size_t>(target)]);
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Такой порядок операций недопустим.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part),
+                          direction < 0 ? "Move feature up" : "Move feature down")) {
+    error_ = tr("Не удалось переставить операцию.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 std::optional<sketchcad::Length> PartController::parse_length(
     const QVariant& value) {
   if (value.metaType().id() == QMetaType::QString)

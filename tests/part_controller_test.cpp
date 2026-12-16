@@ -1803,6 +1803,33 @@ class PartControllerTest : public QObject {
     QVERIFY(pattern_sketch.redo());
     QVERIFY(std::abs(pattern_part.volume() - 4000.0) < 1e-3);
   }
+  void feature_order_can_move_one_step_and_rejects_broken_order() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.add_fixed_plane_sketch(
+        QVariantList{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0}));
+    QVERIFY(part.add_shell(2.0, 0, QString()));
+    const auto first_rows = part.features();
+    QCOMPARE(first_rows.size(), 3);
+    const QString script_id = first_rows[0].toMap().value("id").toString();
+    const QString sketch_id = first_rows[1].toMap().value("id").toString();
+    const QString shell_id = first_rows[2].toMap().value("id").toString();
+    QVERIFY(part.move_feature(sketch_id, 1));
+    auto moved = part.features();
+    QCOMPARE(moved[0].toMap().value("id").toString(), script_id);
+    QCOMPARE(moved[1].toMap().value("id").toString(), shell_id);
+    QCOMPARE(moved[2].toMap().value("id").toString(), sketch_id);
+    QVERIFY(!part.move_feature(script_id, 1));  // shell would come before its body
+    QVERIFY(!part.move_feature(script_id, -1));
+    QVERIFY(!part.move_feature(sketch_id, 1));
+    QVERIFY(sketch.undo());
+    const auto restored = part.features();
+    QCOMPARE(restored[1].toMap().value("id").toString(), sketch_id);
+    QCOMPARE(restored[2].toMap().value("id").toString(), shell_id);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.features()[1].toMap().value("id").toString(), shell_id);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);

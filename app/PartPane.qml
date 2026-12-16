@@ -17,6 +17,12 @@ Rectangle {
             if (rows[i].id === selectedId) return rows[i]
         return rows.length ? rows[0] : null
     }
+    readonly property int selectedFeatureIndex: {
+        const rows = part.features
+        for (let i = 0; i < rows.length; ++i)
+            if (rows[i].id === selectedId) return i
+        return -1
+    }
     readonly property string selectedConstruction: selectedFeature
                                                       ? ((selectedFeature.kind === "pattern" ||
                                                           selectedFeature.kind === "mirror")
@@ -695,7 +701,29 @@ Rectangle {
                 color: pane.inkC
                 font.pixelSize: 18
             }
-
+            RowLayout {
+                visible: pane.selectedFeature && !part.previewing
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 6
+                Button {
+                    objectName: "featureMoveUp"
+                    text: qsTr("Выше")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    enabled: pane.selectedFeatureIndex > 0
+                    onClicked: part.move_feature(pane.selectedId, -1)
+                }
+                Button {
+                    objectName: "featureMoveDown"
+                    text: qsTr("Ниже")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    enabled: pane.selectedFeatureIndex >= 0
+                             && pane.selectedFeatureIndex < part.features.length - 1
+                    onClicked: part.move_feature(pane.selectedId, 1)
+                }
+            }
 
             Label {
                 visible: !part.previewing && !part.has_extrusion
