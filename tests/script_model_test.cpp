@@ -231,5 +231,67 @@ TEST(ScriptModel, RejectsUnknownCylinderArgumentsAndRanges) {
   EXPECT_NE(range.message.find("line"), std::string::npos);
 }
 
+
+TEST(ScriptModel, ParsesPolygonPointListAndTwoComponentVectors) {
+  const auto parsed = parse_script(R"(
+polygon([[0, 0], [10, 0], [10, 10], [0, 10]]);
+translate([5, 7]) square([10, 20]);
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& roots = std::get<ScriptProgram>(parsed).roots;
+  ASSERT_EQ(roots.size(), std::size_t(2));
+  EXPECT_EQ(roots[0].kind, ScriptNode::Kind::kPolygon);
+  ASSERT_EQ(roots[0].points.size(), std::size_t(4));
+  EXPECT_EQ(roots[0].points[1], (ScriptVector{10, 0, 0}));
+  EXPECT_EQ(roots[1].kind, ScriptNode::Kind::kTranslate);
+  EXPECT_EQ(roots[1].offset, (ScriptVector{5, 7, 0}));
+  ASSERT_EQ(roots[1].children.size(), std::size_t(1));
+  EXPECT_EQ(roots[1].children[0].kind, ScriptNode::Kind::kSquare2D);
+  EXPECT_EQ(roots[1].children[0].size, (ScriptVector{10, 20, 0}));
+}
+
+TEST(ScriptModel, RejectsBadPolygonPoints) {
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("polygon([[0,0],[1,0]]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("polygon([[0,0,1],[1,0,0],[0,1,0]]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("polygon([0,0, 1,0, 0,1]);")));
+}
+
+TEST(ScriptModel, Parses2DShapesAndExtrusion) {
+  const auto parsed = parse_script(R"(
+linear_extrude(height = 5, center = true)
+  difference() {
+    square([20, 20], center = false);
+    circle(d = 10);
+  }
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& root = std::get<ScriptProgram>(parsed).roots.front();
+  EXPECT_EQ(root.kind, ScriptNode::Kind::kLinearExtrude);
+  EXPECT_DOUBLE_EQ(root.height, 5.0);
+  EXPECT_TRUE(root.centered);
+  ASSERT_EQ(root.children.size(), std::size_t(1));
+  const auto& diff = root.children.front();
+  EXPECT_EQ(diff.kind, ScriptNode::Kind::kDifference);
+  EXPECT_EQ(diff.children[0].kind, ScriptNode::Kind::kSquare2D);
+  EXPECT_EQ(diff.children[1].kind, ScriptNode::Kind::kCircle2D);
+  EXPECT_DOUBLE_EQ(diff.children[1].radius, 5.0);
+}
+
+TEST(ScriptModel, RejectsInvalid2DArguments) {
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("linear_extrude() square([10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("linear_extrude(height=5, twist=10) square([10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("linear_extrude(height=5);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("circle(r=1, d=1);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("square([0,10]);")));
+}
+
 }  // namespace
 }  // namespace sketchcad

@@ -199,7 +199,8 @@ std::variant<std::vector<Token>, LexFailure> lex(std::string_view code) {
   return tokens;
 }
 
-using Value = std::variant<double, ScriptVector, std::string>;
+using Value = std::variant<double, ScriptVector, std::string,
+                             std::vector<ScriptVector>>;
 
 struct Argument {
   std::string name;
@@ -531,6 +532,122 @@ class Parser {
       node.centered = centered;
       return append(out, std::move(node));
     }
+    if (name == "polygon") {
+      if (!child.empty()) return fail_at(line, "polygon takes no child");
+      if (arguments.size() != 1)
+        return fail_at(line, "polygon needs [[x, y], ...]");
+      const auto& argument = arguments.front();
+      if (!argument.name.empty() && argument.name != "points")
+        return fail_at(line, "unknown polygon argument '" + argument.name +
+                                 "'");
+      std::vector<ScriptVector> points;
+      if (!as_points(argument.value, points))
+        return fail_at(line, "polygon needs [[x, y], ...]");
+      if (points.size() < 3)
+        return fail_at(line, "polygon needs at least three points");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kPolygon;
+      node.points = std::move(points);
+      return append(out, std::move(node));
+    }
+    if (name == "square") {
+      if (!child.empty()) return fail_at(line, "square takes no child");
+      ScriptVector size;
+      bool have_size = false;
+      bool centered = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name == "center") {
+          double value = 0;
+          if (!as_scalar(argument.value, value))
+            return fail_at(line, "'center' must be a number");
+          centered = value != 0;
+          continue;
+        }
+        if (argument.name == "size" || argument.name.empty()) {
+          if (have_size) return fail_at(line, "square needs one size");
+          if (!as_size(argument.value, size))
+            return fail_at(line, "square size must be a number or [x, y]");
+          have_size = true;
+          continue;
+        }
+        return fail_at(line, "unknown square argument '" + argument.name +
+                                 "'");
+      }
+      if (!have_size) return fail_at(line, "square needs size");
+      if (!positive(size.x) || !positive(size.y) || size.z != 0)
+        return fail_at(line, "square size must be a positive [x, y]");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kSquare2D;
+      node.size = size;
+      node.centered = centered;
+      return append(out, std::move(node));
+    }
+    if (name == "circle") {
+      if (!child.empty()) return fail_at(line, "circle takes no child");
+      double extent = 0;
+      bool have_extent = false;
+      bool diameter = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name.empty() || argument.name == "r" ||
+            argument.name == "d") {
+          if (have_extent)
+            return fail_at(line, "circle needs exactly one of r or d");
+          if (!as_scalar(argument.value, extent))
+            return fail_at(line, "circle radius or diameter must be a number");
+          diameter = argument.name == "d";
+          have_extent = true;
+          continue;
+        }
+        return fail_at(line, "unknown circle argument '" + argument.name +
+                                 "'");
+      }
+      if (!have_extent)
+        return fail_at(line, "circle needs exactly one of r or d");
+      if (!positive(extent))
+        return fail_at(line, "circle radius or diameter must be positive");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kCircle2D;
+      node.radius = diameter ? extent / 2.0 : extent;
+      return append(out, std::move(node));
+    }
+    if (name == "linear_extrude") {
+      double height = 0;
+      bool have_height = false;
+      bool centered = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name.empty() || argument.name == "height") {
+          if (have_height)
+            return fail_at(line, "linear_extrude needs one height");
+          if (!as_scalar(argument.value, height))
+            return fail_at(line, "linear_extrude height must be a number");
+          have_height = true;
+          continue;
+        }
+        if (argument.name == "center") {
+          double value = 0;
+          if (!as_scalar(argument.value, value))
+            return fail_at(line, "'center' must be a number");
+          centered = value != 0;
+          continue;
+        }
+        if (argument.name == "convexity") continue;
+        return fail_at(line, "unknown linear_extrude argument '" +
+                                 argument.name + "'");
+      }
+      if (!have_height || !positive(height))
+        return fail_at(line, "linear_extrude height must be positive");
+      if (child.empty())
+        return fail_at(line, "linear_extrude needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kLinearExtrude;
+      node.height = height;
+      node.centered = centered;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
     if (name == "rotate") {
       if (arguments.size() != 1)
         return fail_at(line, "rotate needs [x, y, z]");
@@ -611,6 +728,28 @@ class Parser {
     return false;
   }
 
+  static bool as_points(const Value& value,
+                        std::vector<ScriptVector>& out) {
+    if (const auto* points = std::get_if<std::vector<ScriptVector>>(&value)) {
+      out = *points;
+      return true;
+    }
+    return false;
+  }
+
+  static bool as_size(const Value& value, ScriptVector& out) {
+    if (const auto* vector = std::get_if<ScriptVector>(&value)) {
+      out = *vector;
+      return std::isfinite(out.x) && std::isfinite(out.y) &&
+             std::isfinite(out.z);
+    }
+    if (const auto* number = std::get_if<double>(&value)) {
+      out = ScriptVector{*number, *number, 0};
+      return std::isfinite(*number);
+    }
+    return false;
+  }
+
   static bool as_scalar(const Value& value, double& out) {
     if (const auto* number = std::get_if<double>(&value)) {
       out = *number;
@@ -648,6 +787,12 @@ class Parser {
       return true;
     }
     if (at(TokenKind::kLBracket)) {
+      if (peek(1).kind == TokenKind::kLBracket) {
+        std::vector<ScriptVector> points;
+        if (!parse_point_list(environment, points)) return false;
+        out = std::move(points);
+        return true;
+      }
       ScriptVector vector;
       if (!parse_vector(environment, vector)) return false;
       out = vector;
@@ -662,20 +807,40 @@ class Parser {
   bool parse_vector(Environment& environment, ScriptVector& out) {
     ++position_;
     std::array<double, 3> components{};
-    for (int index = 0; index < 3; ++index) {
+    int count = 0;
+    while (true) {
+      if (count >= 3)
+        return fail("vector needs two or three components");
       if (!parse_expression(environment,
-                            components[static_cast<std::size_t>(index)]))
+                            components[static_cast<std::size_t>(count)]))
         return false;
-      if (index < 2) {
-        if (!at(TokenKind::kComma))
-          return fail("vector needs three components");
-        ++position_;
-      }
+      ++count;
+      if (!at(TokenKind::kComma)) break;
+      ++position_;
     }
-    if (!at(TokenKind::kRBracket))
-      return fail("vector needs three components");
+    if (count < 2 || !at(TokenKind::kRBracket))
+      return fail("vector needs two or three components");
     ++position_;
     out = ScriptVector{components[0], components[1], components[2]};
+    return true;
+  }
+
+  bool parse_point_list(Environment& environment,
+                        std::vector<ScriptVector>& out) {
+    ++position_;  // outer '['
+    if (at(TokenKind::kRBracket)) return fail("point list needs points");
+    while (true) {
+      if (!at(TokenKind::kLBracket))
+        return fail("point must be [x, y] or [x, y, 0]");
+      ScriptVector point;
+      if (!parse_vector(environment, point)) return false;
+      if (point.z != 0) return fail("point must lie in the XY plane");
+      out.push_back(point);
+      if (!at(TokenKind::kComma)) break;
+      ++position_;
+    }
+    if (!at(TokenKind::kRBracket)) return fail("point list needs ']'");
+    ++position_;
     return true;
   }
 

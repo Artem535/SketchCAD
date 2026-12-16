@@ -28,19 +28,27 @@ struct ScriptNode {
   enum class Kind {
     kBox,
     kCylinder,
+    kPolygon,
+    kSquare2D,
+    kCircle2D,
+    kLinearExtrude,
     kTranslate,
     kRotate,
     kDifference,
     kUnion
   };
   Kind kind = Kind::kUnion;
-  // kBox: full extents, corner at the origin.
+  // kBox/kSquare2D: full extents, corner at the origin for kBox; `centered`
+  // centers kSquare2D.
   ScriptVector size;
-  // kCylinder: base centre at the origin along +Z; `centered` shifts it by
-  // -height/2 so the axis midpoint is the origin (OpenSCAD center=true).
+  // kCylinder/kLinearExtrude: height; `centered` shifts the solid by -height/2
+  // so its midpoint is the origin (OpenSCAD center=true).
   double height = 0;
+  // kCylinder/kCircle2D radius.
   double radius = 0;
   bool centered = false;
+  // kPolygon: points in the XY plane, z must be zero.
+  std::vector<ScriptVector> points;
   // kTranslate.
   ScriptVector offset;
   // kRotate: intrinsic XYZ degrees, applied around the origin.

@@ -345,5 +345,70 @@ TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
   EXPECT_NE(bytes.find("name=\"Silver\" displaycolor=\"#E8E6E3FF\""),
             std::string::npos);
 }
+
+bool rejected(std::string_view code) {
+  const auto parsed = parse_script(code);
+  if (!std::holds_alternative<ScriptProgram>(parsed)) return true;
+  return std::holds_alternative<ScriptFailure>(
+      build_script_model(std::get<ScriptProgram>(parsed)));
+}
+
+TEST(ScriptBuild, ExtrudesSquarePolygonAndCircleProfiles) {
+  const auto square = build("linear_extrude(height=5) square([10,10]);");
+  ASSERT_EQ(square.solids.size(), std::size_t(1));
+  EXPECT_NEAR(square.volume, 500.0, 1e-6);
+  const auto circle = build("linear_extrude(height=5) circle(d=10);");
+  EXPECT_NEAR(circle.volume, std::numbers::pi_v<double> * 25.0 * 5.0, 1e-2);
+  const auto polygon = build(R"(
+linear_extrude(height=5) polygon([[0,0],[10,0],[10,10],[0,10]]);
+)");
+  EXPECT_NEAR(polygon.volume, 500.0, 1e-6);
+}
+
+TEST(ScriptBuild, ExtrudesProfileWithHoleAndCenter) {
+  const auto with_hole = build(R"(
+linear_extrude(height=5) difference() {
+  square([20,20]);
+  translate([10,10]) circle(d=10);
+}
+)");
+  ASSERT_EQ(with_hole.solids.size(), std::size_t(1));
+  EXPECT_NEAR(with_hole.volume,
+              (20.0 * 20.0 - std::numbers::pi_v<double> * 25.0) * 5.0, 1e-1);
+  const auto centered =
+      build("linear_extrude(height=5, center=true) square([10,10]);");
+  EXPECT_NEAR(centered.bounds[2], -2.5, 1e-6);
+  EXPECT_NEAR(centered.bounds[5], 2.5, 1e-6);
+}
+
+TEST(ScriptBuild, ExtrudesTransformedAndUnionedProfiles) {
+  const auto moved =
+      build("linear_extrude(height=5) translate([10,0]) square([10,10]);");
+  EXPECT_NEAR(moved.bounds[0], 10.0, 1e-6);
+  EXPECT_NEAR(moved.bounds[3], 20.0, 1e-6);
+  const auto rotated =
+      build("linear_extrude(height=5) rotate([0,0,90]) square([10,20]);");
+  EXPECT_NEAR(rotated.bounds[0], -20.0, 1e-6);
+  EXPECT_NEAR(rotated.bounds[3], 0.0, 1e-6);
+  const auto disjoint = build(R"(
+linear_extrude(height=5) union() {
+  square([10,10]);
+  translate([20,0,0]) square([10,10]);
+}
+)");
+  EXPECT_EQ(disjoint.solids.size(), std::size_t(2));
+}
+
+TEST(ScriptBuild, RejectsUsing2DOutsideExtrudeAndBad2DTransforms) {
+  EXPECT_TRUE(rejected("square([10,10]);"));
+  EXPECT_TRUE(rejected("linear_extrude(height=5) cube([10,10,10]);"));
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) translate([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) rotate([0,90,0]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "difference() { cube([10,10,10]); square([5,5]); }"));
+}
+
 }  // namespace
 }  // namespace sketchcad

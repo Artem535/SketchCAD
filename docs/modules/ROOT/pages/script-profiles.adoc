@@ -68,8 +68,8 @@ OpenSCAD. Это фундамент для следующих шагов: вра
   ** `square([10,10])` × 5 → 500;
   ** `circle(d=10)` × 5 → `π · 25 · 5`;
   ** `polygon`-контур → ожидаемая площадь × высота;
-  ** `linear_extrude { difference: square 20×20 − circle d=10 }` → площадь
-     с отверстием × высота;
+  ** `linear_extrude { difference: square 20×20 − translate([10,10])
+     circle d=10 }` → площадь с отверстием × высота;
   ** `center=true` даёт Z от −h/2 до +h/2;
   ** 2D `translate`/`rotate` внутри `linear_extrude` дают ожидаемые
      границы;
@@ -80,6 +80,33 @@ OpenSCAD. Это фундамент для следующих шагов: вра
 * Существующие тесты скрипта и AI-инструмента остаются зелёными; промпт AI
   и документация перечисляют новые возможности.
 * Release, core-only, 2D Qt, Werror и Antora — зелёные.
+
+== Реализация
+
+* `include/sketchcad/script_model.h` и `src/script_model.cpp`: новые виды
+  `ScriptNode` (`kPolygon`, `kSquare2D`, `kCircle2D`, `kLinearExtrude`),
+  список точек в `Value`, векторы из 2 или 3 компонент, разбор и валидация
+  аргументов.
+* `src/modeling/script_build.cpp`: построение плоских граней
+  (`MakePolygon`/`MakeEdge` + `MakeFace`), `BRepPrimAPI_MakePrism` и
+  `extrude_2d`, который рекурсивно поднимает 2D-`union`/`difference` и
+  плоскостные `translate`/`rotate` в 3D. 2D вне `linear_extrude`
+  отклоняется.
+* Обновлены `script-model.adoc`, `ai-script-tool.adoc` и системный промпт
+  `src/openai_provider.cpp`: `script_import`/`script_revise` получили
+  те же 2D-возможности.
+
+== Проверки
+
+* RED: новые `ScriptModel`-тесты падали на отсутствии `kPolygon` и
+  `kSquare2D`; новые `ScriptBuild`-тесты падали на отсутствии экструзии.
+* `script_model_test` — **15/15**, `script_build_test` — **23/23**.
+  Проверены объёмы square/polygon/circle, отверстие, `center`, перенос и
+  поворот профиля, объединение, ошибки 2D вне extrude и некорректных
+  преобразований.
+* Release — **707/707**, core-only — **546/546**, 2D Qt — **554/554**,
+  Werror-сборка чистая. Прогон выполнен до обновления документации и
+  промпта; финальные проверки — в handoff.
 
 == Ограничения
 

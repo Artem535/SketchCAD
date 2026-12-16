@@ -3,12 +3,17 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Builder.hxx>
 #ifdef SKETCHCAD_HAS_STEP
 #include <IFSelect_ReturnStatus.hxx>
@@ -28,6 +33,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -87,6 +93,158 @@ std::optional<TopoDS_Shape> cut(const TopoDS_Shape& source,
   return operation.Shape();
 }
 
+std::optional<TopoDS_Shape> polygon_face(
+    const std::vector<ScriptVector>& points) {
+  if (points.size() < 3) return std::nullopt;
+  BRepBuilderAPI_MakePolygon polygon;
+  for (const auto& point : points)
+    polygon.Add(gp_Pnt(point.x, point.y, 0.0));
+  polygon.Close();
+  if (!polygon.IsDone()) return std::nullopt;
+  BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
+  if (!face.IsDone()) return std::nullopt;
+  return TopoDS_Shape(face.Face());
+}
+
+std::optional<TopoDS_Shape> circle_face(double radius) {
+  if (!(radius > 0)) return std::nullopt;
+  BRepBuilderAPI_MakeEdge edge(
+      gp_Circ(gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ()), radius));
+  if (!edge.IsDone()) return std::nullopt;
+  BRepBuilderAPI_MakeWire wire(edge.Edge());
+  if (!wire.IsDone()) return std::nullopt;
+  BRepBuilderAPI_MakeFace face(wire.Wire(), true);
+  if (!face.IsDone()) return std::nullopt;
+  return TopoDS_Shape(face.Face());
+}
+
+std::optional<TopoDS_Shape> extrude_profile(const TopoDS_Shape& profile,
+                                            double height, bool centered) {
+  BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, height));
+  if (!prism.IsDone() || prism.Shape().IsNull()) return std::nullopt;
+  TopoDS_Shape shape = prism.Shape();
+  if (centered) {
+    gp_Trsf transform;
+    transform.SetTranslation(gp_Vec(0, 0, -height / 2.0));
+    BRepBuilderAPI_Transform moved(shape, transform, true);
+    if (!moved.IsDone() || moved.Shape().IsNull()) return std::nullopt;
+    shape = moved.Shape();
+  }
+  return shape;
+}
+
+std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
+                                                      double height,
+                                                      bool centered,
+                                                      int depth) {
+  if (depth > static_cast<int>(kScriptMaxNodes))
+    return failure("script geometry is too deep");
+  switch (node.kind) {
+    case ScriptNode::Kind::kPolygon: {
+      auto face = polygon_face(node.points);
+      if (!face) return failure("polygon profile is invalid");
+      auto solid = extrude_profile(*face, height, centered);
+      if (!solid) return failure("linear_extrude failed");
+      return *solid;
+    }
+    case ScriptNode::Kind::kSquare2D: {
+      const double x = node.centered ? -node.size.x / 2.0 : 0.0;
+      const double y = node.centered ? -node.size.y / 2.0 : 0.0;
+      std::vector<ScriptVector> points{
+          {x, y, 0.0},
+          {x + node.size.x, y, 0.0},
+          {x + node.size.x, y + node.size.y, 0.0},
+          {x, y + node.size.y, 0.0}};
+      auto face = polygon_face(points);
+      if (!face) return failure("square profile is invalid");
+      auto solid = extrude_profile(*face, height, centered);
+      if (!solid) return failure("linear_extrude failed");
+      return *solid;
+    }
+    case ScriptNode::Kind::kCircle2D: {
+      auto face = circle_face(node.radius);
+      if (!face) return failure("circle profile is invalid");
+      auto solid = extrude_profile(*face, height, centered);
+      if (!solid) return failure("linear_extrude failed");
+      return *solid;
+    }
+    case ScriptNode::Kind::kUnion: {
+      if (node.children.empty()) return failure("union needs a 2D child");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape = extrude_2d(child, height, centered, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(shapes);
+      if (!fused) return failure("linear_extrude union failed");
+      return *fused;
+    }
+    case ScriptNode::Kind::kDifference: {
+      if (node.children.size() < 2)
+        return failure("difference needs at least two 2D children");
+      auto source = extrude_2d(node.children.front(), height, centered,
+                               depth + 1);
+      if (auto* error = std::get_if<ScriptFailure>(&source)) return *error;
+      std::vector<TopoDS_Shape> tools;
+      for (std::size_t index = 1; index < node.children.size(); ++index) {
+        auto tool = extrude_2d(node.children[index], height, centered,
+                               depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&tool)) return *error;
+        tools.push_back(std::get<TopoDS_Shape>(std::move(tool)));
+      }
+      auto fused_tools = fuse(tools);
+      if (!fused_tools)
+        return failure("difference could not combine 2D tools");
+      auto result = cut(std::get<TopoDS_Shape>(source), *fused_tools);
+      if (!result) return failure("linear_extrude difference failed");
+      return std::move(*result);
+    }
+    case ScriptNode::Kind::kTranslate: {
+      if (node.children.empty()) return failure("translate has no 2D child");
+      if (node.offset.z != 0)
+        return failure("2D translate must stay in the XY plane");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape = extrude_2d(child, height, centered, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto combined = fuse(shapes);
+      if (!combined) return failure("translate could not combine 2D shapes");
+      gp_Trsf transform;
+      transform.SetTranslation(gp_Vec(node.offset.x, node.offset.y, 0.0));
+      BRepBuilderAPI_Transform moved(*combined, transform, true);
+      if (!moved.IsDone() || moved.Shape().IsNull())
+        return failure("2D translate failed");
+      return TopoDS_Shape(moved.Shape());
+    }
+    case ScriptNode::Kind::kRotate: {
+      if (node.children.empty()) return failure("rotate has no 2D child");
+      if (node.angles.x != 0 || node.angles.y != 0)
+        return failure("2D rotate must be around the Z axis");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape = extrude_2d(child, height, centered, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto combined = fuse(shapes);
+      if (!combined) return failure("rotate could not combine 2D shapes");
+      constexpr double kDegrees = 3.14159265358979323846 / 180.0;
+      gp_Trsf transform;
+      transform.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
+                            node.angles.z * kDegrees);
+      BRepBuilderAPI_Transform rotated(*combined, transform, true);
+      if (!rotated.IsDone() || rotated.Shape().IsNull())
+        return failure("2D rotate failed");
+      return TopoDS_Shape(rotated.Shape());
+    }
+    default:
+      return failure("linear_extrude needs a 2D shape");
+  }
+}
+
 std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
                                                    int depth) {
   if (depth > static_cast<int>(kScriptMaxNodes))
@@ -104,6 +262,26 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
       const double base = node.centered ? -node.height / 2 : 0;
       return TopoDS_Shape(BRepPrimAPI_MakeCylinder(
           gp_Ax2(gp_Pnt(0, 0, base), gp::DZ()), node.radius, node.height));
+    }
+    case ScriptNode::Kind::kPolygon:
+    case ScriptNode::Kind::kSquare2D:
+    case ScriptNode::Kind::kCircle2D:
+      return failure("2D shape must be inside linear_extrude");
+    case ScriptNode::Kind::kLinearExtrude: {
+      if (!(node.height > 0))
+        return failure("linear_extrude height must be positive");
+      if (node.children.empty())
+        return failure("linear_extrude needs a child");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape = extrude_2d(child, node.height, node.centered, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(shapes);
+      if (!fused)
+        return failure("linear_extrude could not combine its children");
+      return *fused;
     }
     case ScriptNode::Kind::kTranslate: {
       if (node.children.empty()) return failure("translate has no child");
