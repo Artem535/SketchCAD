@@ -1856,6 +1856,60 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.redo());
     QCOMPARE(part.features().size(), before + 1);
   }
+  void face_plane_sketch_uses_stable_support_and_falls_back() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const auto body_row = part.features().last().toMap();
+    const auto body_id = body_row.value("id").toString().toULongLong();
+    const QVariantList top{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+    const int before = part.features().size();
+    QVERIFY(part.add_face_plane_sketch(top, 0, QString()));
+    QCOMPARE(part.features().size(), before + 1);
+    const auto* face = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(face);
+    QVERIFY(face->support.is_face());
+    QCOMPARE(face->support.support, body_id);
+    QVERIFY(part.add_face_plane_sketch(top, 0, QString()));
+    QCOMPARE(part.features().size(), before + 1);
+    const QVariantList fake{10.0, 10.0, 5.0, 0.0, 0.6, 0.8, 1.0, 0.0, 0.0};
+    QVERIFY(part.add_face_plane_sketch(fake, 0, QString()));
+    QCOMPARE(part.features().size(), before + 2);
+    const auto* fallback = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(fallback);
+    QVERIFY(fallback->support.is_fixed());
+    QVERIFY(part.add_face_plane_sketch(top, 5, QString()));
+    QCOMPARE(part.features().size(), before + 3);
+    const auto* offset = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(offset);
+    QVERIFY(offset->support.is_face());
+    QVERIFY(std::abs(offset->support.offset - 5.0) < 1e-9);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().size(), before + 2);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.features().size(), before + 3);
+  }
+  void face_supported_sketch_cuts_its_owner_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const QVariantList top{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+    QVERIFY(part.add_face_plane_sketch(top, 0, QString()));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-2, -2), sketch.screen_of(2, 2)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto face = part.active_sketch();
+    QVERIFY(!face.isEmpty());
+    QVERIFY(part.begin_cut_depth(face, 2));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - 7968.0) < 1e-2);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);

@@ -225,6 +225,34 @@ TEST(PartRebuild, SelectedEdgeChamferTracksResizeAndRejectsBadReferences) {
   EXPECT_FALSE(valid_part_definition(unfiltered));
 }
 
+TEST(PartRebuild, FaceSupportedSketchFollowsExtrusionHeight) {
+  const FaceReference top{0.5, 0.5, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+  auto definition = [&](double height, double offset) {
+    return PartDefinition{
+        {{1, PartSketch{rectangle(20, 20),
+                        SketchSupport::plane(SketchPlane::kXy)}},
+         {2, PartExtrusion{1, height}},
+         {3, PartSketch{Sketch{},
+                        SketchSupport::face_plane(2, top, offset)}}}};
+  };
+  const auto low = rebuild_part(definition(20, 0));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(low));
+  EXPECT_NEAR(std::get<PartBuild>(low).sketch_origins.at(3)[2], 20.0, 1e-6);
+  const auto high = rebuild_part(definition(30, 0));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(high));
+  EXPECT_NEAR(std::get<PartBuild>(high).sketch_origins.at(3)[2], 30.0, 1e-6);
+  const auto offset = rebuild_part(definition(30, 2));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(offset));
+  EXPECT_NEAR(std::get<PartBuild>(offset).sketch_origins.at(3)[2], 32.0, 1e-6);
+  auto missing = definition(30, 0);
+  std::get<PartSketch>(missing.features.back().operation).support.face_reference =
+      FaceReference{0.5, 0.5, 1.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0};
+  const auto failed = rebuild_part(missing);
+  ASSERT_TRUE(std::holds_alternative<PartFailure>(failed));
+  EXPECT_EQ(std::get<PartFailure>(failed).feature, 3);
+  EXPECT_EQ(std::get<PartFailure>(failed).reason, PartError::kInvalidReference);
+}
+
 TEST(PartRebuild, BodyMirrorAndPatternProduceCompounds) {
   PartDefinition mirrored{
       {{1, PartSketch{rectangle(10, 10, {20, 0}),

@@ -155,7 +155,9 @@ void PartController::update_sketch_support_reference() {
       if (const auto* value = std::get_if<sketchcad::PartSketch>(
               &feature.operation))
         sketch = value;
-  if (!sketch || (!sketch->support.is_body() && !sketch->support.is_fixed())) {
+  if (!sketch || (!sketch->support.is_body() &&
+                  !sketch->support.is_fixed() &&
+                  !sketch->support.is_face())) {
     controller_.clear_support_reference();
     return;
   }
@@ -241,7 +243,27 @@ void PartController::update_sketch_support_reference() {
       if (body_feature_ids_[index] == sketch->support.support)
         shape = &bodies_[index].shape;
   } else {
-    frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+    if (sketch->support.is_face()) {
+      for (std::size_t index = 0;
+           index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+        if (body_feature_ids_[index] == sketch->support.support) {
+          shape = &bodies_[index].shape;
+          break;
+        }
+      if (!shape) {
+        controller_.clear_support_reference();
+        return;
+      }
+      const auto plane = sketchcad::resolve_planar_face(
+          *shape, sketch->support.face_reference, sketch->support.offset);
+      if (!plane) {
+        controller_.clear_support_reference();
+        return;
+      }
+      frame = sketchcad::fixed_plane_frame(*plane);
+    } else {
+      frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+    }
     face = tr("выбранная грань");
     const auto bounds = fallback_bounds();
     if (frame && bounds) {
@@ -1352,6 +1374,17 @@ bool PartController::add_offset_plane_sketch(const QVariantList& plane, double o
                                           sketch->support.face);
             break;
           }
+      } else if (sketch->support.is_face()) {
+        for (std::size_t index = 0;
+             index < bodies_.size() && index < body_feature_ids_.size();
+             ++index)
+          if (body_feature_ids_[index] == sketch->support.support) {
+            const auto on_body = sketchcad::resolve_planar_face(
+                bodies_[index].shape, sketch->support.face_reference,
+                sketch->support.offset);
+            if (on_body) frame = sketchcad::fixed_plane_frame(*on_body);
+            break;
+          }
       }
       if (frame && same_plane(*frame, plane_frame_value)) {
         if (!document_.select_sketch(feature.id)) return false;
@@ -1436,6 +1469,137 @@ bool PartController::add_mid_plane_sketch(const QVariantList& first,
       middle.origin[0], middle.origin[1], middle.origin[2],
       middle.normal[0], middle.normal[1], middle.normal[2],
       middle.x_axis[0], middle.x_axis[1], middle.x_axis[2]});
+}
+
+bool PartController::add_face_plane_sketch(const QVariantList& plane,
+                                          double offset, const QString& body) {
+  if (previewing_) return false;
+  std::array<double, 9> values{};
+  bool parsed = plane.size() == 9;
+  for (int index = 0; parsed && index < 9; ++index) {
+    bool ok = false;
+    values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
+    if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
+      parsed = false;
+  }
+  if (!parsed || !std::isfinite(offset) || std::abs(offset) > 10000.0)
+    return add_offset_plane_sketch(plane, offset);
+  sketchcad::FixedPlane picked;
+  picked.origin = {values[0], values[1], values[2]};
+  picked.normal = {values[3], values[4], values[5]};
+  picked.x_axis = {values[6], values[7], values[8]};
+  if (!sketchcad::fixed_plane_frame(picked))
+    return add_offset_plane_sketch(plane, offset);
+  auto part = definition();
+  sketchcad::FeatureId target_id = 0;
+  const sketchcad::Extrusion* target = nullptr;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (valid) {
+      for (std::size_t index = 0;
+           index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+        if (body_feature_ids_[index] == requested) {
+          target_id = requested;
+          target = &bodies_[index];
+          break;
+        }
+      if (!target && bodies_.size() == 1) {
+        for (const auto& feature : part.features)
+          if (feature.id == requested &&
+              !std::holds_alternative<sketchcad::PartSketch>(
+                  feature.operation)) {
+            target_id = requested;
+            target = &bodies_.front();
+            break;
+          }
+      }
+    }
+  } else if (!body_feature_ids_.empty() && !bodies_.empty()) {
+    target_id = body_feature_ids_.back();
+    target = &bodies_.back();
+  } else if (bodies_.size() == 1) {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        target_id = feature.id;
+    if (target_id) target = &bodies_.front();
+  }
+  if (target) {
+    const auto reference =
+        sketchcad::describe_planar_face(target->shape, picked);
+    if (reference) {
+      sketchcad::FixedPlane shifted = picked;
+      shifted.origin[0] += shifted.normal[0] * offset;
+      shifted.origin[1] += shifted.normal[1] * offset;
+      shifted.origin[2] += shifted.normal[2] * offset;
+      if (sketchcad::fixed_plane_frame(shifted)) {
+        for (const auto& feature : part.features) {
+          const auto* sketch =
+              std::get_if<sketchcad::PartSketch>(&feature.operation);
+          if (!sketch) continue;
+          std::optional<sketchcad::SketchFrame> frame;
+          if (sketch->support.is_fixed()) {
+            frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+          } else if (sketch->support.is_body()) {
+            for (std::size_t index = 0;
+                 index < bodies_.size() && index < body_feature_ids_.size();
+                 ++index)
+              if (body_feature_ids_[index] == sketch->support.support) {
+                frame = sketchcad::body_frame(bodies_[index].bounds,
+                                              sketch->support.face);
+                break;
+              }
+          } else if (sketch->support.is_face()) {
+            for (std::size_t index = 0;
+                 index < bodies_.size() && index < body_feature_ids_.size();
+                 ++index)
+              if (body_feature_ids_[index] == sketch->support.support) {
+                const auto plane_on_body = sketchcad::resolve_planar_face(
+                    bodies_[index].shape, sketch->support.face_reference,
+                    sketch->support.offset);
+                if (plane_on_body)
+                  frame = sketchcad::fixed_plane_frame(*plane_on_body);
+                break;
+              }
+          }
+          if (frame && same_plane(*frame, shifted)) {
+            if (!document_.select_sketch(feature.id)) return false;
+            revision_seen_.reset();
+            notify_document();
+            controller_.fit();
+            error_.clear();
+            return true;
+          }
+        }
+        clear_selection_state();
+        controller_.prepare_file_operation();
+        const auto id = document_.allocate_feature_id();
+        if (!id) return false;
+        part.features.push_back(
+            {*id, sketchcad::PartSketch{
+                      sketchcad::Sketch{},
+                      sketchcad::SketchSupport::face_plane(
+                          target_id, *reference, offset)}});
+        if (!sketchcad::valid_part_definition(part)) {
+          error_ = tr("Эскиз на выбранной грани недопустим.");
+          emit changed();
+          return false;
+        }
+        if (!document_.set_part(std::move(part), "Sketch on face")) {
+          error_ = tr("Не удалось создать эскиз на грани.");
+          emit changed();
+          return false;
+        }
+        if (!document_.select_sketch(*id)) return false;
+        revision_seen_.reset();
+        notify_document();
+        controller_.fit();
+        error_.clear();
+        return true;
+      }
+    }
+  }
+  return add_offset_plane_sketch(plane, offset);
 }
 
 bool PartController::add_shell(double thickness, int opening,
@@ -2040,7 +2204,8 @@ bool PartController::add_honeycomb_fill_sketch(double cell, double wall,
               &feature.operation))
         source = sketch;
   if (!source ||
-      (!source->support.is_body() && !source->support.is_fixed())) {
+      (!source->support.is_body() && !source->support.is_fixed() &&
+       !source->support.is_face())) {
     error_ = tr("Заполнение доступно в эскизе на грани тела или выбранной плоскости.");
     emit changed();
     return false;
@@ -2141,7 +2306,8 @@ bool PartController::add_diamond_fill_sketch(double step_x, double step_y,
               &feature.operation))
         source = sketch;
   if (!source ||
-      (!source->support.is_body() && !source->support.is_fixed())) {
+      (!source->support.is_body() && !source->support.is_fixed() &&
+       !source->support.is_face())) {
     error_ = tr("Заполнение доступно в эскизе на грани тела или выбранной плоскости.");
     emit changed();
     return false;
@@ -2905,9 +3071,11 @@ bool PartController::begin_cut_impl(const QString& id,
   for (const auto& feature : part.features) {
     if (const auto* sketch = std::get_if<sketchcad::PartSketch>(&feature.operation)) {
       if (feature.id == source &&
-          (sketch->support.is_body() || sketch->support.is_fixed())) {
+          (sketch->support.is_body() || sketch->support.is_fixed() ||
+           sketch->support.is_face())) {
         found = true;
-        if (sketch->support.is_body()) sketch_body = sketch->support.support;
+        if (sketch->support.is_body() || sketch->support.is_face())
+          sketch_body = sketch->support.support;
       }
     } else if (const auto* pattern =
                    std::get_if<sketchcad::PartSketchPattern>(&feature.operation)) {
@@ -2917,9 +3085,11 @@ bool PartController::begin_cut_impl(const QString& id,
           if (const auto* source_sketch =
                   std::get_if<sketchcad::PartSketch>(&other.operation)) {
             if (source_sketch->support.is_body() ||
-                source_sketch->support.is_fixed()) {
+                source_sketch->support.is_fixed() ||
+                source_sketch->support.is_face()) {
               found = true;
-              if (source_sketch->support.is_body())
+              if (source_sketch->support.is_body() ||
+                  source_sketch->support.is_face())
                 sketch_body = source_sketch->support.support;
             }
           }
@@ -2934,9 +3104,11 @@ bool PartController::begin_cut_impl(const QString& id,
           if (const auto* source_sketch =
                   std::get_if<sketchcad::PartSketch>(&other.operation)) {
             if (source_sketch->support.is_body() ||
-                source_sketch->support.is_fixed()) {
+                source_sketch->support.is_fixed() ||
+                source_sketch->support.is_face()) {
               found = true;
-              if (source_sketch->support.is_body())
+              if (source_sketch->support.is_body() ||
+                  source_sketch->support.is_face())
                 sketch_body = source_sketch->support.support;
             }
           }
@@ -3365,10 +3537,12 @@ QVariantList PartController::features() const {
     bool supported = false, consumed = false;
     if (const auto* s = std::get_if<sketchcad::PartSketch>(&f.operation)) {
       kind = "sketch";
-      supported = s->support.is_body();
+      supported = s->support.is_body() || s->support.is_face();
       QString plane_label = QStringLiteral("XY");
       if (s->support.is_fixed()) {
         plane_label = tr("произвольная плоскость");
+      } else if (s->support.is_face()) {
+        plane_label = tr("выбранная грань");
       } else if (s->support.is_plane()) {
         if (s->support.datum == sketchcad::SketchPlane::kXz) plane_label = QStringLiteral("XZ");
         if (s->support.datum == sketchcad::SketchPlane::kYz) plane_label = QStringLiteral("YZ");

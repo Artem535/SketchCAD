@@ -22,7 +22,8 @@ namespace {
 void collect_references(const PartFeature& feature,
                         std::vector<FeatureId>& references) {
   if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
-    if (sketch->support.is_body()) references.push_back(sketch->support.support);
+    if (sketch->support.is_body() || sketch->support.is_face())
+      references.push_back(sketch->support.support);
   } else if (const auto* extrusion =
                  std::get_if<PartExtrusion>(&feature.operation)) {
     references.push_back(extrusion->sketch);
@@ -271,6 +272,13 @@ bool valid_part_definition(const PartDefinition& definition) {
     if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
       if (s->support.is_body()) {
         if (!tips.contains(s->support.support)) return false;
+      } else if (s->support.is_face()) {
+        if (!tips.contains(s->support.support) ||
+            !std::isfinite(s->support.offset) ||
+            std::abs(s->support.offset) > 10000.0)
+          return false;
+        for (const double value : s->support.face_reference)
+          if (!std::isfinite(value)) return false;
       } else if (s->support.is_plane()) {
         // A datum-plane base sketch only exists before any body.
         if (!tips.empty() || !plane_frame(s->support.datum)) return false;
@@ -413,8 +421,10 @@ bool valid_part_definition(const PartDefinition& definition) {
       const auto it = sketches.find(c->sketch);
       if (!tips.contains(c->body) || it == sketches.end() ||
           (!it->second->support.is_body() &&
+           !it->second->support.is_face() &&
            !it->second->support.is_fixed()) ||
-          (it->second->support.is_body() &&
+          ((it->second->support.is_body() ||
+            it->second->support.is_face()) &&
            it->second->support.support != c->body) ||
           !resolvable(c->depth) ||
           !valid_extrusion_height(resolved(c->depth)) ||
@@ -434,7 +444,8 @@ bool valid_part_definition(const PartDefinition& definition) {
     } else if (const auto* emboss = std::get_if<PartEmboss>(&f.operation)) {
       const auto it = sketches.find(emboss->sketch);
       if (!tips.contains(emboss->body) || it == sketches.end() ||
-          !it->second->support.is_body() ||
+          (!it->second->support.is_body() &&
+           !it->second->support.is_face()) ||
           it->second->support.support != emboss->body ||
           !resolvable(emboss->height) ||
           !valid_extrusion_height(resolved(emboss->height)) ||
@@ -510,8 +521,10 @@ bool valid_part_definition(const PartDefinition& definition) {
       const auto it = sketches.find(through->sketch);
       if (!tips.contains(through->body) || it == sketches.end() ||
           (!it->second->support.is_body() &&
+           !it->second->support.is_face() &&
            !it->second->support.is_fixed()) ||
-          (it->second->support.is_body() &&
+          ((it->second->support.is_body() ||
+            it->second->support.is_face()) &&
            it->second->support.support != through->body) ||
           !profiles_ready(it->second->sketch))
         return false;

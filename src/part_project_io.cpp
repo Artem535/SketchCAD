@@ -176,6 +176,13 @@ bool read_vec3(yyjson_val* object, const char* key,
   return true;
 }
 
+bool valid_face_reference(const FaceReference& reference, double offset) {
+  if (!std::isfinite(offset) || std::abs(offset) > 10000.0) return false;
+  for (const double value : reference)
+    if (!std::isfinite(value)) return false;
+  return true;
+}
+
 struct PatternSpecData {
   FeatureId source = 0;
   std::vector<EntityId> seeds;
@@ -216,7 +223,8 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 16 && version != 17 && version != 18 && version != 19 &&
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
       version != 29 && version != 30 && version != 31 && version != 32 &&
-      version != 33 && version != 34 && version != 35 && version != 36)
+      version != 33 && version != 34 && version != 35 && version != 36 &&
+      version != 37)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -300,6 +308,32 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
           !fixed_plane_frame(plane))
         return std::nullopt;
       return SketchSupport::fixed_plane(plane);
+    }
+    if (kind == "face") {
+      if (version < 37) return std::nullopt;
+      if (!shape(value, {{"kind", T::kString},
+                         {"body", T::kString},
+                         {"reference", T::kArray},
+                         {"offset", T::kNumber}}))
+        return std::nullopt;
+      const auto body = decimal(text(yyjson_obj_get(value, "body")));
+      if (!body || !*body) return std::nullopt;
+      auto* array = yyjson_obj_get(value, "reference");
+      if (!yyjson_is_arr(array) || yyjson_arr_size(array) != 9)
+        return std::nullopt;
+      FaceReference reference{};
+      for (std::size_t index = 0; index < reference.size(); ++index) {
+        yyjson_val* item = yyjson_arr_get(array, index);
+        if (!yyjson_is_num(item)) return std::nullopt;
+        const double number = yyjson_get_num(item);
+        if (!std::isfinite(number)) return std::nullopt;
+        reference[index] = number;
+      }
+      const double offset = yyjson_get_num(yyjson_obj_get(value, "offset"));
+      if (!std::isfinite(offset) ||
+          !valid_face_reference(reference, offset))
+        return std::nullopt;
+      return SketchSupport::face_plane(*body, reference, offset);
     }
     if (kind == "body") {
       if (!shape(value, {{"kind", T::kString}, {"body", T::kString},
@@ -1152,6 +1186,26 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       !valid_part_definition(*project.part) ||
       !valid_watermark(*project.part, project.next_feature_id)) return std::nullopt;
   const auto support_text = [](const SketchSupport& support) -> std::string {
+    if (support.is_face()) {
+      const auto number_array = [](const FaceReference& values)
+          -> std::optional<std::string> {
+        std::string out = "[";
+        for (std::size_t index = 0; index < values.size(); ++index) {
+          const auto number = number_text(values[index]);
+          if (!number) return std::nullopt;
+          if (index) out += ',';
+          out += *number;
+        }
+        out += ']';
+        return out;
+      };
+      const auto reference = number_array(support.face_reference);
+      const auto offset = number_text(support.offset);
+      if (!reference || !offset || !support.support) return {};
+      return "{\"kind\":\"face\",\"body\":\"" +
+             std::to_string(support.support) + "\",\"reference\":" +
+             *reference + ",\"offset\":" + *offset + "}";
+    }
     if (support.is_fixed()) {
       const auto vector_text = [](const std::array<double, 3>& values)
           -> std::optional<std::string> {
@@ -1213,6 +1267,13 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       [](const PartFeature& f) {
         return std::holds_alternative<PartBodyMirror>(f.operation) ||
                std::holds_alternative<PartBodyPattern>(f.operation);
+      });
+  const bool has_face_support = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        if (const auto* sketch = std::get_if<PartSketch>(&f.operation))
+          return sketch->support.is_face();
+        return false;
       });
   const bool has_bounded = std::any_of(project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) { return std::holds_alternative<PartBoundedCut>(f.operation); });
@@ -1277,8 +1338,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return extrusion && extrusion->top_scale != 1.0;
       });
   const bool has_models = !project.part->assembly.models.empty();
-  const bool needs_model_fields =
-      has_models || has_chamfer || has_shell || has_body_array;
+  const bool needs_model_fields = has_models || has_chamfer || has_shell ||
+                                   has_body_array || has_face_support;
   const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_reference_constraints = std::any_of(
       project.part->assembly.constraints.begin(),
@@ -1292,7 +1353,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                             has_models || has_constraints;
   const bool has_full_root_fields =
       has_assembly || has_new_body_extrusion || has_taper_extrusion ||
-      has_chamfer || has_shell || has_body_array;
+      has_chamfer || has_shell || has_body_array || has_face_support;
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -1363,7 +1424,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_body_array
+      std::string(has_face_support
+                      ? "37"
+                      : has_body_array
                       ? "36"
                       : has_shell
                       ? "35"

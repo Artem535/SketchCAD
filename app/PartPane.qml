@@ -908,7 +908,8 @@ Rectangle {
                         pane.planeHint = ""
                         cad.clear_face_highlight()
                         const offset = Number(offsetPlaneDistance.text.replace(",", "."))
-                        if (part.add_offset_plane_sketch(plane, offset))
+                        if (part.add_face_plane_sketch(plane, offset,
+                                                       pane.selectedBodyId()))
                             pane.exitToSketch(false)
                     }
                 }

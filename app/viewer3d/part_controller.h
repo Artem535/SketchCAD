@@ -178,6 +178,8 @@ class PartController : public QObject {
                                            double offset);
   Q_INVOKABLE bool add_mid_plane_sketch(const QVariantList& first,
                                         const QVariantList& second);
+  Q_INVOKABLE bool add_face_plane_sketch(const QVariantList& plane,
+                                         double offset, const QString& body);
   Q_INVOKABLE bool add_through_hole(const QVariantList& plane, double diameter,
                                     double offset_x, double offset_y,
                                     const QString& body);

@@ -109,6 +109,7 @@
 ** xref:plane-highlight.adoc[Выбор любой плоской грани]
 ** xref:offset-plane-sketch.adoc[Эскиз на смещённой плоскости]
 ** xref:part-midplane-sketch.adoc[Эскиз на средней плоскости двух граней]
+** xref:stable-face-sketch.adoc[Устойчивая привязка эскиза к грани]
 ** xref:script-parameters-ui.adoc[Параметры скрипта]
 ** xref:icon-set.adoc[Набор иконок]
 ** xref:ai-settings-ui.adoc[Настройки AI]

@@ -638,6 +638,129 @@ std::optional<TopoDS_Shape> resolve_straight_edge(const TopoDS_Shape& body, cons
   return match;
 }
 
+namespace {
+std::optional<std::array<double, 6>> reference_body_bounds(
+    const TopoDS_Shape& shape) {
+  if (shape.IsNull()) return std::nullopt;
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape, box, false, false);
+  if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+  std::array<double, 6> bounds{};
+  box.Get(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]);
+  for (double value : bounds)
+    if (!std::isfinite(value)) return std::nullopt;
+  return bounds;
+}
+
+std::optional<FixedPlane> planar_face_plane(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+  const Handle(Geom_Plane) geometry = Handle(Geom_Plane)::DownCast(surface);
+  if (geometry.IsNull()) return std::nullopt;
+  const gp_Pln plane = geometry->Pln().Transformed(location.Transformation());
+  gp_Dir normal = plane.Axis().Direction();
+  if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(face, box, false, false);
+  if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+  double low[3], high[3];
+  box.Get(low[0], low[1], low[2], high[0], high[1], high[2]);
+  const WorldPoint center{(low[0] + high[0]) / 2.0,
+                          (low[1] + high[1]) / 2.0,
+                          (low[2] + high[2]) / 2.0};
+  const auto frame = canonical_plane_frame(
+      center, {normal.X(), normal.Y(), normal.Z()});
+  if (!frame) return std::nullopt;
+  FixedPlane result;
+  result.origin = frame->origin;
+  result.normal = frame->normal;
+  result.x_axis = frame->u;
+  return result;
+}
+
+std::optional<FaceReference> face_descriptor(
+    const TopoDS_Face& face, const std::array<double, 6>& bounds) {
+  const auto plane = planar_face_plane(face);
+  if (!plane) return std::nullopt;
+  FaceReference result{};
+  for (std::size_t index = 0; index < 3; ++index) {
+    const double span = bounds[index + 3] - bounds[index];
+    if (!(span > 1e-9)) return std::nullopt;
+    result[index] = (plane->origin[index] - bounds[index]) / span;
+    result[index + 3] = plane->normal[index];
+    result[index + 6] = plane->x_axis[index];
+  }
+  return result;
+}
+}  // namespace
+
+std::optional<FaceReference> describe_planar_face(const TopoDS_Shape& body,
+                                                  const FixedPlane& plane) {
+  try {
+    if (body.IsNull() || !fixed_plane_frame(plane)) return std::nullopt;
+    const auto bounds = reference_body_bounds(body);
+    if (!bounds) return std::nullopt;
+    std::optional<FaceReference> match;
+    for (TopExp_Explorer explorer(body, TopAbs_FACE); explorer.More();
+         explorer.Next()) {
+      const auto face = TopoDS::Face(explorer.Current());
+      const auto candidate = planar_face_plane(face);
+      if (!candidate) continue;
+      const double alignment =
+          candidate->normal[0] * plane.normal[0] +
+          candidate->normal[1] * plane.normal[1] +
+          candidate->normal[2] * plane.normal[2];
+      if (alignment < 1.0 - 1e-4) continue;
+      const double dx = candidate->origin[0] - plane.origin[0];
+      const double dy = candidate->origin[1] - plane.origin[1];
+      const double dz = candidate->origin[2] - plane.origin[2];
+      if (std::abs(dx) > 1e-4 || std::abs(dy) > 1e-4 ||
+          std::abs(dz) > 1e-4)
+        continue;
+      const auto descriptor = face_descriptor(face, *bounds);
+      if (!descriptor) return std::nullopt;
+      if (match) return std::nullopt;
+      match = *descriptor;
+    }
+    return match;
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+std::optional<FixedPlane> resolve_planar_face(const TopoDS_Shape& body,
+                                              const FaceReference& reference,
+                                              double offset) {
+  try {
+    if (body.IsNull() || !std::isfinite(offset)) return std::nullopt;
+    for (const double value : reference)
+      if (!std::isfinite(value)) return std::nullopt;
+    const auto bounds = reference_body_bounds(body);
+    if (!bounds) return std::nullopt;
+    std::optional<FixedPlane> match;
+    for (TopExp_Explorer explorer(body, TopAbs_FACE); explorer.More();
+         explorer.Next()) {
+      const auto face = TopoDS::Face(explorer.Current());
+      const auto descriptor = face_descriptor(face, *bounds);
+      if (!descriptor) continue;
+      bool same = true;
+      for (std::size_t index = 0; index < reference.size(); ++index)
+        same = same && std::abs((*descriptor)[index] - reference[index]) < 1e-7;
+      if (!same) continue;
+      if (match) return std::nullopt;
+      match = planar_face_plane(face);
+    }
+    if (!match) return std::nullopt;
+    match->origin[0] += match->normal[0] * offset;
+    match->origin[1] += match->normal[1] * offset;
+    match->origin[2] += match->normal[2] * offset;
+    if (!fixed_plane_frame(*match)) return std::nullopt;
+    return *match;
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
 // The wool coat is a surface treatment: fusing dozens of bump spheres leaves a
 // dense, unevenly split face that later booleans reject (a head or a leg fused
 // to a coated body came back as two separate solids). Applying every coat after
@@ -672,7 +795,7 @@ PartDefinition coat_last_order(const PartDefinition& definition) {
     if (is_coat != coat) return;
     PartFeature copy = feature;
     if (auto* sketch = std::get_if<PartSketch>(&copy.operation)) {
-      if (sketch->support.is_body())
+      if (sketch->support.is_body() || sketch->support.is_face())
         sketch->support.support = remap(sketch->support.support);
     } else if (auto* cut = std::get_if<PartThroughCut>(&copy.operation)) {
       cut->body = remap(cut->body);
@@ -809,6 +932,16 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             return fail(PartError::kInvalidReference);
           frame = body_frame(support_body->second.bounds,
                              sketch->support.face);
+          if (!frame) return fail(PartError::kKernelFailure);
+        } else if (sketch->support.is_face()) {
+          const auto support_body = bodies.find(sketch->support.support);
+          if (support_body == bodies.end())
+            return fail(PartError::kInvalidReference);
+          const auto face = resolve_planar_face(
+              support_body->second.shape, sketch->support.face_reference,
+              sketch->support.offset);
+          if (!face) return fail(PartError::kInvalidReference);
+          frame = fixed_plane_frame(*face);
           if (!frame) return fail(PartError::kKernelFailure);
         } else if (sketch->support.is_fixed()) {
           // A fixed world plane may start a body or cut the current one.
@@ -1187,8 +1320,10 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidReference);
         result.body = *target;
         if ((!source->second->support.is_body() &&
+             !source->second->support.is_face() &&
              !source->second->support.is_fixed()) ||
-            (source->second->support.is_body() &&
+            ((source->second->support.is_body() ||
+              source->second->support.is_face()) &&
              source->second->support.support != cut->body))
           return fail(PartError::kUnsupportedSequence);
         const auto& frame = frames.at(cut->sketch);
@@ -1266,7 +1401,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (source == sketches.end() || !target)
           return fail(PartError::kInvalidReference);
         result.body = *target;
-        if (!source->second->support.is_body() ||
+        if ((!source->second->support.is_body() &&
+             !source->second->support.is_face()) ||
             source->second->support.support != emboss->body)
           return fail(PartError::kUnsupportedSequence);
         const auto resolved = emboss->height.resolve(parameter_values);
@@ -1306,8 +1442,10 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidReference);
         result.body = *target;
         if ((!source->second->support.is_body() &&
+             !source->second->support.is_face() &&
              !source->second->support.is_fixed()) ||
-            (source->second->support.is_body() &&
+            ((source->second->support.is_body() ||
+              source->second->support.is_face()) &&
              source->second->support.support != through.body))
           return fail(PartError::kUnsupportedSequence);
         const auto unit = extrude(

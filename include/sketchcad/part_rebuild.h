@@ -75,6 +75,16 @@ std::optional<EdgeReference> describe_straight_edge(const TopoDS_Shape& body,
 std::optional<TopoDS_Shape> resolve_straight_edge(const TopoDS_Shape& body,
                                                   const EdgeReference& reference);
 
+// A planar face is referenced by its bbox centre normalized to the parent
+// body, plus its outward normal and canonical in-plane X axis. The plane
+// passed to describe must be the one reported by the face picker. Resolution
+// rejects absent or ambiguous matches.
+std::optional<FaceReference> describe_planar_face(const TopoDS_Shape& body,
+                                                  const FixedPlane& plane);
+std::optional<FixedPlane> resolve_planar_face(
+    const TopoDS_Shape& body, const FaceReference& reference,
+    double offset = 0.0);
+
 struct PartSnapshot {
   PartDefinition definition;
   PartBuild build;

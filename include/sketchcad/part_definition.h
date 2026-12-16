@@ -18,16 +18,19 @@ using FeatureId = std::uint64_t;
 // Normalized endpoints of an axis-aligned straight edge relative to its parent
 // solid; see part_rebuild.h for description and resolution.
 using EdgeReference = std::array<double, 6>;
+using FaceReference = std::array<double, 9>;
 
 // Where a sketch lives. A plane support keeps the sketch independent of the
 // body; a body support follows the semantic plane of the current solid.
 struct SketchSupport {
-  enum class Kind { kPlane, kBody, kFixed };
+  enum class Kind { kPlane, kBody, kFixed, kFace };
   Kind kind = Kind::kPlane;
   SketchPlane datum = SketchPlane::kXy;
   FeatureId support = 0;
   BodyFace face = BodyFace::kTop;
   FixedPlane fixed;
+  FaceReference face_reference{};
+  double offset = 0.0;
 
   static SketchSupport plane(SketchPlane plane) {
     SketchSupport support_value;
@@ -48,9 +51,19 @@ struct SketchSupport {
     support_value.face = body_face;
     return support_value;
   }
+  static SketchSupport face_plane(FeatureId body_id, FaceReference reference,
+                                  double normal_offset = 0.0) {
+    SketchSupport support_value;
+    support_value.kind = Kind::kFace;
+    support_value.support = body_id;
+    support_value.face_reference = reference;
+    support_value.offset = normal_offset;
+    return support_value;
+  }
   bool is_plane() const { return kind == Kind::kPlane; }
   bool is_body() const { return kind == Kind::kBody; }
   bool is_fixed() const { return kind == Kind::kFixed; }
+  bool is_face() const { return kind == Kind::kFace; }
   bool operator==(const SketchSupport&) const = default;
 };
 
