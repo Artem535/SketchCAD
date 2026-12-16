@@ -410,5 +410,53 @@ TEST(ScriptBuild, RejectsUsing2DOutsideExtrudeAndBad2DTransforms) {
       "difference() { cube([10,10,10]); square([5,5]); }"));
 }
 
+TEST(ScriptBuild, RevolvesProfilesFullHalfAndTouchingAxis) {
+  const auto full = build(R"(
+rotate_extrude(angle=360) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(full.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0,
+              1e-1);
+  const auto half = build(R"(
+rotate_extrude(angle=180) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(half.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0 /
+                  2.0,
+              1e-1);
+  const auto cylinder = build("rotate_extrude() square([10,20]);");
+  EXPECT_NEAR(cylinder.volume,
+              std::numbers::pi_v<double> * 10.0 * 10.0 * 20.0, 1e-1);
+}
+
+TEST(ScriptBuild, RevolvesProfileWithHoleAnd2DTransform) {
+  const auto hollow = build(R"(
+rotate_extrude() difference() {
+  translate([10,0]) square([20,20]);
+  translate([15,5]) square([10,10]);
+}
+)");
+  EXPECT_NEAR(hollow.volume,
+              std::numbers::pi_v<double> *
+                  ((30.0 * 30.0 - 10.0 * 10.0) * 20.0 -
+                   (25.0 * 25.0 - 15.0 * 15.0) * 10.0),
+              1e-1);
+  const auto rotated = build(R"(
+rotate_extrude() rotate([0,0,-90]) translate([10,0]) square([5,10]);
+)");
+  EXPECT_NEAR(rotated.volume, std::numbers::pi_v<double> * 10.0 * 10.0 * 5.0,
+              1e-1);
+}
+
+TEST(ScriptBuild, RejectsInvalidRotateExtrudeGeometry) {
+  EXPECT_TRUE(rejected("rotate_extrude() cube([10,10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() translate([-5,0]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() translate([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() rotate([90,0,0]) square([10,10]);"));
+}
+
 }  // namespace
 }  // namespace sketchcad

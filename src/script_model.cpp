@@ -648,6 +648,33 @@ class Parser {
       node.children = std::move(child);
       return append(out, std::move(node));
     }
+    if (name == "rotate_extrude") {
+      double angle = 360.0;
+      bool have_angle = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name.empty() || argument.name == "angle") {
+          if (have_angle)
+            return fail_at(line, "rotate_extrude needs one angle");
+          if (!as_scalar(argument.value, angle))
+            return fail_at(line, "rotate_extrude angle must be a number");
+          have_angle = true;
+          continue;
+        }
+        if (argument.name == "convexity") continue;
+        return fail_at(line, "unknown rotate_extrude argument '" +
+                                 argument.name + "'");
+      }
+      if (!(angle > 0) || angle > 360)
+        return fail_at(line, "rotate_extrude angle must be in (0, 360]");
+      if (child.empty())
+        return fail_at(line, "rotate_extrude needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kRotateExtrude;
+      node.angle = angle;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
     if (name == "rotate") {
       if (arguments.size() != 1)
         return fail_at(line, "rotate needs [x, y, z]");

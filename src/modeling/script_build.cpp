@@ -14,6 +14,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Builder.hxx>
 #ifdef SKETCHCAD_HAS_STEP
 #include <IFSelect_ReturnStatus.hxx>
@@ -245,6 +246,130 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
   }
 }
 
+std::variant<TopoDS_Shape, ScriptFailure> revolve_2d(
+    const ScriptNode& node, double angle_degrees, const gp_Trsf& accumulated,
+    int depth) {
+  if (depth > static_cast<int>(kScriptMaxNodes))
+    return failure("script geometry is too deep");
+  constexpr double kDegrees = 3.14159265358979323846 / 180.0;
+  switch (node.kind) {
+    case ScriptNode::Kind::kPolygon:
+    case ScriptNode::Kind::kSquare2D:
+    case ScriptNode::Kind::kCircle2D: {
+      std::optional<TopoDS_Shape> face;
+      if (node.kind == ScriptNode::Kind::kPolygon) {
+        face = polygon_face(node.points);
+      } else if (node.kind == ScriptNode::Kind::kSquare2D) {
+        const double x = node.centered ? -node.size.x / 2.0 : 0.0;
+        const double y = node.centered ? -node.size.y / 2.0 : 0.0;
+        std::vector<ScriptVector> points{
+            {x, y, 0.0},
+            {x + node.size.x, y, 0.0},
+            {x + node.size.x, y + node.size.y, 0.0},
+            {x, y + node.size.y, 0.0}};
+        face = polygon_face(points);
+      } else {
+        face = circle_face(node.radius);
+      }
+      if (!face) return failure("rotate_extrude profile is invalid");
+      gp_Trsf map_to_xz;
+      map_to_xz.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)),
+                            90.0 * kDegrees);
+      const gp_Trsf transform = map_to_xz * accumulated;
+      BRepBuilderAPI_Transform moved(*face, transform, true);
+      if (!moved.IsDone() || moved.Shape().IsNull())
+        return failure("rotate_extrude profile transform failed");
+      Bnd_Box box;
+      BRepBndLib::Add(moved.Shape(), box);
+      if (box.IsVoid()) return failure("rotate_extrude profile is empty");
+      double x_min = 0, y_min = 0, z_min = 0, x_max = 0, y_max = 0, z_max = 0;
+      box.Get(x_min, y_min, z_min, x_max, y_max, z_max);
+      if (x_min < -1e-6)
+        return failure("rotate_extrude profile must have x >= 0");
+      BRepPrimAPI_MakeRevol revolve(
+          moved.Shape(), gp_Ax1(gp_Pnt(0, 0, 0), gp::DZ()),
+          angle_degrees * kDegrees, true);
+      if (!revolve.IsDone() || revolve.Shape().IsNull())
+        return failure("rotate_extrude failed");
+      return TopoDS_Shape(revolve.Shape());
+    }
+    case ScriptNode::Kind::kUnion: {
+      if (node.children.empty())
+        return failure("union needs a 2D child");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape = revolve_2d(child, angle_degrees, accumulated, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(shapes);
+      if (!fused) return failure("rotate_extrude union failed");
+      return *fused;
+    }
+    case ScriptNode::Kind::kDifference: {
+      if (node.children.size() < 2)
+        return failure("difference needs at least two 2D children");
+      auto source = revolve_2d(node.children.front(), angle_degrees,
+                               accumulated, depth + 1);
+      if (auto* error = std::get_if<ScriptFailure>(&source)) return *error;
+      std::vector<TopoDS_Shape> tools;
+      for (std::size_t index = 1; index < node.children.size(); ++index) {
+        auto tool = revolve_2d(node.children[index], angle_degrees,
+                               accumulated, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&tool)) return *error;
+        tools.push_back(std::get<TopoDS_Shape>(std::move(tool)));
+      }
+      auto fused_tools = fuse(tools);
+      if (!fused_tools)
+        return failure("difference could not combine revolve tools");
+      auto result = cut(std::get<TopoDS_Shape>(source), *fused_tools);
+      if (!result) return failure("rotate_extrude difference failed");
+      return std::move(*result);
+    }
+    case ScriptNode::Kind::kTranslate: {
+      if (node.children.empty())
+        return failure("translate has no 2D child");
+      if (node.offset.z != 0)
+        return failure("2D translate must stay in the XY plane");
+      gp_Trsf local;
+      local.SetTranslation(gp_Vec(node.offset.x, node.offset.y, 0.0));
+      const gp_Trsf child_transform = accumulated * local;
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape =
+            revolve_2d(child, angle_degrees, child_transform, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto combined = fuse(shapes);
+      if (!combined) return failure("rotate_extrude translate failed");
+      return *combined;
+    }
+    case ScriptNode::Kind::kRotate: {
+      if (node.children.empty())
+        return failure("rotate has no 2D child");
+      if (node.angles.x != 0 || node.angles.y != 0)
+        return failure("2D rotate must be around the Z axis");
+      gp_Trsf local;
+      local.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
+                        node.angles.z * kDegrees);
+      const gp_Trsf child_transform = accumulated * local;
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape =
+            revolve_2d(child, angle_degrees, child_transform, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto combined = fuse(shapes);
+      if (!combined) return failure("rotate_extrude rotate failed");
+      return *combined;
+    }
+    default:
+      return failure("rotate_extrude needs a 2D shape");
+  }
+}
+
 std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
                                                    int depth) {
   if (depth > static_cast<int>(kScriptMaxNodes))
@@ -266,7 +391,7 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
     case ScriptNode::Kind::kPolygon:
     case ScriptNode::Kind::kSquare2D:
     case ScriptNode::Kind::kCircle2D:
-      return failure("2D shape must be inside linear_extrude");
+      return failure("2D shape must be inside linear_extrude or rotate_extrude");
     case ScriptNode::Kind::kLinearExtrude: {
       if (!(node.height > 0))
         return failure("linear_extrude height must be positive");
@@ -281,6 +406,23 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
       auto fused = fuse(shapes);
       if (!fused)
         return failure("linear_extrude could not combine its children");
+      return *fused;
+    }
+    case ScriptNode::Kind::kRotateExtrude: {
+      if (!(node.angle > 0) || node.angle > 360)
+        return failure("rotate_extrude angle must be in (0, 360]");
+      if (node.children.empty())
+        return failure("rotate_extrude needs a child");
+      std::vector<TopoDS_Shape> shapes;
+      for (const auto& child : node.children) {
+        auto shape =
+            revolve_2d(child, node.angle, gp_Trsf(), depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(shapes);
+      if (!fused)
+        return failure("rotate_extrude could not combine its children");
       return *fused;
     }
     case ScriptNode::Kind::kTranslate: {

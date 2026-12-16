@@ -142,12 +142,13 @@ top_sketch=1`. Ручная real-GL проверка на тестовой де�
 скрипте: xref:script-profiles.adoc[], issue #195. План:
 `docs/superpowers/plans/2026-12-16-script-profiles.md` (Tasks 1–6).
 `polygon`/`square`/`circle`, 2D-`union`/`difference`, плоскостные
-`translate`/`rotate` и `linear_extrude` реализованы; тесты —
-`script_model_test` 15/15, `script_build_test` 23/23. Полный прогон после
-инкремента: Release **707/707**, core **546/546**, 2D Qt **554/554**,
-Werror-сборка чистая, Antora зелёная. `rotate_extrude`
-вынесен в следующий инкремент. Остальные два направления ещё требуют
-отдельных спецификаций и планов.
+`translate`/`rotate`, `linear_extrude` и `rotate_extrude` реализованы.
+Тесты: `script_model_test` — 17/17, `script_build_test` — 26/26. Полный
+прогон после инкрементов: Release **712/712**, core **548/548**, 2D Qt
+**556/556**, Werror-сборка чистая, Antora зелёная. Спецификации:
+xref:script-profiles.adoc[], xref:script-revolve.adoc[], issues #195–#196.
+Остальные два направления (3D-операции и параметрика) ещё требуют отдельных
+спецификаций и планов.
 
 == Срез 15 декабря 2026: Galaxy как набор моделей (#174–#178)
 

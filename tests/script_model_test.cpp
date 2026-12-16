@@ -293,5 +293,34 @@ TEST(ScriptModel, RejectsInvalid2DArguments) {
       parse_script("square([0,10]);")));
 }
 
+TEST(ScriptModel, ParsesRotateExtrudeAndDefaultAngle) {
+  const auto parsed = parse_script(R"(
+rotate_extrude(angle = 180) translate([10, 0]) square([10, 20]);
+rotate_extrude() square([10, 20]);
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& roots = std::get<ScriptProgram>(parsed).roots;
+  ASSERT_EQ(roots.size(), std::size_t(2));
+  EXPECT_EQ(roots[0].kind, ScriptNode::Kind::kRotateExtrude);
+  EXPECT_DOUBLE_EQ(roots[0].angle, 180.0);
+  ASSERT_EQ(roots[0].children.size(), std::size_t(1));
+  EXPECT_EQ(roots[0].children[0].kind, ScriptNode::Kind::kTranslate);
+  EXPECT_EQ(roots[1].kind, ScriptNode::Kind::kRotateExtrude);
+  EXPECT_DOUBLE_EQ(roots[1].angle, 360.0);
+}
+
+TEST(ScriptModel, RejectsInvalidRotateExtrudeArguments) {
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("rotate_extrude(angle=0) square([10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("rotate_extrude(angle=-45) square([10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("rotate_extrude(angle=400) square([10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("rotate_extrude(start=10) square([10,10]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("rotate_extrude(angle=90);")));
+}
+
 }  // namespace
 }  // namespace sketchcad

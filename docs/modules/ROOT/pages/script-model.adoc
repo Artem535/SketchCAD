@@ -48,6 +48,9 @@ translate([0, 160, 0]) section1();
   вокруг Z.
 * `linear_extrude(height = ..., center = true|false) ребёнок` выдавливает
   2D-профиль (включая `union`/`difference` с отверстиями) вдоль +Z.
+* `rotate_extrude(angle = 360) ребёнок` вращает 2D-профиль вокруг оси Z.
+  Профиль должен лежать в X ≥ 0; допустимый угол — от 0 до 360 градусов.
+  См. xref:script-revolve.adoc[вращение 2D-профиля].
 * Булевы: `difference() { ... }` — первый ребёнок минус объединение
   остальных; `union() { ... }` и группирующий блок — объединение.
 * Выражения: числа, `+ - * /`, унарный минус, скобки, идентификаторы
@@ -72,8 +75,9 @@ translate([0, 160, 0]) section1();
 (`rotate([-90, 0, 0])`). Модуль раскрывается
 в месте вызова с переменными вызывающего; присваивания внутри блока действуют
 до конца блока. Модули должны быть объявлены раньше вызова. Параметры
-модулей, `if/let`, `rotate_extrude`, `hull`, `minkowski`, `import` не
-входят. 2D-примитивы допустимы только внутри `linear_extrude`.
+модулей, `if/let`, `hull`, `minkowski`, `import` не
+входят. 2D-примитивы допустимы только внутри `linear_extrude` или
+`rotate_extrude`.
 
 == Пределы и ошибки
 
@@ -92,9 +96,10 @@ translate([0, 160, 0]) section1();
   `BRepBuilderAPI_Transform`, булевы — `BRepAlgoAPI_Fuse`/`Cut` с
   `SetNonDestructive(true)`.
 * 2D-профили строятся как плоские грани (`MakePolygon`/`MakeEdge` +
-  `MakeFace`), затем `BRepPrimAPI_MakePrism`. Для 2D-`union`/`difference`
-  выдавливаются дети и объединяются/вычитаются уже как 3D-solid; отдельный
-  2D-булев движок не используется. 2D вне `linear_extrude` — ошибка.
+  `MakeFace`), затем `BRepPrimAPI_MakePrism` или `BRepPrimAPI_MakeRevol`.
+  Для 2D-`union`/`difference` дети выдавливаются/вращаются и
+  объединяются/вычитаются уже как 3D-solid; отдельный 2D-булев движок не
+  используется. 2D вне `linear_extrude`/`rotate_extrude` — ошибка.
 * Результат — компаунд из одного или нескольких solids; каждый solid
   проверяется `BRepCheck_Analyzer`, объём — `BRepGProp`; пустой, невалидный
   или нулевой объём отклоняется.
@@ -118,9 +123,10 @@ translate([0, 160, 0]) section1();
 == Не входит
 
 * Полный OpenSCAD: параметры модулей, `if/let`, диапазоны в `for`
-  (`[a:b]`), `rotate_extrude`, `twist`/`scale`, `hull/minkowski`, `import`,
-  2D-текст. `$fn/$fa/$fs` принимаются, но не влияют на геометрию.
-* 2D-профиль без `linear_extrude` не является самостоятельным телом.
+  (`[a:b]`), `twist`/`scale`, `hull/minkowski`, `import`, 2D-текст.
+  `$fn/$fa/$fs` принимаются, но не влияют на геометрию.
+* 2D-профиль без `linear_extrude` или `rotate_extrude` не является
+  самостоятельным телом.
 * Интеграция результата в дерево операций, multi-body документ, параметры.
 * STEP/3MF, печать нескольких файлов, Android-проверка.
 

@@ -32,6 +32,7 @@ struct ScriptNode {
     kSquare2D,
     kCircle2D,
     kLinearExtrude,
+    kRotateExtrude,
     kTranslate,
     kRotate,
     kDifference,
@@ -47,6 +48,8 @@ struct ScriptNode {
   // kCylinder/kCircle2D radius.
   double radius = 0;
   bool centered = false;
+  // kRotateExtrude: revolution angle in degrees, 0 < angle <= 360.
+  double angle = 360.0;
   // kPolygon: points in the XY plane, z must be zero.
   std::vector<ScriptVector> points;
   // kTranslate.
