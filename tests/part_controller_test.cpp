@@ -1910,6 +1910,59 @@ class PartControllerTest : public QObject {
     QVERIFY(part.confirm());
     QVERIFY(std::abs(part.volume() - 7968.0) < 1e-2);
   }
+  void assembly_components_expose_model_and_body_colors() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    sketchcad::PartDefinition model{
+        {{1, sketchcad::PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+    model.layers.push_back(
+        sketchcad::PartLayer{"main", "#FF0000FF", true, ""});
+    const QString model_path = dir.filePath(QStringLiteral("red.sketchcad"));
+    QVERIFY(!project_file::write(
+        QUrl::fromLocalFile(model_path),
+        sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt, model, 4}));
+    sketchcad::PartDefinition assembly;
+    sketchcad::AssemblyModel entry;
+    entry.id = 1;
+    entry.name = "Red model";
+    entry.path = "red.sketchcad";
+    assembly.assembly.models.push_back(entry);
+    assembly.assembly.next_model_id = 2;
+    const QString assembly_path =
+        dir.filePath(QStringLiteral("assembly.sketchcad"));
+    QVERIFY(!project_file::write(
+        QUrl::fromLocalFile(assembly_path),
+        sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt,
+                               assembly, 4}));
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    part.set_project_directory(dir.path());
+    session.request_open();
+    session.accept_file(QUrl::fromLocalFile(assembly_path));
+    QVERIFY(part.assembly_only());
+    QVERIFY(part.enter_assembly_mode());
+    QTRY_VERIFY(!part.assembly_loading());
+    auto rows = part.assembly_components();
+    QCOMPARE(rows.size(), 1);
+    auto row = rows.at(0).toMap();
+    QCOMPARE(row.value("source").toString(), QStringLiteral("model"));
+    QVERIFY(row.value("present").toBool());
+    QCOMPARE(QColor(row.value("color").toString()), QColor(255, 0, 0));
+
+    SketchController body_sketch;
+    PartController body_part(body_sketch);
+    QVERIFY(body_part.import_script_body(
+        QStringLiteral("cube([10,10,10]);"), 0));
+    QVERIFY(body_part.add_layer(QStringLiteral("main"),
+                                QStringLiteral("#00FF00FF")));
+    QVERIFY(body_part.enter_assembly_mode());
+    rows = body_part.assembly_components();
+    QCOMPARE(rows.size(), 1);
+    row = rows.at(0).toMap();
+    QCOMPARE(row.value("source").toString(), QStringLiteral("body"));
+    QCOMPARE(QColor(row.value("color").toString()), QColor(0, 255, 0));
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);

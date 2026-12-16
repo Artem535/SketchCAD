@@ -58,6 +58,7 @@
 ** xref:assembly-interference.adoc[Exact assembly interference]
 ** xref:assembly-geometric-references.adoc[Assembly geometric reference core]
 ** xref:multi-part-assembly.adoc[Multi-part assembly of separate .sketchcad models]
+** xref:assembly-component-colors.adoc[Цвета компонентов сборки]
 ** xref:custom-font-import.adoc[Custom font outline import]
 ** xref:vector-artwork-import.adoc[SVG artwork color regions]
 ** xref:first-extrusion.adoc[First OCCT extrusion and desktop viewer spike]

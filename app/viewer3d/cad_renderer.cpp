@@ -9,6 +9,7 @@
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 
+#include <AIS_ColoredShape.hxx>
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_SelectionScheme.hxx>
 #include <AIS_Shape.hxx>
@@ -43,6 +44,7 @@
 #include <Standard_Failure.hxx>
 #include <TopAbs.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <V3d_View.hxx>
 #include <V3d_Viewer.hxx>
@@ -88,6 +90,7 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       revision_ = cad->revision_;
       if (cad->external_shape_) shape_ = *cad->external_shape_;
       else if (cad->part_.result()) shape_ = cad->part_.result()->shape;
+      colored_components_ = cad->external_components_;
       shape_changed_ = true;
     }
     if (cad->background_dirty_) {
@@ -149,8 +152,27 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
         if (!shape_.IsNull()) {
           BRepMesh_IncrementalMesh mesh(shape_, .01, false, .3, false);
           if (!mesh.IsDone()) throw Standard_Failure("Cannot mesh OCCT solid");
-          object_ = new AIS_Shape(shape_);
-          object_->SetColor(Quantity_Color(.36, .65, .92, Quantity_TOC_RGB));
+          if (colored_components_.empty()) {
+            object_ = new AIS_Shape(shape_);
+            object_->SetColor(
+                Quantity_Color(.36, .65, .92, Quantity_TOC_RGB));
+          } else {
+            Handle(AIS_ColoredShape) colored =
+                new AIS_ColoredShape(shape_);
+            colored->SetColor(
+                Quantity_Color(.36, .65, .92, Quantity_TOC_RGB));
+            for (const auto& component : colored_components_) {
+              const Quantity_Color color(component.color.redF(),
+                                         component.color.greenF(),
+                                         component.color.blueF(),
+                                         Quantity_TOC_RGB);
+              colored->SetCustomColor(component.shape, color);
+              for (TopExp_Explorer face(component.shape, TopAbs_FACE);
+                   face.More(); face.Next())
+                colored->SetCustomColor(face.Current(), color);
+            }
+            object_ = colored;
+          }
           object_->Attributes()->SetFaceBoundaryDraw(true);
           object_->Attributes()->SetAutoTriangulation(false);
           context_->Display(object_, AIS_Shaded, 0, false);
@@ -567,6 +589,7 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   Handle(AIS_Shape) object_;
   std::vector<Handle(AIS_Shape)> overlays_;
   TopoDS_Shape shape_;
+  std::vector<CadColoredShape> colored_components_;
   std::vector<CadView::Command> commands_;
   double dpr_ = 1;
   int revision_ = -1;

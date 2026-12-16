@@ -1182,7 +1182,11 @@ void PartController::publish() {
   if (!view_) return;
   publish_selection();
   if (assembly_mode_) {
-    view_->show_shape(assembly_shape_ ? *assembly_shape_ : TopoDS_Shape{});
+    if (assembly_shape_ && !assembly_colored_components_.empty())
+      view_->show_colored_shape(*assembly_shape_,
+                                assembly_colored_components_);
+    else
+      view_->show_shape(assembly_shape_ ? *assembly_shape_ : TopoDS_Shape{});
     return;
   }
   const auto& body = previewing_ && candidate_ ? candidate_ : committed_;

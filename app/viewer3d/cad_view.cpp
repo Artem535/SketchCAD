@@ -6,6 +6,7 @@
 #include <QPointer>
 
 #include <cmath>
+#include <utility>
 
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch_edit.h"
@@ -244,6 +245,15 @@ void CadView::report_render(const QString& error) {
 
 void CadView::show_shape(const TopoDS_Shape& shape) {
   external_shape_ = shape;
+  external_components_.clear();
+  ++revision_;
+  update();
+}
+
+void CadView::show_colored_shape(const TopoDS_Shape& shape,
+                                 std::vector<CadColoredShape> components) {
+  external_shape_ = shape;
+  external_components_ = std::move(components);
   ++revision_;
   update();
 }

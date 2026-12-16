@@ -15,6 +15,7 @@
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 #include "ai_controller.h"
 #include "ai_settings.h"
@@ -2061,6 +2062,86 @@ class PartWorkflowQmlTest : public QObject {
         &sketch.document().part_definition()->features.back().operation);
     QVERIFY(added);
     QVERIFY(added->support.is_face());
+  }
+
+  void assembly_project_exposes_component_colors() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto write_project = [&](const QString& path,
+                                   const sketchcad::PartDefinition& definition) {
+      const auto encoded = sketchcad::encode_project(
+          sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt,
+                                 definition, 4});
+      if (!encoded) return false;
+      QFile file(path);
+      if (!file.open(QIODevice::WriteOnly)) return false;
+      return file.write(encoded->data(), qint64(encoded->size())) ==
+             qint64(encoded->size());
+    };
+    const auto colored_model = [](const char* color) {
+      sketchcad::PartDefinition model{
+          {{1, sketchcad::PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+      model.layers.push_back(sketchcad::PartLayer{"main", color, true, ""});
+      return model;
+    };
+    const QString red_path = dir.filePath(QStringLiteral("red.sketchcad"));
+    const QString green_path = dir.filePath(QStringLiteral("green.sketchcad"));
+    QVERIFY(write_project(red_path, colored_model("#FF0000FF")));
+    QVERIFY(write_project(green_path, colored_model("#00FF00FF")));
+    sketchcad::PartDefinition assembly;
+    sketchcad::AssemblyModel red;
+    red.id = 1;
+    red.name = "Red";
+    red.path = red_path.toStdString();
+    red.translation = {-15, 0, 0};
+    assembly.assembly.models.push_back(red);
+    sketchcad::AssemblyModel green;
+    green.id = 2;
+    green.name = "Green";
+    green.path = green_path.toStdString();
+    green.translation = {15, 0, 0};
+    assembly.assembly.models.push_back(green);
+    assembly.assembly.next_model_id = 3;
+    const QString assembly_path =
+        dir.filePath(QStringLiteral("assembly.sketchcad"));
+    QVERIFY(write_project(assembly_path, assembly));
+
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir recovery_dir;
+    auto store = std::make_unique<recovery::Store>(recovery_dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    project.request_open();
+    project.accept_file(QUrl::fromLocalFile(assembly_path));
+    QTRY_VERIFY(part.assembly_only());
+    QTRY_VERIFY(window->property("assemblyMode").toBool());
+    QTRY_VERIFY(!part.assembly_loading());
+    QTRY_COMPARE(part.assembly_components().size(), 2);
+    QTRY_VERIFY(part.assembly_components().at(0).toMap()
+                    .value("present").toBool());
+    QTRY_VERIFY(part.assembly_components().at(1).toMap()
+                    .value("present").toBool());
+    const auto rows = part.assembly_components();
+    QCOMPARE(QColor(rows.at(0).toMap().value("color").toString()),
+             QColor(255, 0, 0));
+    QCOMPARE(QColor(rows.at(1).toMap().value("color").toString()),
+             QColor(0, 255, 0));
   }
 
   void settings_dialog_saves_connection_and_secret() {

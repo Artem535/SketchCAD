@@ -11,8 +11,11 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
+#include <vector>
 
+#include "cad_colored_shape.h"
 #include "sketchcad/assembly_geometry.h"
 #include "sketchcad/assembly_solver.h"
 #include "sketchcad/document.h"
@@ -25,6 +28,7 @@ class CadView;
 struct AssemblyModelCacheEntry {
   TopoDS_Shape shape;
   std::array<double, 6> bounds{};
+  std::optional<QColor> color;
   QString error;
 };
 
@@ -37,6 +41,7 @@ struct AssemblyGeometrySnapshot {
   QStringList conflicts;
   std::map<std::string, AssemblyModelCacheEntry> models;
   std::map<std::string, sketchcad::StlImportResult> stls;
+  std::vector<CadColoredShape> colors;
 };
 
 class PartController : public QObject {
@@ -328,6 +333,7 @@ class PartController : public QObject {
   std::vector<std::uint64_t> assembly_violated_;
   std::vector<std::uint64_t> assembly_dependent_;
   std::optional<TopoDS_Shape> assembly_shape_;
+  std::vector<CadColoredShape> assembly_colored_components_;
   std::map<std::string, sketchcad::StlImportResult> assembly_stl_cache_;
   std::map<std::string, AssemblyModelCacheEntry> assembly_model_cache_;
   QString project_directory_;

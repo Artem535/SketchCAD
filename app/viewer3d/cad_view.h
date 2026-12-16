@@ -10,6 +10,7 @@
 #include <optional>
 #include <vector>
 
+#include "cad_colored_shape.h"
 #include "sketchcad/extrusion.h"
 #include "sketchcad/part_definition.h"
 
@@ -73,6 +74,8 @@ class CadView : public QQuickFramebufferObject {
   // resulting point goes through the same pick path as a real tap.
   Q_INVOKABLE bool pick_edge_at_reference(const QVariantList& reference);
   void show_shape(const TopoDS_Shape& shape);
+  void show_colored_shape(const TopoDS_Shape& shape,
+                          std::vector<CadColoredShape> components);
   void set_selected_edges(const std::vector<sketchcad::EdgeReference>& edges);
   void report_edge_pick(bool detected,
                         std::optional<sketchcad::EdgeReference> reference);
@@ -123,6 +126,7 @@ class CadView : public QQuickFramebufferObject {
   bool grid_dirty_ = true;
   bool grid_drawn_ = false;
   std::optional<TopoDS_Shape> external_shape_;
+  std::vector<CadColoredShape> external_components_;
   std::vector<sketchcad::EdgeReference> selected_edges_;
   int selection_revision_ = 0;
 };
