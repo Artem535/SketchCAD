@@ -479,6 +479,11 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(window->property("partMode").toBool());
     QVERIFY(!window->property("drawingMode").toBool());
     QTRY_VERIFY(item("startExtrusion"));
+    auto* part_loader = window->findChild<QObject*>("partPane");
+    QVERIFY(part_loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(part_loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(part_loader->property("item"));
+    QVERIFY(pane);
     // Selected-edge workflow: the pick itself needs the GL renderer, so this
     // offscreen test drives the same controller state that a tap produces.
     const auto revision_after_base = sketch.document().revision();
@@ -544,6 +549,18 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(part.can_confirm());
     click("confirmFillet");
     QVERIFY(!part.previewing());
+    const double before_fillet_edit = part.volume();
+    const QString fillet_id =
+        part.features().last().toMap().value("id").toString();
+    pane->setProperty("selectedId", fillet_id);
+    QTRY_VERIFY(item("featureRadius"));
+    item("featureRadius")->setProperty("text", "3");
+    auto* radius_apply = item("featureRadiusApply");
+    QVERIFY(radius_apply);
+    QVERIFY(QMetaObject::invokeMethod(radius_apply, "clicked"));
+    QVERIFY(part.volume() < before_fillet_edit);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_fillet_edit) < 1e-4);
     QVERIFY(sketch.undo()); // remove fillet; retain base extrusion
     QVERIFY(part.has_extrusion());
     QVERIFY(sketch.undo());
@@ -563,6 +580,18 @@ class PartWorkflowQmlTest : public QObject {
     click("confirmChamfer");
     QVERIFY(!part.previewing());
     QVERIFY(part.volume() < before_chamfer);
+    const double before_chamfer_edit = part.volume();
+    const QString chamfer_id =
+        part.features().last().toMap().value("id").toString();
+    pane->setProperty("selectedId", chamfer_id);
+    QTRY_VERIFY(item("featureDistance"));
+    item("featureDistance")->setProperty("text", "3");
+    auto* distance_apply = item("featureDistanceApply");
+    QVERIFY(distance_apply);
+    QVERIFY(QMetaObject::invokeMethod(distance_apply, "clicked"));
+    QVERIFY(part.volume() < before_chamfer_edit);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_chamfer_edit) < 1e-4);
     QVERIFY(sketch.undo());
     QVERIFY(std::abs(part.volume() - before_chamfer) < 1e-4);
     QVERIFY(sketch.redo());
@@ -605,6 +634,19 @@ class PartWorkflowQmlTest : public QObject {
     click("shellApply");
     QTRY_VERIFY(part.volume() < before_shell);
     QTRY_VERIFY(!shell_dialog->property("visible").toBool());
+    const double shell_with_two = part.volume();
+    const QString shell_id =
+        part.features().last().toMap().value("id").toString();
+    pane->setProperty("selectedId", shell_id);
+    QTRY_VERIFY(item("shellFeatureThickness"));
+    QTRY_VERIFY(item("shellFeatureOpening"));
+    item("shellFeatureThickness")->setProperty("text", "3");
+    auto* shell_apply = item("shellFeatureApply");
+    QVERIFY(shell_apply);
+    QVERIFY(QMetaObject::invokeMethod(shell_apply, "clicked"));
+    QVERIFY(std::abs(part.volume() - shell_with_two) > 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - shell_with_two) < 1e-4);
     QVERIFY(sketch.undo());
     QVERIFY(std::abs(part.volume() - before_shell) < 1e-4);
     QTRY_VERIFY(item("constructionExtrusion"));

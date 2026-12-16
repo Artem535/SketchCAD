@@ -1693,6 +1693,63 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.redo());
     QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
   }
+  void edited_fillet_parameters_recompute_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.begin_fillet(2));
+    QVERIFY(part.confirm());
+    const QString fillet_id =
+        part.features().last().toMap().value("id").toString();
+    const double fillet_volume = part.volume();
+    QVERIFY(part.set_fillet_radius(fillet_id, 3));
+    QVERIFY(part.volume() < fillet_volume);
+    const double edited_volume = part.volume();
+    QVERIFY(!part.set_fillet_radius(fillet_id, 0));
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - fillet_volume) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+  }
+  void edited_chamfer_parameters_recompute_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.begin_chamfer(2));
+    QVERIFY(part.confirm());
+    const QString chamfer_id =
+        part.features().last().toMap().value("id").toString();
+    const double chamfer_volume = part.volume();
+    QVERIFY(part.set_chamfer_distance(chamfer_id, 3));
+    QVERIFY(part.volume() < chamfer_volume);
+    const double edited_volume = part.volume();
+    QVERIFY(!part.set_chamfer_distance(chamfer_id, 0));
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - chamfer_volume) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+  }
+  void edited_shell_parameters_recompute_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.add_shell(2, 0, QString()));
+    const QString shell_id =
+        part.features().last().toMap().value("id").toString();
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+    QVERIFY(part.set_shell_parameters(shell_id, 3, 0));
+    QVERIFY(std::abs(part.volume() - 4668.0) < 1e-2);
+    QVERIFY(!part.set_shell_parameters(shell_id, 0, 0));
+    QVERIFY(!part.set_shell_parameters(shell_id, 3, 99));
+    QVERIFY(part.set_shell_parameters(shell_id, 3, 4));
+    QCOMPARE(part.features().last().toMap().value("opening").toInt(), 4);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().last().toMap().value("opening").toInt(), 0);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);
@@ -2214,6 +2271,21 @@ class PartControllerTest : public QObject {
     QVERIFY(part.preview_fillet(1));
     QVERIFY(part.confirm());
     QVERIFY(part.volume() < original);
+    const double filleted_volume = part.volume();
+    const QString fillet_id =
+        part.features().last().toMap().value("id").toString();
+    const auto* stored = std::get_if<sketchcad::PartFilletEdges>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(stored);
+    const auto original_edges = stored->edges;
+    QCOMPARE(original_edges.size(), std::size_t(1));
+    QVERIFY(part.set_fillet_radius(fillet_id, 2));
+    QVERIFY(part.volume() < filleted_volume);
+    const auto* edited = std::get_if<sketchcad::PartFilletEdges>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(edited);
+    QCOMPARE(edited->edges, original_edges);
+    QVERIFY(sketch.undo());
     QVERIFY(sketch.undo());
     QVERIFY(std::abs(part.volume() - original) < 1e-4);
     QVERIFY(sketch.redo());

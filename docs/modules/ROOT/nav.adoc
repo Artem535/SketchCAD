@@ -73,6 +73,7 @@
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 ** xref:part-primitives.adoc[Solid primitives and booleans]
 ** xref:part-parameters.adoc[Named parameters and formulas]
+** xref:part-feature-parameters.adoc[Редактирование параметров операций]
 ** xref:dimension-parameters.adoc[Parameter-driven sketch dimensions]
 ** xref:arbitrary-plane.adoc[Sketch on an arbitrary plane]
 ** xref:script-model.adoc[OpenSCAD-subset script import]

@@ -168,6 +168,10 @@ class PartController : public QObject {
                                        const QString& face = QString());
   Q_INVOKABLE bool set_text_parameters(const QString& id, const QString& text,
                                        double height);
+  Q_INVOKABLE bool set_fillet_radius(const QString& id, double radius);
+  Q_INVOKABLE bool set_chamfer_distance(const QString& id, double distance);
+  Q_INVOKABLE bool set_shell_parameters(const QString& id, double thickness,
+                                        int opening);
   // Creates a sketch on a world plane reported by CadView::face_picked.
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool add_offset_plane_sketch(const QVariantList& plane,

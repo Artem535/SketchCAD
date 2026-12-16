@@ -1680,6 +1680,94 @@ bool PartController::set_mirror_axis(const QString& id, bool mirror_x) {
   return true;
 }
 
+bool PartController::set_fillet_radius(const QString& id, double radius) {
+  clear_selection_state();
+  if (!document_.part_definition() || !std::isfinite(radius) || radius <= 0)
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    if (auto* fillet =
+            std::get_if<sketchcad::PartFilletAllEdges>(&feature.operation))
+      fillet->radius = radius;
+    else if (auto* selected =
+                 std::get_if<sketchcad::PartFilletEdges>(&feature.operation))
+      selected->radius = radius;
+    else
+      break;
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit fillet")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_chamfer_distance(const QString& id, double distance) {
+  clear_selection_state();
+  if (!document_.part_definition() || !std::isfinite(distance) || distance <= 0)
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    if (auto* chamfer =
+            std::get_if<sketchcad::PartChamferAllEdges>(&feature.operation))
+      chamfer->distance = distance;
+    else if (auto* selected =
+                 std::get_if<sketchcad::PartChamferEdges>(&feature.operation))
+      selected->distance = distance;
+    else
+      break;
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit chamfer")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_shell_parameters(const QString& id, double thickness,
+                                          int opening) {
+  clear_selection_state();
+  if (!document_.part_definition() || !std::isfinite(thickness) ||
+      thickness <= 0 || opening < 0 || opening > 5)
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    auto* shell = std::get_if<sketchcad::PartShell>(&feature.operation);
+    if (!shell) break;
+    shell->thickness = thickness;
+    shell->opening = static_cast<sketchcad::BodyFace>(opening);
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit shell")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 bool PartController::add_honeycomb_fill_sketch(double cell, double wall,
                                                double margin, bool flat_top) {
   clear_selection_state();
@@ -3106,6 +3194,23 @@ QVariantList PartController::features() const {
             std::get_if<sketchcad::PartSketchText>(&f.operation)) {
       row.insert("height", text->height);
       row.insert("text", QString::fromStdString(text->text));
+    }
+    if (const auto* fillet =
+            std::get_if<sketchcad::PartFilletAllEdges>(&f.operation))
+      row.insert("radius", fillet->radius);
+    else if (const auto* fillet =
+                 std::get_if<sketchcad::PartFilletEdges>(&f.operation))
+      row.insert("radius", fillet->radius);
+    if (const auto* chamfer =
+            std::get_if<sketchcad::PartChamferAllEdges>(&f.operation))
+      row.insert("distance", chamfer->distance);
+    else if (const auto* chamfer =
+                 std::get_if<sketchcad::PartChamferEdges>(&f.operation))
+      row.insert("distance", chamfer->distance);
+    if (const auto* shell =
+            std::get_if<sketchcad::PartShell>(&f.operation)) {
+      row.insert("thickness", shell->thickness);
+      row.insert("opening", static_cast<int>(shell->opening));
     }
     rows.push_back(row);
   }

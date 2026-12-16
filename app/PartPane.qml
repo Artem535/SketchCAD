@@ -1011,6 +1011,100 @@ Rectangle {
                         Number(textPatternHeight.text))
                 }
             }
+            RowLayout {
+                visible: pane.selectedFeature
+                         && pane.selectedFeature.kind === "fillet"
+                         && !part.previewing
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Радиус, мм")
+                    color: pane.mutedC
+                    Layout.fillWidth: true
+                }
+                TextField {
+                    id: featureRadius
+                    objectName: "featureRadius"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                    text: pane.selectedFeature ? String(pane.selectedFeature.radius) : ""
+                }
+                Button {
+                    objectName: "featureRadiusApply"
+                    text: qsTr("Применить")
+                    onClicked: part.set_fillet_radius(
+                        pane.selectedId,
+                        Number(featureRadius.text.replace(",", ".")))
+                }
+            }
+            RowLayout {
+                visible: pane.selectedFeature
+                         && pane.selectedFeature.kind === "chamfer"
+                         && !part.previewing
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Размер фаски, мм")
+                    color: pane.mutedC
+                    Layout.fillWidth: true
+                }
+                TextField {
+                    id: featureDistance
+                    objectName: "featureDistance"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                    text: pane.selectedFeature ? String(pane.selectedFeature.distance) : ""
+                }
+                Button {
+                    objectName: "featureDistanceApply"
+                    text: qsTr("Применить")
+                    onClicked: part.set_chamfer_distance(
+                        pane.selectedId,
+                        Number(featureDistance.text.replace(",", ".")))
+                }
+            }
+            ColumnLayout {
+                visible: pane.selectedFeature
+                         && pane.selectedFeature.kind === "shell"
+                         && !part.previewing
+                Layout.fillWidth: true
+                spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        text: qsTr("Толщина, мм")
+                        color: pane.mutedC
+                        Layout.fillWidth: true
+                    }
+                    TextField {
+                        id: shellFeatureThickness
+                        objectName: "shellFeatureThickness"
+                        Layout.preferredWidth: 80
+                        inputMethodHints: Qt.ImhFormattedNumbersOnly
+                        selectByMouse: true
+                        text: pane.selectedFeature ? String(pane.selectedFeature.thickness) : ""
+                    }
+                    Button {
+                        objectName: "shellFeatureApply"
+                        text: qsTr("Применить")
+                        onClicked: part.set_shell_parameters(
+                            pane.selectedId,
+                            Number(shellFeatureThickness.text.replace(",", ".")),
+                            shellFeatureOpening.currentIndex)
+                    }
+                }
+                ComboBox {
+                    id: shellFeatureOpening
+                    objectName: "shellFeatureOpening"
+                    Layout.fillWidth: true
+                    currentIndex: pane.selectedFeature
+                                  && pane.selectedFeature.kind === "shell"
+                                  ? pane.selectedFeature.opening : 0
+                    model: [qsTr("Сверху"), qsTr("Снизу"), qsTr("Спереди"),
+                            qsTr("Сзади"), qsTr("Справа"), qsTr("Слева")]
+                }
+            }
+
             Label {
                 visible: part.previewing && part.preview_kind === "extrusion"
                 text: qsTr("Высота, мм")
