@@ -235,10 +235,6 @@ class PartController : public QObject {
   Q_INVOKABLE void select_body(const QString& id);
   // Automatic read-only drawing sheet for the current committed part, as a
   // PNG data URL, and the exact dimension list that the AI also receives.
-  // Candidate support planes for the visual sketch-support picker. `body` is
-  // the selected non-sketch feature id, or empty for the last body. Each row
-  // has id, label and 12 world-space corner coordinates.
-  Q_INVOKABLE QVariantList support_planes(const QString& body) const;
   Q_INVOKABLE QString render_drawing_sheet(int width, int height) const;
   Q_INVOKABLE QVariantList drawing_dimensions() const;
   // Current part (or the implicit 2D extrusion) for AI chat context.

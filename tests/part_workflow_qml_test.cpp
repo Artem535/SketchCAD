@@ -1414,7 +1414,7 @@ class PartWorkflowQmlTest : public QObject {
     auto* export_mf = window->findChild<QObject*>("export3mf");
     QVERIFY(export_mf);
     QVERIFY(export_mf->property("visible").toBool());
-    auto* pick_plane = window->findChild<QObject*>("pickPlane");
+    auto* pick_plane = window->findChild<QObject*>("pickAnyFace");
     QVERIFY(pick_plane);
     QVERIFY(pick_plane->property("visible").toBool());
     auto* part_script = window->findChild<QObject*>("openScriptPart");
@@ -1505,7 +1505,7 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(width);
     QVERIFY(std::abs(*width - 120) < 1e-6);
   }
-  void picked_plane_requires_explicit_confirmation() {
+  void any_planar_face_requires_explicit_confirmation() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;
     PartController part(sketch);
@@ -1537,8 +1537,6 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
     auto* pane = qvariant_cast<QObject*>(loader->property("item"));
     QVERIFY(pane);
-    pane->setProperty("selectedPlane",
-                      QVariantList{10., 10., 5., 0., 0., 1., 1., 0., 0.});
     const auto find_visual = [&](const QString& name) -> QQuickItem* {
       std::function<QQuickItem*(QQuickItem*)> find =
           [&](QQuickItem* parent) -> QQuickItem* {
@@ -1549,94 +1547,49 @@ class PartWorkflowQmlTest : public QObject {
       };
       return find(window->contentItem());
     };
-    QTRY_VERIFY(find_visual(QStringLiteral("createPickedPlaneSketch")));
+    // The six bounding-box planes are gone; the button now picks any planar
+    // face, including a non-axis-aligned one.
+    QVERIFY(!window->findChild<QObject*>("pickSupportPlane3d"));
+    auto* pick_any_face = find_visual(QStringLiteral("pickAnyFace"));
+    QVERIFY(pick_any_face);
+    QVERIFY(pick_any_face->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(pick_any_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    auto* cad = window->findChild<QObject*>("cadView");
+    QVERIFY(cad);
+    const QVariantList inclined{10., 10., 5., 0., 0.6, 0.8, 1., 0., 0.};
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, inclined)));
+    QTRY_VERIFY(pane->property("selectedPlane").toList() == inclined);
+    QVERIFY(!pane->property("pickingPlane").toBool());
     QCOMPARE(part.features().size(), before);
     auto* confirm = find_visual(QStringLiteral("createPickedPlaneSketch"));
+    QVERIFY(confirm);
     QVERIFY(confirm->isVisible());
     QVERIFY(window->grabWindow().save(
         QCoreApplication::applicationDirPath() + "/picked_plane.png"));
-    QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
-    QTRY_COMPARE(part.features().size(), before + 1);
-    QTRY_VERIFY(!window->property("partMode").toBool());
-  }
-
-  void support_planes_are_selected_visually_and_confirmed() {
-    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
-    SketchController sketch;
-    PartController part(sketch);
-    AiController ai(part);
-    ScriptController script;
-    ProjectSession project(sketch);
-    QTemporaryDir dir;
-    auto store = std::make_unique<recovery::Store>(dir.path());
-    QVERIFY(store->start());
-    RecoveryCoordinator recovery(sketch, project, std::move(store));
-    project.set_recovery(&recovery);
-    QVERIFY(part.import_script_body(QStringLiteral("cube([20, 20, 5]);"), 0));
-    const auto before = part.features().size();
-    QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty("sketch", &sketch);
-    engine.rootContext()->setContextProperty("project", &project);
-    engine.rootContext()->setContextProperty("recovery", &recovery);
-    engine.rootContext()->setContextProperty("part", &part);
-    engine.rootContext()->setContextProperty("ai", &ai);
-    engine.rootContext()->setContextProperty("script", &script);
-    engine.load(QUrl("qrc:/Main.qml"));
-    QVERIFY(!engine.rootObjects().isEmpty());
-    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
-    QVERIFY(window);
-    QTest::qWait(100);
-    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
-    auto* loader = window->findChild<QObject*>("partPane");
-    QVERIFY(loader);
-    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
-    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
-    QVERIFY(pane);
-    const auto find_visual = [&](const QString& name) -> QQuickItem* {
-      std::function<QQuickItem*(QQuickItem*)> find =
-          [&](QQuickItem* parent) -> QQuickItem* {
-        if (parent->objectName() == name) return parent;
-        for (auto* child : parent->childItems())
-          if (auto* found = find(child)) return found;
-        return nullptr;
-      };
-      return find(window->contentItem());
-    };
-    auto* toggle = find_visual(QStringLiteral("pickSupportPlane3d"));
-    QVERIFY(toggle);
-    QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
-    QTRY_VERIFY(pane->property("pickingSupport").toBool());
-    QCOMPARE(pane->property("selectedSupportId").toString(), QString());
-    auto* cad = window->findChild<QObject*>("cadView");
-    QVERIFY(cad);
-    QVERIFY(QMetaObject::invokeMethod(
-        cad, "support_plane_picked", Q_ARG(QString, QStringLiteral("top"))));
-    QTRY_VERIFY(find_visual(QStringLiteral("createPickedSupportSketch")));
-    QCOMPARE(pane->property("selectedSupportId").toString(), QStringLiteral("top"));
-    QCOMPARE(part.features().size(), before);
-    auto* cancel = find_visual(QStringLiteral("cancelPickedSupport"));
+    auto* cancel = find_visual(QStringLiteral("cancelPickedPlane"));
     QVERIFY(cancel);
     QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
-    QTRY_VERIFY(!pane->property("pickingSupport").toBool());
-    QCOMPARE(pane->property("selectedSupportId").toString(), QString());
+    QTRY_VERIFY(pane->property("selectedPlane").isNull());
     QCOMPARE(part.features().size(), before);
 
-    QVERIFY(QMetaObject::invokeMethod(
-        find_visual(QStringLiteral("pickSupportPlane3d")), "clicked"));
-    QTRY_VERIFY(pane->property("pickingSupport").toBool());
-    QVERIFY(QMetaObject::invokeMethod(
-        cad, "support_plane_picked", Q_ARG(QString, QStringLiteral("top"))));
-    auto* create = find_visual(QStringLiteral("createPickedSupportSketch"));
-    QTRY_VERIFY(create);
-    QCOMPARE(part.features().size(), before);
-    QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(pick_any_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, inclined)));
+    QTRY_VERIFY(find_visual(QStringLiteral("createPickedPlaneSketch")));
+    QVERIFY(window->property("partMode").toBool());
+    auto* confirm_again = find_visual(QStringLiteral("createPickedPlaneSketch"));
+    QVERIFY(QMetaObject::invokeMethod(confirm_again, "clicked"));
     QTRY_COMPARE(part.features().size(), before + 1);
     QTRY_VERIFY(!window->property("partMode").toBool());
     const auto* added = std::get_if<sketchcad::PartSketch>(
         &sketch.document().part_definition()->features.back().operation);
     QVERIFY(added);
-    QVERIFY(added->support.is_body());
-    QCOMPARE(added->support.face, sketchcad::BodyFace::kTop);
+    QVERIFY(added->support.is_fixed());
+    QVERIFY(std::abs(added->support.fixed.normal[1] - 0.6) < 1e-9);
+    QVERIFY(std::abs(added->support.fixed.normal[2] - 0.8) < 1e-9);
   }
 
   void settings_dialog_saves_connection_and_secret() {

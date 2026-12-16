@@ -840,54 +840,6 @@ class PartControllerTest : public QObject {
     QVERIFY2(label.contains(QStringLiteral("60")), qPrintable(label));
   }
 
-  void support_planes_cover_the_selected_body_and_base_datum() {
-    SketchController sketch;
-    PartController part(sketch);
-    const auto base = part.support_planes(QString());
-    QCOMPARE(base.size(), 3);
-    QStringList base_ids;
-    for (const auto& row : base) base_ids << row.toMap().value("id").toString();
-    QCOMPARE(base_ids, QStringList({"xy", "xz", "yz"}));
-    const auto base_xy = base[0].toMap().value("corners").toList();
-    QCOMPARE(base_xy.size(), 12);
-    QCOMPARE(base_xy[0].toDouble(), -50.0);
-    QCOMPARE(base_xy[1].toDouble(), -50.0);
-    QCOMPARE(base_xy[2].toDouble(), 0.0);
-
-    QVERIFY(part.import_script_body(QStringLiteral("cube([80,60,20]);"), 0));
-    const auto body = part.support_planes(QString());
-    QCOMPARE(body.size(), 6);
-    QMap<QString, QVariantMap> by_id;
-    for (const auto& row : body) {
-      const auto map = row.toMap();
-      by_id[map.value("id").toString()] = map;
-      QVERIFY(!map.value("label").toString().isEmpty());
-      QCOMPARE(map.value("corners").toList().size(), 12);
-    }
-    for (const auto* id : {"top", "bottom", "front", "back", "right", "left"})
-      QVERIFY2(by_id.contains(QString::fromLatin1(id)), id);
-    const auto top = by_id.value("top").value("corners").toList();
-    for (int index : {2, 5, 8, 11}) {
-      QVERIFY(top[index].toDouble() > 20.0);
-      QVERIFY(top[index].toDouble() < 20.6);
-    }
-    // Plane handles extend beyond the body so they stay visible in 3D.
-    QVERIFY(top[0].toDouble() < 0.0);
-    QVERIFY(top[3].toDouble() > 80.0);
-    QVERIFY(top[1].toDouble() < 0.0);
-    QVERIFY(top[7].toDouble() > 60.0);
-    const auto bottom = by_id.value("bottom").value("corners").toList();
-    QVERIFY(bottom[2].toDouble() < 0.0);
-    const auto right = by_id.value("right").value("corners").toList();
-    QVERIFY(right[0].toDouble() > 80.0);
-    const auto left = by_id.value("left").value("corners").toList();
-    QVERIFY(left[0].toDouble() < 0.0);
-    const auto front = by_id.value("front").value("corners").toList();
-    QVERIFY(front[1].toDouble() < 0.0);
-    const auto back = by_id.value("back").value("corners").toList();
-    QVERIFY(back[1].toDouble() > 60.0);
-  }
-
   void sketch_support_shows_face_holes_as_inner_loops() {
     SketchController sketch;
     PartController part(sketch);

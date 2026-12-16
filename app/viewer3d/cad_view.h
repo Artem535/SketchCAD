@@ -66,13 +66,6 @@ class CadView : public QQuickFramebufferObject {
   // face stays highlighted until confirm/cancel through clear_face_highlight.
   Q_INVOKABLE bool pick_face(double x, double y);
   Q_INVOKABLE void clear_face_highlight();
-  // Visual sketch-support picker. Each row carries an id and four corners
-  // (12 world-space numbers); the id is reported back on a tap. Planes are
-  // display-only and never enter the document.
-  Q_INVOKABLE void set_support_planes(const QVariantList& planes,
-                                      const QString& selected_id);
-  Q_INVOKABLE void clear_support_planes();
-  Q_INVOKABLE bool pick_support_plane(double x, double y);
   // Assembly reference pick modes: 0 = vertex point, 1 = axis (cylindrical
   // face or straight edge), 2 = planar face, 3 = plane or vertex point.
   Q_INVOKABLE bool pick_assembly_reference(double x, double y, int mode);
@@ -86,7 +79,6 @@ class CadView : public QQuickFramebufferObject {
   void report_face_pick(
       bool detected,
       const std::optional<std::array<double, 9>>& plane);
-  void report_support_plane_pick(bool detected, const QString& id);
   void report_assembly_reference_pick(
       bool detected, std::optional<CadReferencePick> reference);
  signals:
@@ -98,8 +90,6 @@ class CadView : public QQuickFramebufferObject {
   void face_picked(QVariantList plane);
   void face_pick_unsupported();
   void face_pick_missed();
-  void support_plane_picked(QString id);
-  void support_plane_pick_missed();
   void assembly_reference_picked(QVariantList reference);
   void assembly_reference_pick_unsupported();
   void assembly_reference_pick_missed();
@@ -110,11 +100,7 @@ class CadView : public QQuickFramebufferObject {
                            kViewFrontZ, kViewBackZ, kViewBackY,
                            kViewLeftYUp, kViewRightYUp, kViewIsoYUp,
                            kPick, kPickReference, kPickFace, kClearFaceHighlight,
-                           kPickSupportPlane, kPickAssemblyReference };
-  struct SupportPlaneOverlay {
-    QString id;
-    std::array<double, 12> corners{};
-  };
+                           kPickAssemblyReference };
   struct Command {
     CommandKind kind;
     double x = 0;
@@ -139,7 +125,4 @@ class CadView : public QQuickFramebufferObject {
   std::optional<TopoDS_Shape> external_shape_;
   std::vector<sketchcad::EdgeReference> selected_edges_;
   int selection_revision_ = 0;
-  std::vector<SupportPlaneOverlay> support_planes_;
-  QString selected_support_plane_;
-  int support_plane_revision_ = 0;
 };
