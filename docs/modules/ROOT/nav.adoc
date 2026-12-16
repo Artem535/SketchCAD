@@ -99,6 +99,7 @@
 ** xref:drawing-full-dimensions.adoc[Полные размеры на чертеже]
 ** xref:face-pick-visual-orientation.adoc[Визуальный выбор грани]
 ** xref:plane-highlight.adoc[Выбор любой плоской грани]
+** xref:offset-plane-sketch.adoc[Эскиз на смещённой плоскости]
 ** xref:script-parameters-ui.adoc[Параметры скрипта]
 ** xref:icon-set.adoc[Набор иконок]
 ** xref:ai-settings-ui.adoc[Настройки AI]

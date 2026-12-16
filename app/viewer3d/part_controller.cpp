@@ -1302,6 +1302,10 @@ sketchcad::PartDefinition PartController::definition() const {
 }
 
 bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
+  return add_offset_plane_sketch(plane, 0.0);
+}
+
+bool PartController::add_offset_plane_sketch(const QVariantList& plane, double offset) {
   if (plane.size() != 9) return false;
   std::array<double, 9> values{};
   for (int index = 0; index < 9; ++index) {
@@ -1309,6 +1313,11 @@ bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
     values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
     if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
       return false;
+  }
+  if (!std::isfinite(offset) || std::abs(offset) > 10000.0) {
+    error_ = tr("Смещение плоскости должно быть конечным числом в пределах ±10000 мм.");
+    emit changed();
+    return false;
   }
   sketchcad::FixedPlane fixed;
   fixed.origin = {values[0], values[1], values[2]};
@@ -1319,6 +1328,9 @@ bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
     emit changed();
     return false;
   }
+  fixed.origin[0] += fixed.normal[0] * offset;
+  fixed.origin[1] += fixed.normal[1] * offset;
+  fixed.origin[2] += fixed.normal[2] * offset;
   if (!document_.part_definition() && !document_.extrusion_height()) {
     error_ = tr("Сначала постройте тело, затем выберите грань.");
     emit changed();

@@ -1641,6 +1641,39 @@ class PartControllerTest : public QObject {
     QVERIFY(!part.add_fixed_plane_sketch(
         QVariantList{0.0, 0.0, 10.0, 0.0, 0.0, 1.0, 0.0, 0.0, 2.0}));
   }
+  void offset_plane_sketch_shifts_origin_and_reuses_exact_plane() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const auto initial = part.features().size();
+    const QVariantList plane{10.0, 10.0, 5.0, 0.0, 0.6, 0.8, 1.0, 0.0, 0.0};
+    QVERIFY(part.add_offset_plane_sketch(plane, 5.0));
+    QCOMPARE(part.features().size(), initial + 1);
+    const auto* added = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(added);
+    QVERIFY(added->support.is_fixed());
+    QVERIFY(std::abs(added->support.fixed.origin[0] - 10.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[1] - 13.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[2] - 9.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.normal[1] - 0.6) < 1e-9);
+    QVERIFY(std::abs(added->support.fixed.x_axis[0] - 1.0) < 1e-9);
+    QVERIFY(part.add_offset_plane_sketch(plane, 5.0));
+    QCOMPARE(part.features().size(), initial + 1);
+    QVERIFY(part.add_offset_plane_sketch(plane, 0.0));
+    QCOMPARE(part.features().size(), initial + 2);
+    const auto before_invalid =
+        sketch.document().part_definition()->features.size();
+    QVERIFY(!part.add_offset_plane_sketch(
+        plane, std::numeric_limits<double>::quiet_NaN()));
+    QVERIFY(!part.add_offset_plane_sketch(
+        plane, std::numeric_limits<double>::infinity()));
+    QVERIFY(!part.add_offset_plane_sketch(plane, 10001.0));
+    QCOMPARE(sketch.document().part_definition()->features.size(),
+             before_invalid);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);

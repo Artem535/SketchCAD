@@ -772,6 +772,24 @@ Rectangle {
                 Layout.minimumWidth: 0
                 wrapMode: Text.WordWrap
             }
+            Label {
+                visible: pane.selectedPlane !== null
+                text: qsTr("Смещение плоскости, мм")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: offsetPlaneDistance
+                objectName: "offsetPlaneDistance"
+                visible: pane.selectedPlane !== null
+                text: "0"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+            }
             RowLayout {
                 visible: pane.selectedPlane !== null
                 Layout.fillWidth: true
@@ -787,7 +805,8 @@ Rectangle {
                         pane.selectedPlane = null
                         pane.planeHint = ""
                         cad.clear_face_highlight()
-                        if (part.add_fixed_plane_sketch(plane))
+                        const offset = Number(offsetPlaneDistance.text.replace(",", "."))
+                        if (part.add_offset_plane_sketch(plane, offset))
                             pane.exitToSketch(false)
                     }
                 }
@@ -1955,6 +1974,7 @@ Rectangle {
 
     function startFacePick() {
         pane.selectedPlane = null
+        offsetPlaneDistance.text = "0"
         cad.clear_face_highlight()
         if (supportSelection.currentIndex >= 0)
             supportSelection.currentIndex = -1

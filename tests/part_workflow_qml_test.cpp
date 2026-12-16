@@ -1617,6 +1617,10 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(find_visual(QStringLiteral("createPickedPlaneSketch")));
     QVERIFY(window->property("partMode").toBool());
     auto* confirm_again = find_visual(QStringLiteral("createPickedPlaneSketch"));
+    auto* offset = find_visual(QStringLiteral("offsetPlaneDistance"));
+    QVERIFY(offset);
+    QVERIFY(offset->isVisible());
+    offset->setProperty("text", "5");
     QVERIFY(QMetaObject::invokeMethod(confirm_again, "clicked"));
     QTRY_COMPARE(part.features().size(), before + 1);
     QTRY_VERIFY(!window->property("partMode").toBool());
@@ -1626,6 +1630,9 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(added->support.is_fixed());
     QVERIFY(std::abs(added->support.fixed.normal[1] - 0.6) < 1e-9);
     QVERIFY(std::abs(added->support.fixed.normal[2] - 0.8) < 1e-9);
+    QVERIFY(std::abs(added->support.fixed.origin[0] - 10.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[1] - 13.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[2] - 9.0) < 1e-6);
   }
 
   void settings_dialog_saves_connection_and_secret() {
