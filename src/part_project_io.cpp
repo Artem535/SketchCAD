@@ -216,7 +216,7 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 16 && version != 17 && version != 18 && version != 19 &&
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
       version != 29 && version != 30 && version != 31 && version != 32 &&
-      version != 33 && version != 34)
+      version != 33 && version != 34 && version != 35)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
@@ -528,6 +528,25 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       records += chamfer.edges.size();
       if (records > kProjectMaxRecords) return ProjectError::kTooLarge;
       part.features.push_back({*id, std::move(chamfer)});
+    } else if (kind == "shell" && version >= 35) {
+      if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
+                     {"body", T::kString}, {"thickness", T::kNumber},
+                     {"opening", T::kString}}))
+        return invalid;
+      const auto body = decimal(text(yyjson_obj_get(f, "body")));
+      if (!body) return invalid;
+      const auto opening = text(yyjson_obj_get(f, "opening"));
+      BodyFace face = BodyFace::kTop;
+      if (opening == "bottom") face = BodyFace::kBottom;
+      else if (opening == "front") face = BodyFace::kFront;
+      else if (opening == "back") face = BodyFace::kBack;
+      else if (opening == "right") face = BodyFace::kRight;
+      else if (opening == "left") face = BodyFace::kLeft;
+      else if (opening != "top") return invalid;
+      part.features.push_back(
+          {*id, PartShell{*body,
+                          yyjson_get_num(yyjson_obj_get(f, "thickness")),
+                          face}});
     } else if (kind == "mirror" && version >= 11) {
       if (!shape(f, {{"id", T::kString}, {"kind", T::kString},
                      {"body", T::kString}, {"axis", T::kString}}))
@@ -1158,6 +1177,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return std::holds_alternative<PartChamferAllEdges>(f.operation) ||
                std::holds_alternative<PartChamferEdges>(f.operation);
       });
+  const bool has_shell = std::any_of(
+      project.part->features.begin(), project.part->features.end(),
+      [](const PartFeature& f) {
+        return std::holds_alternative<PartShell>(f.operation);
+      });
   const bool has_bounded = std::any_of(project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) { return std::holds_alternative<PartBoundedCut>(f.operation); });
   const bool has_primitive = std::any_of(
@@ -1221,7 +1245,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return extrusion && extrusion->top_scale != 1.0;
       });
   const bool has_models = !project.part->assembly.models.empty();
-  const bool needs_model_fields = has_models || has_chamfer;
+  const bool needs_model_fields = has_models || has_chamfer || has_shell;
   const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_reference_constraints = std::any_of(
       project.part->assembly.constraints.begin(),
@@ -1235,7 +1259,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
                             has_models || has_constraints;
   const bool has_full_root_fields =
       has_assembly || has_new_body_extrusion || has_taper_extrusion ||
-      has_chamfer;
+      has_chamfer || has_shell;
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -1306,7 +1330,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_chamfer
+      std::string(has_shell
+                      ? "35"
+                      : has_chamfer
                       ? "34"
                       : has_models
                       ? "33"
@@ -1639,6 +1665,20 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         ++records;
       }
       bytes += "]}";
+    } else if (const auto* shell = std::get_if<PartShell>(&f.operation)) {
+      char number[64];
+      const auto thickness =
+          std::to_chars(number, number + sizeof(number), shell->thickness);
+      if (thickness.ec != std::errc{}) return std::nullopt;
+      const char* opening = "top";
+      if (shell->opening == BodyFace::kBottom) opening = "bottom";
+      else if (shell->opening == BodyFace::kFront) opening = "front";
+      else if (shell->opening == BodyFace::kBack) opening = "back";
+      else if (shell->opening == BodyFace::kRight) opening = "right";
+      else if (shell->opening == BodyFace::kLeft) opening = "left";
+      bytes += "shell\",\"body\":\"" + std::to_string(shell->body) +
+               "\",\"thickness\":" + std::string(number, thickness.ptr) +
+               ",\"opening\":\"" + opening + "\"}";
     } else if (const auto* cut = std::get_if<PartBoundedCut>(&f.operation)) {
       bytes += "cut_depth\",\"source\":\"" + std::to_string(cut->sketch) +
                "\",\"body\":\"" + std::to_string(cut->body) +

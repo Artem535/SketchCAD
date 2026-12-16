@@ -1142,5 +1142,25 @@ TEST(PartRebuild, ParametricTextRebuildsFromHeight) {
   ASSERT_TRUE(std::holds_alternative<PartBuild>(larger));
   EXPECT_LT(std::get<PartBuild>(larger).body.volume, small);
 }
+
+
+TEST(PartRebuild, ShellOpensTheTopAndRejectsInvalidThickness) {
+  PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartShell{2, 2, BodyFace::kTop}}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 3392.0, 1e-2);
+  const auto* previous = model.snapshot();
+  auto& shell = std::get<PartShell>(part.features.back().operation);
+  for (const double thickness :
+       {0., -2., std::numeric_limits<double>::quiet_NaN(), 30.}) {
+    shell.thickness = thickness;
+    EXPECT_TRUE(model.update(part));
+    EXPECT_EQ(model.snapshot(), previous);
+  }
+}
+
 }  // namespace
 }  // namespace sketchcad

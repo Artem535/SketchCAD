@@ -253,6 +253,18 @@ Rectangle {
                 }
             }
             PartToolButton {
+                objectName: "beginShell"
+                iconName: "shell"
+                visible: part.has_extrusion
+                Layout.preferredWidth: 64
+                text: qsTr("Оболочка")
+                onClicked: {
+                    shellThickness.text = "2"
+                    shellOpening.currentIndex = 0
+                    shellDialog.open()
+                }
+            }
+            PartToolButton {
                 objectName: "addTopSketch"
                 iconName: "rectangle"
                 visible: part.has_extrusion
@@ -1810,6 +1822,63 @@ Rectangle {
             }
         }
         onOpened: offsetError.text = ""
+    }
+
+    Dialog {
+        id: shellDialog
+        objectName: "shellDialog"
+        title: qsTr("Оболочка тела")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Полость внутрь; наружные габариты сохраняются.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: qsTr("Толщина стенки, мм") }
+            TextField {
+                id: shellThickness
+                objectName: "shellThickness"
+                text: "2"
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+            }
+            Label { text: qsTr("Открытая сторона") }
+            ComboBox {
+                id: shellOpening
+                objectName: "shellOpening"
+                Layout.fillWidth: true
+                currentIndex: 0
+                model: [qsTr("Сверху"), qsTr("Снизу"), qsTr("Спереди"),
+                        qsTr("Сзади"), qsTr("Справа"), qsTr("Слева")]
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "shellApply"
+                    text: qsTr("Применить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const thickness = Number(shellThickness.text.replace(",", "."))
+                        if (!Number.isFinite(thickness)) return
+                        if (part.add_shell(thickness, shellOpening.currentIndex,
+                                           pane.selectedBodyId()))
+                            shellDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "shellCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: shellDialog.close()
+                }
+            }
+        }
     }
 
     Dialog {

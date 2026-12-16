@@ -7,6 +7,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepTools.hxx>
 #include <BRepBndLib.hxx>
@@ -18,6 +19,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepOffsetAPI_MakePipe.hxx>
+#include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -131,6 +133,30 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   for (double value : result.bounds)
     if (!std::isfinite(value)) return std::nullopt;
   return result;
+}
+
+bool collect_opening_faces(
+    const TopoDS_Shape& body, const std::array<double, 6>& bounds,
+    BodyFace opening, NCollection_List<TopoDS_Shape>& closing) {
+  const auto frame = body_frame(bounds, opening);
+  if (!frame) return false;
+  const gp_Dir target_normal(frame->normal[0], frame->normal[1],
+                              frame->normal[2]);
+  const gp_Pnt target_origin(frame->origin[0], frame->origin[1],
+                              frame->origin[2]);
+  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face face = TopoDS::Face(it.Current());
+    BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane) continue;
+    const gp_Dir face_normal = surface.Plane().Axis().Direction();
+    if (std::abs(face_normal.Dot(target_normal)) < 1.0 - 1e-6) continue;
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(face, properties);
+    const gp_Vec delta(target_origin, properties.CentreOfMass());
+    if (std::abs(delta.Dot(gp_Vec(target_normal))) > 1e-4) continue;
+    closing.Append(face);
+  }
+  return !closing.IsEmpty();
 }
 
 std::optional<Extrusion> build_helix(const PartHelixSweep& helix,
@@ -617,6 +643,8 @@ PartDefinition coat_last_order(const PartDefinition& definition) {
       chamfer->body = remap(chamfer->body);
     } else if (auto* chamfer = std::get_if<PartChamferEdges>(&copy.operation)) {
       chamfer->body = remap(chamfer->body);
+    } else if (auto* shell = std::get_if<PartShell>(&copy.operation)) {
+      shell->body = remap(shell->body);
     } else if (auto* box = std::get_if<PartBoxPrimitive>(&copy.operation)) {
       box->body = remap(box->body);
     } else if (auto* value = std::get_if<PartEllipsoidPrimitive>(
@@ -928,6 +956,27 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
         commit_body(chamfer->body);
+      } else if (const auto* shell = std::get_if<PartShell>(&feature.operation)) {
+        auto* target = target_body(shell->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        if (!std::isfinite(shell->thickness) || shell->thickness <= 0)
+          return fail(PartError::kKernelFailure);
+        NCollection_List<TopoDS_Shape> closing;
+        if (!collect_opening_faces(result.body.shape, result.body.bounds,
+                                   shell->opening, closing))
+          return fail(PartError::kKernelFailure);
+        BRepOffsetAPI_MakeThickSolid operation;
+        operation.MakeThickSolidByJoin(result.body.shape, closing,
+                                       -shell->thickness, 1e-6, BRepOffset_Skin,
+                                       false, false, GeomAbs_Intersection, true);
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        commit_body(shell->body);
       } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
         const bool first = bodies.empty();
         if (first ? (box->body != 0 || box->cut)

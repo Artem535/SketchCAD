@@ -1380,6 +1380,49 @@ bool PartController::add_offset_plane_sketch(const QVariantList& plane, double o
   return true;
 }
 
+bool PartController::add_shell(double thickness, int opening,
+                               const QString& body) {
+  if (previewing_) return false;
+  if (!std::isfinite(thickness) || thickness <= 0) {
+    error_ = tr("Толщина стенки должна быть положительным числом.");
+    emit changed();
+    return false;
+  }
+  if (opening < 0 || opening > 5) return false;
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartShell{tip, thickness,
+                                 static_cast<sketchcad::BodyFace>(opening)}});
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Shell")) {
+    error_ = tr("Оболочка не построена для выбранного тела.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 bool PartController::add_top_sketch() {
   return add_body_sketch(QStringLiteral("top"));
 }
@@ -3006,6 +3049,15 @@ QVariantList PartController::features() const {
       title = tr("Фаска · %1 мм · рёбер: %2")
                   .arg(chamfer->distance)
                   .arg(chamfer->edges.size());
+    } else if (const auto* shell = std::get_if<sketchcad::PartShell>(&f.operation)) {
+      kind = "shell";
+      QString face = tr("верх");
+      if (shell->opening == sketchcad::BodyFace::kBottom) face = tr("низ");
+      else if (shell->opening == sketchcad::BodyFace::kFront) face = tr("перед");
+      else if (shell->opening == sketchcad::BodyFace::kBack) face = tr("зад");
+      else if (shell->opening == sketchcad::BodyFace::kRight) face = tr("право");
+      else if (shell->opening == sketchcad::BodyFace::kLeft) face = tr("лево");
+      title = tr("Оболочка · %1 мм · %2").arg(shell->thickness).arg(face);
     } else if (const auto* cut = std::get_if<sketchcad::PartBoundedCut>(&f.operation)) {
       kind = "cut";
       title = tr("Вырез %1 · %2 мм")

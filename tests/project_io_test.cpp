@@ -219,6 +219,25 @@ TEST(ProjectIo, ChamferFeaturesRoundTripAtVersionThirtyFour) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, ShellRoundTripAtVersionThirtyFive) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartShell{2, 2, BodyFace::kTop}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":35"), std::string::npos);
+  EXPECT_NE(encoded->find("\"shell\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+  const auto old =
+      changed(*encoded, "\"version\":35", "\"version\":34");
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(old)));
+}
+
 TEST(ProjectIo, RejectsChamferViolationsAndOldVersions) {
   Sketch sketch;
   ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));

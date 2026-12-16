@@ -1674,6 +1674,25 @@ class PartControllerTest : public QObject {
     QCOMPARE(sketch.document().part_definition()->features.size(),
              before_invalid);
   }
+  void shell_creates_a_hollow_body_and_rejects_bad_thickness() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const double original = part.volume();
+    const auto before = part.features().size();
+    QVERIFY(!part.add_shell(0, 0, QString()));
+    QVERIFY(!part.add_shell(-1, 0, QString()));
+    QVERIFY(!part.add_shell(2, 99, QString()));
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(part.add_shell(2, 0, QString()));
+    QVERIFY(part.volume() < original);
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+    QCOMPARE(part.features().size(), before + 1);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-2);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);

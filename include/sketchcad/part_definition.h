@@ -173,6 +173,15 @@ struct PartChamferEdges {
   bool operator==(const PartChamferEdges&) const = default;
 };
 
+// Hollows the input body inward by `thickness` and opens the semantic
+// `opening` side. The side is resolved from the body bounds at rebuild time.
+struct PartShell {
+  FeatureId body;
+  double thickness;
+  BodyFace opening = BodyFace::kTop;
+  bool operator==(const PartShell&) const = default;
+};
+
 // Solid primitives. `body` is the current tip; `cut` subtracts the primitive
 // instead of adding it. Coordinates are millimetres, Z is up. `rotation` holds
 // intrinsic XYZ Euler angles in degrees around the primitive's local origin
@@ -284,7 +293,7 @@ struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
                PartFilletAllEdges, PartFilletEdges, PartChamferAllEdges,
-               PartChamferEdges, PartEmboss, PartBoolean,
+               PartChamferEdges, PartShell, PartEmboss, PartBoolean,
                PartSketchPattern, PartSketchMirror, PartSketchText, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,

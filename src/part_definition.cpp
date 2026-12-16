@@ -63,6 +63,9 @@ void collect_references(const PartFeature& feature,
   } else if (const auto* chamfer =
                  std::get_if<PartChamferEdges>(&feature.operation)) {
     references.push_back(chamfer->body);
+  } else if (const auto* shell =
+                 std::get_if<PartShell>(&feature.operation)) {
+    references.push_back(shell->body);
   } else if (const auto* box =
                  std::get_if<PartBoxPrimitive>(&feature.operation)) {
     if (box->body != 0) references.push_back(box->body);
@@ -391,6 +394,13 @@ bool valid_part_definition(const PartDefinition& definition) {
         for (const double value : edge)
           if (!std::isfinite(value) || value < 0 || value > 1) return false;
       tips.erase(chamfer->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* shell = std::get_if<PartShell>(&f.operation)) {
+      if (!tips.contains(shell->body) || !std::isfinite(shell->thickness) ||
+          shell->thickness <= 0)
+        return false;
+      tips.erase(shell->body);
       tips.insert(f.id);
       duplicable[f.id] = false;
     } else if (const auto* c = std::get_if<PartBoundedCut>(&f.operation)) {

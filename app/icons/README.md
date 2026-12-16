@@ -38,6 +38,7 @@ Local file name to Lucide icon name:
 | `script.svg` | `file-code` |
 | `select.svg` | `mouse-pointer-2` |
 | `settings.svg` | `settings` |
+| `shell.svg` | `box` |
 | `snap.svg` | `magnet` |
 | `spline.svg` | `spline` |
 | `trim.svg` | `scissors` |

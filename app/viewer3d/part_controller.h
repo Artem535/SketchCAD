@@ -172,6 +172,8 @@ class PartController : public QObject {
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
   Q_INVOKABLE bool add_offset_plane_sketch(const QVariantList& plane,
                                            double offset);
+  Q_INVOKABLE bool add_shell(double thickness, int opening,
+                             const QString& body);
   Q_INVOKABLE bool edit_sketch(const QString& id);
   Q_INVOKABLE bool begin_cut(const QString& id);
   Q_INVOKABLE bool begin_cut_depth(const QString& id, const QVariant& depth);
