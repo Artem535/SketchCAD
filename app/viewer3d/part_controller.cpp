@@ -1380,6 +1380,64 @@ bool PartController::add_offset_plane_sketch(const QVariantList& plane, double o
   return true;
 }
 
+bool PartController::add_mid_plane_sketch(const QVariantList& first,
+                                          const QVariantList& second) {
+  auto parse = [](const QVariantList& plane, std::array<double, 9>& values) {
+    if (plane.size() != 9) return false;
+    for (int index = 0; index < 9; ++index) {
+      bool ok = false;
+      values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
+      if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
+        return false;
+    }
+    return true;
+  };
+  std::array<double, 9> a{};
+  std::array<double, 9> b{};
+  if (!parse(first, a) || !parse(second, b)) return false;
+  sketchcad::FixedPlane one{a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]};
+  sketchcad::FixedPlane two{b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8]};
+  if (!sketchcad::fixed_plane_frame(one) ||
+      !sketchcad::fixed_plane_frame(two)) {
+    error_ = tr("Плоскость грани некорректна.");
+    emit changed();
+    return false;
+  }
+  auto dot = [](const std::array<double, 3>& left,
+                const std::array<double, 3>& right) {
+    return left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+  };
+  const double alignment = dot(one.normal, two.normal);
+  if (std::abs(alignment) < 1.0 - 1e-6) {
+    error_ = tr("Грани должны быть параллельны.");
+    emit changed();
+    return false;
+  }
+  const double sign = alignment >= 0 ? 1.0 : -1.0;
+  const double first_offset = dot(one.normal, one.origin);
+  const double second_offset = sign * dot(two.normal, two.origin);
+  if (std::abs(first_offset - second_offset) < 1e-6) {
+    error_ = tr("Грани лежат в одной плоскости.");
+    emit changed();
+    return false;
+  }
+  sketchcad::FixedPlane middle;
+  middle.origin = {(one.origin[0] + two.origin[0]) / 2.0,
+                   (one.origin[1] + two.origin[1]) / 2.0,
+                   (one.origin[2] + two.origin[2]) / 2.0};
+  middle.normal = one.normal;
+  middle.x_axis = one.x_axis;
+  if (!sketchcad::fixed_plane_frame(middle)) {
+    error_ = tr("Средняя плоскость некорректна.");
+    emit changed();
+    return false;
+  }
+  return add_fixed_plane_sketch(QVariantList{
+      middle.origin[0], middle.origin[1], middle.origin[2],
+      middle.normal[0], middle.normal[1], middle.normal[2],
+      middle.x_axis[0], middle.x_axis[1], middle.x_axis[2]});
+}
+
 bool PartController::add_shell(double thickness, int opening,
                                const QString& body) {
   if (previewing_) return false;

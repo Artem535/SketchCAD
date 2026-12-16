@@ -40,6 +40,7 @@ Rectangle {
     property bool pickingPlane: false
     property var selectedPlane: null
     property var holePlane: null
+    property var midPlaneFirst: null
     property string planeHint: ""
     signal scriptRequested()
     property var theme: null
@@ -859,6 +860,21 @@ Rectangle {
                 Layout.minimumWidth: 0
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 selectByMouse: true
+            }
+            Button {
+                objectName: "startMidPlanePick"
+                visible: pane.selectedPlane !== null
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Средняя плоскость")
+                onClicked: {
+                    pane.midPlaneFirst = pane.selectedPlane
+                    pane.selectedPlane = null
+                    pane.holePlane = null
+                    cad.clear_face_highlight()
+                    pane.pickingPlane = true
+                    pane.planeHint = qsTr("Выберите вторую плоскую грань: между ней и первой будет построена средняя плоскость.")
+                }
             }
             Button {
                 objectName: "pickedPlaneHole"
@@ -2406,6 +2422,7 @@ Rectangle {
     function startFacePick() {
         pane.selectedPlane = null
         pane.holePlane = null
+        pane.midPlaneFirst = null
         offsetPlaneDistance.text = "0"
         cad.clear_face_highlight()
         if (supportSelection.currentIndex >= 0)
@@ -2441,6 +2458,19 @@ Rectangle {
         function onFace_picked(plane) {
             if (!pane.pickingPlane) return
             pane.pickingPlane = false
+            if (pane.midPlaneFirst !== null) {
+                const first = pane.midPlaneFirst
+                pane.midPlaneFirst = null
+                pane.selectedPlane = null
+                pane.holePlane = null
+                pane.planeHint = ""
+                cad.clear_face_highlight()
+                if (part.add_mid_plane_sketch(first, plane))
+                    pane.exitToSketch(false)
+                else
+                    pane.planeHint = part.error
+                return
+            }
             pane.holePlane = null
             pane.selectedPlane = plane
             pane.planeHint = qsTr("Грань выбрана и подсвечена. Создайте эскиз, отверстие или отмените выбор.")
@@ -2448,12 +2478,14 @@ Rectangle {
         function onFace_pick_unsupported() {
             pane.selectedPlane = null
             pane.holePlane = null
+            pane.midPlaneFirst = null
             pane.pickingPlane = false
             pane.planeHint = qsTr("Нужна плоская грань: выберите плоскость, а не скругление.")
         }
         function onFace_pick_missed() {
             pane.selectedPlane = null
             pane.holePlane = null
+            pane.midPlaneFirst = null
             pane.pickingPlane = false
             pane.planeHint = qsTr("Грань не выбрана. Коснитесь плоской грани.")
         }

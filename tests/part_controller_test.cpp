@@ -1830,6 +1830,32 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.redo());
     QCOMPARE(part.features()[1].toMap().value("id").toString(), shell_id);
   }
+  void midplane_sketch_between_parallel_faces() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const QVariantList top{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+    const QVariantList bottom{10.0, 10.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0};
+    const QVariantList oblique{10.0, 10.0, 10.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+    const int before = part.features().size();
+    QVERIFY(!part.add_mid_plane_sketch(top, oblique));
+    QVERIFY(!part.add_mid_plane_sketch(top, top));
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(part.add_mid_plane_sketch(top, bottom));
+    QCOMPARE(part.features().size(), before + 1);
+    const auto* added = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(added);
+    QVERIFY(added->support.is_fixed());
+    QVERIFY(std::abs(added->support.fixed.origin[2] - 10.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.normal[2] - 1.0) < 1e-9);
+    QVERIFY(part.add_mid_plane_sketch(top, bottom));
+    QCOMPARE(part.features().size(), before + 1);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.features().size(), before + 1);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);
