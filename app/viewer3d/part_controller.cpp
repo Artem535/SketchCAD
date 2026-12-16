@@ -1116,6 +1116,89 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
   return ok;
 }
 
+QVariantList PartController::support_planes(const QString& body) const {
+  QVariantList planes;
+  const auto add_plane = [&](const QString& id, const QString& label,
+                             const sketchcad::SketchFrame& frame, double width,
+                             double height, double offset) {
+    if (!(width > 0) || !(height > 0)) return;
+    static constexpr std::array<std::array<double, 2>, 4> kLocal{{
+        {-1, -1}, {1, -1}, {1, 1}, {-1, 1}}};
+    QVariantList corners;
+    for (const auto& corner : kLocal) {
+      const double su = corner[0] * width / 2.0;
+      const double sv = corner[1] * height / 2.0;
+      for (int axis = 0; axis < 3; ++axis) {
+        corners.push_back(frame.origin[axis] +
+                          frame.normal[axis] * offset +
+                          frame.u[axis] * su + frame.v[axis] * sv);
+      }
+    }
+    planes.push_back(QVariantMap{{"id", id},
+                                {"label", label},
+                                {"corners", corners}});
+  };
+  if (!has_extrusion()) {
+    const auto xy = sketchcad::plane_frame(sketchcad::SketchPlane::kXy);
+    const auto xz = sketchcad::plane_frame(sketchcad::SketchPlane::kXz);
+    const auto yz = sketchcad::plane_frame(sketchcad::SketchPlane::kYz);
+    if (xy) add_plane(QStringLiteral("xy"), tr("XY"), *xy, 100, 100, 0);
+    if (xz) add_plane(QStringLiteral("xz"), tr("XZ"), *xz, 100, 100, 0);
+    if (yz) add_plane(QStringLiteral("yz"), tr("YZ"), *yz, 100, 100, 0);
+    return planes;
+  }
+  sketchcad::FeatureId tip = 0;
+  const auto part = definition();
+  if (body.isEmpty()) {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (valid) {
+      for (const auto& feature : part.features)
+        if (feature.id == requested &&
+            !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+          tip = feature.id;
+    }
+  }
+  if (!tip) return planes;
+  std::optional<std::array<double, 6>> bounds;
+  for (std::size_t index = 0;
+       index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+    if (body_feature_ids_[index] == tip) bounds = bodies_[index].bounds;
+  if (!bounds) return planes;
+  const double span_x = (*bounds)[3] - (*bounds)[0];
+  const double span_y = (*bounds)[4] - (*bounds)[1];
+  const double span_z = (*bounds)[5] - (*bounds)[2];
+  if (!(span_x > 0) || !(span_y > 0) || !(span_z > 0)) return planes;
+  const double longest = std::max({span_x, span_y, span_z});
+  const double offset = std::clamp(0.002 * longest, 0.05, 0.5);
+  const double margin = std::clamp(0.1 * longest, 2.0, 10.0);
+  const struct {
+    const char* id;
+    const char* label;
+    sketchcad::BodyFace face;
+    double width;
+    double height;
+  } faces[] = {
+      {"top", "Сверху (+Z)", sketchcad::BodyFace::kTop, span_x, span_y},
+      {"bottom", "Снизу (−Z)", sketchcad::BodyFace::kBottom, span_x, span_y},
+      {"front", "Спереди (−Y)", sketchcad::BodyFace::kFront, span_x, span_z},
+      {"back", "Сзади (+Y)", sketchcad::BodyFace::kBack, span_x, span_z},
+      {"right", "Справа (+X)", sketchcad::BodyFace::kRight, span_y, span_z},
+      {"left", "Слева (−X)", sketchcad::BodyFace::kLeft, span_y, span_z},
+  };
+  for (const auto& face : faces) {
+    const auto frame = sketchcad::body_frame(*bounds, face.face);
+    if (!frame) continue;
+    add_plane(QString::fromLatin1(face.id), tr(face.label), *frame,
+              face.width + 2.0 * margin, face.height + 2.0 * margin, offset);
+  }
+  return planes;
+}
+
 QString PartController::render_drawing_sheet(int width, int height) const {
   if (!committed_) {
     drawing_auto_dimensions_.clear();

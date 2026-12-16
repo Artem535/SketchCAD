@@ -34,6 +34,12 @@ Rectangle {
     property bool pickingPlane: false
     property var selectedPlane: null
     property string planeHint: ""
+    // Visual support-plane picker: candidates are drawn in 3D and the chosen
+    // plane is highlighted until the user confirms or cancels.
+    property bool pickingSupport: false
+    property string selectedSupportId: ""
+    property string selectedSupportLabel: ""
+    property string supportMessage: ""
     signal scriptRequested()
     property var theme: null
     Timer {
@@ -78,7 +84,7 @@ Rectangle {
             bottom: parent.bottom
             right: pane.aiOpen ? aiPanel.left : constructionManager.left
         }
-        visible: part.has_extrusion || part.previewing
+        visible: part.has_extrusion || part.previewing || pane.pickingSupport
         darkTheme: pane.dark
         // Same reference grid as the sketch canvas (2 mm at default zoom).
         gridStep: sketch.grid_step
@@ -115,7 +121,10 @@ Rectangle {
                     pane.planeHint = ""
                     cad.clear_face_highlight()
                 }
-                if (pane.pickingPlane) cad.pick_face(mouse.x, mouse.y)
+                if (pane.pickingSupport)
+                    cad.pick_support_plane(mouse.x, mouse.y)
+                else if (pane.pickingPlane)
+                    cad.pick_face(mouse.x, mouse.y)
                 else cad.pick_edge(mouse.x, mouse.y)
             }
             onWheel: (wheel) => {
@@ -237,8 +246,7 @@ Rectangle {
                 text: qsTr("Все рёбра")
                 onClicked: {
                     filletRadius.text = "1"
-                    part.begin_fillet(1, pane.selectedFeature
-                        && pane.selectedFeature.kind !== "sketch" ? pane.selectedId : "")
+                    part.begin_fillet(1, pane.selectedBodyId())
                 }
             }
             PartToolButton {
@@ -252,14 +260,16 @@ Rectangle {
             PartToolButton {
                 objectName: "createSupportSketch"
                 iconName: "check"
-                enabled: !part.previewing && supportSelection.currentIndex >= 0
+                enabled: !part.previewing
+                         && (pane.selectedSupportId !== ""
+                             || supportSelection.currentIndex >= 0)
                 text: qsTr("На опоре")
                 Layout.preferredWidth: 64
                 onClicked: {
-                    const value = supportSelection.model[supportSelection.currentIndex].value
-                    const selectedBody = pane.selectedFeature
-                        && pane.selectedFeature.kind !== "sketch" ? pane.selectedId : ""
-                    if (part.has_extrusion ? part.add_body_sketch(value, selectedBody) : part.add_base_sketch(value))
+                    const value = pane.selectedSupportId !== ""
+                        ? pane.selectedSupportId
+                        : supportSelection.model[supportSelection.currentIndex].value
+                    if (pane.createSupportSketch(value))
                         pane.exitToSketch(false)
                 }
             }
@@ -270,6 +280,7 @@ Rectangle {
                 text: qsTr("Плоскость")
                 Layout.preferredWidth: 64
                 onClicked: {
+                    pane.clearSupportPicker(true)
                     pane.selectedPlane = null
                     cad.clear_face_highlight()
                     pane.pickingPlane = true
@@ -783,15 +794,75 @@ Rectangle {
                 ]
                 currentIndex: -1
                 displayText: currentIndex < 0 ? (part.has_extrusion ? qsTr("Выберите сторону") : qsTr("Выберите плоскость")) : currentText
+                onCurrentIndexChanged: {
+                    if (currentIndex < 0) {
+                        if (!pane.pickingSupport) cad.clear_support_planes()
+                        return
+                    }
+                    const value = model[currentIndex].value
+                    if (pane.pickingSupport) {
+                        pane.selectedSupportId = value
+                        pane.selectedSupportLabel = pane.supportLabel(value)
+                        pane.supportMessage = ""
+                        cad.set_support_planes(part.support_planes(pane.selectedBodyId()),
+                                               value)
+                    } else {
+                        pane.showSupportPlaneForSelection(value)
+                    }
+                }
                 onModelChanged: currentIndex = -1
                 Component.onCompleted: currentIndex = -1
+            }
+            Button {
+                objectName: "pickSupportPlane3d"
+                visible: !part.previewing
+                         && !(pane.pickingSupport
+                              && pane.selectedSupportId !== "")
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: pane.pickingSupport ? qsTr("Скрыть плоскости")
+                                          : qsTr("Опорные плоскости")
+                onClicked: pane.toggleSupportPicker()
+            }
+            RowLayout {
+                visible: pane.pickingSupport
+                         && pane.selectedSupportId !== ""
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 6
+                Button {
+                    objectName: "createPickedSupportSketch"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Создать")
+                    onClicked: {
+                        const value = pane.selectedSupportId
+                        if (pane.createSupportSketch(value))
+                            pane.exitToSketch(false)
+                    }
+                }
+                Button {
+                    objectName: "cancelPickedSupport"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Отмена")
+                    flat: true
+                    onClicked: pane.clearSupportPicker(true)
+                }
             }
             Label {
                 objectName: "supportHint"
                 visible: !part.previewing
-                text: supportSelection.currentIndex < 0
-                    ? qsTr("Выберите место для эскиза, затем нажмите «На опоре» на панели слева.")
-                    : qsTr("Нажмите «На опоре» на панели слева, чтобы начать эскиз.")
+                text: pane.supportMessage !== ""
+                      ? pane.supportMessage
+                      : pane.pickingSupport
+                        ? (pane.selectedSupportId !== ""
+                           ? qsTr("Плоскость «%1» выбрана. Коснитесь другой или создайте эскиз.")
+                                 .arg(pane.selectedSupportLabel)
+                           : qsTr("Коснитесь плоскости в 3D. Светлые плоскости — доступные опоры."))
+                        : (supportSelection.currentIndex < 0
+                           ? qsTr("Выберите место для эскиза, затем нажмите «На опоре» на панели слева.")
+                           : qsTr("Нажмите «На опоре» на панели слева, чтобы начать эскиз."))
                 color: pane.mutedC
                 font.pixelSize: 12
                 Layout.fillWidth: true
@@ -1889,6 +1960,83 @@ Rectangle {
         }
     }
 
+    function selectedBodyId() {
+        return pane.selectedFeature
+               && pane.selectedFeature.id === pane.selectedId
+               && pane.selectedFeature.kind !== "sketch"
+               ? pane.selectedId : ""
+    }
+
+    function supportLabel(id) {
+        const rows = part.support_planes(pane.selectedBodyId())
+        for (let i = 0; i < rows.length; ++i)
+            if (rows[i].id === id) return rows[i].label
+        return id
+    }
+
+    function supportIndex(id) {
+        for (let i = 0; i < supportSelection.model.length; ++i)
+            if (supportSelection.model[i].value === id) return i
+        return -1
+    }
+
+    function showSupportPlaneForSelection(id) {
+        const rows = part.support_planes(pane.selectedBodyId()).filter(
+            function(row) { return row.id === id })
+        cad.set_support_planes(rows, id)
+    }
+
+    function refreshSupportPlanes() {
+        if (!pane.pickingSupport) return
+        cad.set_support_planes(part.support_planes(pane.selectedBodyId()),
+                               pane.selectedSupportId)
+    }
+
+    function clearSupportPicker(clearCombo) {
+        pane.pickingSupport = false
+        pane.selectedSupportId = ""
+        pane.selectedSupportLabel = ""
+        pane.supportMessage = ""
+        cad.clear_support_planes()
+        if (clearCombo && supportSelection.currentIndex >= 0)
+            supportSelection.currentIndex = -1
+    }
+
+    function toggleSupportPicker() {
+        if (pane.pickingSupport) {
+            pane.clearSupportPicker(true)
+            return
+        }
+        pane.selectedPlane = null
+        pane.pickingPlane = false
+        pane.planeHint = ""
+        cad.clear_face_highlight()
+        if (supportSelection.currentIndex >= 0)
+            supportSelection.currentIndex = -1
+        pane.pickingSupport = true
+        pane.selectedSupportId = ""
+        pane.selectedSupportLabel = ""
+        pane.supportMessage = ""
+        cad.set_support_planes(part.support_planes(pane.selectedBodyId()), "")
+        if (!part.has_extrusion) cad.fit_all()
+    }
+
+    function chooseSupportPlane(id) {
+        pane.selectedSupportId = id
+        pane.selectedSupportLabel = pane.supportLabel(id)
+        pane.supportMessage = ""
+        const index = pane.supportIndex(id)
+        if (index >= 0) supportSelection.currentIndex = index
+        cad.set_support_planes(part.support_planes(pane.selectedBodyId()), id)
+    }
+
+    function createSupportSketch(value) {
+        if (!value || value.length === 0) return false
+        return part.has_extrusion
+               ? part.add_body_sketch(value, pane.selectedBodyId())
+               : part.add_base_sketch(value)
+    }
+
     function exitToSketch(cancelPreview) {
         if (cancelPreview && part.previewing) part.cancel()
         Window.window.leavePartMode()
@@ -1922,6 +2070,14 @@ Rectangle {
             pane.pickingPlane = false
             pane.planeHint = qsTr("Грань не выбрана. Коснитесь плоской грани.")
         }
+        function onSupport_plane_picked(id) {
+            if (!pane.pickingSupport) return
+            pane.chooseSupportPlane(id)
+        }
+        function onSupport_plane_pick_missed() {
+            if (!pane.pickingSupport) return
+            pane.supportMessage = qsTr("Плоскость не выбрана. Коснитесь подсвеченной плоскости.")
+        }
     }
     Connections {
         target: part
@@ -1930,6 +2086,14 @@ Rectangle {
                 pane.selectedPlane = null
                 pane.planeHint = ""
                 cad.clear_face_highlight()
+            }
+            if (pane.pickingSupport || pane.selectedSupportId !== ""
+                    || supportSelection.currentIndex >= 0) {
+                pane.clearSupportPicker(true)
+            }
+            if (pane.pickingPlane) {
+                pane.pickingPlane = false
+                pane.planeHint = ""
             }
             const rows = part.features
             let found = false

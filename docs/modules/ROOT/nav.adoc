@@ -94,6 +94,7 @@
 * xref:drawing-mode.adoc[Drawing mode and dimensions for AI]
 ** xref:drawing-full-dimensions.adoc[Полные размеры на чертеже]
 ** xref:face-pick-visual-orientation.adoc[Визуальный выбор грани]
+** xref:plane-highlight.adoc[Подсветка опорных плоскостей]
 ** xref:script-parameters-ui.adoc[Параметры скрипта]
 ** xref:icon-set.adoc[Набор иконок]
 ** xref:ai-settings-ui.adoc[Настройки AI]

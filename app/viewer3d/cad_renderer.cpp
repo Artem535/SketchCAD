@@ -17,6 +17,8 @@
 #include <Aspect_GridParams.hxx>
 #include <Aspect_NeutralWindow.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -51,6 +53,7 @@
 #include "sketchcad/sketch_frame.h"
 
 #include <cmath>
+#include <limits>
 #include <utility>
 
 // The isolated Linux spike uses the already-current GLX context owned by Qt.
@@ -104,6 +107,12 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       selection_ = cad->selected_edges_;
       selection_dirty_ = true;
     }
+    if (support_plane_revision_ != cad->support_plane_revision_) {
+      support_plane_revision_ = cad->support_plane_revision_;
+      support_planes_ = cad->support_planes_;
+      selected_support_plane_ = cad->selected_support_plane_;
+      support_planes_dirty_ = true;
+    }
     commands_ = std::move(cad->commands_);
     cad->commands_.clear();
   }
@@ -142,6 +151,7 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       }
       if (shape_changed_) {
         clear_face_overlay();
+        clear_support_plane_overlays();
         picked_face_.Nullify();
         context_->RemoveAll(false);
         overlays_.clear();
@@ -162,11 +172,16 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
           view_->ZFitAll();
         }
         selection_dirty_ = true;
+        support_planes_dirty_ = true;
         shape_changed_ = false;
       }
       if (selection_dirty_) {
         selection_dirty_ = false;
         apply_selection();
+      }
+      if (support_planes_dirty_) {
+        support_planes_dirty_ = false;
+        apply_support_planes();
       }
       if (resized && !shape_.IsNull()) {
         view_->FitAll(.1, false);
@@ -203,6 +218,10 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
           case K::kClearFaceHighlight:
             clear_face_overlay();
             picked_face_.Nullify();
+            break;
+          case K::kPickSupportPlane:
+            pick_support_plane_at(std::lround(cmd.x * dpr_),
+                                  std::lround(cmd.y * dpr_));
             break;
           case K::kPickAssemblyReference:
             pick_assembly_reference_at(std::lround(cmd.x * dpr_),
@@ -250,6 +269,16 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
                                       if (owner)
                                         owner->report_face_pick(detected,
                                                                 plane);
+                                    },
+                                    Qt::QueuedConnection);
+        } else if (support_plane_pending_) {
+          support_plane_pending_ = false;
+          const QString id = picked_support_plane_;
+          QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                    [owner, detected, id] {
+                                      if (owner)
+                                        owner->report_support_plane_pick(
+                                            detected, id);
                                     },
                                     Qt::QueuedConnection);
         } else if (assembly_reference_pending_) {
@@ -402,6 +431,94 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
     context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
     context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_VERTEX));
     context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
+  }
+
+  TopoDS_Face support_plane_face(const std::array<double, 12>& corners) {
+    BRepBuilderAPI_MakePolygon polygon;
+    for (int index = 0; index < 4; ++index) {
+      polygon.Add(gp_Pnt(corners[static_cast<std::size_t>(index * 3)],
+                         corners[static_cast<std::size_t>(index * 3 + 1)],
+                         corners[static_cast<std::size_t>(index * 3 + 2)]));
+    }
+    polygon.Close();
+    if (!polygon.IsDone())
+      throw Standard_Failure("Cannot build support plane polygon");
+    BRepBuilderAPI_MakeFace face(polygon.Wire(), true);
+    if (!face.IsDone())
+      throw Standard_Failure("Cannot build support plane face");
+    return face.Face();
+  }
+
+  void clear_support_plane_overlays() {
+    if (!context_.IsNull())
+      for (const auto& overlay : support_plane_overlays_)
+        context_->Remove(overlay, false);
+    support_plane_overlays_.clear();
+  }
+
+  void apply_support_planes() {
+    clear_support_plane_overlays();
+    if (context_.IsNull()) return;
+    for (const auto& plane : support_planes_) {
+      try {
+        const bool selected = plane.id == selected_support_plane_;
+        Handle(AIS_Shape) overlay = new AIS_Shape(support_plane_face(plane.corners));
+        overlay->SetColor(
+            selected ? Quantity_Color(1.0, .35, .05, Quantity_TOC_RGB)
+                     : Quantity_Color(.10, .75, .60, Quantity_TOC_RGB));
+        overlay->SetWidth(selected ? 2.0 : 1.2);
+        // A wireframe plane never hides the body or its holes, and remains
+        // legible even where transparency is unsupported by the GL backend.
+        context_->Display(overlay, AIS_WireFrame, selected ? 1 : 0, false);
+        support_plane_overlays_.push_back(overlay);
+      } catch (const Standard_Failure&) {
+        // A malformed optional overlay must not take down the whole viewer.
+      }
+    }
+  }
+
+  void pick_support_plane_at(int x, int y) {
+    support_plane_pending_ = true;
+    pick_ready_ = true;
+    pick_detected_ = false;
+    picked_support_plane_.clear();
+    if (support_planes_.empty()) return;
+    double px = 0, py = 0, pz = 0, dx = 0, dy = 0, dz = 0;
+    view_->ConvertWithProj(x, y, px, py, pz, dx, dy, dz);
+    const gp_Pnt ray_origin(px, py, pz);
+    const gp_Vec ray(dx, dy, dz);
+    double best_distance = std::numeric_limits<double>::infinity();
+    for (const auto& plane : support_planes_) {
+      const auto point = [&](int index) {
+        return gp_Pnt(plane.corners[static_cast<std::size_t>(index * 3)],
+                      plane.corners[static_cast<std::size_t>(index * 3 + 1)],
+                      plane.corners[static_cast<std::size_t>(index * 3 + 2)]);
+      };
+      const gp_Pnt corner = point(0);
+      const gp_Vec u(corner, point(1));
+      const gp_Vec v(corner, point(3));
+      const double u2 = u.SquareMagnitude();
+      const double v2 = v.SquareMagnitude();
+      if (!(u2 > 1e-12) || !(v2 > 1e-12)) continue;
+      gp_Vec normal = u.Crossed(v);
+      if (!(normal.Magnitude() > 1e-9)) continue;
+      normal.Normalize();
+      const double denominator = ray.Dot(normal);
+      if (std::abs(denominator) < 1e-9) continue;
+      const double distance =
+          gp_Vec(ray_origin, corner).Dot(normal) / denominator;
+      if (distance <= 1e-9 || distance >= best_distance) continue;
+      const gp_Pnt hit = ray_origin.Translated(ray * distance);
+      const gp_Vec relative(corner, hit);
+      const double across = relative.Dot(u) / u2;
+      const double along = relative.Dot(v) / v2;
+      if (across < -1e-4 || across > 1.0 + 1e-4 || along < -1e-4 ||
+          along > 1.0 + 1e-4)
+        continue;
+      best_distance = distance;
+      picked_support_plane_ = plane.id;
+    }
+    if (!picked_support_plane_.isEmpty()) pick_detected_ = true;
   }
 
   // World plane of a planar face: origin at the face bounding-box centre and a
@@ -566,6 +683,11 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   Handle(OpenGl_FrameBuffer) framebuffer_;
   Handle(AIS_Shape) object_;
   std::vector<Handle(AIS_Shape)> overlays_;
+  std::vector<Handle(AIS_Shape)> support_plane_overlays_;
+  std::vector<CadView::SupportPlaneOverlay> support_planes_;
+  QString selected_support_plane_;
+  int support_plane_revision_ = -1;
+  bool support_planes_dirty_ = false;
   TopoDS_Shape shape_;
   std::vector<CadView::Command> commands_;
   double dpr_ = 1;
@@ -582,6 +704,8 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   bool pick_ready_ = false;
   bool pick_detected_ = false;
   bool pick_face_pending_ = false;
+  bool support_plane_pending_ = false;
+  QString picked_support_plane_;
   bool face_picking_ = false;
   bool assembly_reference_pending_ = false;
   bool assembly_reference_picking_ = false;

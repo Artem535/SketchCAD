@@ -481,6 +481,105 @@ int main(int argc, char** argv) {
   // frame 20x20x5 with an 18x18 hole; "Плоскость" in top view, then a tap on
   // the top rim. The tap is 0.3 mm inside the outer edge so it also covers the
   // old edge-selection-mode conflict.
+  // Real-GL harness for the visual support-plane picker (#194): build a box,
+  // show the six semantic planes, tap the top plane from the top view, and
+  // capture both the candidate planes and the highlighted selection.
+  const int support_plane_at =
+      app.arguments().indexOf("--support-plane-smoke");
+  if (support_plane_at >= 0 &&
+      support_plane_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[support_plane_at + 1];
+    // Static so the asynchronous timer/connection callbacks can safely refer
+    // to the result after this scope has returned.
+    static QString picked_id;
+    static bool pick_seen = false;
+    static QObject* support_pane = nullptr;
+    pick_seen = false;
+    picked_id.clear();
+    support_pane = nullptr;
+    QTimer::singleShot(500, &app, [&, shot] {
+      sketchcad::Sketch box;
+      const bool built = box.create_rectangle({-20, -20}, 40, 20).has_value();
+      const sketchcad::PartDefinition part_definition{
+          {{1, sketchcad::PartSketch{
+                   box, sketchcad::SketchSupport::plane(
+                            sketchcad::SketchPlane::kXy)}},
+           {2, sketchcad::PartExtrusion{1, 20}}}};
+      const bool set =
+          built && controller.document().set_part(part_definition, "Box");
+      const bool entered =
+          set && QMetaObject::invokeMethod(main_window, "enterPartMode") &&
+          main_window->property("partMode").toBool();
+      QTimer::singleShot(1000, &app, [&, shot, set, entered] {
+        auto* loader = main_window->findChild<QObject*>("partPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("cadView") : nullptr;
+        support_pane = pane;
+        if (view) {
+          QObject::connect(view, &CadView::support_plane_picked, &app,
+                           [&](const QString& id) {
+                             picked_id = id;
+                             pick_seen = true;
+                           });
+        }
+        const auto planes = part.support_planes(QString());
+        const bool iso = view && view->set_standard_view("iso");
+        auto* pick_planes = main_window->findChild<QObject*>("pickSupportPlane3d");
+        const bool shown =
+            pick_planes && QMetaObject::invokeMethod(pick_planes, "clicked") &&
+            pane && pane->property("pickingSupport").toBool();
+        QTimer::singleShot(700, &app, [&, shot, set, entered, view, iso,
+                                       planes, shown] {
+          QTimer::singleShot(700, &app, [&, shot, set, entered, view, iso,
+                                         planes, shown] {
+            const auto frame = main_window->grabWindow();
+            QImageWriter probe(shot, "png");
+            const bool saved = !frame.isNull() && probe.write(frame);
+            const bool top = view && view->set_standard_view("top");
+            QTimer::singleShot(700, &app, [&, shot, set, entered, view, iso,
+                                           planes, shown, saved, top] {
+              const bool pick = view && view->pick_support_plane(
+                                             view->width() / 2,
+                                             view->height() / 2);
+              QTimer::singleShot(900, &app, [&, shot, set, entered, view, iso,
+                                             planes, shown, saved, top, pick] {
+                const bool top_picked =
+                    pick_seen && picked_id == "top" && support_pane &&
+                    support_pane->property("selectedSupportId").toString() ==
+                        QStringLiteral("top");
+                QString selected_shot = shot;
+                selected_shot.replace(".png", "_selected.png");
+                QTimer::singleShot(
+                    700, &app,
+                    [&, shot, selected_shot, set, entered, view, iso, shown,
+                     saved, top, pick, top_picked] {
+                      const auto frame = main_window->grabWindow();
+                      QImageWriter probe(selected_shot, "png");
+                      const bool selected_saved =
+                          !frame.isNull() && probe.write(frame);
+                      const bool frames = view && view->rendered_frames() >= 2 &&
+                                          view->error().isEmpty();
+                      const bool ok = set && entered && iso && shown && saved &&
+                                      top && pick && top_picked &&
+                                      selected_saved && frames;
+                      std::fprintf(
+                          stderr,
+                          "support-plane smoke: set=%d enter=%d iso=%d "
+                          "planes=%d shown=%d saved=%d top=%d pick=%d "
+                          "picked=%d selected_saved=%d frames=%d\n",
+                          set, entered, iso, int(planes.size()), shown, saved,
+                          top, pick, top_picked, selected_saved, frames);
+                      app.exit(ok ? 0 : 11);
+                    });
+              });
+            });
+          });
+        });
+      });
+    });
+  }
+
   const int face_pick_at = app.arguments().indexOf("--face-pick-smoke");
   if (face_pick_at >= 0 && face_pick_at + 1 < app.arguments().size()) {
     const QString shot = app.arguments()[face_pick_at + 1];

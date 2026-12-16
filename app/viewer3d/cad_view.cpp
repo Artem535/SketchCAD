@@ -147,6 +147,49 @@ void CadView::clear_face_highlight() {
   command(CommandKind::kClearFaceHighlight);
 }
 
+void CadView::set_support_planes(const QVariantList& planes,
+                                 const QString& selected_id) {
+  std::vector<SupportPlaneOverlay> parsed;
+  for (const QVariant& entry : planes) {
+    const QVariantMap map = entry.toMap();
+    const QString id = map.value(QStringLiteral("id")).toString();
+    const QVariantList corners = map.value(QStringLiteral("corners")).toList();
+    if (id.isEmpty() || corners.size() != 12) continue;
+    SupportPlaneOverlay overlay;
+    overlay.id = id;
+    bool valid = true;
+    for (int index = 0; index < 12; ++index) {
+      bool ok = false;
+      overlay.corners[static_cast<std::size_t>(index)] =
+          corners[index].toDouble(&ok);
+      if (!ok || !std::isfinite(
+                     overlay.corners[static_cast<std::size_t>(index)])) {
+        valid = false;
+        break;
+      }
+    }
+    if (valid) parsed.push_back(std::move(overlay));
+  }
+  support_planes_ = std::move(parsed);
+  selected_support_plane_ = selected_id;
+  ++support_plane_revision_;
+  update();
+}
+
+void CadView::clear_support_planes() {
+  if (support_planes_.empty() && selected_support_plane_.isEmpty()) return;
+  support_planes_.clear();
+  selected_support_plane_.clear();
+  ++support_plane_revision_;
+  update();
+}
+
+bool CadView::pick_support_plane(double x, double y) {
+  if (!std::isfinite(x) || !std::isfinite(y)) return false;
+  command(CommandKind::kPickSupportPlane, x, y);
+  return true;
+}
+
 bool CadView::pick_assembly_reference(double x, double y, int mode) {
   if (!std::isfinite(x) || !std::isfinite(y) || mode < 0 || mode > 3)
     return false;
@@ -191,6 +234,14 @@ void CadView::report_edge_pick(bool detected,
   const auto& edge = *reference;
   emit edge_picked(QVariantList{edge[0], edge[1], edge[2],
                                 edge[3], edge[4], edge[5]});
+}
+
+void CadView::report_support_plane_pick(bool detected, const QString& id) {
+  if (!detected) {
+    emit support_plane_pick_missed();
+    return;
+  }
+  emit support_plane_picked(id);
 }
 
 void CadView::report_face_pick(
