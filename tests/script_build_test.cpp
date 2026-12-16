@@ -514,5 +514,25 @@ TEST(ScriptBuild, RejectsInvalidMirrorGeometry) {
       "linear_extrude(height=5) mirror([1,0,0]) square([10,10]);"));
 }
 
+
+TEST(ScriptBuild, ShellHollowsCubesAndOpensSelectedSide) {
+  const auto top = build("shell(2) cube([20,20,20]);");
+  EXPECT_NEAR(top.volume, 3392.0, 1e-2);
+  EXPECT_NEAR(top.bounds[0], 0.0, 1e-6);
+  EXPECT_NEAR(top.bounds[3], 20.0, 1e-6);
+  EXPECT_NEAR(top.bounds[5], 20.0, 1e-6);
+  const auto bottom = build(
+      "shell(thickness=2, opening=\"bottom\") cube([20,20,20]);");
+  EXPECT_NEAR(bottom.volume, 3392.0, 1e-2);
+  const auto front = build(
+      "shell(2, \"front\") cube([20,20,20]);");
+  EXPECT_NEAR(front.volume, 3392.0, 1e-2);
+}
+
+TEST(ScriptBuild, RejectsBadShellChildrenAndSizes) {
+  EXPECT_TRUE(rejected("shell(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("shell(100) cube([20,20,20]);"));
+}
+
 }  // namespace
 }  // namespace sketchcad

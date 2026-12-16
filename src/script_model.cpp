@@ -727,6 +727,64 @@ class Parser {
       node.children = std::move(child);
       return append(out, std::move(node));
     }
+    if (name == "shell") {
+      double thickness = 0;
+      bool have_thickness = false;
+      std::string opening = "top";
+      bool have_opening = false;
+      for (const auto& argument : arguments) {
+        if (!argument.name.empty() && argument.name.front() == '$') continue;
+        if (argument.name.empty()) {
+          if (const auto* text = std::get_if<std::string>(&argument.value)) {
+            if (have_opening)
+              return fail_at(line, "shell needs one opening");
+            opening = *text;
+            have_opening = true;
+            continue;
+          }
+          if (have_thickness)
+            return fail_at(line, "shell needs one thickness");
+          if (!as_scalar(argument.value, thickness))
+            return fail_at(line, "shell thickness must be a number");
+          have_thickness = true;
+          continue;
+        }
+        if (argument.name == "thickness") {
+          if (have_thickness)
+            return fail_at(line, "shell needs one thickness");
+          if (!as_scalar(argument.value, thickness))
+            return fail_at(line, "shell thickness must be a number");
+          have_thickness = true;
+          continue;
+        }
+        if (argument.name == "opening") {
+          if (have_opening)
+            return fail_at(line, "shell needs one opening");
+          const auto* text = std::get_if<std::string>(&argument.value);
+          if (!text)
+            return fail_at(line, "shell opening must be a string");
+          opening = *text;
+          have_opening = true;
+          continue;
+        }
+        return fail_at(line, "unknown shell argument '" + argument.name + "'");
+      }
+      if (!have_thickness)
+        return fail_at(line, "shell needs a thickness");
+      if (!positive(thickness))
+        return fail_at(line, "shell thickness must be positive");
+      if (opening != "top" && opening != "bottom" && opening != "front" &&
+          opening != "back" && opening != "right" && opening != "left")
+        return fail_at(line, "shell opening must be top, bottom, front, back, "
+                             "right or left");
+      if (child.empty()) return fail_at(line, "shell needs a child");
+      ScriptNode node;
+      node.kind = ScriptNode::Kind::kShell;
+      node.thickness = thickness;
+      node.opening = opening;
+      node.children = std::move(child);
+      return append(out, std::move(node));
+    }
     if (name == "mirror") {
       ScriptVector normal;
       bool have_normal = false;

@@ -36,6 +36,7 @@ struct ScriptNode {
     kChamfer,
     kFillet,
     kMirror,
+    kShell,
     kTranslate,
     kRotate,
     kDifference,
@@ -60,6 +61,9 @@ struct ScriptNode {
   ScriptVector offset;
   // kMirror: plane normal through the origin; must be non-zero.
   ScriptVector normal;
+  // kShell: wall thickness and semantic open side.
+  double thickness = 0;
+  std::string opening = "top";
   // kRotate: intrinsic XYZ degrees, applied around the origin.
   ScriptVector angles;
   std::vector<ScriptNode> children;

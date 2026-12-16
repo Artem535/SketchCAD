@@ -1,6 +1,8 @@
 #include "sketchcad/script_rebuild.h"
+#include "sketchcad/sketch_frame.h"
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -16,6 +18,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Builder.hxx>
 #ifdef SKETCHCAD_HAS_STEP
@@ -373,6 +376,54 @@ std::variant<TopoDS_Shape, ScriptFailure> revolve_2d(
   }
 }
 
+std::optional<double> script_solid_volume(const TopoDS_Shape& shape) {
+  double volume = 0;
+  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
+    if (!BRepCheck_Analyzer(it.Current()).IsValid()) return std::nullopt;
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(it.Current(), properties);
+    const double mass = properties.Mass();
+    if (!std::isfinite(mass) || mass <= 0) return std::nullopt;
+    volume += mass;
+  }
+  if (!(volume > 0)) return std::nullopt;
+  return volume;
+}
+
+std::optional<BodyFace> shell_opening_face(const std::string& opening) {
+  if (opening == "top") return BodyFace::kTop;
+  if (opening == "bottom") return BodyFace::kBottom;
+  if (opening == "front") return BodyFace::kFront;
+  if (opening == "back") return BodyFace::kBack;
+  if (opening == "right") return BodyFace::kRight;
+  if (opening == "left") return BodyFace::kLeft;
+  return std::nullopt;
+}
+
+bool script_collect_opening_faces(
+    const TopoDS_Shape& body, const std::array<double, 6>& bounds,
+    BodyFace opening, NCollection_List<TopoDS_Shape>& closing) {
+  const auto frame = body_frame(bounds, opening);
+  if (!frame) return false;
+  const gp_Dir target_normal(frame->normal[0], frame->normal[1],
+                              frame->normal[2]);
+  const gp_Pnt target_origin(frame->origin[0], frame->origin[1],
+                              frame->origin[2]);
+  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face face = TopoDS::Face(it.Current());
+    BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane) continue;
+    const gp_Dir face_normal = surface.Plane().Axis().Direction();
+    if (std::abs(face_normal.Dot(target_normal)) < 1.0 - 1e-6) continue;
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(face, properties);
+    const gp_Vec delta(target_origin, properties.CentreOfMass());
+    if (std::abs(delta.Dot(gp_Vec(target_normal))) > 1e-4) continue;
+    closing.Append(face);
+  }
+  return !closing.IsEmpty();
+}
+
 std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
                                                    int depth) {
   if (depth > static_cast<int>(kScriptMaxNodes))
@@ -490,6 +541,45 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
       if (!moved.IsDone() || moved.Shape().IsNull())
         return failure("mirror failed");
       return TopoDS_Shape(moved.Shape());
+    }
+    case ScriptNode::Kind::kShell: {
+      if (!(node.thickness > 0))
+        return failure("shell thickness must be positive");
+      if (node.children.empty()) return failure("shell needs a child");
+      const auto opening = shell_opening_face(node.opening);
+      if (!opening) return failure("shell opening is invalid");
+      std::vector<TopoDS_Shape> children;
+      for (const auto& child : node.children) {
+        auto shape = evaluate(child, depth + 1);
+        if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
+        children.push_back(std::get<TopoDS_Shape>(std::move(shape)));
+      }
+      auto fused = fuse(children);
+      if (!fused) return failure("shell could not combine its children");
+      const auto original_volume = script_solid_volume(*fused);
+      if (!original_volume) return failure("shell needs a valid solid");
+      Bnd_Box box;
+      BRepBndLib::Add(*fused, box);
+      if (box.IsVoid() || box.IsOpen())
+        return failure("shell body has no finite bounds");
+      std::array<double, 6> bounds{};
+      box.Get(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4],
+              bounds[5]);
+      NCollection_List<TopoDS_Shape> closing;
+      if (!script_collect_opening_faces(*fused, bounds, *opening, closing))
+        return failure("shell cannot find an opening face");
+      BRepOffsetAPI_MakeThickSolid operation;
+      operation.MakeThickSolidByJoin(*fused, closing, -node.thickness, 1e-6,
+                                     BRepOffset_Skin, false, false,
+                                     GeomAbs_Intersection, true);
+      operation.Build();
+      if (!operation.IsDone() || operation.Shape().IsNull())
+        return failure("shell failed for this geometry");
+      const TopoDS_Shape result(operation.Shape());
+      const auto result_volume = script_solid_volume(result);
+      if (!result_volume || *result_volume >= *original_volume)
+        return failure("shell did not hollow this geometry");
+      return result;
     }
     case ScriptNode::Kind::kTranslate: {
       if (node.children.empty()) return failure("translate has no child");

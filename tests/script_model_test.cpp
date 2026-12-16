@@ -385,5 +385,41 @@ TEST(ScriptModel, RejectsInvalidMirrorArguments) {
       parse_script("mirror([1,0,0], foo=2) cube([10,10,10]);")));
 }
 
+
+TEST(ScriptModel, ParsesShellAndOpening) {
+  const auto parsed = parse_script(R"(
+shell(2) cube([20, 20, 20]);
+shell(thickness = 2, opening = "bottom") cube([20, 20, 20]);
+shell(2, "front") cube([20, 20, 20]);
+)");
+  ASSERT_TRUE(std::holds_alternative<ScriptProgram>(parsed));
+  const auto& roots = std::get<ScriptProgram>(parsed).roots;
+  ASSERT_EQ(roots.size(), std::size_t(3));
+  for (const auto& root : roots) {
+    EXPECT_EQ(root.kind, ScriptNode::Kind::kShell);
+    EXPECT_DOUBLE_EQ(root.thickness, 2.0);
+    ASSERT_EQ(root.children.size(), std::size_t(1));
+    EXPECT_EQ(root.children[0].kind, ScriptNode::Kind::kBox);
+  }
+  EXPECT_EQ(roots[0].opening, "top");
+  EXPECT_EQ(roots[1].opening, "bottom");
+  EXPECT_EQ(roots[2].opening, "front");
+}
+
+TEST(ScriptModel, RejectsInvalidShellArguments) {
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("shell() cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("shell(2);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("shell(0) cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("shell(-1) cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("shell(2, opening=\"side\") cube([20,20,20]);")));
+  EXPECT_FALSE(std::holds_alternative<ScriptProgram>(
+      parse_script("shell(foo=2) cube([20,20,20]);")));
+}
+
 }  // namespace
 }  // namespace sketchcad
