@@ -69,6 +69,7 @@
 ** xref:solid-edge-fillet.adoc[3D edge fillet and edge selection]
 ** xref:solid-edge-chamfer.adoc[3D edge chamfer]
 ** xref:part-shell.adoc[Оболочка тела]
+** xref:part-through-hole.adoc[Сквозное отверстие по выбранной грани]
 ** xref:bounded-cut.adoc[Bounded-depth cut and top engraving]
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 ** xref:part-primitives.adoc[Solid primitives and booleans]

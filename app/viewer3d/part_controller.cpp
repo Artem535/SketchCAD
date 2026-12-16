@@ -1423,6 +1423,101 @@ bool PartController::add_shell(double thickness, int opening,
   return true;
 }
 
+bool PartController::add_through_hole(const QVariantList& plane,
+                                      double diameter, double offset_x,
+                                      double offset_y, const QString& body) {
+  if (previewing_) return false;
+  if (plane.size() != 9) return false;
+  std::array<double, 9> values{};
+  for (int index = 0; index < 9; ++index) {
+    bool ok = false;
+    values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
+    if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
+      return false;
+  }
+  if (!std::isfinite(diameter) || diameter <= 0 ||
+      !std::isfinite(offset_x) || !std::isfinite(offset_y) ||
+      std::abs(offset_x) > 10000.0 || std::abs(offset_y) > 10000.0) {
+    error_ = tr("Диаметр и смещения отверстия должны быть корректными.");
+    emit changed();
+    return false;
+  }
+  sketchcad::FixedPlane fixed;
+  fixed.origin = {values[0], values[1], values[2]};
+  fixed.normal = {values[3], values[4], values[5]};
+  fixed.x_axis = {values[6], values[7], values[8]};
+  if (!sketchcad::fixed_plane_frame(fixed)) {
+    error_ = tr("Плоскость грани некорректна.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  if (!tip) {
+    error_ = tr("Сначала постройте тело.");
+    emit changed();
+    return false;
+  }
+  const auto sketch_id = document_.allocate_feature_id();
+  if (!sketch_id) return false;
+  const auto cut_id = document_.allocate_feature_id();
+  if (!cut_id) return false;
+  sketchcad::Sketch circle_sketch;
+  const auto center =
+      circle_sketch.create_point(sketchcad::Position{offset_x, offset_y});
+  if (!center || !circle_sketch.create_circle(*center, diameter / 2.0)) {
+    error_ = tr("Не удалось построить окружность отверстия.");
+    emit changed();
+    return false;
+  }
+  part.features.push_back(
+      {*sketch_id, sketchcad::PartSketch{
+                       std::move(circle_sketch),
+                       sketchcad::SketchSupport::fixed_plane(fixed)}});
+  part.features.push_back(
+      {*cut_id, sketchcad::PartThroughCut{*sketch_id, tip}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Отверстие недопустимо для выбранного тела.");
+    emit changed();
+    return false;
+  }
+  const auto built = sketchcad::rebuild_part(part);
+  if (!std::holds_alternative<sketchcad::PartBuild>(built)) {
+    error_ = tr("Отверстие не пересекает выбранное тело.");
+    emit changed();
+    return false;
+  }
+  if (!(std::get<sketchcad::PartBuild>(built).body.volume < volume() - 1e-6)) {
+    error_ = tr("Отверстие не пересекает выбранное тело.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Through hole")) {
+    error_ = tr("Не удалось построить отверстие.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 bool PartController::add_top_sketch() {
   return add_body_sketch(QStringLiteral("top"));
 }

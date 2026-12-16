@@ -1696,6 +1696,82 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(std::abs(added->support.fixed.origin[0] - 10.0) < 1e-6);
     QVERIFY(std::abs(added->support.fixed.origin[1] - 13.0) < 1e-6);
     QVERIFY(std::abs(added->support.fixed.origin[2] - 9.0) < 1e-6);
+
+  }
+
+  void picked_face_creates_a_through_hole() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20, 20, 5]);"), 0));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto* pick_face = find_visual(QStringLiteral("pickAnyFace"));
+    QVERIFY(pick_face);
+    QVERIFY(QMetaObject::invokeMethod(pick_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    auto* cad = pane->findChild<QObject*>("cadView");
+    QVERIFY(cad);
+    const QVariantList top{10., 10., 5., 0., 0., 1., 1., 0., 0.};
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, top)));
+    QTRY_VERIFY(pane->property("selectedPlane").toList() == top);
+    const int before = part.features().size();
+    const double before_volume = part.volume();
+    auto* hole_button = find_visual(QStringLiteral("pickedPlaneHole"));
+    QVERIFY(hole_button);
+    QVERIFY(QMetaObject::invokeMethod(hole_button, "clicked"));
+    auto* dialog = window->findChild<QObject*>("holeDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto* diameter = find_visual(QStringLiteral("holeDiameter"));
+    QVERIFY(diameter);
+    diameter->setProperty("text", "6");
+    auto* apply = find_visual(QStringLiteral("holeApply"));
+    QVERIFY(apply);
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 2);
+    QTRY_VERIFY(part.volume() < before_volume - 1.0);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_volume) < 1e-4);
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < before_volume - 1.0);
   }
 
   void settings_dialog_saves_connection_and_secret() {

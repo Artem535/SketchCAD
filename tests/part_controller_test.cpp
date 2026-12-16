@@ -1750,6 +1750,27 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.undo());
     QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
   }
+  void through_hole_sketch_and_cut_are_one_undo_step() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const QVariantList plane{10.0, 10.0, 20.0, 0.0, 0.0, 1.0,
+                             1.0, 0.0, 0.0};
+    const double original = part.volume();
+    QVERIFY(!part.add_through_hole(plane, 0, 0, 0, QString()));
+    QVERIFY(!part.add_through_hole(plane, 6, std::numeric_limits<double>::quiet_NaN(), 0,
+                                   QString()));
+    QVERIFY(!part.add_through_hole(plane, 6, 10001, 0, QString()));
+    QCOMPARE(part.volume(), original);
+    QVERIFY(part.add_through_hole(plane, 6, 0, 0, QString()));
+    QVERIFY(std::abs(part.volume() -
+                     (8000.0 - std::numbers::pi_v<double> * 3.0 * 3.0 * 20.0)) < 1e-1);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() -
+                     (8000.0 - std::numbers::pi_v<double> * 3.0 * 3.0 * 20.0)) < 1e-1);
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);

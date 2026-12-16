@@ -33,6 +33,7 @@ Rectangle {
     // sketch; the tap does not create a feature by itself.
     property bool pickingPlane: false
     property var selectedPlane: null
+    property var holePlane: null
     property string planeHint: ""
     signal scriptRequested()
     property var theme: null
@@ -802,6 +803,21 @@ Rectangle {
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
                 selectByMouse: true
             }
+            Button {
+                objectName: "pickedPlaneHole"
+                visible: pane.selectedPlane !== null
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Отверстие")
+                onClicked: {
+                    pane.holePlane = pane.selectedPlane
+                    holeDiameter.text = "6"
+                    holeOffsetX.text = "0"
+                    holeOffsetY.text = "0"
+                    holeError.text = ""
+                    holeDialog.open()
+                }
+            }
             RowLayout {
                 visible: pane.selectedPlane !== null
                 Layout.fillWidth: true
@@ -815,6 +831,7 @@ Rectangle {
                     onClicked: {
                         const plane = pane.selectedPlane
                         pane.selectedPlane = null
+                        pane.holePlane = null
                         pane.planeHint = ""
                         cad.clear_face_highlight()
                         const offset = Number(offsetPlaneDistance.text.replace(",", "."))
@@ -830,6 +847,7 @@ Rectangle {
                     flat: true
                     onClicked: {
                         pane.selectedPlane = null
+                        pane.holePlane = null
                         cad.clear_face_highlight()
                         pane.planeHint = qsTr("Выбор грани отменён.")
                     }
@@ -1976,6 +1994,100 @@ Rectangle {
     }
 
     Dialog {
+        id: holeDialog
+        objectName: "holeDialog"
+        title: qsTr("Сквозное отверстие")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Отверстие идёт насквозь по нормали выбранной грани.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: qsTr("Диаметр, мм") }
+            TextField {
+                id: holeDiameter
+                objectName: "holeDiameter"
+                text: "6"
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("Смещение X, мм") }
+                TextField {
+                    id: holeOffsetX
+                    objectName: "holeOffsetX"
+                    text: "0"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Y, мм") }
+                TextField {
+                    id: holeOffsetY
+                    objectName: "holeOffsetY"
+                    text: "0"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+            }
+            Label {
+                id: holeError
+                objectName: "holeError"
+                visible: text.length > 0
+                color: "#c62828"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "holeApply"
+                    text: qsTr("Создать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const diameter = Number(holeDiameter.text.replace(",", "."))
+                        const offsetX = Number(holeOffsetX.text.replace(",", "."))
+                        const offsetY = Number(holeOffsetY.text.replace(",", "."))
+                        if (![diameter, offsetX, offsetY].every(Number.isFinite)) {
+                            holeError.text = qsTr("Введите корректные числа.")
+                            return
+                        }
+                        if (part.add_through_hole(pane.holePlane, diameter,
+                                                   offsetX, offsetY,
+                                                   pane.selectedBodyId())) {
+                            holeDialog.close()
+                            pane.holePlane = null
+                            pane.selectedPlane = null
+                            pane.planeHint = ""
+                            cad.clear_face_highlight()
+                        } else {
+                            holeError.text = part.error
+                        }
+                    }
+                }
+                Button {
+                    objectName: "holeCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        holeDialog.close()
+                        pane.holePlane = null
+                        holeError.text = ""
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: patternDialog
         objectName: "patternDialog"
         title: qsTr("Массив эскиза")
@@ -2137,6 +2249,7 @@ Rectangle {
 
     function startFacePick() {
         pane.selectedPlane = null
+        pane.holePlane = null
         offsetPlaneDistance.text = "0"
         cad.clear_face_highlight()
         if (supportSelection.currentIndex >= 0)
@@ -2172,16 +2285,19 @@ Rectangle {
         function onFace_picked(plane) {
             if (!pane.pickingPlane) return
             pane.pickingPlane = false
+            pane.holePlane = null
             pane.selectedPlane = plane
-            pane.planeHint = qsTr("Грань выбрана и подсвечена. Создайте эскиз или отмените выбор.")
+            pane.planeHint = qsTr("Грань выбрана и подсвечена. Создайте эскиз, отверстие или отмените выбор.")
         }
         function onFace_pick_unsupported() {
             pane.selectedPlane = null
+            pane.holePlane = null
             pane.pickingPlane = false
             pane.planeHint = qsTr("Нужна плоская грань: выберите плоскость, а не скругление.")
         }
         function onFace_pick_missed() {
             pane.selectedPlane = null
+            pane.holePlane = null
             pane.pickingPlane = false
             pane.planeHint = qsTr("Грань не выбрана. Коснитесь плоской грани.")
         }
@@ -2191,6 +2307,7 @@ Rectangle {
         function onChanged() {
             if (pane.selectedPlane !== null && !part.previewing) {
                 pane.selectedPlane = null
+                pane.holePlane = null
                 pane.planeHint = ""
                 cad.clear_face_highlight()
             }
