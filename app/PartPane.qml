@@ -239,6 +239,15 @@ Rectangle {
                 onClicked: part.begin_preview()
             }
             PartToolButton {
+                objectName: "gearGenerator"
+                iconName: "gear"
+                visible: part.can_add_gear
+                text: qsTr("Шестерня")
+                Layout.preferredWidth: 64
+                onClicked: gearDialog.open()
+            }
+
+            PartToolButton {
                 objectName: "beginFillet"
                 iconName: "fillet"
                 visible: part.has_extrusion
@@ -2008,6 +2017,143 @@ Rectangle {
             }
         }
         onOpened: offsetError.text = ""
+    }
+
+    Dialog {
+        id: gearDialog
+        objectName: "gearDialog"
+        title: qsTr("Шестерня")
+        modal: true
+        width: 400
+        standardButtons: Dialog.NoButton
+        onOpened: gearError.text = ""
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Прямозубая шестерня с эвольвентным приближением (20°). Создаётся обычными эскизом, выдавливанием и вырезами.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 8
+                rowSpacing: 6
+                Label { text: qsTr("Число зубьев") }
+                TextField {
+                    id: gearTeeth
+                    objectName: "gearTeeth"
+                    text: "18"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Модуль, мм") }
+                TextField {
+                    id: gearModule
+                    objectName: "gearModule"
+                    text: "1.5"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Ширина венца, мм") }
+                TextField {
+                    id: gearFaceWidth
+                    objectName: "gearFaceWidth"
+                    text: "14"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Отверстие, Ø мм") }
+                TextField {
+                    id: gearBore
+                    objectName: "gearBore"
+                    text: "12.4"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Ступица, Ø мм") }
+                TextField {
+                    id: gearHubDiameter
+                    objectName: "gearHubDiameter"
+                    text: "22"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Выступ ступицы, мм") }
+                TextField {
+                    id: gearHubProtrusion
+                    objectName: "gearHubProtrusion"
+                    text: "2"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+            }
+            Label {
+                objectName: "gearSizeHint"
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: {
+                    const z = Number(gearTeeth.text.replace(",", "."))
+                    const m = Number(gearModule.text.replace(",", "."))
+                    if (!Number.isFinite(z) || !Number.isFinite(m) || z <= 0 || m <= 0)
+                        return qsTr("Диаметры рассчитываются по числу зубьев и модулю.")
+                    return qsTr("Делительный Ø %1 мм · наружный Ø %2 мм")
+                        .arg(Number((z * m).toFixed(3)))
+                        .arg(Number((m * (z + 2)).toFixed(3)))
+                }
+            }
+            Label {
+                id: gearError
+                objectName: "gearError"
+                visible: text.length > 0
+                color: pane.errC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "gearApply"
+                    text: qsTr("Создать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const teeth = Number(gearTeeth.text.replace(",", "."))
+                        const module = Number(gearModule.text.replace(",", "."))
+                        const faceWidth = Number(gearFaceWidth.text.replace(",", "."))
+                        const bore = Number(gearBore.text.replace(",", "."))
+                        const hubDiameter = Number(gearHubDiameter.text.replace(",", "."))
+                        const hubProtrusion = Number(gearHubProtrusion.text.replace(",", "."))
+                        if (![teeth, module, faceWidth, bore, hubDiameter, hubProtrusion].every(Number.isFinite)
+                                || !Number.isInteger(teeth)) {
+                            gearError.text = qsTr("Введите корректные числа; число зубьев должно быть целым.")
+                            return
+                        }
+                        if (part.add_gear(teeth, module, faceWidth, bore,
+                                          hubDiameter, hubProtrusion)) {
+                            gearError.text = ""
+                            gearDialog.close()
+                        } else {
+                            gearError.text = part.error.length
+                                    ? part.error : qsTr("Не удалось создать шестерню.")
+                        }
+                    }
+                }
+                Button {
+                    objectName: "gearCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: gearDialog.close()
+                }
+            }
+        }
     }
 
     Dialog {

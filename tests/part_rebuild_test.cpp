@@ -1,4 +1,5 @@
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/gear_generator.h"
 #include "sketchcad/extrusion.h"
 #include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_text.h"
@@ -1201,6 +1202,50 @@ TEST(PartRebuild, ParametricTextRebuildsFromHeight) {
   EXPECT_LT(std::get<PartBuild>(larger).body.volume, small);
 }
 
+
+TEST(PartRebuild, GearGeneratorBuildsAnInvoluteGearWithHubAndBore) {
+  GearParameters parameters;
+  const auto part = make_gear_part(parameters);
+  ASSERT_TRUE(part);
+  const auto result = rebuild_part(*part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.bounds[0], -15.0, 0.05);
+  EXPECT_NEAR(body.bounds[3], 15.0, 0.05);
+  EXPECT_NEAR(body.bounds[2], 0.0, 1e-9);
+  EXPECT_NEAR(body.bounds[5], 18.0, 1e-9);
+  EXPECT_NEAR(body.bounds[3] - body.bounds[0], 30.0, 0.1);
+  EXPECT_GT(body.volume, 0.0);
+  BRepClass3d_SolidClassifier at_bore(body.shape, gp_Pnt(0, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier at_hub(body.shape, gp_Pnt(8, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier at_tooth(body.shape, gp_Pnt(13, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier at_hub_top(body.shape, gp_Pnt(8, 0, 17), 1e-7);
+  BRepClass3d_SolidClassifier at_web_top(body.shape, gp_Pnt(13, 0, 17), 1e-7);
+  EXPECT_EQ(at_bore.State(), TopAbs_OUT);
+  EXPECT_EQ(at_hub.State(), TopAbs_IN);
+  EXPECT_EQ(at_tooth.State(), TopAbs_IN);
+  EXPECT_EQ(at_hub_top.State(), TopAbs_IN);
+  EXPECT_EQ(at_web_top.State(), TopAbs_OUT);
+}
+
+TEST(PartRebuild, GearGeneratorBuildsAnOddToothGear) {
+  GearParameters parameters;
+  parameters.teeth = 9;
+  parameters.hub_diameter = 6.0;
+  parameters.bore_diameter = 3.0;
+  parameters.hub_protrusion = 2.0;
+  const auto part = make_gear_part(parameters);
+  ASSERT_TRUE(part);
+  const auto result = rebuild_part(*part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.bounds[5], 18.0, 1e-9);
+  EXPECT_GT(body.volume, 0.0);
+  BRepClass3d_SolidClassifier bore_plus(body.shape, gp_Pnt(1.55, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier bore_minus(body.shape, gp_Pnt(-1.55, 0, 9), 1e-7);
+  EXPECT_EQ(bore_plus.State(), TopAbs_IN);
+  EXPECT_EQ(bore_minus.State(), TopAbs_IN);
+}
 
 TEST(PartRebuild, ShellOpensTheTopAndRejectsInvalidThickness) {
   PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},

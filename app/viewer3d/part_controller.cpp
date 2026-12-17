@@ -23,6 +23,7 @@
 #include "sketchcad/sketch_text.h"
 #include "sketchcad/sketch_fill.h"
 #include "sketchcad/sketch_frame.h"
+#include "sketchcad/gear_generator.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/shape_export.h"
 
@@ -683,6 +684,12 @@ bool PartController::has_body() const {
 
 bool PartController::has_extrusion() const {
   return document_.extrusion_height().has_value() || has_body();
+}
+
+bool PartController::can_add_gear() const {
+  return !previewing_ && !has_extrusion() && !document_.part_definition() &&
+         document_.sketch().entities().empty() &&
+         document_.sketch().constraints().empty();
 }
 
 bool PartController::begin_preview() {
@@ -1848,6 +1855,76 @@ bool PartController::add_body_pattern(int count_x, int count_y, double step_x,
 
 bool PartController::add_top_sketch() {
   return add_body_sketch(QStringLiteral("top"));
+}
+
+bool PartController::add_gear(int teeth, double module, double face_width,
+                              double bore_diameter, double hub_diameter,
+                              double hub_protrusion) {
+  if (previewing_) return false;
+  if (!can_add_gear()) {
+    error_ = tr("Шестерню можно создать только в новой детали до построения тела.");
+    emit changed();
+    return false;
+  }
+  const sketchcad::GearParameters parameters{teeth, module, face_width,
+                                             bore_diameter, hub_diameter,
+                                             hub_protrusion};
+  switch (sketchcad::validate_gear_parameters(parameters)) {
+    case sketchcad::GearError::kNone:
+      break;
+    case sketchcad::GearError::kTeeth:
+      error_ = tr("Число зубьев должно быть целым от 8 до 120.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kModule:
+      error_ = tr("Модуль должен быть положительным числом.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kFaceWidth:
+      error_ = tr("Ширина венца должна быть положительной.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kBore:
+      error_ = tr("Отверстие должно быть в диапазоне от 0 до диаметра впадин.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kHubDiameter:
+      error_ = tr("Диаметр ступицы должен быть больше отверстия и меньше диаметра впадин.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kHubProtrusion:
+      error_ = tr("Выступ ступицы должен быть неотрицательным.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kProfile:
+      error_ = tr("Не удалось построить профиль шестерни.");
+      emit changed();
+      return false;
+  }
+  const auto part = sketchcad::make_gear_part(parameters);
+  if (!part) {
+    error_ = tr("Не удалось построить профиль шестерни.");
+    emit changed();
+    return false;
+  }
+  const auto built = sketchcad::rebuild_part(*part);
+  if (!std::holds_alternative<sketchcad::PartBuild>(built)) {
+    error_ = tr("Не удалось построить тело шестерни.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(*part, "Gear")) {
+    error_ = tr("Не удалось сохранить шестерню в документе.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
 }
 
 bool PartController::add_base_sketch(const QString& plane) {

@@ -2712,6 +2712,39 @@ class PartControllerTest : public QObject {
     QCOMPARE(std::get<sketchcad::PartBoundedCut>(features.back().operation).depth, 2.);
     QVERIFY(reopened_part.features().back().toMap()["title"].toString().contains("2"));
   }
+
+  void gear_generator_builds_a_body_and_is_undoable() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.can_add_gear());
+    QVERIFY(part.add_gear(18, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(part.has_extrusion());
+    QVERIFY(!part.can_add_gear());
+    QCOMPARE(int(part.features().size()), 8);
+    QVERIFY(part.volume() > 1000);
+    QVERIFY(!part.add_gear(18, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(!part.error().isEmpty());
+    QVERIFY(sketch.undo());
+    QVERIFY(!part.has_extrusion());
+    QVERIFY(part.can_add_gear());
+    QVERIFY(sketch.redo());
+    QVERIFY(part.has_extrusion());
+    QVERIFY(part.volume() > 1000);
+  }
+
+  void gear_generator_rejects_invalid_parameters_and_nonempty_sketch() {
+    SketchController sketch;
+    PartController part(sketch);
+    const int before = int(part.features().size());
+    QVERIFY(!part.add_gear(7, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(!part.error().isEmpty());
+    QVERIFY(part.can_add_gear());
+    QCOMPARE(int(part.features().size()), before);
+    rectangle(sketch);
+    QVERIFY(!part.can_add_gear());
+    QVERIFY(!part.add_gear(18, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(!part.has_extrusion());
+  }
 };
 
 QTEST_MAIN(PartControllerTest)

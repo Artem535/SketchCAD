@@ -1,4 +1,5 @@
 #include "sketchcad/project_io.h"
+#include "sketchcad/gear_generator.h"
 
 #include <gtest/gtest.h>
 
@@ -1074,6 +1075,18 @@ TEST(ProjectIo, SimpleTextSketchRoundTripsWithoutScript) {
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, GeneratedGearRoundTrips) {
+  const auto gear = make_gear_part(GearParameters{});
+  ASSERT_TRUE(gear);
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, *gear, 9});
+  ASSERT_TRUE(encoded);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, *gear);
 }
 
 TEST(ProjectIo, NestedLayersRoundTripAtVersionTwentyFive) {

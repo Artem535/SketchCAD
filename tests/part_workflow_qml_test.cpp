@@ -1400,6 +1400,68 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(!dialog->property("visible").toBool());
   }
 
+
+  void gear_dialog_creates_a_gear() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto* gear_button = item("gearGenerator");
+    QVERIFY(gear_button);
+    QVERIFY(QMetaObject::invokeMethod(gear_button, "clicked"));
+    auto* dialog = window->findChild<QObject*>("gearDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto* teeth = item("gearTeeth");
+    auto* apply = item("gearApply");
+    auto* error = item("gearError");
+    QVERIFY(teeth && apply && error);
+    teeth->setProperty("text", "4");
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(!part.has_extrusion());
+    QTRY_VERIFY(!error->property("text").toString().isEmpty());
+    teeth->setProperty("text", "18");
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QTRY_VERIFY(part.has_extrusion());
+    QTRY_COMPARE(int(part.features().size()), 8);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(!part.can_add_gear());
+  }
+
   void offset_dialog_creates_a_new_sketch() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;

@@ -47,6 +47,7 @@ struct AssemblyGeometrySnapshot {
 class PartController : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool has_extrusion READ has_extrusion NOTIFY changed)
+  Q_PROPERTY(bool can_add_gear READ can_add_gear NOTIFY changed)
   Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
   Q_PROPERTY(bool can_confirm READ can_confirm NOTIFY changed)
   Q_PROPERTY(double height READ height NOTIFY changed)
@@ -77,6 +78,7 @@ class PartController : public QObject {
   explicit PartController(SketchController&, QObject* parent = nullptr);
   ~PartController() override;
   bool has_extrusion() const;
+  bool can_add_gear() const;
   // A body may start from a solid primitive, without a base extrusion.
   bool has_body() const;
   bool previewing() const { return previewing_; }
@@ -121,6 +123,9 @@ class PartController : public QObject {
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
   Q_INVOKABLE bool add_base_sketch(const QString& plane);
+  Q_INVOKABLE bool add_gear(int teeth, double module, double face_width,
+                            double bore_diameter, double hub_diameter,
+                            double hub_protrusion);
   Q_INVOKABLE bool add_body_sketch(const QString& face,
                                    const QString& body = QString());
   Q_INVOKABLE bool add_helix(double radius, double pitch, double height,

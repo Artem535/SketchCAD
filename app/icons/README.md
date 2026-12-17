@@ -28,6 +28,7 @@ Local file name to Lucide icon name:
 | `fill.svg` | `paint-bucket` |
 | `finger.svg` | `hand` |
 | `fit.svg` | `maximize` |
+| `gear.svg` | `cog` |
 | `help.svg` | `circle-question-mark` |
 | `key.svg` | `key` |
 | `line.svg` | `pencil-line` |
