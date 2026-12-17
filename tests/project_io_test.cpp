@@ -1022,6 +1022,60 @@ TEST(ProjectIo, LayersRoundTripAtVersionTwentyFour) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, SimpleLayeredPartRoundTripsWithoutScript) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}}};
+  part.layers = {{"main", "#3B82F6FF", true, ""}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":24"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, SimpleMirroredSketchRoundTripsWithoutScript) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 20, 20));
+  Sketch top;
+  ASSERT_TRUE(top.create_rectangle({-5, -5}, 10, 10));
+  std::vector<EntityId> seeds;
+  for (const auto& [id, entity] : top.entities())
+    if (std::holds_alternative<SketchLine>(entity)) seeds.push_back(id);
+  PartDefinition part{
+      {{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}},
+       {3, PartSketch{top, SketchSupport::body(2, BodyFace::kTop)}},
+       {4, PartSketchMirror{3, seeds, false}}}};
+  const auto encoded = encode_project(ProjectData{base, 0, 20, part, 5});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":22"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, SimpleTextSketchRoundTripsWithoutScript) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 40, 20));
+  PartDefinition part{
+      {{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}},
+       {3, PartSketchText{2, "A", 5}}}};
+  const auto encoded = encode_project(ProjectData{base, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":23"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
 TEST(ProjectIo, NestedLayersRoundTripAtVersionTwentyFive) {
   PartDefinition part{{{1, PartScriptBody{"cube([10, 10, 10]);", 0}}}};
   part.features.front().layer = "decor";

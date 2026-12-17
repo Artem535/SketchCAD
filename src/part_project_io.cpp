@@ -1522,10 +1522,15 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
              has_full_root_fields) {
     bytes += ",\"layers\":[],\"feature_layers\":{}";
   }
+  // Decoder versions 12+ require the named-parameter array even when it is
+  // empty. Several unrelated feature flags (layers, sketch mirror/text) also
+  // raise the selected version, so include them explicitly.
   if (has_parameters || has_expression || has_fixed_plane ||
       has_script_body || has_helix || has_clearance || has_emboss ||
       has_boolean || has_helix_profile || has_sketch_pattern ||
-      has_reversed_extrusion || has_assembly || has_full_root_fields) {
+      has_sketch_mirror || has_sketch_text || has_text_face ||
+      has_layers || has_reversed_extrusion || has_assembly ||
+      has_full_root_fields) {
     bytes += ",\"parameters\":[";
     bool first_parameter = true;
     for (const auto& parameter : project.part->parameters) {
