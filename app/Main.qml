@@ -996,6 +996,15 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             IconButton {
+                objectName: "openSettings"
+                iconName: "settings"
+                visible: typeof aiSettings !== "undefined"
+                onClicked: settingsLoader.item.open()
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Настройки AI")
+            }
+            IconButton {
                 objectName: "openScript"
                 iconName: "script"
                 visible: typeof script !== "undefined"
@@ -1589,6 +1598,15 @@ ApplicationWindow {
         active: typeof script !== "undefined"
         sourceComponent: ScriptDialog {
             controller: script
+            appTheme: theme
+            appWindow: window
+        }
+    }
+    Loader {
+        id: settingsLoader
+        active: typeof aiSettings !== "undefined"
+        sourceComponent: SettingsDialog {
+            controller: aiSettings
             appTheme: theme
             appWindow: window
         }

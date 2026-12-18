@@ -800,6 +800,32 @@ class PartControllerTest : public QObject {
     QVERIFY(x && y && z);
   }
 
+  void drawing_lists_geometry_dimensions() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral(
+        "difference() {\n"
+        "  union() { cube([80, 60, 10]); translate([30,20,10]) cube([20,20,20]); }\n"
+        "  translate([40,30,-1]) cylinder(h = 12, d = 10);\n"
+        "}\n"),
+        0));
+    QVERIFY(part.render_drawing_sheet(800, 600).startsWith(
+        QStringLiteral("data:image/png;base64,")));
+    bool diameter = false;
+    bool linear = false;
+    for (const auto& row : part.drawing_dimensions()) {
+      const auto map = row.toMap();
+      if (map.value("kind").toString() == QStringLiteral("diameter") &&
+          std::abs(map.value("value").toDouble() - 10.0) < 1e-6)
+        diameter = true;
+      if (map.value("kind").toString() == QStringLiteral("linear") &&
+          map.value("detail").toString().contains(QStringLiteral("view=top")))
+        linear = true;
+    }
+    QVERIFY(diameter);
+    QVERIFY(linear);
+  }
+
   void shows_the_top_face_reference_in_the_sketch() {
     SketchController sketch;
     PartController part(sketch);
@@ -812,6 +838,23 @@ class PartControllerTest : public QObject {
              qPrintable(label));
     QVERIFY2(label.contains(QStringLiteral("80")), qPrintable(label));
     QVERIFY2(label.contains(QStringLiteral("60")), qPrintable(label));
+  }
+
+  void sketch_support_shows_face_holes_as_inner_loops() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral(
+        "difference() { cube([40,30,10]); "
+        "translate([20,15,-1]) cylinder(h = 12, d = 10); }"),
+        0));
+    QVERIFY(part.add_body_sketch(QStringLiteral("top")));
+    QVERIFY(sketch.has_support_reference());
+    const QString path = sketch.support_reference_path();
+    QVERIFY2(path.count(QStringLiteral("M ")) >= 2,
+             qPrintable(path));
+    QVERIFY2(sketch.support_reference_label().contains(
+                 QStringLiteral("отверсти")),
+             qPrintable(sketch.support_reference_label()));
   }
 
   void fills_a_top_face_with_diamonds_and_cuts_them() {
@@ -1598,6 +1641,328 @@ class PartControllerTest : public QObject {
     QVERIFY(!part.add_fixed_plane_sketch(
         QVariantList{0.0, 0.0, 10.0, 0.0, 0.0, 1.0, 0.0, 0.0, 2.0}));
   }
+  void offset_plane_sketch_shifts_origin_and_reuses_exact_plane() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const auto initial = part.features().size();
+    const QVariantList plane{10.0, 10.0, 5.0, 0.0, 0.6, 0.8, 1.0, 0.0, 0.0};
+    QVERIFY(part.add_offset_plane_sketch(plane, 5.0));
+    QCOMPARE(part.features().size(), initial + 1);
+    const auto* added = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(added);
+    QVERIFY(added->support.is_fixed());
+    QVERIFY(std::abs(added->support.fixed.origin[0] - 10.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[1] - 13.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[2] - 9.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.normal[1] - 0.6) < 1e-9);
+    QVERIFY(std::abs(added->support.fixed.x_axis[0] - 1.0) < 1e-9);
+    QVERIFY(part.add_offset_plane_sketch(plane, 5.0));
+    QCOMPARE(part.features().size(), initial + 1);
+    QVERIFY(part.add_offset_plane_sketch(plane, 0.0));
+    QCOMPARE(part.features().size(), initial + 2);
+    const auto before_invalid =
+        sketch.document().part_definition()->features.size();
+    QVERIFY(!part.add_offset_plane_sketch(
+        plane, std::numeric_limits<double>::quiet_NaN()));
+    QVERIFY(!part.add_offset_plane_sketch(
+        plane, std::numeric_limits<double>::infinity()));
+    QVERIFY(!part.add_offset_plane_sketch(plane, 10001.0));
+    QCOMPARE(sketch.document().part_definition()->features.size(),
+             before_invalid);
+  }
+  void shell_creates_a_hollow_body_and_rejects_bad_thickness() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const double original = part.volume();
+    const auto before = part.features().size();
+    QVERIFY(!part.add_shell(0, 0, QString()));
+    QVERIFY(!part.add_shell(-1, 0, QString()));
+    QVERIFY(!part.add_shell(2, 99, QString()));
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(part.add_shell(2, 0, QString()));
+    QVERIFY(part.volume() < original);
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+    QCOMPARE(part.features().size(), before + 1);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-2);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+  }
+  void edited_fillet_parameters_recompute_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.begin_fillet(2));
+    QVERIFY(part.confirm());
+    const QString fillet_id =
+        part.features().last().toMap().value("id").toString();
+    const double fillet_volume = part.volume();
+    QVERIFY(part.set_fillet_radius(fillet_id, 3));
+    QVERIFY(part.volume() < fillet_volume);
+    const double edited_volume = part.volume();
+    QVERIFY(!part.set_fillet_radius(fillet_id, 0));
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - fillet_volume) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+  }
+  void edited_chamfer_parameters_recompute_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.begin_chamfer(2));
+    QVERIFY(part.confirm());
+    const QString chamfer_id =
+        part.features().last().toMap().value("id").toString();
+    const double chamfer_volume = part.volume();
+    QVERIFY(part.set_chamfer_distance(chamfer_id, 3));
+    QVERIFY(part.volume() < chamfer_volume);
+    const double edited_volume = part.volume();
+    QVERIFY(!part.set_chamfer_distance(chamfer_id, 0));
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - chamfer_volume) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() - edited_volume) < 1e-4);
+  }
+  void edited_shell_parameters_recompute_and_undo() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.add_shell(2, 0, QString()));
+    const QString shell_id =
+        part.features().last().toMap().value("id").toString();
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+    QVERIFY(part.set_shell_parameters(shell_id, 3, 0));
+    QVERIFY(std::abs(part.volume() - 4668.0) < 1e-2);
+    QVERIFY(!part.set_shell_parameters(shell_id, 0, 0));
+    QVERIFY(!part.set_shell_parameters(shell_id, 3, 99));
+    QVERIFY(part.set_shell_parameters(shell_id, 3, 4));
+    QCOMPARE(part.features().last().toMap().value("opening").toInt(), 4);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().last().toMap().value("opening").toInt(), 0);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - 3392.0) < 1e-2);
+  }
+  void through_hole_sketch_and_cut_are_one_undo_step() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const QVariantList plane{10.0, 10.0, 20.0, 0.0, 0.0, 1.0,
+                             1.0, 0.0, 0.0};
+    const double original = part.volume();
+    QVERIFY(!part.add_through_hole(plane, 0, 0, 0, QString()));
+    QVERIFY(!part.add_through_hole(plane, 6, std::numeric_limits<double>::quiet_NaN(), 0,
+                                   QString()));
+    QVERIFY(!part.add_through_hole(plane, 6, 10001, 0, QString()));
+    QCOMPARE(part.volume(), original);
+    QVERIFY(part.add_through_hole(plane, 6, 0, 0, QString()));
+    QVERIFY(std::abs(part.volume() -
+                     (8000.0 - std::numbers::pi_v<double> * 3.0 * 3.0 * 20.0)) < 1e-1);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(std::abs(part.volume() -
+                     (8000.0 - std::numbers::pi_v<double> * 3.0 * 3.0 * 20.0)) < 1e-1);
+  }
+  void body_mirror_and_pattern_create_compounds() {
+    SketchController mirror_sketch;
+    PartController mirror_part(mirror_sketch);
+    QVERIFY(mirror_part.import_script_body(
+        QStringLiteral("translate([20,0,0]) cube([10,10,10]);"), 0));
+    const double mirror_original = mirror_part.volume();
+    QVERIFY(!mirror_part.add_body_mirror(99, QString()));
+    QVERIFY(std::abs(mirror_part.volume() - mirror_original) < 1e-4);
+    QVERIFY(mirror_part.add_body_mirror(0, QString()));
+    QVERIFY(std::abs(mirror_part.volume() - 2000.0) < 1e-3);
+    QCOMPARE(mirror_part.features().last().toMap().value("kind").toString(),
+             QStringLiteral("body_mirror"));
+    QVERIFY(mirror_sketch.undo());
+    QVERIFY(std::abs(mirror_part.volume() - mirror_original) < 1e-4);
+    QVERIFY(mirror_sketch.redo());
+    QVERIFY(std::abs(mirror_part.volume() - 2000.0) < 1e-3);
+
+    SketchController pattern_sketch;
+    PartController pattern_part(pattern_sketch);
+    QVERIFY(pattern_part.import_script_body(
+        QStringLiteral("cube([10,10,10]);"), 0));
+    QVERIFY(!pattern_part.add_body_pattern(1, 1, 0, 0, QString()));
+    QVERIFY(std::abs(pattern_part.volume() - 1000.0) < 1e-3);
+    QVERIFY(pattern_part.add_body_pattern(2, 2, 20, 20, QString()));
+    QVERIFY(std::abs(pattern_part.volume() - 4000.0) < 1e-3);
+    QCOMPARE(pattern_part.features().last().toMap().value("kind").toString(),
+             QStringLiteral("body_pattern"));
+    QVERIFY(pattern_sketch.undo());
+    QVERIFY(std::abs(pattern_part.volume() - 1000.0) < 1e-3);
+    QVERIFY(pattern_sketch.redo());
+    QVERIFY(std::abs(pattern_part.volume() - 4000.0) < 1e-3);
+  }
+  void feature_order_can_move_one_step_and_rejects_broken_order() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.add_fixed_plane_sketch(
+        QVariantList{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0}));
+    QVERIFY(part.add_shell(2.0, 0, QString()));
+    const auto first_rows = part.features();
+    QCOMPARE(first_rows.size(), 3);
+    const QString script_id = first_rows[0].toMap().value("id").toString();
+    const QString sketch_id = first_rows[1].toMap().value("id").toString();
+    const QString shell_id = first_rows[2].toMap().value("id").toString();
+    QVERIFY(part.move_feature(sketch_id, 1));
+    auto moved = part.features();
+    QCOMPARE(moved[0].toMap().value("id").toString(), script_id);
+    QCOMPARE(moved[1].toMap().value("id").toString(), shell_id);
+    QCOMPARE(moved[2].toMap().value("id").toString(), sketch_id);
+    QVERIFY(!part.move_feature(script_id, 1));  // shell would come before its body
+    QVERIFY(!part.move_feature(script_id, -1));
+    QVERIFY(!part.move_feature(sketch_id, 1));
+    QVERIFY(sketch.undo());
+    const auto restored = part.features();
+    QCOMPARE(restored[1].toMap().value("id").toString(), sketch_id);
+    QCOMPARE(restored[2].toMap().value("id").toString(), shell_id);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.features()[1].toMap().value("id").toString(), shell_id);
+  }
+  void midplane_sketch_between_parallel_faces() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const QVariantList top{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+    const QVariantList bottom{10.0, 10.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0};
+    const QVariantList oblique{10.0, 10.0, 10.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+    const int before = part.features().size();
+    QVERIFY(!part.add_mid_plane_sketch(top, oblique));
+    QVERIFY(!part.add_mid_plane_sketch(top, top));
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(part.add_mid_plane_sketch(top, bottom));
+    QCOMPARE(part.features().size(), before + 1);
+    const auto* added = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(added);
+    QVERIFY(added->support.is_fixed());
+    QVERIFY(std::abs(added->support.fixed.origin[2] - 10.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.normal[2] - 1.0) < 1e-9);
+    QVERIFY(part.add_mid_plane_sketch(top, bottom));
+    QCOMPARE(part.features().size(), before + 1);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.features().size(), before + 1);
+  }
+  void face_plane_sketch_uses_stable_support_and_falls_back() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const auto body_row = part.features().last().toMap();
+    const auto body_id = body_row.value("id").toString().toULongLong();
+    const QVariantList top{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+    const int before = part.features().size();
+    QVERIFY(part.add_face_plane_sketch(top, 0, QString()));
+    QCOMPARE(part.features().size(), before + 1);
+    const auto* face = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(face);
+    QVERIFY(face->support.is_face());
+    QCOMPARE(face->support.support, body_id);
+    QVERIFY(part.add_face_plane_sketch(top, 0, QString()));
+    QCOMPARE(part.features().size(), before + 1);
+    const QVariantList fake{10.0, 10.0, 5.0, 0.0, 0.6, 0.8, 1.0, 0.0, 0.0};
+    QVERIFY(part.add_face_plane_sketch(fake, 0, QString()));
+    QCOMPARE(part.features().size(), before + 2);
+    const auto* fallback = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(fallback);
+    QVERIFY(fallback->support.is_fixed());
+    QVERIFY(part.add_face_plane_sketch(top, 5, QString()));
+    QCOMPARE(part.features().size(), before + 3);
+    const auto* offset = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(offset);
+    QVERIFY(offset->support.is_face());
+    QVERIFY(std::abs(offset->support.offset - 5.0) < 1e-9);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features().size(), before + 2);
+    QVERIFY(sketch.redo());
+    QCOMPARE(part.features().size(), before + 3);
+  }
+  void face_supported_sketch_cuts_its_owner_body() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    const QVariantList top{10.0, 10.0, 20.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+    QVERIFY(part.add_face_plane_sketch(top, 0, QString()));
+    sketch.set_tool("rectangle");
+    for (const QPointF point :
+         {sketch.screen_of(-2, -2), sketch.screen_of(2, 2)}) {
+      sketch.press(point.x(), point.y());
+      sketch.release(point.x(), point.y());
+    }
+    const auto face = part.active_sketch();
+    QVERIFY(!face.isEmpty());
+    QVERIFY(part.begin_cut_depth(face, 2));
+    QVERIFY(part.confirm());
+    QVERIFY(std::abs(part.volume() - 7968.0) < 1e-2);
+  }
+  void assembly_components_expose_model_and_body_colors() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    sketchcad::PartDefinition model{
+        {{1, sketchcad::PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+    model.layers.push_back(
+        sketchcad::PartLayer{"main", "#FF0000FF", true, ""});
+    const QString model_path = dir.filePath(QStringLiteral("red.sketchcad"));
+    QVERIFY(!project_file::write(
+        QUrl::fromLocalFile(model_path),
+        sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt, model, 4}));
+    sketchcad::PartDefinition assembly;
+    sketchcad::AssemblyModel entry;
+    entry.id = 1;
+    entry.name = "Red model";
+    entry.path = "red.sketchcad";
+    assembly.assembly.models.push_back(entry);
+    assembly.assembly.next_model_id = 2;
+    const QString assembly_path =
+        dir.filePath(QStringLiteral("assembly.sketchcad"));
+    QVERIFY(!project_file::write(
+        QUrl::fromLocalFile(assembly_path),
+        sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt,
+                               assembly, 4}));
+    SketchController sketch;
+    PartController part(sketch);
+    ProjectSession session(sketch);
+    part.set_project_directory(dir.path());
+    session.request_open();
+    session.accept_file(QUrl::fromLocalFile(assembly_path));
+    QVERIFY(part.assembly_only());
+    QVERIFY(part.enter_assembly_mode());
+    QTRY_VERIFY(!part.assembly_loading());
+    auto rows = part.assembly_components();
+    QCOMPARE(rows.size(), 1);
+    auto row = rows.at(0).toMap();
+    QCOMPARE(row.value("source").toString(), QStringLiteral("model"));
+    QVERIFY(row.value("present").toBool());
+    QCOMPARE(QColor(row.value("color").toString()), QColor(255, 0, 0));
+
+    SketchController body_sketch;
+    PartController body_part(body_sketch);
+    QVERIFY(body_part.import_script_body(
+        QStringLiteral("cube([10,10,10]);"), 0));
+    QVERIFY(body_part.add_layer(QStringLiteral("main"),
+                                QStringLiteral("#00FF00FF")));
+    QVERIFY(body_part.enter_assembly_mode());
+    rows = body_part.assembly_components();
+    QCOMPARE(rows.size(), 1);
+    row = rows.at(0).toMap();
+    QCOMPARE(row.value("source").toString(), QStringLiteral("body"));
+    QCOMPARE(QColor(row.value("color").toString()), QColor(0, 255, 0));
+  }
   void exports_the_built_body_to_stl_and_step() {
     SketchController sketch;
     PartController part(sketch);
@@ -1997,6 +2362,78 @@ class PartControllerTest : public QObject {
     QVERIFY(sketch.redo());
     QVERIFY(part.volume() < original);
   }
+  void all_edges_chamfer_preview_commit_undo_and_redo() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const double original = part.volume();
+    const auto revision = sketch.document().revision();
+    QVERIFY(part.begin_chamfer(2));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.volume() < original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!part.preview_chamfer(1000));
+    QVERIFY(!part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.preview_chamfer(2));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < original);
+  }
+  void selected_edges_chamfer_preview_commit_undo_and_redo() {
+    SketchController sketch;
+    PartController part(sketch);
+    rectangle(sketch);
+    QVERIFY(part.begin_preview());
+    QVERIFY(part.confirm());
+    const double original = part.volume();
+    const auto revision = sketch.document().revision();
+    const sketchcad::PartDefinition current{
+        {{1, sketchcad::PartSketch{sketch.document().sketch(),
+                                   sketchcad::SketchSupport::plane(
+                                       sketchcad::SketchPlane::kXy)}},
+         {2, sketchcad::PartExtrusion{1, *sketch.document().extrusion_height()}}}};
+    const auto built = sketchcad::rebuild_part(current);
+    QVERIFY(std::holds_alternative<sketchcad::PartBuild>(built));
+    const auto& shape = std::get<sketchcad::PartBuild>(built).body.shape;
+    std::optional<sketchcad::EdgeReference> vertical;
+    for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More() && !vertical; it.Next())
+      if (auto described = sketchcad::describe_straight_edge(shape, it.Current());
+          described && (*described)[2] == 0 && (*described)[5] == 1)
+        vertical = described;
+    QVERIFY(vertical);
+    const QVariantList reference{(*vertical)[0], (*vertical)[1], (*vertical)[2],
+                                 (*vertical)[3], (*vertical)[4], (*vertical)[5]};
+    QVERIFY(!part.begin_chamfer_edges(QVariantList{}));
+    QVERIFY(!part.previewing());
+    QVERIFY(!part.begin_chamfer_edges(QVariantList{QVariantList{0, 0, 0, 0, 0}}));
+    QVERIFY(!part.previewing());
+    QVERIFY(part.begin_chamfer_edges(QVariantList{reference}));
+    QVERIFY(part.previewing());
+    part.cancel();
+    QVERIFY(!part.previewing());
+    QCOMPARE(part.volume(), original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.begin_chamfer_edges(QVariantList{reference}));
+    QVERIFY(part.can_confirm());
+    QVERIFY(part.volume() < original);
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(!part.preview_chamfer(1000));
+    QVERIFY(!part.can_confirm());
+    QCOMPARE(sketch.document().revision(), revision);
+    QVERIFY(part.preview_chamfer(1));
+    QVERIFY(part.confirm());
+    QVERIFY(part.volume() < original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < original);
+  }
   void selected_edges_fillet_preview_commit_undo_and_redo() {
     SketchController sketch;
     PartController part(sketch);
@@ -2047,6 +2484,21 @@ class PartControllerTest : public QObject {
     QVERIFY(part.preview_fillet(1));
     QVERIFY(part.confirm());
     QVERIFY(part.volume() < original);
+    const double filleted_volume = part.volume();
+    const QString fillet_id =
+        part.features().last().toMap().value("id").toString();
+    const auto* stored = std::get_if<sketchcad::PartFilletEdges>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(stored);
+    const auto original_edges = stored->edges;
+    QCOMPARE(original_edges.size(), std::size_t(1));
+    QVERIFY(part.set_fillet_radius(fillet_id, 2));
+    QVERIFY(part.volume() < filleted_volume);
+    const auto* edited = std::get_if<sketchcad::PartFilletEdges>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(edited);
+    QCOMPARE(edited->edges, original_edges);
+    QVERIFY(sketch.undo());
     QVERIFY(sketch.undo());
     QVERIFY(std::abs(part.volume() - original) < 1e-4);
     QVERIFY(sketch.redo());
@@ -2259,6 +2711,39 @@ class PartControllerTest : public QObject {
     const auto& features = reopened.document().part_definition()->features;
     QCOMPARE(std::get<sketchcad::PartBoundedCut>(features.back().operation).depth, 2.);
     QVERIFY(reopened_part.features().back().toMap()["title"].toString().contains("2"));
+  }
+
+  void gear_generator_builds_a_body_and_is_undoable() {
+    SketchController sketch;
+    PartController part(sketch);
+    QVERIFY(part.can_add_gear());
+    QVERIFY(part.add_gear(18, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(part.has_extrusion());
+    QVERIFY(!part.can_add_gear());
+    QCOMPARE(int(part.features().size()), 8);
+    QVERIFY(part.volume() > 1000);
+    QVERIFY(!part.add_gear(18, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(!part.error().isEmpty());
+    QVERIFY(sketch.undo());
+    QVERIFY(!part.has_extrusion());
+    QVERIFY(part.can_add_gear());
+    QVERIFY(sketch.redo());
+    QVERIFY(part.has_extrusion());
+    QVERIFY(part.volume() > 1000);
+  }
+
+  void gear_generator_rejects_invalid_parameters_and_nonempty_sketch() {
+    SketchController sketch;
+    PartController part(sketch);
+    const int before = int(part.features().size());
+    QVERIFY(!part.add_gear(7, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(!part.error().isEmpty());
+    QVERIFY(part.can_add_gear());
+    QCOMPARE(int(part.features().size()), before);
+    rectangle(sketch);
+    QVERIFY(!part.can_add_gear());
+    QVERIFY(!part.add_gear(18, 1.5, 14, 12.4, 22, 2));
+    QVERIFY(!part.has_extrusion());
   }
 };
 

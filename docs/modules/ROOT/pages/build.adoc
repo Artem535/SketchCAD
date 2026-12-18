@@ -4,6 +4,12 @@
 Required: C++20 compiler, CMake 3.24+, Ninja, Git, vcpkg and Qt 6.5+ Quick/Test development packages.
 Ceres, Eigen and GoogleTest are managed by the repository vcpkg manifest.
 Qt comes from the installed Qt SDK; set CMAKE_PREFIX_PATH if needed.
+AI settings use Qt Keychain for the API key. CMake first looks for an installed
+`Qt6Keychain` package; without one it fetches Qt Keychain 0.16.0 with
+`FetchContent`. On Linux the fallback builds the libsecret backend, so
+`libsecret-1-dev` and `pkg-config` are needed (and the Qt DBus development
+files come with the Qt SDK). The keyring daemon itself is only required at
+runtime; tests use an in-memory `SecretStore`.
 CI installs Qt 6.12.0 LTS with jurplel/install-qt-action, because Ubuntu 24.04 packages only provide Qt 6.4.
 
 [source,shell]
@@ -29,8 +35,12 @@ npm run docs
 Antora reads Git HEAD. Commit documentation locally before building the site.
 
 == Android
-Desktop tests do not validate Android. APK build, ABI-specific vcpkg dependencies,
-Qt Android SDK/NDK compatibility and real tablet touch validation remain future work.
+An arm64/x86_64 2D-app APK build with Qt 6.12.1, NDK r30 and vcpkg Android
+triplets is documented in xref:android-build.adoc[]. The APK was built and
+launched on an x86_64 phone emulator only as a smoke check; it does not
+establish tablet touch support. OCCT/Part mode is not built for Android, and
+the phone-sized UI clips because the current shell is tablet-first.
+Desktop tests do not validate Android.
 
 == Desktop acceptance checks
 CTest includes core geometry/rollback tests, controller signal checks, and an offscreen QML test which edits the width, drags a corner, rejects a conflict and anchors the rectangle using actual controls. An additional application smoke checks QML loading and command execution. These are desktop software-renderer checks, not Android or touch-device validation.

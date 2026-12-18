@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QUrl>
+#include <QVariantMap>
 
 #include "cad_view.h"
 
@@ -49,13 +50,43 @@ bool ScriptController::build(const QString& code) {
     return false;
   }
   model_ = std::get<sketchcad::ScriptBuild>(built);
+  const bool changed_code = code_ != code;
+  code_ = code;
+  parameters_.clear();
+  const auto& program = std::get<sketchcad::ScriptProgram>(parsed);
+  for (const auto& parameter : program.parameters) {
+    parameters_.push_back(QVariantMap{
+        {"name", QString::fromStdString(parameter.name)},
+        {"expression", QString::fromStdString(parameter.expression)},
+        {"value", parameter.value}});
+  }
   error_.clear();
   publish();
   status_ = tr("%1 тел · %2 мм³")
                 .arg(model_->solids.size())
                 .arg(QString::number(model_->volume, 'f', 1));
   emit changed();
+  if (changed_code) emit code_changed();
   return true;
+}
+
+bool ScriptController::set_parameter(const QString& name,
+                                     const QString& expression) {
+  if (code_.isEmpty() || name.trimmed().isEmpty() ||
+      expression.trimmed().isEmpty()) {
+    error_ = tr("Параметр не задан или выражение пустое.");
+    emit changed();
+    return false;
+  }
+  const auto rewritten = sketchcad::rewrite_script_parameter(
+      code_.toStdString(), name.toStdString(), expression.toStdString());
+  if (!rewritten) {
+    error_ = tr("Не удалось изменить параметр «%1»: проверьте выражение.")
+                 .arg(name);
+    emit changed();
+    return false;
+  }
+  return build(QString::fromStdString(*rewritten));
 }
 
 bool ScriptController::export_stl(const QString& code, const QString& path) {

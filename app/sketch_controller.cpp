@@ -366,14 +366,16 @@ void SketchController::zoom_at(double x, double y, double factor) {
 void SketchController::fit() {
   if (!(width_ > 0 && height_ > 0)) return;
   std::optional<sketchcad::Bounds> area = sketchcad::bounds(document_.sketch());
-  if (support_points_.size() >= 3) {
-    sketchcad::Bounds support{support_points_.front(), support_points_.front()};
-    for (const auto& point : support_points_) {
-      support.min.x = std::min(support.min.x, point.x);
-      support.min.y = std::min(support.min.y, point.y);
-      support.max.x = std::max(support.max.x, point.x);
-      support.max.y = std::max(support.max.y, point.y);
-    }
+  if (!support_loops_.empty()) {
+    sketchcad::Bounds support{support_loops_.front().front(),
+                              support_loops_.front().front()};
+    for (const auto& loop : support_loops_)
+      for (const auto& point : loop) {
+        support.min.x = std::min(support.min.x, point.x);
+        support.min.y = std::min(support.min.y, point.y);
+        support.max.x = std::max(support.max.x, point.x);
+        support.max.y = std::max(support.max.y, point.y);
+      }
     if (!area) {
       area = support;
     } else {
@@ -384,7 +386,7 @@ void SketchController::fit() {
     }
   }
   const double margin =
-      support_points_.size() >= 3
+      !support_loops_.empty()
           ? std::max(64.0, 0.10 * std::min(width_, height_))
           : 32.0;
   view_.fit(area, width_, height_, margin);
@@ -778,29 +780,39 @@ void SketchController::refresh_scene() {
 
 void SketchController::refresh_support_path() {
   support_path_.clear();
-  if (support_points_.size() < 3) return;
-  const sketchcad::ScreenPoint first =
-      view_.to_screen(support_points_.front());
-  support_path_ = QStringLiteral("M %1 %2 ").arg(num(first.x), num(first.y));
-  for (std::size_t index = 1; index < support_points_.size(); ++index) {
-    const sketchcad::ScreenPoint point = view_.to_screen(support_points_[index]);
-    support_path_ += QStringLiteral("L %1 %2 ").arg(num(point.x), num(point.y));
+  for (const auto& loop : support_loops_) {
+    if (loop.size() < 3) continue;
+    const sketchcad::ScreenPoint first = view_.to_screen(loop.front());
+    support_path_ +=
+        QStringLiteral("M %1 %2 ").arg(num(first.x), num(first.y));
+    for (std::size_t index = 1; index < loop.size(); ++index) {
+      const sketchcad::ScreenPoint point = view_.to_screen(loop[index]);
+      support_path_ +=
+          QStringLiteral("L %1 %2 ").arg(num(point.x), num(point.y));
+    }
+    support_path_ += QStringLiteral("Z ");
   }
-  support_path_ += QStringLiteral("Z ");
 }
 
 void SketchController::set_support_reference(
-    const std::vector<sketchcad::Position>& points, const QString& label) {
-  if (points == support_points_ && label == support_label_) return;
-  support_points_ = points;
+    const std::vector<std::vector<sketchcad::Position>>& loops,
+    const QString& label) {
+  if (loops == support_loops_ && label == support_label_) return;
+  support_loops_ = loops;
   support_label_ = label;
   refresh_support_path();
   emit changed();
 }
 
+void SketchController::set_support_reference(
+    const std::vector<sketchcad::Position>& points, const QString& label) {
+  set_support_reference(std::vector<std::vector<sketchcad::Position>>{points},
+                        label);
+}
+
 void SketchController::clear_support_reference() {
-  if (support_points_.empty() && support_label_.isEmpty()) return;
-  support_points_.clear();
+  if (support_loops_.empty() && support_label_.isEmpty()) return;
+  support_loops_.clear();
   support_label_.clear();
   support_path_.clear();
   emit changed();

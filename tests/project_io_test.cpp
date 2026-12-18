@@ -1,4 +1,5 @@
 #include "sketchcad/project_io.h"
+#include "sketchcad/gear_generator.h"
 
 #include <gtest/gtest.h>
 
@@ -191,6 +192,103 @@ TEST(ProjectIo, RejectsSelectedEdgeFilletViolations) {
   ASSERT_TRUE(encoded);
   const std::vector<std::string> bad = {
       changed(*encoded, "\"version\":7", "\"version\":6"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,1,2]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,\"x\"]]"),
+      changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,1e999]]")};
+  for (const auto& value : bad)
+    EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(value)))
+        << value;
+}
+
+TEST(ProjectIo, ChamferFeaturesRoundTripAtVersionThirtyFour) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartChamferAllEdges{2, 2}},
+                       {4, PartChamferEdges{3, 1, {{0, 0, 0, 0, 0, 1}}}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 5});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":34"), std::string::npos);
+  EXPECT_NE(encoded->find("\"chamfer_all\""), std::string::npos);
+  EXPECT_NE(encoded->find("\"chamfer_edges\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, ShellRoundTripAtVersionThirtyFive) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartShell{2, 2, BodyFace::kTop}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":35"), std::string::npos);
+  EXPECT_NE(encoded->find("\"shell\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+  const auto old =
+      changed(*encoded, "\"version\":35", "\"version\":34");
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(old)));
+}
+
+TEST(ProjectIo, BodyArrayRoundTripAtVersionThirtySix) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartBodyMirror{2, PrimitiveAxis::kX}},
+                       {4, PartBodyPattern{3, 2, 1, 20, 0}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 5});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":36"), std::string::npos);
+  EXPECT_NE(encoded->find("body_mirror"), std::string::npos);
+  EXPECT_NE(encoded->find("body_pattern"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+  const auto old = changed(*encoded, "\"version\":36", "\"version\":35");
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(old)));
+}
+
+TEST(ProjectIo, FaceSupportedSketchRoundTripAtVersionThirtySeven) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  const FaceReference reference{0.5, 0.5, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}},
+       {3, PartSketch{Sketch{}, SketchSupport::face_plane(2, reference, 0.0)}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":37"), std::string::npos);
+  EXPECT_NE(encoded->find("\"kind\":\"face\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+  const auto old = changed(*encoded, "\"version\":37", "\"version\":36");
+  EXPECT_TRUE(std::holds_alternative<ProjectError>(decode_project(old)));
+}
+
+TEST(ProjectIo, RejectsChamferViolationsAndOldVersions) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{{{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartChamferEdges{2, 2, {{0, 0, 0, 0, 0, 1}}}}}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  const std::vector<std::string> bad = {
+      changed(*encoded, "\"version\":34", "\"version\":33"),
       changed(*encoded, "[[0,0,0,0,0,1]]", "[]"),
       changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0]]"),
       changed(*encoded, "[[0,0,0,0,0,1]]", "[[0,0,0,0,0,1,2]]"),
@@ -923,6 +1021,72 @@ TEST(ProjectIo, LayersRoundTripAtVersionTwentyFour) {
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   ASSERT_TRUE(std::get<ProjectData>(decoded).part);
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, SimpleLayeredPartRoundTripsWithoutScript) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}}};
+  part.layers = {{"main", "#3B82F6FF", true, ""}};
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":24"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, SimpleMirroredSketchRoundTripsWithoutScript) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 20, 20));
+  Sketch top;
+  ASSERT_TRUE(top.create_rectangle({-5, -5}, 10, 10));
+  std::vector<EntityId> seeds;
+  for (const auto& [id, entity] : top.entities())
+    if (std::holds_alternative<SketchLine>(entity)) seeds.push_back(id);
+  PartDefinition part{
+      {{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}},
+       {3, PartSketch{top, SketchSupport::body(2, BodyFace::kTop)}},
+       {4, PartSketchMirror{3, seeds, false}}}};
+  const auto encoded = encode_project(ProjectData{base, 0, 20, part, 5});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":22"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, SimpleTextSketchRoundTripsWithoutScript) {
+  Sketch base;
+  ASSERT_TRUE(base.create_rectangle({0, 0}, 40, 20));
+  PartDefinition part{
+      {{1, PartSketch{base, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}},
+       {3, PartSketchText{2, "A", 5}}}};
+  const auto encoded = encode_project(ProjectData{base, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":23"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, GeneratedGearRoundTrips) {
+  const auto gear = make_gear_part(GearParameters{});
+  ASSERT_TRUE(gear);
+  const auto encoded =
+      encode_project(ProjectData{Sketch{}, 0, std::nullopt, *gear, 9});
+  ASSERT_TRUE(encoded);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, *gear);
 }
 
 TEST(ProjectIo, NestedLayersRoundTripAtVersionTwentyFive) {

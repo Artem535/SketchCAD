@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPointF>
+#include <QString>
 #include <QQuickFramebufferObject>
 #include <QUrl>
 #include <QVariantList>
@@ -9,6 +10,7 @@
 #include <optional>
 #include <vector>
 
+#include "cad_colored_shape.h"
 #include "sketchcad/extrusion.h"
 #include "sketchcad/part_definition.h"
 
@@ -61,8 +63,10 @@ class CadView : public QQuickFramebufferObject {
   // visible straight axis-aligned edge and reports it through edge_picked.
   Q_INVOKABLE bool pick_edge(double x, double y);
   // Tap at a logical-pixel point; resolves a planar face and reports its world
-  // plane (origin, outward normal, x axis) through face_picked.
+  // plane (origin, outward normal, x axis) through face_picked. The picked
+  // face stays highlighted until confirm/cancel through clear_face_highlight.
   Q_INVOKABLE bool pick_face(double x, double y);
+  Q_INVOKABLE void clear_face_highlight();
   // Assembly reference pick modes: 0 = vertex point, 1 = axis (cylindrical
   // face or straight edge), 2 = planar face, 3 = plane or vertex point.
   Q_INVOKABLE bool pick_assembly_reference(double x, double y, int mode);
@@ -70,6 +74,8 @@ class CadView : public QQuickFramebufferObject {
   // resulting point goes through the same pick path as a real tap.
   Q_INVOKABLE bool pick_edge_at_reference(const QVariantList& reference);
   void show_shape(const TopoDS_Shape& shape);
+  void show_colored_shape(const TopoDS_Shape& shape,
+                          std::vector<CadColoredShape> components);
   void set_selected_edges(const std::vector<sketchcad::EdgeReference>& edges);
   void report_edge_pick(bool detected,
                         std::optional<sketchcad::EdgeReference> reference);
@@ -96,7 +102,7 @@ class CadView : public QQuickFramebufferObject {
                            kViewTop, kViewFront, kViewLeft, kViewRight, kViewIso,
                            kViewFrontZ, kViewBackZ, kViewBackY,
                            kViewLeftYUp, kViewRightYUp, kViewIsoYUp,
-                           kPick, kPickReference, kPickFace,
+                           kPick, kPickReference, kPickFace, kClearFaceHighlight,
                            kPickAssemblyReference };
   struct Command {
     CommandKind kind;
@@ -120,6 +126,7 @@ class CadView : public QQuickFramebufferObject {
   bool grid_dirty_ = true;
   bool grid_drawn_ = false;
   std::optional<TopoDS_Shape> external_shape_;
+  std::vector<CadColoredShape> external_components_;
   std::vector<sketchcad::EdgeReference> selected_edges_;
   int selection_revision_ = 0;
 };

@@ -9,6 +9,7 @@
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 
+#include <AIS_ColoredShape.hxx>
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_SelectionScheme.hxx>
 #include <AIS_Shape.hxx>
@@ -17,6 +18,8 @@
 #include <Aspect_GridParams.hxx>
 #include <Aspect_NeutralWindow.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <GeomAbs_CurveType.hxx>
 #include <Geom_CylindricalSurface.hxx>
@@ -41,11 +44,13 @@
 #include <Standard_Failure.hxx>
 #include <TopAbs.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <V3d_View.hxx>
 #include <V3d_Viewer.hxx>
 
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/sketch_frame.h"
 
 #include <cmath>
 #include <utility>
@@ -85,6 +90,7 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       revision_ = cad->revision_;
       if (cad->external_shape_) shape_ = *cad->external_shape_;
       else if (cad->part_.result()) shape_ = cad->part_.result()->shape;
+      colored_components_ = cad->external_components_;
       shape_changed_ = true;
     }
     if (cad->background_dirty_) {
@@ -138,14 +144,35 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
         if (owner_) owner_->grid_drawn_ = true;
       }
       if (shape_changed_) {
+        clear_face_overlay();
+        picked_face_.Nullify();
         context_->RemoveAll(false);
         overlays_.clear();
         object_.Nullify();
         if (!shape_.IsNull()) {
           BRepMesh_IncrementalMesh mesh(shape_, .01, false, .3, false);
           if (!mesh.IsDone()) throw Standard_Failure("Cannot mesh OCCT solid");
-          object_ = new AIS_Shape(shape_);
-          object_->SetColor(Quantity_Color(.36, .65, .92, Quantity_TOC_RGB));
+          if (colored_components_.empty()) {
+            object_ = new AIS_Shape(shape_);
+            object_->SetColor(
+                Quantity_Color(.36, .65, .92, Quantity_TOC_RGB));
+          } else {
+            Handle(AIS_ColoredShape) colored =
+                new AIS_ColoredShape(shape_);
+            colored->SetColor(
+                Quantity_Color(.36, .65, .92, Quantity_TOC_RGB));
+            for (const auto& component : colored_components_) {
+              const Quantity_Color color(component.color.redF(),
+                                         component.color.greenF(),
+                                         component.color.blueF(),
+                                         Quantity_TOC_RGB);
+              colored->SetCustomColor(component.shape, color);
+              for (TopExp_Explorer face(component.shape, TopAbs_FACE);
+                   face.More(); face.Next())
+                colored->SetCustomColor(face.Current(), color);
+            }
+            object_ = colored;
+          }
           object_->Attributes()->SetFaceBoundaryDraw(true);
           object_->Attributes()->SetAutoTriangulation(false);
           context_->Display(object_, AIS_Shaded, 0, false);
@@ -194,6 +221,10 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
           case K::kPickFace:
             pick_face_at(std::lround(cmd.x * dpr_),
                          std::lround(cmd.y * dpr_));
+            break;
+          case K::kClearFaceHighlight:
+            clear_face_overlay();
+            picked_face_.Nullify();
             break;
           case K::kPickAssemblyReference:
             pick_assembly_reference_at(std::lround(cmd.x * dpr_),
@@ -269,6 +300,8 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
 
  private:
   void pick_face_at(int x, int y) {
+    clear_face_overlay();
+    picked_face_.Nullify();
     pick_detected_ = false;
     pick_plane_.reset();
     pick_face_pending_ = true;
@@ -287,6 +320,25 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
     face_picking_ = false;
     context_->Deactivate(object_, AIS_Shape::SelectionMode(TopAbs_FACE));
     context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
+    if (!picked_face_.IsNull() && pick_plane_) show_face_overlay();
+  }
+
+  void clear_face_overlay() {
+    if (!face_overlay_.IsNull() && !context_.IsNull())
+      context_->Remove(face_overlay_, false);
+    face_overlay_.Nullify();
+  }
+
+  // The picked planar face is painted over the shaded body and stays visible
+  // until the user confirms or cancels the sketch support selection.
+  void show_face_overlay() {
+    clear_face_overlay();
+    if (picked_face_.IsNull() || context_.IsNull()) return;
+    face_overlay_ = new AIS_Shape(picked_face_);
+    face_overlay_->SetColor(Quantity_Color(1.0, .55, .15, Quantity_TOC_RGB));
+    face_overlay_->SetTransparency(0.35);
+    face_overlay_->Attributes()->SetFaceBoundaryDraw(true);
+    context_->Display(face_overlay_, AIS_Shaded, 1, false);
   }
 
   std::optional<CadReferencePick> reference_from_shape(
@@ -374,10 +426,13 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
     context_->Activate(object_, AIS_Shape::SelectionMode(TopAbs_EDGE));
   }
 
-  // World plane of a planar face: origin from the tap ray, outward normal
-  // (flipped for reversed faces) and the surface x axis.
+  // World plane of a planar face: origin at the face bounding-box centre and a
+  // deterministic canonical frame. The tap point is deliberately not the
+  // origin, so selecting the same face twice gives the same sketch frame.
   std::optional<std::array<double, 9>> face_plane(const TopoDS_Face& face,
                                                   int x, int y) {
+    (void)x;
+    (void)y;
     TopLoc_Location location;
     const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
     const Handle(Geom_Plane) geom_plane = Handle(Geom_Plane)::DownCast(surface);
@@ -386,19 +441,21 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
         geom_plane->Pln().Transformed(location.Transformation());
     gp_Dir normal = plane.Axis().Direction();
     if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
-    const gp_Dir x_axis = plane.XAxis().Direction();
-    double px = 0, py = 0, pz = 0, dx = 0, dy = 0, dz = 0;
-    view_->ConvertWithProj(x, y, px, py, pz, dx, dy, dz);
-    const gp_Pnt point(px, py, pz);
-    const gp_Vec direction(dx, dy, dz);
-    const double denominator = direction.Dot(gp_Vec(normal));
-    if (std::abs(denominator) < 1e-9) return std::nullopt;
-    const double t =
-        gp_Vec(point, plane.Location()).Dot(gp_Vec(normal)) / denominator;
-    const gp_Pnt origin = point.Translated(direction * t);
-    return std::array<double, 9>{origin.X(), origin.Y(), origin.Z(),
-                                 normal.X(), normal.Y(), normal.Z(),
-                                 x_axis.X(), x_axis.Y(), x_axis.Z()};
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(face, box, false, false);
+    if (box.IsVoid()) return std::nullopt;
+    double xmin = 0, ymin = 0, zmin = 0, xmax = 0, ymax = 0, zmax = 0;
+    box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    const sketchcad::WorldPoint centre{(xmin + xmax) / 2.0,
+                                       (ymin + ymax) / 2.0,
+                                       (zmin + zmax) / 2.0};
+    const auto frame = sketchcad::canonical_plane_frame(
+        centre, {normal.X(), normal.Y(), normal.Z()});
+    if (!frame) return std::nullopt;
+    return std::array<double, 9>{
+        frame->origin[0], frame->origin[1], frame->origin[2],
+        frame->normal[0], frame->normal[1], frame->normal[2],
+        frame->u[0], frame->u[1], frame->u[2]};
   }
 
   // Edge picking uses the OCCT selector, so occlusion and pixel tolerance come
@@ -421,8 +478,11 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       pick_detected_ = true;
       const TopoDS_Shape detected = context_->SelectedShape();
       if (face_picking_) {
-        if (detected.ShapeType() == TopAbs_FACE)
-          pick_plane_ = face_plane(TopoDS::Face(detected), x, y);
+        if (detected.ShapeType() == TopAbs_FACE) {
+          const TopoDS_Face face = TopoDS::Face(detected);
+          pick_plane_ = face_plane(face, x, y);
+          if (pick_plane_) picked_face_ = face;
+        }
       } else if (assembly_reference_picking_) {
         assembly_reference_ = reference_from_shape(
             detected, assembly_reference_mode_, x, y);
@@ -529,6 +589,7 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   Handle(AIS_Shape) object_;
   std::vector<Handle(AIS_Shape)> overlays_;
   TopoDS_Shape shape_;
+  std::vector<CadColoredShape> colored_components_;
   std::vector<CadView::Command> commands_;
   double dpr_ = 1;
   int revision_ = -1;
@@ -550,6 +611,8 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   int assembly_reference_mode_ = 0;
   std::optional<sketchcad::EdgeReference> pick_reference_;
   std::optional<std::array<double, 9>> pick_plane_;
+  TopoDS_Shape picked_face_;
+  Handle(AIS_Shape) face_overlay_;
   std::optional<CadReferencePick> assembly_reference_;
 };
 

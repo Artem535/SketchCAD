@@ -191,7 +191,7 @@ class SketchController : public QObject {
     return {reference_center_.x, reference_center_.y};
   }
   QRectF reference_rect() const;
-  bool has_support_reference() const { return support_points_.size() >= 3; }
+  bool has_support_reference() const { return !support_loops_.empty(); }
   QString support_reference_path() const { return support_path_; }
   QString support_reference_label() const { return support_label_; }
   void set_reference_opacity(double value);
@@ -289,7 +289,11 @@ class SketchController : public QObject {
   Q_INVOKABLE void set_reference_aspect(double aspect);
   Q_INVOKABLE void nudge_reference(double dx, double dy);
   Q_INVOKABLE void begin_insert_spline_point();
-  // Updates the screen-only support outline. Points are sketch-local mm.
+  // Updates the screen-only support outline. Loops are sketch-local mm and
+  // include outer boundaries as well as inner hole wires.
+  void set_support_reference(
+      const std::vector<std::vector<sketchcad::Position>>& loops,
+      const QString& label);
   void set_support_reference(const std::vector<sketchcad::Position>& points,
                              const QString& label);
   void clear_support_reference();
@@ -330,7 +334,7 @@ class SketchController : public QObject {
   sketchcad::Document document_;
   sketchcad::ToolSession session_{document_};
   sketchcad::ViewTransform view_;
-  std::vector<sketchcad::Position> support_points_;
+  std::vector<std::vector<sketchcad::Position>> support_loops_;
   QString support_label_;
   QString support_path_;
   QString reference_image_;

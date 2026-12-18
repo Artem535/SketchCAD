@@ -7,6 +7,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepTools.hxx>
 #include <BRepBndLib.hxx>
@@ -18,6 +19,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepOffsetAPI_MakePipe.hxx>
+#include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -27,6 +29,7 @@
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <BRepGProp.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -44,6 +47,11 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Wire.hxx>
+#include <BRepTools_WireExplorer.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <Geom_Plane.hxx>
+#include <gp_Pln.hxx>
 #include <BRep_Builder.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Quaternion.hxx>
@@ -125,6 +133,73 @@ std::optional<Extrusion> inspect_solid(const TopoDS_Shape& shape) {
   for (double value : result.bounds)
     if (!std::isfinite(value)) return std::nullopt;
   return result;
+}
+
+// Body mirrors and arrays may leave several disconnected solids in one body.
+std::optional<Extrusion> inspect_body_shape(const TopoDS_Shape& shape) {
+  if (shape.IsNull()) return std::nullopt;
+  int solids = 0;
+  double volume = 0;
+  for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
+    if (!BRepCheck_Analyzer(it.Current()).IsValid()) return std::nullopt;
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(it.Current(), properties);
+    const double mass = properties.Mass();
+    if (!std::isfinite(mass) || mass <= 0) return std::nullopt;
+    volume += mass;
+    ++solids;
+  }
+  if (solids == 0) return std::nullopt;
+  Extrusion result;
+  result.shape = shape;
+  result.volume = volume;
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape, box, false, false);
+  if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+  box.Get(result.bounds[0], result.bounds[1], result.bounds[2],
+          result.bounds[3], result.bounds[4], result.bounds[5]);
+  for (double value : result.bounds)
+    if (!std::isfinite(value)) return std::nullopt;
+  return result;
+}
+
+std::optional<Extrusion> fuse_body_shape(const Extrusion& body,
+                                         const TopoDS_Shape& tool) {
+  if (tool.IsNull()) return std::nullopt;
+  BRepAlgoAPI_Fuse operation;
+  operation.SetNonDestructive(true);
+  NCollection_List<TopoDS_Shape> arguments, tools;
+  arguments.Append(body.shape);
+  tools.Append(tool);
+  operation.SetArguments(arguments);
+  operation.SetTools(tools);
+  operation.Build();
+  if (!operation.IsDone() || operation.HasErrors()) return std::nullopt;
+  return inspect_body_shape(operation.Shape());
+}
+
+bool collect_opening_faces(
+    const TopoDS_Shape& body, const std::array<double, 6>& bounds,
+    BodyFace opening, NCollection_List<TopoDS_Shape>& closing) {
+  const auto frame = body_frame(bounds, opening);
+  if (!frame) return false;
+  const gp_Dir target_normal(frame->normal[0], frame->normal[1],
+                              frame->normal[2]);
+  const gp_Pnt target_origin(frame->origin[0], frame->origin[1],
+                              frame->origin[2]);
+  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face face = TopoDS::Face(it.Current());
+    BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane) continue;
+    const gp_Dir face_normal = surface.Plane().Axis().Direction();
+    if (std::abs(face_normal.Dot(target_normal)) < 1.0 - 1e-6) continue;
+    GProp_GProps properties;
+    BRepGProp::SurfaceProperties(face, properties);
+    const gp_Vec delta(target_origin, properties.CentreOfMass());
+    if (std::abs(delta.Dot(gp_Vec(target_normal))) > 1e-4) continue;
+    closing.Append(face);
+  }
+  return !closing.IsEmpty();
 }
 
 std::optional<Extrusion> build_helix(const PartHelixSweep& helix,
@@ -563,6 +638,129 @@ std::optional<TopoDS_Shape> resolve_straight_edge(const TopoDS_Shape& body, cons
   return match;
 }
 
+namespace {
+std::optional<std::array<double, 6>> reference_body_bounds(
+    const TopoDS_Shape& shape) {
+  if (shape.IsNull()) return std::nullopt;
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(shape, box, false, false);
+  if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+  std::array<double, 6> bounds{};
+  box.Get(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]);
+  for (double value : bounds)
+    if (!std::isfinite(value)) return std::nullopt;
+  return bounds;
+}
+
+std::optional<FixedPlane> planar_face_plane(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+  const Handle(Geom_Plane) geometry = Handle(Geom_Plane)::DownCast(surface);
+  if (geometry.IsNull()) return std::nullopt;
+  const gp_Pln plane = geometry->Pln().Transformed(location.Transformation());
+  gp_Dir normal = plane.Axis().Direction();
+  if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(face, box, false, false);
+  if (box.IsVoid() || box.IsOpen()) return std::nullopt;
+  double low[3], high[3];
+  box.Get(low[0], low[1], low[2], high[0], high[1], high[2]);
+  const WorldPoint center{(low[0] + high[0]) / 2.0,
+                          (low[1] + high[1]) / 2.0,
+                          (low[2] + high[2]) / 2.0};
+  const auto frame = canonical_plane_frame(
+      center, {normal.X(), normal.Y(), normal.Z()});
+  if (!frame) return std::nullopt;
+  FixedPlane result;
+  result.origin = frame->origin;
+  result.normal = frame->normal;
+  result.x_axis = frame->u;
+  return result;
+}
+
+std::optional<FaceReference> face_descriptor(
+    const TopoDS_Face& face, const std::array<double, 6>& bounds) {
+  const auto plane = planar_face_plane(face);
+  if (!plane) return std::nullopt;
+  FaceReference result{};
+  for (std::size_t index = 0; index < 3; ++index) {
+    const double span = bounds[index + 3] - bounds[index];
+    if (!(span > 1e-9)) return std::nullopt;
+    result[index] = (plane->origin[index] - bounds[index]) / span;
+    result[index + 3] = plane->normal[index];
+    result[index + 6] = plane->x_axis[index];
+  }
+  return result;
+}
+}  // namespace
+
+std::optional<FaceReference> describe_planar_face(const TopoDS_Shape& body,
+                                                  const FixedPlane& plane) {
+  try {
+    if (body.IsNull() || !fixed_plane_frame(plane)) return std::nullopt;
+    const auto bounds = reference_body_bounds(body);
+    if (!bounds) return std::nullopt;
+    std::optional<FaceReference> match;
+    for (TopExp_Explorer explorer(body, TopAbs_FACE); explorer.More();
+         explorer.Next()) {
+      const auto face = TopoDS::Face(explorer.Current());
+      const auto candidate = planar_face_plane(face);
+      if (!candidate) continue;
+      const double alignment =
+          candidate->normal[0] * plane.normal[0] +
+          candidate->normal[1] * plane.normal[1] +
+          candidate->normal[2] * plane.normal[2];
+      if (alignment < 1.0 - 1e-4) continue;
+      const double dx = candidate->origin[0] - plane.origin[0];
+      const double dy = candidate->origin[1] - plane.origin[1];
+      const double dz = candidate->origin[2] - plane.origin[2];
+      if (std::abs(dx) > 1e-4 || std::abs(dy) > 1e-4 ||
+          std::abs(dz) > 1e-4)
+        continue;
+      const auto descriptor = face_descriptor(face, *bounds);
+      if (!descriptor) return std::nullopt;
+      if (match) return std::nullopt;
+      match = *descriptor;
+    }
+    return match;
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+std::optional<FixedPlane> resolve_planar_face(const TopoDS_Shape& body,
+                                              const FaceReference& reference,
+                                              double offset) {
+  try {
+    if (body.IsNull() || !std::isfinite(offset)) return std::nullopt;
+    for (const double value : reference)
+      if (!std::isfinite(value)) return std::nullopt;
+    const auto bounds = reference_body_bounds(body);
+    if (!bounds) return std::nullopt;
+    std::optional<FixedPlane> match;
+    for (TopExp_Explorer explorer(body, TopAbs_FACE); explorer.More();
+         explorer.Next()) {
+      const auto face = TopoDS::Face(explorer.Current());
+      const auto descriptor = face_descriptor(face, *bounds);
+      if (!descriptor) continue;
+      bool same = true;
+      for (std::size_t index = 0; index < reference.size(); ++index)
+        same = same && std::abs((*descriptor)[index] - reference[index]) < 1e-7;
+      if (!same) continue;
+      if (match) return std::nullopt;
+      match = planar_face_plane(face);
+    }
+    if (!match) return std::nullopt;
+    match->origin[0] += match->normal[0] * offset;
+    match->origin[1] += match->normal[1] * offset;
+    match->origin[2] += match->normal[2] * offset;
+    if (!fixed_plane_frame(*match)) return std::nullopt;
+    return *match;
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
 // The wool coat is a surface treatment: fusing dozens of bump spheres leaves a
 // dense, unevenly split face that later booleans reject (a head or a leg fused
 // to a coated body came back as two separate solids). Applying every coat after
@@ -597,7 +795,7 @@ PartDefinition coat_last_order(const PartDefinition& definition) {
     if (is_coat != coat) return;
     PartFeature copy = feature;
     if (auto* sketch = std::get_if<PartSketch>(&copy.operation)) {
-      if (sketch->support.is_body())
+      if (sketch->support.is_body() || sketch->support.is_face())
         sketch->support.support = remap(sketch->support.support);
     } else if (auto* cut = std::get_if<PartThroughCut>(&copy.operation)) {
       cut->body = remap(cut->body);
@@ -607,6 +805,16 @@ PartDefinition coat_last_order(const PartDefinition& definition) {
       fillet->body = remap(fillet->body);
     } else if (auto* fillet = std::get_if<PartFilletEdges>(&copy.operation)) {
       fillet->body = remap(fillet->body);
+    } else if (auto* chamfer = std::get_if<PartChamferAllEdges>(&copy.operation)) {
+      chamfer->body = remap(chamfer->body);
+    } else if (auto* chamfer = std::get_if<PartChamferEdges>(&copy.operation)) {
+      chamfer->body = remap(chamfer->body);
+    } else if (auto* shell = std::get_if<PartShell>(&copy.operation)) {
+      shell->body = remap(shell->body);
+    } else if (auto* mirror = std::get_if<PartBodyMirror>(&copy.operation)) {
+      mirror->body = remap(mirror->body);
+    } else if (auto* pattern = std::get_if<PartBodyPattern>(&copy.operation)) {
+      pattern->body = remap(pattern->body);
     } else if (auto* box = std::get_if<PartBoxPrimitive>(&copy.operation)) {
       box->body = remap(box->body);
     } else if (auto* value = std::get_if<PartEllipsoidPrimitive>(
@@ -724,6 +932,16 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             return fail(PartError::kInvalidReference);
           frame = body_frame(support_body->second.bounds,
                              sketch->support.face);
+          if (!frame) return fail(PartError::kKernelFailure);
+        } else if (sketch->support.is_face()) {
+          const auto support_body = bodies.find(sketch->support.support);
+          if (support_body == bodies.end())
+            return fail(PartError::kInvalidReference);
+          const auto face = resolve_planar_face(
+              support_body->second.shape, sketch->support.face_reference,
+              sketch->support.offset);
+          if (!face) return fail(PartError::kInvalidReference);
+          frame = fixed_plane_frame(*face);
           if (!frame) return fail(PartError::kKernelFailure);
         } else if (sketch->support.is_fixed()) {
           // A fixed world plane may start a body or cut the current one.
@@ -877,6 +1095,68 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidSolid);
         result.body = std::move(*candidate);
         commit_body(fillet->body);
+      } else if (const auto* chamfer = std::get_if<PartChamferAllEdges>(&feature.operation)) {
+        auto* target = target_body(chamfer->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        if (!std::isfinite(chamfer->distance) || chamfer->distance <= 0)
+          return fail(PartError::kKernelFailure);
+        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+        TopExp::MapShapes(result.body.shape, TopAbs_EDGE, edges);
+        if (edges.IsEmpty()) return fail(PartError::kKernelFailure);
+        BRepFilletAPI_MakeChamfer operation(result.body.shape);
+        for (int i = 1; i <= edges.Extent(); ++i)
+          operation.Add(chamfer->distance, TopoDS::Edge(edges(i)));
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        commit_body(chamfer->body);
+      } else if (const auto* chamfer = std::get_if<PartChamferEdges>(&feature.operation)) {
+        auto* target = target_body(chamfer->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        if (!std::isfinite(chamfer->distance) || chamfer->distance <= 0)
+          return fail(PartError::kKernelFailure);
+        std::set<EdgeReference> unique;
+        BRepFilletAPI_MakeChamfer operation(result.body.shape);
+        for (const auto& reference : chamfer->edges) {
+          if (!unique.insert(reference).second)
+            return fail(PartError::kInvalidReference);
+          const auto edge = resolve_straight_edge(result.body.shape, reference);
+          if (!edge) return fail(PartError::kInvalidReference);
+          operation.Add(chamfer->distance, TopoDS::Edge(*edge));
+        }
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        commit_body(chamfer->body);
+      } else if (const auto* shell = std::get_if<PartShell>(&feature.operation)) {
+        auto* target = target_body(shell->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        if (!std::isfinite(shell->thickness) || shell->thickness <= 0)
+          return fail(PartError::kKernelFailure);
+        NCollection_List<TopoDS_Shape> closing;
+        if (!collect_opening_faces(result.body.shape, result.body.bounds,
+                                   shell->opening, closing))
+          return fail(PartError::kKernelFailure);
+        BRepOffsetAPI_MakeThickSolid operation;
+        operation.MakeThickSolidByJoin(result.body.shape, closing,
+                                       -shell->thickness, 1e-6, BRepOffset_Skin,
+                                       false, false, GeomAbs_Intersection, true);
+        operation.Build();
+        if (!operation.IsDone()) return fail(PartError::kKernelFailure);
+        auto candidate = inspect_solid(operation.Shape());
+        if (!candidate || candidate->volume >= result.body.volume)
+          return fail(PartError::kInvalidSolid);
+        result.body = std::move(*candidate);
+        commit_body(shell->body);
       } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
         const bool first = bodies.empty();
         if (first ? (box->body != 0 || box->cut)
@@ -1000,6 +1280,39 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           }
         }
         commit_body(pattern->body);
+      } else if (const auto* mirror =
+                     std::get_if<PartBodyMirror>(&feature.operation)) {
+        auto* target = target_body(mirror->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        gp_Trsf transform;
+        transform.SetMirror(
+            gp_Ax2(gp_Pnt(0, 0, 0), axis_direction(mirror->axis)));
+        BRepBuilderAPI_Transform moved(target->shape, transform, true);
+        if (!moved.IsDone()) return fail(PartError::kKernelFailure);
+        auto next = fuse_body_shape(*target, moved.Shape());
+        if (!next) return fail(PartError::kKernelFailure);
+        result.body = std::move(*next);
+        commit_body(mirror->body);
+      } else if (const auto* pattern =
+                     std::get_if<PartBodyPattern>(&feature.operation)) {
+        auto* target = target_body(pattern->body);
+        if (!target) return fail(PartError::kInvalidReference);
+        result.body = *target;
+        for (int x = 0; x < pattern->count_x; ++x) {
+          for (int y = 0; y < pattern->count_y; ++y) {
+            if (x == 0 && y == 0) continue;
+            gp_Trsf transform;
+            transform.SetTranslation(
+                gp_Vec(x * pattern->step_x, y * pattern->step_y, 0));
+            BRepBuilderAPI_Transform moved(target->shape, transform, true);
+            if (!moved.IsDone()) return fail(PartError::kKernelFailure);
+            auto next = fuse_body_shape(result.body, moved.Shape());
+            if (!next) return fail(PartError::kKernelFailure);
+            result.body = std::move(*next);
+          }
+        }
+        commit_body(pattern->body);
       } else if (const auto* cut = std::get_if<PartBoundedCut>(&feature.operation)) {
         const auto source = sketches.find(cut->sketch);
         auto* target = target_body(cut->body);
@@ -1007,8 +1320,10 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidReference);
         result.body = *target;
         if ((!source->second->support.is_body() &&
+             !source->second->support.is_face() &&
              !source->second->support.is_fixed()) ||
-            (source->second->support.is_body() &&
+            ((source->second->support.is_body() ||
+              source->second->support.is_face()) &&
              source->second->support.support != cut->body))
           return fail(PartError::kUnsupportedSequence);
         const auto& frame = frames.at(cut->sketch);
@@ -1086,7 +1401,8 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         if (source == sketches.end() || !target)
           return fail(PartError::kInvalidReference);
         result.body = *target;
-        if (!source->second->support.is_body() ||
+        if ((!source->second->support.is_body() &&
+             !source->second->support.is_face()) ||
             source->second->support.support != emboss->body)
           return fail(PartError::kUnsupportedSequence);
         const auto resolved = emboss->height.resolve(parameter_values);
@@ -1126,8 +1442,10 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
           return fail(PartError::kInvalidReference);
         result.body = *target;
         if ((!source->second->support.is_body() &&
+             !source->second->support.is_face() &&
              !source->second->support.is_fixed()) ||
-            (source->second->support.is_body() &&
+            ((source->second->support.is_body() ||
+              source->second->support.is_face()) &&
              source->second->support.support != through.body))
           return fail(PartError::kUnsupportedSequence);
         const auto unit = extrude(
@@ -1198,6 +1516,78 @@ std::optional<PartFailure> PartModel::update(const PartDefinition& definition) {
       PartSnapshot{definition, std::get<PartBuild>(std::move(result))});
   snapshot_.swap(candidate);
   return std::nullopt;
+}
+
+
+std::vector<std::vector<Position>> face_reference_contours(
+    const TopoDS_Shape& shape, const SketchFrame& frame, double tolerance) {
+  std::vector<std::vector<Position>> loops;
+  if (shape.IsNull() || !valid_frame(frame) || !(tolerance > 0)) return loops;
+  const auto local = [&](const gp_Pnt& point) {
+    const double dx = point.X() - frame.origin[0];
+    const double dy = point.Y() - frame.origin[1];
+    const double dz = point.Z() - frame.origin[2];
+    return Position{dx * frame.u[0] + dy * frame.u[1] + dz * frame.u[2],
+                    dx * frame.v[0] + dy * frame.v[1] + dz * frame.v[2]};
+  };
+  const auto near = [](const Position& a, const Position& b) {
+    return std::hypot(a.x - b.x, a.y - b.y) < 1e-5;
+  };
+  for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next()) {
+    const TopoDS_Face face = TopoDS::Face(faces.Current());
+    TopLoc_Location location;
+    const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+    const Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast(surface);
+    if (plane.IsNull()) continue;
+    gp_Pln geometry = plane->Pln().Transformed(location.Transformation());
+    gp_Dir normal = geometry.Axis().Direction();
+    if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+    const gp_Dir frame_normal(frame.normal[0], frame.normal[1],
+                              frame.normal[2]);
+    if (normal.Dot(frame_normal) < 1.0 - 1e-4) continue;
+    const gp_Pnt origin(frame.origin[0], frame.origin[1], frame.origin[2]);
+    if (std::abs(gp_Vec(geometry.Location(), origin).Dot(
+                     gp_Vec(frame_normal))) > std::max(tolerance, 1e-4))
+      continue;
+    for (TopExp_Explorer wires(face, TopAbs_WIRE); wires.More();
+         wires.Next()) {
+      const TopoDS_Wire wire = TopoDS::Wire(wires.Current());
+      std::vector<Position> loop;
+      BRepTools_WireExplorer explorer(wire);
+      for (; explorer.More(); explorer.Next()) {
+        const TopoDS_Edge edge = explorer.Current();
+        BRepAdaptor_Curve curve(edge);
+        const double first = curve.FirstParameter();
+        const double last = curve.LastParameter();
+        if (!std::isfinite(first) || !std::isfinite(last) || last <= first)
+          continue;
+        int segments = 16;
+        if (curve.GetType() == GeomAbs_Line)
+          segments = 1;
+        else if (curve.GetType() == GeomAbs_Circle)
+          segments = 40;
+        std::vector<Position> edge_points;
+        edge_points.reserve(static_cast<std::size_t>(segments) + 1);
+        for (int index = 0; index <= segments; ++index) {
+          const double parameter =
+              first + (last - first) * static_cast<double>(index) /
+                          static_cast<double>(segments);
+          edge_points.push_back(local(curve.Value(parameter)));
+        }
+        if (!loop.empty() && !edge_points.empty() &&
+            near(loop.back(), edge_points.back()) &&
+            !near(loop.back(), edge_points.front()))
+          std::reverse(edge_points.begin(), edge_points.end());
+        for (const Position& point : edge_points) {
+          if (loop.empty() || !near(loop.back(), point)) loop.push_back(point);
+        }
+      }
+      while (loop.size() > 1 && near(loop.front(), loop.back()))
+        loop.pop_back();
+      if (loop.size() >= 3) loops.push_back(std::move(loop));
+    }
+  }
+  return loops;
 }
 
 }  // namespace sketchcad

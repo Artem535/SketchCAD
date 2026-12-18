@@ -22,7 +22,8 @@ namespace {
 void collect_references(const PartFeature& feature,
                         std::vector<FeatureId>& references) {
   if (const auto* sketch = std::get_if<PartSketch>(&feature.operation)) {
-    if (sketch->support.is_body()) references.push_back(sketch->support.support);
+    if (sketch->support.is_body() || sketch->support.is_face())
+      references.push_back(sketch->support.support);
   } else if (const auto* extrusion =
                  std::get_if<PartExtrusion>(&feature.operation)) {
     references.push_back(extrusion->sketch);
@@ -57,6 +58,15 @@ void collect_references(const PartFeature& feature,
   } else if (const auto* fillet =
                  std::get_if<PartFilletEdges>(&feature.operation)) {
     references.push_back(fillet->body);
+  } else if (const auto* chamfer =
+                 std::get_if<PartChamferAllEdges>(&feature.operation)) {
+    references.push_back(chamfer->body);
+  } else if (const auto* chamfer =
+                 std::get_if<PartChamferEdges>(&feature.operation)) {
+    references.push_back(chamfer->body);
+  } else if (const auto* shell =
+                 std::get_if<PartShell>(&feature.operation)) {
+    references.push_back(shell->body);
   } else if (const auto* box =
                  std::get_if<PartBoxPrimitive>(&feature.operation)) {
     if (box->body != 0) references.push_back(box->body);
@@ -76,6 +86,12 @@ void collect_references(const PartFeature& feature,
     references.push_back(mirror->body);
   } else if (const auto* pattern =
                  std::get_if<PartPattern>(&feature.operation)) {
+    references.push_back(pattern->body);
+  } else if (const auto* mirror =
+                 std::get_if<PartBodyMirror>(&feature.operation)) {
+    references.push_back(mirror->body);
+  } else if (const auto* pattern =
+                 std::get_if<PartBodyPattern>(&feature.operation)) {
     references.push_back(pattern->body);
   }
 }
@@ -256,6 +272,13 @@ bool valid_part_definition(const PartDefinition& definition) {
     if (const auto* s = std::get_if<PartSketch>(&f.operation)) {
       if (s->support.is_body()) {
         if (!tips.contains(s->support.support)) return false;
+      } else if (s->support.is_face()) {
+        if (!tips.contains(s->support.support) ||
+            !std::isfinite(s->support.offset) ||
+            std::abs(s->support.offset) > 10000.0)
+          return false;
+        for (const double value : s->support.face_reference)
+          if (!std::isfinite(value)) return false;
       } else if (s->support.is_plane()) {
         // A datum-plane base sketch only exists before any body.
         if (!tips.empty() || !plane_frame(s->support.datum)) return false;
@@ -368,12 +391,40 @@ bool valid_part_definition(const PartDefinition& definition) {
       tips.erase(fillet->body);
       tips.insert(f.id);
       duplicable[f.id] = false;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferAllEdges>(&f.operation)) {
+      if (!tips.contains(chamfer->body) || !std::isfinite(chamfer->distance) ||
+          chamfer->distance <= 0)
+        return false;
+      tips.erase(chamfer->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferEdges>(&f.operation)) {
+      if (!tips.contains(chamfer->body) || !std::isfinite(chamfer->distance) ||
+          chamfer->distance <= 0 || chamfer->edges.empty())
+        return false;
+      for (const auto& edge : chamfer->edges)
+        for (const double value : edge)
+          if (!std::isfinite(value) || value < 0 || value > 1) return false;
+      tips.erase(chamfer->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* shell = std::get_if<PartShell>(&f.operation)) {
+      if (!tips.contains(shell->body) || !std::isfinite(shell->thickness) ||
+          shell->thickness <= 0)
+        return false;
+      tips.erase(shell->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
     } else if (const auto* c = std::get_if<PartBoundedCut>(&f.operation)) {
       const auto it = sketches.find(c->sketch);
       if (!tips.contains(c->body) || it == sketches.end() ||
           (!it->second->support.is_body() &&
+           !it->second->support.is_face() &&
            !it->second->support.is_fixed()) ||
-          (it->second->support.is_body() &&
+          ((it->second->support.is_body() ||
+            it->second->support.is_face()) &&
            it->second->support.support != c->body) ||
           !resolvable(c->depth) ||
           !valid_extrusion_height(resolved(c->depth)) ||
@@ -393,7 +444,8 @@ bool valid_part_definition(const PartDefinition& definition) {
     } else if (const auto* emboss = std::get_if<PartEmboss>(&f.operation)) {
       const auto it = sketches.find(emboss->sketch);
       if (!tips.contains(emboss->body) || it == sketches.end() ||
-          !it->second->support.is_body() ||
+          (!it->second->support.is_body() &&
+           !it->second->support.is_face()) ||
           it->second->support.support != emboss->body ||
           !resolvable(emboss->height) ||
           !valid_extrusion_height(resolved(emboss->height)) ||
@@ -469,8 +521,10 @@ bool valid_part_definition(const PartDefinition& definition) {
       const auto it = sketches.find(through->sketch);
       if (!tips.contains(through->body) || it == sketches.end() ||
           (!it->second->support.is_body() &&
+           !it->second->support.is_face() &&
            !it->second->support.is_fixed()) ||
-          (it->second->support.is_body() &&
+          ((it->second->support.is_body() ||
+            it->second->support.is_face()) &&
            it->second->support.support != through->body) ||
           !profiles_ready(it->second->sketch))
         return false;
@@ -490,6 +544,29 @@ bool valid_part_definition(const PartDefinition& definition) {
           pattern->count_x < 1 || pattern->count_y < 1 ||
           pattern->count_x > 32 || pattern->count_y > 32 || copies < 2 ||
           copies > 64 || !std::isfinite(pattern->step_x) ||
+          !std::isfinite(pattern->step_y) ||
+          std::abs(pattern->step_x) > 1000 ||
+          std::abs(pattern->step_y) > 1000 ||
+          (pattern->count_x > 1 && pattern->step_x == 0) ||
+          (pattern->count_y > 1 && pattern->step_y == 0))
+        return false;
+      tips.erase(pattern->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* mirror =
+                   std::get_if<PartBodyMirror>(&f.operation)) {
+      if (!tips.contains(mirror->body) || !valid_axis(mirror->axis))
+        return false;
+      tips.erase(mirror->body);
+      tips.insert(f.id);
+      duplicable[f.id] = false;
+    } else if (const auto* pattern =
+                   std::get_if<PartBodyPattern>(&f.operation)) {
+      const int copies = pattern->count_x * pattern->count_y;
+      if (!tips.contains(pattern->body) || pattern->count_x < 1 ||
+          pattern->count_y < 1 || pattern->count_x > 32 ||
+          pattern->count_y > 32 || copies < 2 || copies > 64 ||
+          !std::isfinite(pattern->step_x) ||
           !std::isfinite(pattern->step_y) ||
           std::abs(pattern->step_x) > 1000 ||
           std::abs(pattern->step_y) > 1000 ||

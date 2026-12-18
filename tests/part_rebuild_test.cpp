@@ -1,4 +1,5 @@
 #include "sketchcad/part_rebuild.h"
+#include "sketchcad/gear_generator.h"
 #include "sketchcad/extrusion.h"
 #include "sketchcad/model_builder.h"
 #include "sketchcad/sketch_text.h"
@@ -166,6 +167,121 @@ TEST(PartRebuild, SelectedAndAllEdgeFilletsCompose) {
   ASSERT_TRUE(std::holds_alternative<PartBuild>(chained));
   const double single = 60 * 40 * 16 - 16 * 9 * (1 - std::numbers::pi_v<double> / 4);
   EXPECT_LT(std::get<PartBuild>(chained).body.volume, single);
+}
+
+TEST(PartRebuild, AllEdgesChamferRebuildsAndRejectsInvalidDistance) {
+  PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}}, {3, PartChamferAllEdges{2, 2}}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  const double volume = model.snapshot()->build.body.volume;
+  EXPECT_LT(volume, 8000);
+  EXPECT_GT(volume, 7000);
+  const auto* previous = model.snapshot();
+  std::get<PartChamferAllEdges>(part.features.back().operation).distance = 100;
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), previous);
+  std::get<PartChamferAllEdges>(part.features.back().operation).distance = 0;
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), previous);
+}
+
+TEST(PartRebuild, SelectedEdgeChamferTracksResizeAndRejectsBadReferences) {
+  PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 16}}}};
+  PartModel base;
+  ASSERT_FALSE(base.update(part));
+  const auto corner = low_corner_vertical(base.snapshot()->build.body.shape);
+  ASSERT_TRUE(corner);
+  const double cut = 16 * 0.5 * 3.0 * 3.0;
+  part.features.push_back({3, PartChamferEdges{2, 3, {*corner}}});
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 60 * 40 * 16 - cut, 1e-4);
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(80, 40);
+  ASSERT_FALSE(model.update(part));
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 80 * 40 * 16 - cut, 1e-4);
+  const auto* last_good = model.snapshot();
+  auto missing = *corner;
+  missing[0] = .5;
+  std::get<PartSketch>(part.features[0].operation).sketch = rectangle(60, 40);
+  auto& edges = std::get<PartChamferEdges>(part.features.back().operation).edges;
+  edges = {missing};
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), last_good);
+  edges = {*corner, *corner};
+  EXPECT_TRUE(model.update(part));
+  EXPECT_EQ(model.snapshot(), last_good);
+  auto& chamfer = std::get<PartChamferEdges>(part.features.back().operation);
+  for (const double distance : {0., -2., std::numeric_limits<double>::quiet_NaN()}) {
+    chamfer.distance = distance;
+    EXPECT_TRUE(model.update(part));
+    EXPECT_EQ(model.snapshot(), last_good);
+  }
+  const PartDefinition unfiltered{
+      {{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 16}}, {3, PartChamferEdges{2, 3, {}}}}};
+  EXPECT_FALSE(valid_part_definition(unfiltered));
+}
+
+TEST(PartRebuild, FaceSupportedSketchFollowsExtrusionHeight) {
+  const FaceReference top{0.5, 0.5, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0};
+  auto definition = [&](double height, double offset) {
+    return PartDefinition{
+        {{1, PartSketch{rectangle(20, 20),
+                        SketchSupport::plane(SketchPlane::kXy)}},
+         {2, PartExtrusion{1, height}},
+         {3, PartSketch{Sketch{},
+                        SketchSupport::face_plane(2, top, offset)}}}};
+  };
+  const auto low = rebuild_part(definition(20, 0));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(low));
+  EXPECT_NEAR(std::get<PartBuild>(low).sketch_origins.at(3)[2], 20.0, 1e-6);
+  const auto high = rebuild_part(definition(30, 0));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(high));
+  EXPECT_NEAR(std::get<PartBuild>(high).sketch_origins.at(3)[2], 30.0, 1e-6);
+  const auto offset = rebuild_part(definition(30, 2));
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(offset));
+  EXPECT_NEAR(std::get<PartBuild>(offset).sketch_origins.at(3)[2], 32.0, 1e-6);
+  auto missing = definition(30, 0);
+  std::get<PartSketch>(missing.features.back().operation).support.face_reference =
+      FaceReference{0.5, 0.5, 1.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0};
+  const auto failed = rebuild_part(missing);
+  ASSERT_TRUE(std::holds_alternative<PartFailure>(failed));
+  EXPECT_EQ(std::get<PartFailure>(failed).feature, 3);
+  EXPECT_EQ(std::get<PartFailure>(failed).reason, PartError::kInvalidReference);
+}
+
+TEST(PartRebuild, BodyMirrorAndPatternProduceCompounds) {
+  PartDefinition mirrored{
+      {{1, PartSketch{rectangle(10, 10, {20, 0}),
+                      SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10}},
+       {3, PartBodyMirror{2, PrimitiveAxis::kX}}}};
+  const auto mirror_result = rebuild_part(mirrored);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(mirror_result));
+  const auto& mirror_body = std::get<PartBuild>(mirror_result).body;
+  EXPECT_NEAR(mirror_body.volume, 2000.0, 1e-4);
+  EXPECT_NEAR(mirror_body.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(mirror_body.bounds[3], 30.0, 1e-6);
+
+  PartDefinition patterned{
+      {{1, PartSketch{rectangle(10, 10), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10}},
+       {3, PartBodyPattern{2, 2, 2, 20, 20}}}};
+  const auto pattern_result = rebuild_part(patterned);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(pattern_result));
+  const auto& pattern_body = std::get<PartBuild>(pattern_result).body;
+  EXPECT_NEAR(pattern_body.volume, 4000.0, 1e-4);
+  EXPECT_NEAR(pattern_body.bounds[3], 30.0, 1e-6);
+  EXPECT_NEAR(pattern_body.bounds[4], 30.0, 1e-6);
+  PartDefinition invalid{
+      {{1, PartSketch{rectangle(10, 10), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 10}},
+       {3, PartBodyPattern{2, 1, 1, 20, 0}}}};
+  EXPECT_FALSE(valid_part_definition(invalid));
 }
 
 TEST(PartRebuild, ExactHoleAndSemanticSupportOrigin) {
@@ -1085,5 +1201,69 @@ TEST(PartRebuild, ParametricTextRebuildsFromHeight) {
   ASSERT_TRUE(std::holds_alternative<PartBuild>(larger));
   EXPECT_LT(std::get<PartBuild>(larger).body.volume, small);
 }
+
+
+TEST(PartRebuild, GearGeneratorBuildsAnInvoluteGearWithHubAndBore) {
+  GearParameters parameters;
+  const auto part = make_gear_part(parameters);
+  ASSERT_TRUE(part);
+  const auto result = rebuild_part(*part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.bounds[0], -15.0, 0.05);
+  EXPECT_NEAR(body.bounds[3], 15.0, 0.05);
+  EXPECT_NEAR(body.bounds[2], 0.0, 1e-9);
+  EXPECT_NEAR(body.bounds[5], 18.0, 1e-9);
+  EXPECT_NEAR(body.bounds[3] - body.bounds[0], 30.0, 0.1);
+  EXPECT_GT(body.volume, 0.0);
+  BRepClass3d_SolidClassifier at_bore(body.shape, gp_Pnt(0, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier at_hub(body.shape, gp_Pnt(8, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier at_tooth(body.shape, gp_Pnt(13, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier at_hub_top(body.shape, gp_Pnt(8, 0, 17), 1e-7);
+  BRepClass3d_SolidClassifier at_web_top(body.shape, gp_Pnt(13, 0, 17), 1e-7);
+  EXPECT_EQ(at_bore.State(), TopAbs_OUT);
+  EXPECT_EQ(at_hub.State(), TopAbs_IN);
+  EXPECT_EQ(at_tooth.State(), TopAbs_IN);
+  EXPECT_EQ(at_hub_top.State(), TopAbs_IN);
+  EXPECT_EQ(at_web_top.State(), TopAbs_OUT);
+}
+
+TEST(PartRebuild, GearGeneratorBuildsAnOddToothGear) {
+  GearParameters parameters;
+  parameters.teeth = 9;
+  parameters.hub_diameter = 6.0;
+  parameters.bore_diameter = 3.0;
+  parameters.hub_protrusion = 2.0;
+  const auto part = make_gear_part(parameters);
+  ASSERT_TRUE(part);
+  const auto result = rebuild_part(*part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.bounds[5], 18.0, 1e-9);
+  EXPECT_GT(body.volume, 0.0);
+  BRepClass3d_SolidClassifier bore_plus(body.shape, gp_Pnt(1.55, 0, 9), 1e-7);
+  BRepClass3d_SolidClassifier bore_minus(body.shape, gp_Pnt(-1.55, 0, 9), 1e-7);
+  EXPECT_EQ(bore_plus.State(), TopAbs_IN);
+  EXPECT_EQ(bore_minus.State(), TopAbs_IN);
+}
+
+TEST(PartRebuild, ShellOpensTheTopAndRejectsInvalidThickness) {
+  PartDefinition part{{{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+                       {2, PartExtrusion{1, 20}},
+                       {3, PartShell{2, 2, BodyFace::kTop}}}};
+  PartModel model;
+  ASSERT_FALSE(model.update(part));
+  ASSERT_NE(model.snapshot(), nullptr);
+  EXPECT_NEAR(model.snapshot()->build.body.volume, 3392.0, 1e-2);
+  const auto* previous = model.snapshot();
+  auto& shell = std::get<PartShell>(part.features.back().operation);
+  for (const double thickness :
+       {0., -2., std::numeric_limits<double>::quiet_NaN(), 30.}) {
+    shell.thickness = thickness;
+    EXPECT_TRUE(model.update(part));
+    EXPECT_EQ(model.snapshot(), previous);
+  }
+}
+
 }  // namespace
 }  // namespace sketchcad

@@ -10,7 +10,9 @@
 #include <vector>
 
 namespace sketchcad {
-namespace {
+// Named (not anonymous) so reflect-cpp wire types have external linkage on
+// Clang/Android as well as GCC. The namespace name is unique per source file.
+namespace openai_provider_detail {
 
 struct ChatFunctionCall {
   rfl::Field<"name", std::string> name;
@@ -373,22 +375,42 @@ std::string system_prompt(const ProviderRequest& request) {
          "- Top level is a list of statements; variables are name = expression;\n"
          "- Modules: module name() { ... } (NO parameters); call as name() "
          "with an optional child statement or block; calls take no arguments.\n"
-         "- Primitives: cube([x,y,z]); cylinder(h=..., d=... or r=..., "
-         "center=true|false, $fn=...). Dimensions must be positive.\n"
+         "- Primitives: 3D cube([x,y,z]); cylinder(h=..., d=... or r=..., "
+         "center=true|false, $fn=...). 2D polygon([[x,y],...]); square([x,y], "
+         "center=true|false); circle(r=... or d=...). Dimensions must be "
+         "positive.\n"
+         "- linear_extrude(height=..., center=true|false) child extrudes a 2D "
+         "profile (including 2D union/difference holes) along +Z.\n"
+         "- rotate_extrude(angle=...) child revolves a 2D profile around Z; "
+         "angle defaults to 360 and must be in (0,360]; the profile must lie "
+         "at x >= 0.\n"
+         "- SketchCAD extensions: chamfer(distance) child and fillet(radius) "
+         "child chamfer/fillet ALL edges of a 3D child; size must be positive; "
+         "the child must be 3D. These are not standard OpenSCAD.\n"
+         "- mirror([x,y,z]) child reflects a 3D result across the plane through "
+         "the origin with that normal; a zero vector is invalid. Inside a 2D "
+         "profile (linear_extrude/rotate_extrude) it mirrors the profile across "
+         "a line through the origin; the normal must have z=0.\n"
+         "- shell(thickness, opening=\"top\") child hollows a 3D body inward; "
+         "opening is top/bottom/front/back/right/left and names the side to "
+         "open. Thickness must be positive and less than the body can accept.\n"
          "- Transforms: translate([x,y,z]) child; rotate([x,y,z]) child "
-         "(degrees, X then Y then Z around the origin).\n"
+         "(degrees, X then Y then Z around the origin). Inside a 2D profile "
+         "only translate in XY and rotate around Z are allowed.\n"
          "- Booleans: difference(){a; b; ...} subtracts all later children "
-         "from the first; union(){...} and a plain block merge children.\n"
+         "from the first; union(){...} and a plain block merge children. 2D "
+         "booleans are allowed only inside linear_extrude or rotate_extrude; "
+         "never mix 2D and 3D shapes.\n"
          "- Loops: for (name = [v1, v2, ...]) child; the list must contain "
          "1..256 numeric literals; ranges like [a:b] are NOT supported.\n"
          "- Expressions: numbers, + - * /, unary minus, parentheses, "
-         "variables, true/false, vectors [a,b,c]; strings only as color(...) "
-         "arguments.\n"
+         "variables, true/false, vectors [a,b] or [a,b,c] (2D z=0); strings "
+         "only as color(...) arguments.\n"
          "- color(\"name\") child or color([r,g,b]) child is accepted and "
          "ignored geometrically. $fn/$fa/$fs are accepted and ignored.\n"
          "- Comments: // line and /* block */.\n"
          "- NOT available: if/else, let, functions, hull, minkowski, "
-         "linear_extrude, rotate_extrude, import, include, use, echo, assert, "
+         "twist/scale, import, include, use, echo, assert, "
          "children, module parameters, named module arguments, ranges.\n"
          "- Each top-level call produces a separate solid or group; place "
          "separate printable parts as separate top-level calls, laid out in a "
@@ -542,7 +564,9 @@ std::string api_error(const std::string& body, int status) {
   return "AI API HTTP " + std::to_string(status);
 }
 
-}  // namespace
+}  // namespace openai_provider_detail
+
+using namespace openai_provider_detail;
 
 OpenAiCompatibleProvider::OpenAiCompatibleProvider(OpenAiCompatibleConfig config,
                                    HttpTransport& transport)

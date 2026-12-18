@@ -17,6 +17,12 @@ Rectangle {
             if (rows[i].id === selectedId) return rows[i]
         return rows.length ? rows[0] : null
     }
+    readonly property int selectedFeatureIndex: {
+        const rows = part.features
+        for (let i = 0; i < rows.length; ++i)
+            if (rows[i].id === selectedId) return i
+        return -1
+    }
     readonly property string selectedConstruction: selectedFeature
                                                       ? ((selectedFeature.kind === "pattern" ||
                                                           selectedFeature.kind === "mirror")
@@ -28,8 +34,13 @@ Rectangle {
     property string aiImageHint: ""
     property string edgeHint: ""
     property string layerColorName: ""
-    // Arbitrary-plane pick mode: the next tap resolves a planar face.
+    // Arbitrary-plane pick mode: the next tap resolves a planar face. The
+    // picked face stays highlighted until the user creates or cancels the
+    // sketch; the tap does not create a feature by itself.
     property bool pickingPlane: false
+    property var selectedPlane: null
+    property var holePlane: null
+    property var midPlaneFirst: null
     property string planeHint: ""
     signal scriptRequested()
     property var theme: null
@@ -105,7 +116,15 @@ Rectangle {
             onReleased: (mouse) => {
                 if (dragged || mouse.button !== Qt.LeftButton || part.previewing)
                     return
-                if (pane.pickingPlane) cad.pick_face(mouse.x, mouse.y)
+                // A fresh tap ends a previous face-selection preview. The tap
+                // still falls through to the normal edge pick.
+                if (pane.selectedPlane !== null) {
+                    pane.selectedPlane = null
+                    pane.planeHint = ""
+                    cad.clear_face_highlight()
+                }
+                if (pane.pickingPlane)
+                    cad.pick_face(mouse.x, mouse.y)
                 else cad.pick_edge(mouse.x, mouse.y)
             }
             onWheel: (wheel) => {
@@ -220,6 +239,15 @@ Rectangle {
                 onClicked: part.begin_preview()
             }
             PartToolButton {
+                objectName: "gearGenerator"
+                iconName: "gear"
+                visible: part.can_add_gear
+                text: qsTr("Шестерня")
+                Layout.preferredWidth: 64
+                onClicked: gearDialog.open()
+            }
+
+            PartToolButton {
                 objectName: "beginFillet"
                 iconName: "fillet"
                 visible: part.has_extrusion
@@ -227,8 +255,30 @@ Rectangle {
                 text: qsTr("Все рёбра")
                 onClicked: {
                     filletRadius.text = "1"
-                    part.begin_fillet(1, pane.selectedFeature
-                        && pane.selectedFeature.kind !== "sketch" ? pane.selectedId : "")
+                    part.begin_fillet(1, pane.selectedBodyId())
+                }
+            }
+            PartToolButton {
+                objectName: "beginChamfer"
+                iconName: "chamfer"
+                visible: part.has_extrusion
+                Layout.preferredWidth: 64
+                text: qsTr("Фаска")
+                onClicked: {
+                    chamferDistance.text = "1"
+                    part.begin_chamfer(1, pane.selectedBodyId())
+                }
+            }
+            PartToolButton {
+                objectName: "beginShell"
+                iconName: "shell"
+                visible: part.has_extrusion
+                Layout.preferredWidth: 64
+                text: qsTr("Оболочка")
+                onClicked: {
+                    shellThickness.text = "2"
+                    shellOpening.currentIndex = 0
+                    shellDialog.open()
                 }
             }
             PartToolButton {
@@ -246,22 +296,10 @@ Rectangle {
                 text: qsTr("На опоре")
                 Layout.preferredWidth: 64
                 onClicked: {
-                    const value = supportSelection.model[supportSelection.currentIndex].value
-                    const selectedBody = pane.selectedFeature
-                        && pane.selectedFeature.kind !== "sketch" ? pane.selectedId : ""
-                    if (part.has_extrusion ? part.add_body_sketch(value, selectedBody) : part.add_base_sketch(value))
+                    const value =
+                        supportSelection.model[supportSelection.currentIndex].value
+                    if (pane.createSupportSketch(value))
                         pane.exitToSketch(false)
-                }
-            }
-            PartToolButton {
-                objectName: "pickPlane"
-                iconName: "select"
-                visible: part.has_extrusion && !part.previewing
-                text: qsTr("Плоскость")
-                Layout.preferredWidth: 64
-                onClicked: {
-                    pane.pickingPlane = true
-                    pane.planeHint = qsTr("Коснитесь плоской грани в 3D. Верхняя грань — кнопка «Эскиз на верхней грани».")
                 }
             }
             PartToolButton {
@@ -413,6 +451,7 @@ Rectangle {
             text: part.previewing ? (part.preview_kind === "cut_depth" ? qsTr("Вырез на глубину — предпросмотр")
                                       : part.preview_kind === "cut" ? qsTr("Вырез — предпросмотр")
                                       : part.preview_kind === "fillet" ? qsTr("Скругление — предпросмотр")
+                                      : part.preview_kind === "chamfer" ? qsTr("Фаска — предпросмотр")
                                       : qsTr("Выдавливание — предпросмотр"))
                                   : qsTr("Построение детали")
             color: pane.inkC
@@ -504,22 +543,20 @@ Rectangle {
             onClicked: part.begin_selected_fillet()
         }
         Button {
+            objectName: "chamferSelected"
+            visible: !part.previewing && part.selected_edge_count > 0
+            text: qsTr("Снять фаску с выбранных")
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            onClicked: part.begin_selected_chamfer()
+        }
+        Button {
             objectName: "clearEdgeSelection"
             visible: !part.previewing && part.selected_edge_count > 0
             text: qsTr("Снять выделение")
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             onClicked: part.clear_edges()
-        }
-        Label {
-            objectName: "planeHint"
-            visible: pane.planeHint.length > 0
-            text: pane.planeHint
-            color: pane.mutedC
-            font.pixelSize: 12
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            wrapMode: Text.WordWrap
         }
         Label {
             objectName: "edgeHint"
@@ -674,7 +711,29 @@ Rectangle {
                 color: pane.inkC
                 font.pixelSize: 18
             }
-
+            RowLayout {
+                visible: pane.selectedFeature && !part.previewing
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 6
+                Button {
+                    objectName: "featureMoveUp"
+                    text: qsTr("Выше")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    enabled: pane.selectedFeatureIndex > 0
+                    onClicked: part.move_feature(pane.selectedId, -1)
+                }
+                Button {
+                    objectName: "featureMoveDown"
+                    text: qsTr("Ниже")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    enabled: pane.selectedFeatureIndex >= 0
+                             && pane.selectedFeatureIndex < part.features.length - 1
+                    onClicked: part.move_feature(pane.selectedId, 1)
+                }
+            }
 
             Label {
                 visible: !part.previewing && !part.has_extrusion
@@ -685,6 +744,35 @@ Rectangle {
                 wrapMode: Text.WordWrap
             }
 
+            RowLayout {
+                visible: !part.previewing && part.has_extrusion
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 6
+                Button {
+                    objectName: "beginBodyPattern"
+                    text: qsTr("Массив тела")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    onClicked: {
+                        bodyPatternCountX.text = "2"
+                        bodyPatternCountY.text = "2"
+                        bodyPatternStepX.text = "20"
+                        bodyPatternStepY.text = "20"
+                        bodyPatternDialog.open()
+                    }
+                }
+                Button {
+                    objectName: "beginBodyMirror"
+                    text: qsTr("Зеркало тела")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    onClicked: {
+                        bodyMirrorAxis.currentIndex = 0
+                        bodyMirrorDialog.open()
+                    }
+                }
+            }
             Label {
                 visible: part.previewing && part.preview_kind === "fillet"
                 text: qsTr("Радиус скругления, мм")
@@ -713,10 +801,148 @@ Rectangle {
             }
 
             Label {
+                visible: part.previewing && part.preview_kind === "chamfer"
+                text: qsTr("Размер фаски, мм")
+                color: pane.mutedC
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: chamferDistance
+                objectName: "chamferDistance"
+                visible: part.previewing && part.preview_kind === "chamfer"
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+                onTextEdited: {
+                    const value = Number(text.replace(",", "."))
+                    part.preview_chamfer(value)
+                }
+            }
+            Button {
+                objectName: "confirmChamfer"
+                visible: part.previewing && part.preview_kind === "chamfer"
+                enabled: part.can_confirm
+                text: qsTr("Применить")
+                Layout.fillWidth: true
+                onClicked: part.confirm()
+            }
+
+            Label {
                 visible: !part.previewing
                 text: qsTr("Где создать новый эскиз?")
                 color: pane.mutedC
                 Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Button {
+                objectName: "pickAnyFace"
+                visible: part.has_extrusion && !part.previewing
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Выбрать грань в 3D")
+                onClicked: pane.startFacePick()
+            }
+            Label {
+                objectName: "planeHint"
+                visible: pane.planeHint.length > 0
+                text: pane.planeHint
+                color: pane.mutedC
+                font.pixelSize: 12
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                visible: pane.selectedPlane !== null
+                text: qsTr("Смещение плоскости, мм")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: offsetPlaneDistance
+                objectName: "offsetPlaneDistance"
+                visible: pane.selectedPlane !== null
+                text: "0"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+            }
+            Button {
+                objectName: "startMidPlanePick"
+                visible: pane.selectedPlane !== null
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Средняя плоскость")
+                onClicked: {
+                    pane.midPlaneFirst = pane.selectedPlane
+                    pane.selectedPlane = null
+                    pane.holePlane = null
+                    cad.clear_face_highlight()
+                    pane.pickingPlane = true
+                    pane.planeHint = qsTr("Выберите вторую плоскую грань: между ней и первой будет построена средняя плоскость.")
+                }
+            }
+            Button {
+                objectName: "pickedPlaneHole"
+                visible: pane.selectedPlane !== null
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: qsTr("Отверстие")
+                onClicked: {
+                    pane.holePlane = pane.selectedPlane
+                    holeDiameter.text = "6"
+                    holeOffsetX.text = "0"
+                    holeOffsetY.text = "0"
+                    holeError.text = ""
+                    holeDialog.open()
+                }
+            }
+            RowLayout {
+                visible: pane.selectedPlane !== null
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 6
+                Button {
+                    objectName: "createPickedPlaneSketch"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Создать")
+                    onClicked: {
+                        const plane = pane.selectedPlane
+                        pane.selectedPlane = null
+                        pane.holePlane = null
+                        pane.planeHint = ""
+                        cad.clear_face_highlight()
+                        const offset = Number(offsetPlaneDistance.text.replace(",", "."))
+                        if (part.add_face_plane_sketch(plane, offset,
+                                                       pane.selectedBodyId()))
+                            pane.exitToSketch(false)
+                    }
+                }
+                Button {
+                    objectName: "cancelPickedPlane"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: qsTr("Отмена")
+                    flat: true
+                    onClicked: {
+                        pane.selectedPlane = null
+                        pane.holePlane = null
+                        cad.clear_face_highlight()
+                        pane.planeHint = qsTr("Выбор грани отменён.")
+                    }
+                }
+            }
+            Label {
+                visible: !part.previewing
+                text: qsTr("Быстрый выбор стороны")
+                color: pane.mutedC
+                font.pixelSize: 12
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 wrapMode: Text.WordWrap
             }
             ComboBox {
@@ -739,6 +965,13 @@ Rectangle {
                 ]
                 currentIndex: -1
                 displayText: currentIndex < 0 ? (part.has_extrusion ? qsTr("Выберите сторону") : qsTr("Выберите плоскость")) : currentText
+                onCurrentIndexChanged: {
+                    if (currentIndex >= 0 && pane.selectedPlane !== null) {
+                        pane.selectedPlane = null
+                        pane.planeHint = ""
+                        cad.clear_face_highlight()
+                    }
+                }
                 onModelChanged: currentIndex = -1
                 Component.onCompleted: currentIndex = -1
             }
@@ -746,8 +979,8 @@ Rectangle {
                 objectName: "supportHint"
                 visible: !part.previewing
                 text: supportSelection.currentIndex < 0
-                    ? qsTr("Выберите место для эскиза, затем нажмите «На опоре» на панели слева.")
-                    : qsTr("Нажмите «На опоре» на панели слева, чтобы начать эскиз.")
+                      ? qsTr("Быстрый вариант: выберите сторону и нажмите «На опоре» на панели слева.")
+                      : qsTr("Нажмите «На опоре» на панели слева, чтобы начать эскиз.")
                 color: pane.mutedC
                 font.pixelSize: 12
                 Layout.fillWidth: true
@@ -764,7 +997,7 @@ Rectangle {
             }
             Label {
                 visible: !part.previewing && part.has_extrusion
-                text: qsTr("Стороны заданы по осям модели. Плоскость проходит по крайней точке детали, даже если там нет грани.")
+                text: qsTr("Для списка сторон: плоскость проходит по крайней точке детали, даже если там нет грани.")
                 color: pane.mutedC
                 font.pixelSize: 12
                 Layout.fillWidth: true
@@ -879,6 +1112,100 @@ Rectangle {
                         Number(textPatternHeight.text))
                 }
             }
+            RowLayout {
+                visible: pane.selectedFeature
+                         && pane.selectedFeature.kind === "fillet"
+                         && !part.previewing
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Радиус, мм")
+                    color: pane.mutedC
+                    Layout.fillWidth: true
+                }
+                TextField {
+                    id: featureRadius
+                    objectName: "featureRadius"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                    text: pane.selectedFeature ? String(pane.selectedFeature.radius) : ""
+                }
+                Button {
+                    objectName: "featureRadiusApply"
+                    text: qsTr("Применить")
+                    onClicked: part.set_fillet_radius(
+                        pane.selectedId,
+                        Number(featureRadius.text.replace(",", ".")))
+                }
+            }
+            RowLayout {
+                visible: pane.selectedFeature
+                         && pane.selectedFeature.kind === "chamfer"
+                         && !part.previewing
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Размер фаски, мм")
+                    color: pane.mutedC
+                    Layout.fillWidth: true
+                }
+                TextField {
+                    id: featureDistance
+                    objectName: "featureDistance"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                    text: pane.selectedFeature ? String(pane.selectedFeature.distance) : ""
+                }
+                Button {
+                    objectName: "featureDistanceApply"
+                    text: qsTr("Применить")
+                    onClicked: part.set_chamfer_distance(
+                        pane.selectedId,
+                        Number(featureDistance.text.replace(",", ".")))
+                }
+            }
+            ColumnLayout {
+                visible: pane.selectedFeature
+                         && pane.selectedFeature.kind === "shell"
+                         && !part.previewing
+                Layout.fillWidth: true
+                spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        text: qsTr("Толщина, мм")
+                        color: pane.mutedC
+                        Layout.fillWidth: true
+                    }
+                    TextField {
+                        id: shellFeatureThickness
+                        objectName: "shellFeatureThickness"
+                        Layout.preferredWidth: 80
+                        inputMethodHints: Qt.ImhFormattedNumbersOnly
+                        selectByMouse: true
+                        text: pane.selectedFeature ? String(pane.selectedFeature.thickness) : ""
+                    }
+                    Button {
+                        objectName: "shellFeatureApply"
+                        text: qsTr("Применить")
+                        onClicked: part.set_shell_parameters(
+                            pane.selectedId,
+                            Number(shellFeatureThickness.text.replace(",", ".")),
+                            shellFeatureOpening.currentIndex)
+                    }
+                }
+                ComboBox {
+                    id: shellFeatureOpening
+                    objectName: "shellFeatureOpening"
+                    Layout.fillWidth: true
+                    currentIndex: pane.selectedFeature
+                                  && pane.selectedFeature.kind === "shell"
+                                  ? pane.selectedFeature.opening : 0
+                    model: [qsTr("Сверху"), qsTr("Снизу"), qsTr("Спереди"),
+                            qsTr("Сзади"), qsTr("Справа"), qsTr("Слева")]
+                }
+            }
+
             Label {
                 visible: part.previewing && part.preview_kind === "extrusion"
                 text: qsTr("Высота, мм")
@@ -1693,6 +2020,393 @@ Rectangle {
     }
 
     Dialog {
+        id: gearDialog
+        objectName: "gearDialog"
+        title: qsTr("Шестерня")
+        modal: true
+        width: 400
+        standardButtons: Dialog.NoButton
+        onOpened: gearError.text = ""
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Прямозубая шестерня с эвольвентным приближением (20°). Создаётся обычными эскизом, выдавливанием и вырезами.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 8
+                rowSpacing: 6
+                Label { text: qsTr("Число зубьев") }
+                TextField {
+                    id: gearTeeth
+                    objectName: "gearTeeth"
+                    text: "18"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Модуль, мм") }
+                TextField {
+                    id: gearModule
+                    objectName: "gearModule"
+                    text: "1.5"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Ширина венца, мм") }
+                TextField {
+                    id: gearFaceWidth
+                    objectName: "gearFaceWidth"
+                    text: "14"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Отверстие, Ø мм") }
+                TextField {
+                    id: gearBore
+                    objectName: "gearBore"
+                    text: "12.4"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Ступица, Ø мм") }
+                TextField {
+                    id: gearHubDiameter
+                    objectName: "gearHubDiameter"
+                    text: "22"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Выступ ступицы, мм") }
+                TextField {
+                    id: gearHubProtrusion
+                    objectName: "gearHubProtrusion"
+                    text: "2"
+                    Layout.fillWidth: true
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+            }
+            Label {
+                objectName: "gearSizeHint"
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: {
+                    const z = Number(gearTeeth.text.replace(",", "."))
+                    const m = Number(gearModule.text.replace(",", "."))
+                    if (!Number.isFinite(z) || !Number.isFinite(m) || z <= 0 || m <= 0)
+                        return qsTr("Диаметры рассчитываются по числу зубьев и модулю.")
+                    return qsTr("Делительный Ø %1 мм · наружный Ø %2 мм")
+                        .arg(Number((z * m).toFixed(3)))
+                        .arg(Number((m * (z + 2)).toFixed(3)))
+                }
+            }
+            Label {
+                id: gearError
+                objectName: "gearError"
+                visible: text.length > 0
+                color: pane.errC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "gearApply"
+                    text: qsTr("Создать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const teeth = Number(gearTeeth.text.replace(",", "."))
+                        const module = Number(gearModule.text.replace(",", "."))
+                        const faceWidth = Number(gearFaceWidth.text.replace(",", "."))
+                        const bore = Number(gearBore.text.replace(",", "."))
+                        const hubDiameter = Number(gearHubDiameter.text.replace(",", "."))
+                        const hubProtrusion = Number(gearHubProtrusion.text.replace(",", "."))
+                        if (![teeth, module, faceWidth, bore, hubDiameter, hubProtrusion].every(Number.isFinite)
+                                || !Number.isInteger(teeth)) {
+                            gearError.text = qsTr("Введите корректные числа; число зубьев должно быть целым.")
+                            return
+                        }
+                        if (part.add_gear(teeth, module, faceWidth, bore,
+                                          hubDiameter, hubProtrusion)) {
+                            gearError.text = ""
+                            gearDialog.close()
+                        } else {
+                            gearError.text = part.error.length
+                                    ? part.error : qsTr("Не удалось создать шестерню.")
+                        }
+                    }
+                }
+                Button {
+                    objectName: "gearCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: gearDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: shellDialog
+        objectName: "shellDialog"
+        title: qsTr("Оболочка тела")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Полость внутрь; наружные габариты сохраняются.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: qsTr("Толщина стенки, мм") }
+            TextField {
+                id: shellThickness
+                objectName: "shellThickness"
+                text: "2"
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+            }
+            Label { text: qsTr("Открытая сторона") }
+            ComboBox {
+                id: shellOpening
+                objectName: "shellOpening"
+                Layout.fillWidth: true
+                currentIndex: 0
+                model: [qsTr("Сверху"), qsTr("Снизу"), qsTr("Спереди"),
+                        qsTr("Сзади"), qsTr("Справа"), qsTr("Слева")]
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "shellApply"
+                    text: qsTr("Применить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const thickness = Number(shellThickness.text.replace(",", "."))
+                        if (!Number.isFinite(thickness)) return
+                        if (part.add_shell(thickness, shellOpening.currentIndex,
+                                           pane.selectedBodyId()))
+                            shellDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "shellCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: shellDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: holeDialog
+        objectName: "holeDialog"
+        title: qsTr("Сквозное отверстие")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Отверстие идёт насквозь по нормали выбранной грани.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: qsTr("Диаметр, мм") }
+            TextField {
+                id: holeDiameter
+                objectName: "holeDiameter"
+                text: "6"
+                Layout.fillWidth: true
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+                selectByMouse: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("Смещение X, мм") }
+                TextField {
+                    id: holeOffsetX
+                    objectName: "holeOffsetX"
+                    text: "0"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+                Label { text: qsTr("Y, мм") }
+                TextField {
+                    id: holeOffsetY
+                    objectName: "holeOffsetY"
+                    text: "0"
+                    Layout.preferredWidth: 80
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    selectByMouse: true
+                }
+            }
+            Label {
+                id: holeError
+                objectName: "holeError"
+                visible: text.length > 0
+                color: "#c62828"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "holeApply"
+                    text: qsTr("Создать")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const diameter = Number(holeDiameter.text.replace(",", "."))
+                        const offsetX = Number(holeOffsetX.text.replace(",", "."))
+                        const offsetY = Number(holeOffsetY.text.replace(",", "."))
+                        if (![diameter, offsetX, offsetY].every(Number.isFinite)) {
+                            holeError.text = qsTr("Введите корректные числа.")
+                            return
+                        }
+                        if (part.add_through_hole(pane.holePlane, diameter,
+                                                   offsetX, offsetY,
+                                                   pane.selectedBodyId())) {
+                            holeDialog.close()
+                            pane.holePlane = null
+                            pane.selectedPlane = null
+                            pane.planeHint = ""
+                            cad.clear_face_highlight()
+                        } else {
+                            holeError.text = part.error
+                        }
+                    }
+                }
+                Button {
+                    objectName: "holeCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        holeDialog.close()
+                        pane.holePlane = null
+                        holeError.text = ""
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: bodyMirrorDialog
+        objectName: "bodyMirrorDialog"
+        title: qsTr("Зеркало тела")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Плоскость проходит через начало координат.")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: qsTr("Ось плоскости") }
+            ComboBox {
+                id: bodyMirrorAxis
+                objectName: "bodyMirrorAxis"
+                Layout.fillWidth: true
+                currentIndex: 0
+                model: ["X", "Y", "Z"]
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "bodyMirrorApply"
+                    text: qsTr("Применить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (part.add_body_mirror(bodyMirrorAxis.currentIndex,
+                                                 pane.selectedBodyId()))
+                            bodyMirrorDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "bodyMirrorCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: bodyMirrorDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: bodyPatternDialog
+        objectName: "bodyPatternDialog"
+        title: qsTr("Массив тела")
+        modal: true
+        width: 340
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                text: qsTr("Копии тела по сетке X/Y; оригинал остаётся в (0,0).")
+                color: pane.mutedC
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                Label { text: qsTr("Копий по X") }
+                TextField { id: bodyPatternCountX; objectName: "bodyPatternCountX"; text: "2" }
+                Label { text: qsTr("Шаг по X") }
+                TextField { id: bodyPatternStepX; objectName: "bodyPatternStepX"; text: "20" }
+                Label { text: qsTr("Копий по Y") }
+                TextField { id: bodyPatternCountY; objectName: "bodyPatternCountY"; text: "2" }
+                Label { text: qsTr("Шаг по Y") }
+                TextField { id: bodyPatternStepY; objectName: "bodyPatternStepY"; text: "20" }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    objectName: "bodyPatternApply"
+                    text: qsTr("Применить")
+                    Layout.fillWidth: true
+                    onClicked: {
+                        const cx = Number(bodyPatternCountX.text)
+                        const sx = Number(bodyPatternStepX.text)
+                        const cy = Number(bodyPatternCountY.text)
+                        const sy = Number(bodyPatternStepY.text)
+                        if (![cx, sx, cy, sy].every(Number.isFinite)) return
+                        if (part.add_body_pattern(cx, cy, sx, sy,
+                                                  pane.selectedBodyId()))
+                            bodyPatternDialog.close()
+                    }
+                }
+                Button {
+                    objectName: "bodyPatternCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: bodyPatternDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: patternDialog
         objectName: "patternDialog"
         title: qsTr("Массив эскиза")
@@ -1845,6 +2559,32 @@ Rectangle {
         }
     }
 
+    function selectedBodyId() {
+        return pane.selectedFeature
+               && pane.selectedFeature.id === pane.selectedId
+               && pane.selectedFeature.kind !== "sketch"
+               ? pane.selectedId : ""
+    }
+
+    function startFacePick() {
+        pane.selectedPlane = null
+        pane.holePlane = null
+        pane.midPlaneFirst = null
+        offsetPlaneDistance.text = "0"
+        cad.clear_face_highlight()
+        if (supportSelection.currentIndex >= 0)
+            supportSelection.currentIndex = -1
+        pane.pickingPlane = true
+        pane.planeHint = qsTr("Коснитесь любой плоской грани в 3D. Наклонные, внутренние грани и грани с отверстиями тоже подходят.")
+    }
+
+    function createSupportSketch(value) {
+        if (!value || value.length === 0) return false
+        return part.has_extrusion
+               ? part.add_body_sketch(value, pane.selectedBodyId())
+               : part.add_base_sketch(value)
+    }
+
     function exitToSketch(cancelPreview) {
         if (cancelPreview && part.previewing) part.cancel()
         Window.window.leavePartMode()
@@ -1865,19 +2605,51 @@ Rectangle {
         function onFace_picked(plane) {
             if (!pane.pickingPlane) return
             pane.pickingPlane = false
-            pane.planeHint = ""
-            if (part.add_fixed_plane_sketch(plane)) pane.exitToSketch(false)
+            if (pane.midPlaneFirst !== null) {
+                const first = pane.midPlaneFirst
+                pane.midPlaneFirst = null
+                pane.selectedPlane = null
+                pane.holePlane = null
+                pane.planeHint = ""
+                cad.clear_face_highlight()
+                if (part.add_mid_plane_sketch(first, plane))
+                    pane.exitToSketch(false)
+                else
+                    pane.planeHint = part.error
+                return
+            }
+            pane.holePlane = null
+            pane.selectedPlane = plane
+            pane.planeHint = qsTr("Грань выбрана и подсвечена. Создайте эскиз, отверстие или отмените выбор.")
         }
         function onFace_pick_unsupported() {
+            pane.selectedPlane = null
+            pane.holePlane = null
+            pane.midPlaneFirst = null
+            pane.pickingPlane = false
             pane.planeHint = qsTr("Нужна плоская грань: выберите плоскость, а не скругление.")
         }
         function onFace_pick_missed() {
+            pane.selectedPlane = null
+            pane.holePlane = null
+            pane.midPlaneFirst = null
+            pane.pickingPlane = false
             pane.planeHint = qsTr("Грань не выбрана. Коснитесь плоской грани.")
         }
     }
     Connections {
         target: part
         function onChanged() {
+            if (pane.selectedPlane !== null && !part.previewing) {
+                pane.selectedPlane = null
+                pane.holePlane = null
+                pane.planeHint = ""
+                cad.clear_face_highlight()
+            }
+            if (pane.pickingPlane) {
+                pane.pickingPlane = false
+                pane.planeHint = ""
+            }
             const rows = part.features
             let found = false
             for (let i = 0; i < rows.length; ++i) found = found || rows[i].id === pane.selectedId
