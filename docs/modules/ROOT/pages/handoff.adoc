@@ -69,8 +69,20 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/house-plan-facade-full-ctest.log`), Filament plan-facade тест —
   `build/house-plan-facade-filament-test2.log`. Файл активной задачи —
   xref:house-plan-facade.adoc[].
-* Вне среза: непрямоугольные/неортогональные фасады, проёмы, точные
-  НФС-профили/болты/крепёж, 3D-PNG стен плана, AI.
+* Расширение среза: ортогональные замкнутые планы (L-образные и т.п.).
+  `plan_facade_layout` для не-прямоугольников вызывает `analyze_profiles`,
+  определяет наружную сторону каждой стены точками по обе стороны,
+  отбрасывает интерьерные/свободные стены и строит `layout_facade` +
+  `presentation_layout` на каждую наружную ортогональную стену. Наклонная
+  наружная стена — `plan_facade_requires_orthogonal_walls`; незамкнутый план —
+  `plan_facade_requires_closed_plan`; стены остаются. Тесты:
+  `house_controller_test::plan_facade_requires_rectangular_level` (L-план),
+  `house_filament_test::controller_renders_l_shaped_plan_facade_through_filament`
+  (PNG `build/filament-run/filament/plan-facade-l.png`). Полный CTest —
+  773/773 (`build/house-facade-polygons-full-ctest.log`), Filament L-тест —
+  `build/house-facade-polygons-filament-test.log`.
+* Вне среза: наклонные фасады, проёмы, точные НФС-профили/болты/крепёж,
+  3D-PNG стен плана.
 
 == Срез 19 декабря 2026: этап 1 «Дома» — ядро плана и этажей (в работе, #235)
 

@@ -162,6 +162,33 @@ class HouseFilamentTest : public QObject {
         QStringLiteral("plan_render_requires_orthogonal_walls")));
   }
 
+  void controller_renders_l_shaped_plan_facade_through_filament() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 4000, 0);
+    add_line(4000, 0, 4000, 2000);
+    add_line(4000, 2000, 2000, 2000);
+    add_line(2000, 2000, 2000, 4000);
+    add_line(2000, 4000, 0, 4000);
+    add_line(0, 4000, 0, 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_facade_enabled(true));
+    QVERIFY(house.error().isEmpty());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.size(), QSize(1920, 1080));
+    QVERIFY(image.save(output_dir() + QStringLiteral("/plan-facade-l.png")));
+  }
+
   void controller_renders_plan_facade_through_filament() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {

@@ -37,6 +37,7 @@
 #include "house/house_filament_image.h"
 #endif
 #include "sketchcad/house_plan.h"
+#include "sketchcad/sketch_profile.h"
 
 namespace {
 
@@ -282,6 +283,14 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
 }
 
 }  // namespace
+
+bool point_in_any_face(const sketchcad::ProfileAnalysis& profile,
+                       sketchcad::Position point) {
+  for (const sketchcad::ProfileFace& face : profile.faces) {
+    if (sketchcad::profile_face_contains_point(face, point)) return true;
+  }
+  return false;
+}
 
 sketchcad::Sketch rectangle_plan(double width, double depth) {
   sketchcad::Sketch plan;
@@ -1056,38 +1065,124 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
     return result;
   }
   for (const sketchcad::HouseLevel& level : impl_->plan_levels) {
-    PlanRectangle rectangle;
-    if (!rectangular_level(level, &rectangle)) {
-      result.error = "plan_facade_requires_rectangular_level";
-      return result;
-    }
     const double thickness = level.wall_thickness;
-    sketchcad::HouseParams house;
-    house.width = (rectangle.x1 - rectangle.x0) + thickness;
-    house.depth = (rectangle.y1 - rectangle.y0) + thickness;
-    house.wall_height = level.height;
-    house.wall_thickness = thickness;
-    house.facade = params_;
-    house.facade.openings.clear();
-    const sketchcad::FacadeLayout house_layout = sketchcad::layout_house(house);
-    if (!house_layout.error.empty()) {
-      result.error = house_layout.error;
+    PlanRectangle rectangle;
+    if (rectangular_level(level, &rectangle)) {
+      sketchcad::HouseParams house;
+      house.width = (rectangle.x1 - rectangle.x0) + thickness;
+      house.depth = (rectangle.y1 - rectangle.y0) + thickness;
+      house.wall_height = level.height;
+      house.wall_thickness = thickness;
+      house.facade = params_;
+      house.facade.openings.clear();
+      const sketchcad::FacadeLayout house_layout = sketchcad::layout_house(house);
+      if (!house_layout.error.empty()) {
+        result.error = house_layout.error;
+        return result;
+      }
+      const sketchcad::FacadeLayout presented = presentation_layout(house_layout);
+      const double dx = rectangle.x0 - thickness / 2.0;
+      const double dz = -(rectangle.y1 + thickness / 2.0);
+      const double dy = level.elevation;
+      for (const sketchcad::FacadeBox& box : presented.boxes) {
+        if (box.kind == sketchcad::FacadeBoxKind::kWall) continue;
+        sketchcad::FacadeBox moved = box;
+        moved.x0 += dx;
+        moved.x1 += dx;
+        moved.y0 += dy;
+        moved.y1 += dy;
+        moved.z0 += dz;
+        moved.z1 += dz;
+        result.boxes.push_back(moved);
+      }
+      continue;
+    }
+
+    const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+    if (!walls.ok()) {
+      result.error = walls.error;
       return result;
     }
-    const sketchcad::FacadeLayout presented = presentation_layout(house_layout);
-    const double dx = rectangle.x0 - thickness / 2.0;
-    const double dz = -(rectangle.y1 + thickness / 2.0);
-    const double dy = level.elevation;
-    for (const sketchcad::FacadeBox& box : presented.boxes) {
-      if (box.kind == sketchcad::FacadeBoxKind::kWall) continue;
-      sketchcad::FacadeBox moved = box;
-      moved.x0 += dx;
-      moved.x1 += dx;
-      moved.y0 += dy;
-      moved.y1 += dy;
-      moved.z0 += dz;
-      moved.z1 += dz;
-      result.boxes.push_back(moved);
+    const sketchcad::ProfileAnalysis profile = sketchcad::analyze_profiles(level.plan);
+    if (profile.faces.empty() || !profile.open_endpoints.empty() ||
+        !profile.invalid_intersections.empty()) {
+      result.error = "plan_facade_requires_closed_plan";
+      return result;
+    }
+    int exterior_walls = 0;
+    for (const sketchcad::PlanWall& wall : walls.walls) {
+      const double dx = wall.end.x - wall.start.x;
+      const double dy = wall.end.y - wall.start.y;
+      const double length = std::hypot(dx, dy);
+      if (!(length > 0.0)) continue;
+      const double nx = -dy / length;
+      const double ny = dx / length;
+      const double mid_x = (wall.start.x + wall.end.x) / 2.0;
+      const double mid_y = (wall.start.y + wall.end.y) / 2.0;
+      const double offset = wall.thickness / 2.0 + 1.0;
+      const bool inside_plus = point_in_any_face(
+          profile, sketchcad::Position{mid_x + nx * offset, mid_y + ny * offset});
+      const bool inside_minus = point_in_any_face(
+          profile, sketchcad::Position{mid_x - nx * offset, mid_y - ny * offset});
+      if (inside_plus == inside_minus) continue;  // interior or detached wall
+      const double out_x = inside_plus ? -nx : nx;
+      const double out_y = inside_plus ? -ny : ny;
+      if (std::fabs(dx) > 1e-6 && std::fabs(dy) > 1e-6) {
+        result.boxes.clear();
+        result.error = "plan_facade_requires_orthogonal_walls";
+        return result;
+      }
+      sketchcad::FacadeParams wall_params = params_;
+      wall_params.wall_width = length;
+      wall_params.wall_height = level.height;
+      wall_params.wall_thickness = wall.thickness;
+      wall_params.openings.clear();
+      const sketchcad::FacadeLayout wall_layout =
+          sketchcad::layout_facade(wall_params);
+      if (!wall_layout.error.empty()) {
+        result.error = wall_layout.error;
+        return result;
+      }
+      const sketchcad::FacadeLayout presented = presentation_layout(wall_layout);
+      const double ux = dx / length;
+      const double uy = dy / length;
+      // Plan coordinates are Z-up; Filament plan boxes are Y-up (x, z, -y).
+      const double start_y[3] = {wall.start.x, wall.base_z, -wall.start.y};
+      const double u[3] = {ux, 0.0, -uy};
+      const double n[3] = {out_x, 0.0, -out_y};
+      const double up[3] = {0.0, 1.0, 0.0};
+      const double half = wall.thickness / 2.0;
+      for (const sketchcad::FacadeBox& box : presented.boxes) {
+        if (box.kind == sketchcad::FacadeBoxKind::kWall) continue;
+        const double xs[2] = {box.x0, box.x1};
+        const double ys[2] = {box.y0, box.y1};
+        const double zs[2] = {box.z0, box.z1};
+        double lo[3] = {1e300, 1e300, 1e300};
+        double hi[3] = {-1e300, -1e300, -1e300};
+        for (double x : xs)
+          for (double y : ys)
+            for (double z : zs) {
+              for (int k = 0; k < 3; ++k) {
+                const double p = start_y[k] + u[k] * x +
+                                 n[k] * (half + z) + up[k] * y;
+                lo[k] = std::min(lo[k], p);
+                hi[k] = std::max(hi[k], p);
+              }
+            }
+        sketchcad::FacadeBox moved = box;
+        moved.x0 = lo[0];
+        moved.x1 = hi[0];
+        moved.y0 = lo[1];
+        moved.y1 = hi[1];
+        moved.z0 = lo[2];
+        moved.z1 = hi[2];
+        result.boxes.push_back(moved);
+      }
+      ++exterior_walls;
+    }
+    if (exterior_walls == 0) {
+      result.error = "plan_facade_requires_closed_plan";
+      return result;
     }
   }
   return result;

@@ -123,8 +123,22 @@ class HouseControllerTest : public QObject {
     house.set_plan_provider([&triangle] { return triangle; });
     QVERIFY(house.use_current_sketch_as_plan());
     QVERIFY(house.set_plan_facade_enabled(true));
-    QCOMPARE(house.error(), QStringLiteral("plan_facade_requires_rectangular_level"));
+    QCOMPARE(house.error(), QStringLiteral("plan_facade_requires_orthogonal_walls"));
     QCOMPARE(house.component_count(), 1);
+    QVERIFY(house.geometry_ready());
+
+    sketchcad::Sketch l_shape;
+    QVERIFY(add_line(l_shape, 0, 0, 4000, 0));
+    QVERIFY(add_line(l_shape, 4000, 0, 4000, 2000));
+    QVERIFY(add_line(l_shape, 4000, 2000, 2000, 2000));
+    QVERIFY(add_line(l_shape, 2000, 2000, 2000, 4000));
+    QVERIFY(add_line(l_shape, 2000, 4000, 0, 4000));
+    QVERIFY(add_line(l_shape, 0, 4000, 0, 0));
+    house.set_plan_provider([&l_shape] { return l_shape; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_facade_enabled(true));
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.component_count() > 1);
     QVERIFY(house.geometry_ready());
   }
 
