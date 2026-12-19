@@ -107,6 +107,8 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseRender"));
     QVERIFY(item("houseRender3D"));
     QVERIFY(item("houseFilamentRender"));
+    QCOMPARE(item("houseFilamentRender")->property("text").toString(),
+             QStringLiteral("Рендер"));
     QVERIFY(item("houseFilamentError"));
     QCOMPARE(item("houseFilamentRender")->isVisible(),
              house.filament_available());
@@ -257,8 +259,11 @@ class HouseQmlTest : public QObject {
       QVERIFY(item("mode_render"));
       click("mode_render");
       QTRY_VERIFY(item("renderPane"));
-      QVERIFY(item("renderCad"));
+      QVERIFY(!item("renderCad"));
       QVERIFY(item("renderImage"));
+      QVERIFY(item("renderRefresh"));
+      QVERIFY(item("renderSave"));
+      QVERIFY(item("renderLayers"));
       window->setWidth(720);
       window->setHeight(480);
       QTest::qWait(250);

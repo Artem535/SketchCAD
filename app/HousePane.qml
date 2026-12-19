@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import SketchCAD.Plugins 1.0
 import SketchCAD.Spike 1.0
 
 // Дом: генератор навесного фасада ЯФАСАД (house-facade.adoc). Loaded only in
@@ -271,11 +272,14 @@ Rectangle {
                     FormButton {
                         objectName: "houseFilamentRender"
                         visible: house.filament_available
-                        text: qsTr("Рендер Filament PNG…")
+                        text: qsTr("Рендер")
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
-                        onClicked: { if (house.render_preview("filament")) renderPreviewDialog.open() }
+                        onClicked: {
+                            if (house.render_preview("filament"))
+                                PluginRegistry.active_workspace = "render"
+                        }
                     }
                     Label {
                         objectName: "houseFilamentError"

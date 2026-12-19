@@ -1021,28 +1021,27 @@ int main(int argc, char** argv) {
     });
   }
 #ifdef SKETCHCAD_WITH_FILAMENT
-  // Real-GL harness for the dedicated Render workspace: opens the tab, waits
-  // for its CadView camera and Filament preview, saves it, orbits the camera
-  // and verifies that the camera and rendered image both change.
+  // Real-GL Blender-style harness: choose the camera angle in the House
+  // viewport, orbit it, use the explicit Render button, then verify the
+  // result viewer (no own CadView) and Full HD output.
   const int render_smoke_at = app.arguments().indexOf("--render-smoke");
   if (render_smoke_at >= 0 && render_smoke_at + 1 < app.arguments().size()) {
     const QString shot = app.arguments()[render_smoke_at + 1];
     QTimer::singleShot(700, &app, [&, shot] {
-      const bool entered =
-          QMetaObject::invokeMethod(main_window, "enterRenderMode");
-      QTimer::singleShot(3500, &app, [&, shot, entered] {
+      const bool entered = QMetaObject::invokeMethod(main_window, "enterHouseMode");
+      QTimer::singleShot(3200, &app, [&, shot, entered] {
         auto* loader = main_window->findChild<QObject*>("pluginPane");
         auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
                             : nullptr;
-        auto* view = pane ? pane->findChild<CadView*>("renderCad") : nullptr;
-        auto* image = pane ? pane->findChild<QQuickItem*>("renderImage") : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        auto* button =
+            pane ? pane->findChild<QQuickItem*>("houseFilamentRender") : nullptr;
         const bool camera = view && view->camera_state().valid;
         const bool frames = view && view->rendered_frames() >= 1;
-        const bool preview =
-            house.filament_available() && !house.preview_url().isEmpty();
-        const bool saved =
-            preview && house.save_preview(shot + QStringLiteral(".render.png")) &&
-            QFileInfo(shot + QStringLiteral(".render.png")).exists();
+        const bool ready = house.render_camera_ready();
+        const bool button_text =
+            button &&
+            button->property("text").toString() == QStringLiteral("Рендер");
         const double eye_x = view ? view->camera_state().eye[0] : 0.0;
         const double eye_y = view ? view->camera_state().eye[1] : 0.0;
         const double eye_z = view ? view->camera_state().eye[2] : 0.0;
@@ -1050,15 +1049,16 @@ int main(int argc, char** argv) {
           view->start_orbit(260, 200);
           view->orbit(330, 240);
         }
-        QTimer::singleShot(500, &app, [&, shot, entered, camera, frames,
-                                       preview, saved, eye_x, eye_y, eye_z] {
+        QTimer::singleShot(600, &app, [&, shot, entered, camera, frames, ready,
+                                       button_text, eye_x, eye_y, eye_z] {
           auto* loader2 = main_window->findChild<QObject*>("pluginPane");
           auto* pane2 = loader2
                             ? qvariant_cast<QObject*>(loader2->property("item"))
                             : nullptr;
-          auto* view2 = pane2 ? pane2->findChild<CadView*>("renderCad") : nullptr;
-          auto* image2 =
-              pane2 ? pane2->findChild<QQuickItem*>("renderImage") : nullptr;
+          auto* view2 = pane2 ? pane2->findChild<CadView*>("houseView") : nullptr;
+          auto* button2 =
+              pane2 ? pane2->findChild<QQuickItem*>("houseFilamentRender")
+                    : nullptr;
           bool moved = false;
           if (view2 && view2->camera_state().valid) {
             const auto& eye = view2->camera_state().eye;
@@ -1066,24 +1066,51 @@ int main(int argc, char** argv) {
                     std::abs(eye[1] - eye_y) > 1e-6 ||
                     std::abs(eye[2] - eye_z) > 1e-6;
           }
-          const bool rerendered =
-              view2 && house.render_preview(QStringLiteral("filament"));
-          const bool saved_orbit =
-              rerendered &&
-              house.save_preview(shot + QStringLiteral(".render.orbit.png")) &&
-              QFileInfo(shot + QStringLiteral(".render.orbit.png")).exists();
-          const bool image_visible = image2 && image2->isVisible();
-          const bool ok = entered && pane2 && view2 && image2 && camera && frames &&
-                          preview && saved && moved && rerendered && saved_orbit &&
-                          image_visible;
-          std::fprintf(stderr,
-                       "render smoke: enter=%d pane=%d view=%d image=%d camera=%d "
-                       "frames=%d preview=%d saved=%d moved=%d rerender=%d "
-                       "saved_orbit=%d image_visible=%d\n",
-                       entered, pane2 != nullptr, view2 != nullptr,
-                       image2 != nullptr, camera, frames, preview, saved, moved,
-                       rerendered, saved_orbit, image_visible);
-          app.exit(ok ? 0 : 16);
+          const bool clicked =
+              button2 && QMetaObject::invokeMethod(button2, "clicked");
+          QTimer::singleShot(3000, &app, [&, shot, entered, camera, frames,
+                                          ready, button_text, moved, clicked] {
+            auto* loader3 = main_window->findChild<QObject*>("pluginPane");
+            auto* pane3 = loader3
+                              ? qvariant_cast<QObject*>(loader3->property("item"))
+                              : nullptr;
+            auto* cad = pane3 ? pane3->findChild<CadView*>("renderCad") : nullptr;
+            auto* image =
+                pane3 ? pane3->findChild<QQuickItem*>("renderImage") : nullptr;
+            auto* refresh =
+                pane3 ? pane3->findChild<QQuickItem*>("renderRefresh") : nullptr;
+            const bool preview =
+                house.filament_available() && !house.preview_url().isEmpty();
+            const QImage preview_image(QUrl(house.preview_url()).toLocalFile());
+            const bool hd = preview_image.size() == QSize(1920, 1080);
+            const bool saved =
+                preview &&
+                house.save_preview(shot + QStringLiteral(".render.png")) &&
+                QFileInfo(shot + QStringLiteral(".render.png")).exists();
+            const bool no_cad = cad == nullptr;
+            const bool image_visible = image && image->isVisible();
+            const bool viewer = pane3 && image && refresh && no_cad &&
+                                image_visible && house.render_camera_ready();
+            const bool again_clicked =
+                refresh && QMetaObject::invokeMethod(refresh, "clicked");
+            QTimer::singleShot(2600, &app, [&, shot, entered, camera, frames,
+                                            ready, button_text, moved, clicked,
+                                            no_cad, image_visible, viewer,
+                                            preview, hd, saved, again_clicked] {
+              const bool ok = entered && camera && frames && ready && button_text &&
+                              moved && clicked && viewer && preview && hd &&
+                              saved && again_clicked;
+              std::fprintf(stderr,
+                           "render smoke: enter=%d camera=%d frames=%d ready=%d "
+                           "button_text=%d moved=%d clicked=%d viewer=%d no_cad=%d "
+                           "image_visible=%d preview=%d hd=%d saved=%d "
+                           "again_clicked=%d\n",
+                           entered, camera, frames, ready, button_text, moved,
+                           clicked, viewer, no_cad, image_visible, preview, hd,
+                           saved, again_clicked);
+              app.exit(ok ? 0 : 16);
+            });
+          });
         });
       });
     });

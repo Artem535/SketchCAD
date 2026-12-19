@@ -339,6 +339,10 @@ extern "C" int sketchcad_house_filament_render(
       return 0;
     }
     state.view->setPostProcessingEnabled(true);
+    MultiSampleAntiAliasingOptions msaa;
+    msaa.enabled = true;
+    msaa.sampleCount = 4;
+    state.view->setMultiSampleAntiAliasingOptions(msaa);
 
     std::vector<uint8_t> package;
     if (!read_file(SKETCHCAD_FILAMENT_MATERIAL, &package)) {
@@ -510,11 +514,14 @@ extern "C" int sketchcad_house_filament_render(
 
     state.key_entity = entity_manager.create();
     state.has_key = true;
+    LightManager::ShadowOptions shadow_options;
+    shadow_options.mapSize = 2048;
     LightManager::Builder(LightManager::Type::DIRECTIONAL)
         .color({1.0f, 0.96f, 0.9f})
         .intensity(kSunIntensity)
         .direction({0.5f, -0.7f, -0.5f})
         .castShadows(true)
+        .shadowOptions(shadow_options)
         .build(*state.engine, state.key_entity);
     state.scene->addEntity(state.key_entity);
 

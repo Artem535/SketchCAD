@@ -83,10 +83,9 @@ DisplayBox to_z_up(const sketchcad::FacadeBox& box) {
 }
 
 #ifdef SKETCHCAD_WITH_FILAMENT
-bool to_filament_camera(const CadView* view, SketchcadFilamentCamera* camera) {
-  if (!view || !camera) return false;
-  const CadCameraState state = view->camera_state();
-  if (!state.valid) return false;
+bool to_filament_camera(const CadCameraState& state,
+                        SketchcadFilamentCamera* camera) {
+  if (!camera || !state.valid) return false;
   const auto to_y_up = [](const std::array<double, 3>& p, double* out) {
     out[0] = p[0];
     out[1] = p[2];
@@ -220,6 +219,7 @@ struct HouseController::Impl {
   std::vector<CadColoredShape> components;
   std::vector<sketchcad::FacadeBoxKind> component_kinds;
   bool geometry_ready = false;
+  CadCameraState last_camera_state;
 };
 
 HouseController::HouseController(QObject* parent)
@@ -527,8 +527,27 @@ void HouseController::rebuild_geometry() {
 }
 
 void HouseController::attach_view(QObject* view) {
+  if (impl_->view) disconnect(impl_->view, nullptr, this, nullptr);
   impl_->view = qobject_cast<CadView*>(view);
+  if (impl_->view) {
+    connect(impl_->view, &CadView::changed, this,
+            &HouseController::sync_camera_state);
+    sync_camera_state();
+  }
   publish();
+}
+
+void HouseController::sync_camera_state() {
+  if (!impl_ || !impl_->view) return;
+  const CadCameraState camera = impl_->view->camera_state();
+  if (!camera.valid) return;
+  const bool was_ready = impl_->last_camera_state.valid;
+  impl_->last_camera_state = camera;
+  if (!was_ready) emit changed();
+}
+
+bool HouseController::render_camera_ready() const {
+  return impl_ && impl_->last_camera_state.valid;
 }
 
 void HouseController::publish(bool fit_all) {
@@ -654,6 +673,16 @@ bool HouseController::filament_available() const {
 #endif
 }
 
+#ifdef SKETCHCAD_WITH_FILAMENT
+bool HouseController::current_filament_camera(
+    SketchcadFilamentCamera* camera) {
+  if (!camera) return false;
+  sync_camera_state();
+  if (!impl_ || !impl_->last_camera_state.valid) return false;
+  return to_filament_camera(impl_->last_camera_state, camera);
+}
+#endif
+
 bool HouseController::render_filament(const QString& path) {
 #ifdef SKETCHCAD_WITH_FILAMENT
   filament_error_.clear();
@@ -665,10 +694,9 @@ bool HouseController::render_filament(const QString& path) {
   }
   QString error;
   SketchcadFilamentCamera camera{};
-  const bool has_camera =
-      impl_ && to_filament_camera(impl_->view.data(), &camera);
+  const bool has_camera = current_filament_camera(&camera);
   const QImage image = render_house_filament_image(
-      visible, 1600, 900, QString(), &error, has_camera ? &camera : nullptr);
+      visible, 1920, 1080, QString(), &error, has_camera ? &camera : nullptr);
   if (image.isNull()) {
     filament_error_ =
         error.isEmpty() ? QStringLiteral("filament render failed") : error;
@@ -786,10 +814,9 @@ bool HouseController::render_preview(const QString& kind) {
     } else {
       QString error;
       SketchcadFilamentCamera camera{};
-      const bool has_camera =
-          impl_ && to_filament_camera(impl_->view.data(), &camera);
+      const bool has_camera = current_filament_camera(&camera);
       image = render_house_filament_image(
-          visible_layout(), 1600, 900, QString(), &error,
+          visible_layout(), 1920, 1080, QString(), &error,
           has_camera ? &camera : nullptr);
       if (image.isNull()) {
         preview_error_ =
@@ -862,8 +889,8 @@ void HouseController::clear_preview() {
 QImage HouseController::render_axonometric_image() const {
   const sketchcad::FacadeLayout visible = visible_layout();
   if (visible.boxes.empty()) return {};
-  const int width = 1600;
-  const int height = 900;
+  const int width = 1920;
+  const int height = 1080;
   const int margin = 70;
   const double azimuth = 35.0 * 3.14159265358979323846 / 180.0;
   const double elevation = 20.0 * 3.14159265358979323846 / 180.0;
@@ -1040,20 +1067,23 @@ QImage HouseController::render_elevation_image() const {
                      }),
       local.boxes.end());
   if (local.boxes.empty() || !local.error.empty() || wall_width <= 0) return {};
-  const int width = 1200;
-  const int margin = 40;
-  const double content_width = width - 2 * margin;
-  const double scale = content_width / wall_width;
-  const int content_height =
-      static_cast<int>(std::lround(wall_height * scale));
-  const int height = content_height + 2 * margin;
+  const int width = 1920;
+  const int height = 1080;
+  constexpr double margin = 40.0;
+  const double scale =
+      std::min((width - 2.0 * margin) / wall_width,
+               (height - 2.0 * margin) / wall_height);
+  const double content_width = wall_width * scale;
+  const double content_height = wall_height * scale;
+  const double x_origin = (width - content_width) / 2.0;
+  const double y_origin = (height - content_height) / 2.0;
   QImage image(width, height, QImage::Format_RGB32);
   image.fill(QColor(QString::fromLatin1(kBackgroundColor)));
   QPainter painter(&image);
   painter.setRenderHint(QPainter::Antialiasing, false);
   for (const sketchcad::FacadeBox& box : local.boxes) {
-    const QRectF rect(margin + box.x0 * scale,
-                      margin + content_height - box.y1 * scale,
+    const QRectF rect(x_origin + box.x0 * scale,
+                      y_origin + content_height - box.y1 * scale,
                       (box.x1 - box.x0) * scale, (box.y1 - box.y0) * scale);
     painter.fillRect(rect, material_color(box.kind));
     // Visible seams make the elevation read as rows of panels, corners and

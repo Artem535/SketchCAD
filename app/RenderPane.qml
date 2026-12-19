@@ -3,37 +3,25 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import SketchCAD.Spike 1.0
+import SketchCAD.Plugins 1.0
 
-// Dedicated Filament render workspace (render-workspace.adoc). The CadView
-// behind the image owns the camera; mouse gestures move that camera and the
-// Filament preview is refreshed after the gesture. The image fills the page,
-// replacing the old modal preview for the full render.
+// Result viewer for the explicit Filament render (render-workspace.adoc).
+// The camera is chosen in the House 3D viewport; this page has no CadView and
+// never renders automatically. The explicit Render button repeats the last
+// House camera if the user wants another pass.
 Rectangle {
     id: pane
     objectName: "renderPane"
     property var theme: null
-    property bool initialRendered: false
-    property bool rerenderPending: false
     property bool rendering: false
     color: "#0b1117"
     Material.theme: Material.Dark
 
-    function refresh() {
-        if (!house.filament_available) return
-        if (renderCad.renderedFrames < 1) return
-        if (rendering) return
-        rerenderPending = false
-        rendering = true
+    function renderNow() {
+        if (!house.render_camera_ready || pane.rendering) return
+        pane.rendering = true
         house.render_preview("filament")
-        rendering = false
-    }
-
-    CadView {
-        id: renderCad
-        objectName: "renderCad"
-        anchors.fill: parent
-        darkTheme: true
+        pane.rendering = false
     }
 
     Image {
@@ -56,56 +44,12 @@ Rectangle {
             width: parent.width - 48
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: house.preview_error.length > 0 ? house.preview_error
-                                                 : qsTr("Рендер…")
+            text: !house.render_camera_ready
+                  ? qsTr("Камера не выбрана. Откройте вкладку «Дом», выберите ракурс и нажмите «Рендер».")
+                  : (house.preview_error.length > 0 ? house.preview_error
+                                                    : qsTr("Нажмите «Рендер»…"))
             color: "#e6eef7"
             font.pixelSize: 18
-        }
-    }
-
-    MouseArea {
-        id: cameraMouse
-        objectName: "renderCameraMouse"
-        anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-        property real lastX: 0
-        property real lastY: 0
-        property bool orbiting: false
-        property bool panning: false
-        onPressed: (mouse) => {
-            lastX = mouse.x
-            lastY = mouse.y
-            if (mouse.button === Qt.LeftButton &&
-                !(mouse.modifiers & Qt.ShiftModifier)) {
-                renderCad.start_orbit(mouse.x, mouse.y)
-                orbiting = true
-                panning = false
-            } else {
-                orbiting = false
-                panning = true
-            }
-        }
-        onPositionChanged: (mouse) => {
-            if (!pressed) return
-            if (orbiting) {
-                renderCad.orbit(mouse.x, mouse.y)
-            } else if (panning) {
-                renderCad.pan(mouse.x - lastX, mouse.y - lastY)
-                lastX = mouse.x
-                lastY = mouse.y
-            }
-        }
-        onReleased: {
-            orbiting = false
-            panning = false
-            pane.rerenderPending = true
-        }
-        onWheel: (wheel) => {
-            const steps = wheel.angleDelta.y / 120.0
-            if (steps !== 0) {
-                renderCad.zoom(Math.pow(1.15, steps))
-                pane.rerenderPending = true
-            }
         }
     }
 
@@ -130,6 +74,12 @@ Rectangle {
                 elide: Text.ElideRight
             }
             Button {
+                objectName: "renderCameraBack"
+                text: qsTr("К камере")
+                font.pixelSize: 12
+                onClicked: PluginRegistry.active_workspace = "house"
+            }
+            Button {
                 objectName: "renderLayers"
                 text: qsTr("Слои")
                 font.pixelSize: 12
@@ -137,10 +87,10 @@ Rectangle {
             }
             Button {
                 objectName: "renderRefresh"
-                text: qsTr("Обновить рендер")
+                text: qsTr("Рендер")
                 font.pixelSize: 12
-                enabled: renderCad.renderedFrames >= 1 && !pane.rendering
-                onClicked: pane.refresh()
+                enabled: house.render_camera_ready && !pane.rendering
+                onClicked: pane.renderNow()
             }
             Button {
                 objectName: "renderSave"
@@ -160,7 +110,7 @@ Rectangle {
         anchors.margins: 12
         objectName: "renderHint"
         horizontalAlignment: Text.AlignHCenter
-        text: qsTr("ЛКМ — вращение · Shift/ПКМ — панорама · колесо — масштаб")
+        text: qsTr("Камера — в 3D-виде «Дом»: выберите ракурс и нажмите «Рендер». Full HD 1920×1080.")
         color: "#c9d7e6"
         font.pixelSize: 12
         wrapMode: Text.WordWrap
@@ -220,10 +170,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
                         Layout.rightMargin: 4
-                        onToggled: {
-                            house.set_facade_layer_visible(modelData.id, checked)
-                            pane.refresh()
-                        }
+                        onToggled: house.set_facade_layer_visible(modelData.id, checked)
                     }
                 }
             }
@@ -238,22 +185,5 @@ Rectangle {
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG (*.png)")]
         onAccepted: house.save_preview(selectedFile.toLocalFile())
-    }
-
-    Connections {
-        target: renderCad
-        function onFrame_rendered() {
-            if (!pane.initialRendered) {
-                pane.initialRendered = true
-                pane.refresh()
-            } else if (pane.rerenderPending) {
-                pane.refresh()
-            }
-        }
-    }
-
-    Component.onCompleted: {
-        house.attach_view(renderCad)
-        renderCad.set_standard_view("iso")
     }
 }

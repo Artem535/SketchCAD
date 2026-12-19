@@ -15,6 +15,7 @@
 
 class AiSettings;
 class HouseAiWorker;
+struct SketchcadFilamentCamera;
 
 // House-design plugin controller. Owns the facade parameters, validates them
 // against the Yafasad instruction rules, builds the OCCT compound shown by the
@@ -48,6 +49,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QString preview_error READ preview_error NOTIFY changed)
   Q_PROPERTY(QVariantList facade_layers READ facade_layers NOTIFY changed)
   Q_PROPERTY(bool facade_visible READ facade_visible NOTIFY changed)
+  Q_PROPERTY(bool render_camera_ready READ render_camera_ready NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -81,6 +83,7 @@ class HouseController : public QObject {
   QString preview_error() const { return preview_error_; }
   QVariantList facade_layers() const;
   bool facade_visible() const;
+  bool render_camera_ready() const;
 
   // The AI connection settings are owned by the app shell (main.cpp) and may
   // be absent in tests; without them plan_ai reports a missing key.
@@ -98,7 +101,7 @@ class HouseController : public QObject {
   Q_INVOKABLE void attach_view(QObject* view);
   Q_INVOKABLE bool render_elevation(const QString& path) const;
   Q_INVOKABLE bool render_axonometric(const QString& path) const;
-  // Saves a 1600x900 PBR + HDRI render through the optional Filament backend.
+  // Saves a Full HD 1920x1080 PBR + HDRI render through the optional Filament backend.
   // Returns false without touching the facade model when Filament is absent or
   // the render cannot be saved.
   Q_INVOKABLE bool render_filament(const QString& path);
@@ -127,7 +130,7 @@ class HouseController : public QObject {
   // Deterministic front elevation without OpenGL (used by the PNG render and
   // by tests). Returns a null image when no valid layout exists.
   QImage render_elevation_image() const;
-  // Deterministic 1600x900 orthographic axonometric render of the same boxes
+  // Deterministic 1920x1080 orthographic axonometric render of the same boxes
   // with a gradient sky, ground plane, directional light and outlines. No
   // OpenGL; a null image means there is no valid layout.
   QImage render_axonometric_image() const;
@@ -147,6 +150,8 @@ class HouseController : public QObject {
   sketchcad::FacadeLayout visible_layout() const;
   void ai_finished(quint64 generation, bool ok, const QString& error,
                    const QString& arguments_json, const QString& text);
+  void sync_camera_state();
+  bool current_filament_camera(SketchcadFilamentCamera* camera);
 
   sketchcad::FacadeParams params_;
   sketchcad::FacadeLayout layout_;

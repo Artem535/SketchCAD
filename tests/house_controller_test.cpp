@@ -66,11 +66,11 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.render_elevation(path));
     QImage image(path);
     QVERIFY(!image.isNull());
-    QCOMPARE(image.width(), 1200);
-    QCOMPARE(image.height(), 640);
+    QCOMPARE(image.width(), 1920);
+    QCOMPARE(image.height(), 1080);
     // Center of the window: the cut-through hole shows the background.
     const QColor background = QColor(QStringLiteral("#f0f2f5"));
-    QCOMPARE(image.pixelColor(600, 320), background);
+    QCOMPARE(image.pixelColor(960, 540), background);
     // A closed panel area still has the panel color.
     int panel_pixels = 0;
     const QColor panel = QColor(QStringLiteral("#d9d0bd"));
@@ -137,12 +137,12 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.save_preview(saved));
     const QImage saved_image(saved);
     QVERIFY(!saved_image.isNull());
-    QCOMPARE(saved_image.size(), QSize(1200, 640));
+    QCOMPARE(saved_image.size(), QSize(1920, 1080));
 
     QVERIFY(house.render_preview(QStringLiteral("axonometric")));
     const QImage preview(QUrl(house.preview_url()).toLocalFile());
     QVERIFY(!preview.isNull());
-    QCOMPARE(preview.size(), QSize(1600, 900));
+    QCOMPARE(preview.size(), QSize(1920, 1080));
     house.clear_preview();
     QVERIFY(house.preview_url().isEmpty());
     QVERIFY(house.preview_error().isEmpty());
@@ -159,9 +159,9 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.render_elevation(path));
     const QImage image(path);
     QVERIFY(!image.isNull());
-    QCOMPARE(image.width(), 1200);
-    QCOMPARE(image.height(), 640);
-    QCOMPARE(image.pixelColor(600, 320), QColor(QStringLiteral("#d9d0bd")));
+    QCOMPARE(image.width(), 1920);
+    QCOMPARE(image.height(), 1080);
+    QCOMPARE(image.pixelColor(960, 540), QColor(QStringLiteral("#d9d0bd")));
   }
 
   void ai_plan_applies_valid_parameters_and_keeps_last_valid_on_failure() {
@@ -202,8 +202,8 @@ class HouseControllerTest : public QObject {
     HouseController house;
     const QImage image = house.render_axonometric_image();
     QVERIFY(!image.isNull());
-    QCOMPARE(image.width(), 1600);
-    QCOMPARE(image.height(), 900);
+    QCOMPARE(image.width(), 1920);
+    QCOMPARE(image.height(), 1080);
     int warm_pixels = 0;
     for (int y = 0; y < image.height(); y += 2)
       for (int x = 0; x < image.width(); x += 2) {
@@ -272,10 +272,10 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.render_elevation(front_path));
     QImage front(front_path);
     QVERIFY(!front.isNull());
-    QCOMPARE(front.size(), QSize(1200, 640));
+    QCOMPARE(front.size(), QSize(1920, 1080));
     QVERIFY(house.set_active_wall(1));
     const QImage right = house.render_elevation_image();
-    QCOMPARE(right.size(), QSize(1200, 500));
+    QCOMPARE(right.size(), QSize(1920, 1080));
     QVERIFY(!house.render_axonometric_image().isNull());
 
     // Switching back to a wall carries the active wall openings over.

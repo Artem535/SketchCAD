@@ -90,7 +90,7 @@ class HouseFilamentTest : public QObject {
     QVERIFY2(house.render_filament(path), qPrintable(house.filament_error()));
     QVERIFY(house.filament_error().isEmpty());
     const QImage image(path);
-    QCOMPARE(image.size(), QSize(1600, 900));
+    QCOMPARE(image.size(), QSize(1920, 1080));
   }
 
   void controller_previews_filament_before_save() {
@@ -101,12 +101,12 @@ class HouseFilamentTest : public QObject {
     QVERIFY(!house.preview_url().isEmpty());
     const QImage preview(QUrl(house.preview_url()).toLocalFile());
     QVERIFY(!preview.isNull());
-    QCOMPARE(preview.size(), QSize(1600, 900));
+    QCOMPARE(preview.size(), QSize(1920, 1080));
     const QString path = output_dir() + QStringLiteral("/preview-filament.png");
     QVERIFY2(house.save_preview(path), qPrintable(house.preview_error()));
     const QImage saved(path);
     QVERIFY(!saved.isNull());
-    QCOMPARE(saved.size(), QSize(1600, 900));
+    QCOMPARE(saved.size(), QSize(1920, 1080));
     house.clear_preview();
     QVERIFY(house.preview_url().isEmpty());
   }
