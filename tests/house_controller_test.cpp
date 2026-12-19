@@ -85,7 +85,7 @@ class HouseControllerTest : public QObject {
 
     QVERIFY(house.clear_plan());
     QVERIFY(!house.plan_mode());
-    QCOMPARE(house.batten_count(), 16);
+    QCOMPARE(house.batten_count(), 19);
     QVERIFY(house.geometry_ready());
   }
 
@@ -337,11 +337,11 @@ class HouseControllerTest : public QObject {
     HouseController house;
     QVERIFY(house.valid());
     QCOMPARE(house.error(), QString());
-    QCOMPARE(house.batten_count(), 16);
+    QCOMPARE(house.batten_count(), 19);
     QCOMPARE(house.framing_count(), 0);
     QCOMPARE(house.panel_count(), 40);
     QCOMPARE(house.row_count(), 10);
-    QVERIFY(qAbs(house.step() - 397.3333333333333) < 1e-9);
+    QVERIFY(qAbs(house.step() - 331.1111111111111) < 1e-9);
     QVERIFY(house.geometry_ready());
     QCOMPARE(house.component_count(), 7);
   }
@@ -352,22 +352,28 @@ class HouseControllerTest : public QObject {
              40.0);
     QCOMPARE(house.parameters().value(QStringLiteral("batten_depth")).toDouble(),
              40.0);
+    QCOMPARE(house.parameters().value(QStringLiteral("max_batten_step")).toDouble(),
+             350.0);
     QVERIFY(house.set_batten_type(QStringLiteral("wood")));
     QCOMPARE(house.parameters().value(QStringLiteral("batten_width")).toDouble(),
              45.0);
     QCOMPARE(house.parameters().value(QStringLiteral("batten_depth")).toDouble(),
              45.0);
+    QCOMPARE(house.parameters().value(QStringLiteral("max_batten_step")).toDouble(),
+             400.0);
     QVERIFY(house.set_batten_type(QStringLiteral("nfs")));
     QCOMPARE(house.parameters().value(QStringLiteral("batten_width")).toDouble(),
              40.0);
+    QCOMPARE(house.parameters().value(QStringLiteral("max_batten_step")).toDouble(),
+             350.0);
   }
 
   void invalid_parameter_keeps_last_valid_model() {
     HouseController house;
     QVERIFY(house.set_parameter(QStringLiteral("wall_width"), 4000));
-    QCOMPARE(house.batten_count(), 11);
+    QCOMPARE(house.batten_count(), 13);
     QCOMPARE(house.panel_count(), 30);
-    QVERIFY(qAbs(house.step() - 396.0) < 1e-9);
+    QVERIFY(qAbs(house.step() - 330.0) < 1e-9);
     const int components = house.component_count();
     QVERIFY(house.geometry_ready());
 
@@ -375,7 +381,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.error(), QStringLiteral("step_too_large"));
     QVERIFY(!house.valid());
     // The last valid geometry and counters stay available.
-    QCOMPARE(house.batten_count(), 11);
+    QCOMPARE(house.batten_count(), 13);
     QCOMPARE(house.panel_count(), 30);
     QCOMPARE(house.component_count(), components);
     QVERIFY(house.geometry_ready());
@@ -393,7 +399,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.add_opening(2000, 900, 1200, 1200));
     QCOMPARE(house.openings().size(), 1);
     QCOMPARE(house.framing_count(), 4);
-    QCOMPARE(house.batten_count(), 12);
+    QCOMPARE(house.batten_count(), 14);
     QCOMPARE(house.component_count(), 8);
     QVERIFY(house.geometry_ready());
 
@@ -457,7 +463,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.set_facade_visible(true));
     QVERIFY(house.facade_visible());
     QVERIFY(!house.render_axonometric_image().isNull());
-    QCOMPARE(house.batten_count(), 16);
+    QCOMPARE(house.batten_count(), 19);
     QCOMPARE(house.panel_count(), 40);
     QCOMPARE(house.component_count(), 7);
     QVERIFY(!house.set_facade_layer_visible(QStringLiteral("unknown"), false));
@@ -695,18 +701,18 @@ class HouseControllerTest : public QObject {
     HouseController house;
     QVERIFY(house.set_shape(QStringLiteral("house")));
     QCOMPARE(house.shape(), QStringLiteral("house"));
-    QCOMPARE(house.batten_count(), 74);
+    QCOMPARE(house.batten_count(), 86);
     QCOMPARE(house.panel_count(), 200);
     QCOMPARE(house.framing_count(), 0);
     QCOMPARE(house.row_count(), 10);
-    QVERIFY(qAbs(house.step() - 398.0) < 1e-9);
+    QVERIFY(qAbs(house.step() - 346.0869565217391) < 1e-9);
     QVERIFY(house.geometry_ready());
     QCOMPARE(house.active_wall(), 0);
     QCOMPARE(house.active_wall_name(), QStringLiteral("Передняя"));
 
     QVERIFY(house.add_opening(2000, 900, 1200, 1200));
     QCOMPARE(house.framing_count(), 4);
-    QCOMPARE(house.batten_count(), 70);
+    QCOMPARE(house.batten_count(), 81);
     const int front_openings_panels = house.panel_count();
     QVERIFY(front_openings_panels > 200);
 
@@ -746,7 +752,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.shape(), QStringLiteral("wall"));
     QCOMPARE(house.openings().size(), 1);
     QCOMPARE(house.framing_count(), 4);
-    QCOMPARE(house.batten_count(), 12);
+    QCOMPARE(house.batten_count(), 14);
   }
 
   void house_plugin_contributes_workspace_and_tool() {

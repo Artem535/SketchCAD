@@ -273,18 +273,18 @@ class HouseQmlTest : public QObject {
     click("houseLayer_panel");
     QTRY_VERIFY(panel_visible());
 
-    // A plain wall: 16 battens, 10 rows, 40 panels.
-    QCOMPARE(house.batten_count(), 16);
+    // A plain wall: 19 battens, 10 rows, 40 panels.
+    QCOMPARE(house.batten_count(), 19);
     QCOMPARE(house.panel_count(), 40);
 
     auto* width = item("houseWallWidth");
     QVERIFY(width);
     width->setProperty("text", QStringLiteral("4000"));
     click("houseApply");
-    QTRY_COMPARE(house.batten_count(), 11);
+    QTRY_COMPARE(house.batten_count(), 13);
     QTRY_COMPARE(house.panel_count(), 30);
-    QTRY_VERIFY(item("houseSummary")->property("text").toString().contains("11"));
-    QTRY_VERIFY(qAbs(house.step() - 396.0) < 1e-9);
+    QTRY_VERIFY(item("houseSummary")->property("text").toString().contains("13"));
+    QTRY_VERIFY(qAbs(house.step() - 330.0) < 1e-9);
 
     // Invalid input shows the error but keeps the last valid model.
     width->setProperty("text", QStringLiteral("0"));
@@ -292,7 +292,7 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(!house.valid());
     QTRY_VERIFY(item("houseError")->property("text")
                     .toString().contains(QStringLiteral("wall_invalid")));
-    QCOMPARE(house.batten_count(), 11);
+    QCOMPARE(house.batten_count(), 13);
     width->setProperty("text", QStringLiteral("4000"));
     click("houseApply");
     QTRY_VERIFY(house.valid());
@@ -315,14 +315,14 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(item("aiError")->property("text").toString()
                     .contains(QStringLiteral("AI key is not configured")));
     QTRY_COMPARE(item("aiConversation")->property("count").toInt(), 2);
-    QCOMPARE(house.batten_count(), 11);
+    QCOMPARE(house.batten_count(), 13);
     click("openAi");
     QTRY_VERIFY(!item("aiPanel")->isVisible());
 
     // Rectangular house: four walls, per-wall openings and plan dimensions.
     click("houseShapeHouse");
     QTRY_COMPARE(house.shape(), QStringLiteral("house"));
-    QTRY_COMPARE(house.batten_count(), 74);
+    QTRY_COMPARE(house.batten_count(), 86);
     QTRY_COMPARE(house.panel_count(), 200);
     QVERIFY(item("houseFootprintWidth"));
     QVERIFY(item("houseFootprintDepth"));
@@ -340,14 +340,14 @@ class HouseQmlTest : public QObject {
     QCOMPARE(house.openings().size(), 0);
     click("houseAddOpening");
     QTRY_COMPARE(house.framing_count(), 4);
-    QTRY_COMPARE(house.batten_count(), 70);
+    QTRY_COMPARE(house.batten_count(), 81);
     QTRY_VERIFY(item("houseOpenings")->property("text").toString().contains("1"));
 
     auto* depth = item("houseFootprintDepth");
     QVERIFY(depth);
     depth->setProperty("text", QStringLiteral("6000"));
     click("houseApply");
-    QTRY_COMPARE(house.batten_count(), 60);
+    QTRY_COMPARE(house.batten_count(), 71);
     QTRY_VERIFY(house.panel_count() > 160);
     QTRY_VERIFY(item("houseSummary")->property("text").toString().contains(QStringLiteral("Дом")));
 

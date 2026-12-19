@@ -74,6 +74,13 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/ai-side-openings-full-ctest2.log`; первый прогон дал флейк
   part_workflow_qml_test, повторные зелёные), Filament house 3/3
   (`build/ai-side-openings-filament-tests.log`).
+* Десятый срез: шаг НФС по таблице 3 (ЯФАСАД). Контроллер для НФС ставит
+  `max_batten_step=350`, `presentation_layout` — шаг кронштейнов 800;
+  дерево возвращает 400. Профиль 40×40. Обновлены шаги/счётчики:
+  6000×3000 — 19 профилей, шаг 331,11; дом 6000×8000 — 86 профилей, шаг
+  346,09. Проверки: `nfs_profile_defaults_to_40_and_wood_to_45`, полный
+  CTest — 778/778 (`build/nfs-step-full-ctest.log`), Filament house 3/3
+  (`build/nfs-step-filament-tests.log`). Крепёж/лист остаются POC.
 * Седьмой срез: НФС-профиль. `FacadeParams.metal_profile` разрешает минимум
   40×40 вместо 45×45; `HouseController` по умолчанию ставит НФС 40×40,
   переключение на дерево — 45×45, обратно — 40×40 (пользовательские размеры

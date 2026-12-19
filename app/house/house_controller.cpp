@@ -480,6 +480,7 @@ HouseController::HouseController(QObject* parent)
   params_.metal_profile = true;
   params_.batten_width = 40.0;
   params_.batten_depth = 40.0;
+  params_.max_batten_step = 350.0;
   layout_ = sketchcad::layout_facade(params_);
   if (!layout_.error.empty()) {
     error_ = QString::fromStdString(layout_.error);
@@ -2013,7 +2014,7 @@ sketchcad::FacadeLayout HouseController::presentation_layout(
     wall_max_x = std::max(wall_max_x, box.x1);
   }
   constexpr double kSheet = 1.2;
-  constexpr double kBracketStep = 600.0;
+  constexpr double kBracketStep = 800.0;
   constexpr double kBracketHeight = 40.0;
   constexpr double kArmExtension = 40.0;
   auto add = [&result](sketchcad::FacadeBoxKind kind, double x0, double y0,
@@ -2085,9 +2086,11 @@ bool HouseController::set_batten_type(const QString& type) {
   if (type == QStringLiteral("nfs")) {
     params_.batten_width = 40.0;
     params_.batten_depth = 40.0;
+    params_.max_batten_step = 350.0;
   } else {
     params_.batten_width = 45.0;
     params_.batten_depth = 45.0;
+    params_.max_batten_step = 400.0;
   }
   const bool ok = apply_state(params_, shape_, house_width_, house_depth_,
                               house_openings_, active_wall_);
