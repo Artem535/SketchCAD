@@ -515,7 +515,10 @@ Rectangle {
                 anchors.fill: parent
                 darkTheme: pane.dark
                 gridStep: 100
-                Component.onCompleted: house.attach_view(cad)
+                Component.onCompleted: {
+                    house.attach_view(cad)
+                    cad.set_standard_view("isoy")
+                }
                 Component.onDestruction: house.attach_view(null)
                 MouseArea {
                     anchors.fill: parent

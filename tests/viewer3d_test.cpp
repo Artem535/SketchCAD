@@ -57,6 +57,18 @@ class Viewer3dTest : public QObject {
     QVERIFY(!view.pick_face(std::nan(""), 0));
   }
 
+  void standard_view_reports_and_resets() {
+    CadView view;
+    QVERIFY(view.set_standard_view("isoy"));
+    QCOMPARE(view.standard_view(), QStringLiteral("isoy"));
+    QVERIFY(view.set_standard_view("frontz"));
+    QCOMPARE(view.standard_view(), QStringLiteral("frontz"));
+    QVERIFY(!view.set_standard_view("sideways"));
+    QCOMPARE(view.standard_view(), QStringLiteral("frontz"));
+    view.start_orbit(10, 10);
+    QVERIFY(view.standard_view().isEmpty());
+  }
+
   void assembly_reference_pick_validates_input() {
     CadView view;
     QVERIFY(view.set_standard_view("left"));

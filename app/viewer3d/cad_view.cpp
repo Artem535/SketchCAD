@@ -115,6 +115,8 @@ bool CadView::set_standard_view(const QString& name) {
   else if (name == QStringLiteral("righty")) kind = CommandKind::kViewRightYUp;
   else if (name == QStringLiteral("isoy")) kind = CommandKind::kViewIsoYUp;
   else return false;
+  standard_view_ = name;
+  emit changed();
   command(kind);
   return true;
 }
@@ -125,8 +127,20 @@ void CadView::command(CommandKind kind, double x, double y) {
   update();
 }
 void CadView::fit_all() { command(CommandKind::kFit); }
-void CadView::start_orbit(double x, double y) { command(CommandKind::kStartOrbit, x, y); }
-void CadView::orbit(double x, double y) { command(CommandKind::kOrbit, x, y); }
+void CadView::start_orbit(double x, double y) {
+  if (!standard_view_.isEmpty()) {
+    standard_view_.clear();
+    emit changed();
+  }
+  command(CommandKind::kStartOrbit, x, y);
+}
+void CadView::orbit(double x, double y) {
+  if (!standard_view_.isEmpty()) {
+    standard_view_.clear();
+    emit changed();
+  }
+  command(CommandKind::kOrbit, x, y);
+}
 void CadView::pan(double dx, double dy) { command(CommandKind::kPan, dx, dy); }
 void CadView::zoom(double factor) {
   if (factor > 0 && factor >= .1 && factor <= 10) command(CommandKind::kZoom, factor);

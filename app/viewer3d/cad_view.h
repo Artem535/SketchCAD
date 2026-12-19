@@ -31,6 +31,7 @@ class CadView : public QQuickFramebufferObject {
   Q_PROPERTY(QString sourceTitle READ source_title NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(int renderedFrames READ rendered_frames NOTIFY frame_rendered)
+  Q_PROPERTY(QString standardView READ standard_view NOTIFY changed)
   Q_PROPERTY(bool darkTheme READ dark_theme WRITE set_dark_theme NOTIFY changed)
   Q_PROPERTY(double gridStep READ grid_step WRITE set_grid_step NOTIFY changed)
  public:
@@ -41,6 +42,9 @@ class CadView : public QQuickFramebufferObject {
   QString source_title() const { return source_title_; }
   QString error() const { return error_.isEmpty() ? render_error_ : error_; }
   int rendered_frames() const { return rendered_frames_; }
+  // Last standard camera requested via set_standard_view; empty when the
+  // user has started a free orbit/since the last reset.
+  QString standard_view() const { return standard_view_; }
   bool dark_theme() const { return dark_; }
   void set_dark_theme(bool dark);
   double grid_step() const { return grid_step_; }
@@ -120,6 +124,7 @@ class CadView : public QQuickFramebufferObject {
   QString render_error_;
   int revision_ = 0;
   int rendered_frames_ = 0;
+  QString standard_view_;
   bool dark_ = true;
   bool background_dirty_ = true;
   double grid_step_ = 2;
