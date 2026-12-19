@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
+#include "sketchcad/facade_layout.h"
 #include "sketchcad/sketch.h"
 
 namespace sketchcad {
@@ -29,9 +31,23 @@ struct PlanWall {
   double top_z = 0.0;
 };
 
+// Concept settings of the house (stage 4). They are display/design state, not
+// a construction project; the facade parameters themselves are still a POC
+// and are not stored here.
+struct HouseConceptSettings {
+  bool roof_enabled = false;
+  double roof_height = 2500.0;
+  double roof_overhang = 500.0;
+  bool slab_enabled = false;
+  double slab_thickness = 300.0;
+  bool facade_enabled = false;
+  std::array<std::vector<FacadeOpening>, 4> openings;
+};
+
 struct HouseProject {
   std::vector<HouseLevel> levels;
   std::size_t active_level = 0;
+  HouseConceptSettings settings;
 };
 
 struct HouseWalls {

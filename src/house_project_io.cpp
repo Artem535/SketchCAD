@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,9 +21,25 @@ struct WireHouseLevel {
   double wall_thickness;
   std::string plan;
 };
+struct WireHouseOpening {
+  double x;
+  double y;
+  double width;
+  double height;
+};
+struct WireHouseConcept {
+  bool roof_enabled;
+  double roof_height;
+  double roof_overhang;
+  bool slab_enabled;
+  double slab_thickness;
+  bool facade_enabled;
+  std::vector<std::vector<WireHouseOpening>> openings;
+};
 struct WireHouse {
   int active;
   std::vector<WireHouseLevel> levels;
+  std::optional<WireHouseConcept> settings;
 };
 struct WireHouseProject {
   std::string format;
@@ -51,7 +68,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 38;
+  wire.version = 39;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -66,6 +83,36 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     out.plan = std::move(*bytes);
     wire.house.levels.push_back(std::move(out));
   }
+  const HouseConceptSettings& settings = house.settings;
+  if (!std::isfinite(settings.roof_height) || settings.roof_height <= 0.0 ||
+      !std::isfinite(settings.roof_overhang) || settings.roof_overhang < 0.0 ||
+      !std::isfinite(settings.slab_thickness) ||
+      settings.slab_thickness <= 0.0)
+    return std::nullopt;
+  for (const auto& side : settings.openings) {
+    for (const FacadeOpening& opening : side) {
+      if (!std::isfinite(opening.x) || !std::isfinite(opening.y) ||
+          !std::isfinite(opening.width) || !std::isfinite(opening.height) ||
+          opening.x < 0.0 || opening.y < 0.0 || opening.width <= 0.0 ||
+          opening.height <= 0.0)
+        return std::nullopt;
+    }
+  }
+  WireHouseConcept concept_settings;
+  concept_settings.roof_enabled = house.settings.roof_enabled;
+  concept_settings.roof_height = house.settings.roof_height;
+  concept_settings.roof_overhang = house.settings.roof_overhang;
+  concept_settings.slab_enabled = house.settings.slab_enabled;
+  concept_settings.slab_thickness = house.settings.slab_thickness;
+  concept_settings.facade_enabled = house.settings.facade_enabled;
+  concept_settings.openings.resize(house.settings.openings.size());
+  for (std::size_t i = 0; i < house.settings.openings.size(); ++i) {
+    for (const FacadeOpening& opening : house.settings.openings[i]) {
+      concept_settings.openings[i].push_back(
+          WireHouseOpening{opening.x, opening.y, opening.width, opening.height});
+    }
+  }
+  wire.house.settings = std::move(concept_settings);
   auto bytes = rfl::json::write(wire);
   if (bytes.size() > kProjectMaxBytes) return std::nullopt;
   return bytes;
@@ -77,7 +124,9 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       rfl::json::read<WireHouseProject, rfl::NoExtraFields>(rfl::json::InputVarType(root));
   if (!parsed) return invalid;
   WireHouseProject wire = std::move(*parsed);
-  if (wire.format != "SketchCAD" || wire.version != 38) return invalid;
+  if (wire.format != "SketchCAD" ||
+      (wire.version != 38 && wire.version != 39))
+    return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
     return invalid;
@@ -107,6 +156,39 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     level.wall_thickness = source.wall_thickness;
     level.plan = std::move(plan.sketch);
     house.levels.push_back(std::move(level));
+  }
+  if (wire.version >= 39 && !wire.house.settings) return invalid;
+  if (wire.house.settings) {
+    const WireHouseConcept& concept_settings = *wire.house.settings;
+    if (!std::isfinite(concept_settings.roof_height) ||
+        concept_settings.roof_height <= 0.0 ||
+        !std::isfinite(concept_settings.roof_overhang) ||
+        concept_settings.roof_overhang < 0.0 ||
+        !std::isfinite(concept_settings.slab_thickness) ||
+        concept_settings.slab_thickness <= 0.0 ||
+        concept_settings.openings.size() != 4)
+      return invalid;
+    house.settings.roof_enabled = concept_settings.roof_enabled;
+    house.settings.roof_height = concept_settings.roof_height;
+    house.settings.roof_overhang = concept_settings.roof_overhang;
+    house.settings.slab_enabled = concept_settings.slab_enabled;
+    house.settings.slab_thickness = concept_settings.slab_thickness;
+    house.settings.facade_enabled = concept_settings.facade_enabled;
+    for (std::size_t i = 0; i < 4; ++i) {
+      for (const WireHouseOpening& opening : concept_settings.openings[i]) {
+        if (!std::isfinite(opening.x) || !std::isfinite(opening.y) ||
+            !std::isfinite(opening.width) || !std::isfinite(opening.height) ||
+            opening.x < 0.0 || opening.y < 0.0 || opening.width <= 0.0 ||
+            opening.height <= 0.0)
+          return invalid;
+        FacadeOpening out;
+        out.x = opening.x;
+        out.y = opening.y;
+        out.width = opening.width;
+        out.height = opening.height;
+        house.settings.openings[i].push_back(out);
+      }
+    }
   }
   ProjectData project;
   project.sketch = house.levels[house.active_level].plan;

@@ -334,17 +334,18 @@ UI latency are unverified. No autosave/crash recovery (F02) is implemented. A de
 revision may reach UINT64_MAX on the final permitted edit and then fail save/further editing; ordinary revisions
 cannot approach this boundary in practice. No legacy format migration is claimed before a previous schema exists.
 
-== House projects (version 38)
+== House projects (version 39)
 
 A project that owns a house floor-plan set uses the root shape below. The
 previous sketch and part versions remain readable; files without `house` keep
-their existing versions.
+their existing versions. House version 38 (without `settings`) remains
+readable; version 39 adds the optional concept settings below.
 
 [source,json]
 ----
 {
   "format": "SketchCAD",
-  "version": 38,
+  "version": 39,
   "revision": "0",
   "house": {
     "active": 0,
@@ -356,7 +357,19 @@ their existing versions.
         "wall_thickness": 200.0,
         "plan": "{...serialized sketch project...}"
       }
-    ]
+    ],
+    "settings": {
+      "roof_enabled": true,
+      "roof_height": 2400.0,
+      "roof_overhang": 450.0,
+      "slab_enabled": true,
+      "slab_thickness": 250.0,
+      "facade_enabled": true,
+      "openings": [
+        [{"x": 1000.0, "y": 900.0, "width": 1200.0, "height": 1200.0}],
+        [], [], []
+      ]
+    }
   }
 }
 ----
@@ -365,7 +378,12 @@ their existing versions.
   revision `"0"` and no part/extrusion/house content.
 * `house.active` selects the level; the selected plan becomes the loaded base
   sketch in `ProjectData`. The same plan is present in the level list.
+* `house.settings` stores stage-4 concept settings: roof enable/height/overhang,
+  slab enable/thickness, plan facade enable and four exterior opening lists
+  (front/right/back/left). Version 38 omits it and decodes to defaults. Facade
+  panel/batten parameters are not part of the format yet.
 * `revision` is the project revision; dimensions are millimetres.
 * Legacy sketch v1–v4 and part versions are unchanged. Invalid active
-  indices, non-finite/zero wall dimensions, malformed nested plans and extra
-  fields are rejected rather than repaired.
+  indices, non-finite/zero wall dimensions, malformed nested plans, invalid
+  concept dimensions/openings and extra fields are rejected rather than
+  repaired.

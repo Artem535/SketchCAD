@@ -238,6 +238,42 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.geometry_ready());
   }
 
+  void concept_settings_survive_house_project_roundtrip() {
+    sketchcad::Sketch rectangle;
+    const auto add_line = [&rectangle](double x0, double y0, double x1,
+                                       double y1) {
+      const auto a = rectangle.create_point(sketchcad::Position{x0, y0});
+      const auto b = rectangle.create_point(sketchcad::Position{x1, y1});
+      if (!a || !b) return false;
+      return rectangle.create_line(*a, *b).has_value();
+    };
+    QVERIFY(add_line(0, 0, 15000, 0));
+    QVERIFY(add_line(15000, 0, 15000, 9200));
+    QVERIFY(add_line(15000, 9200, 0, 9200));
+    QVERIFY(add_line(0, 9200, 0, 0));
+    HouseController house;
+    house.set_plan_provider([&rectangle] { return rectangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_roof_enabled(true));
+    QVERIFY(house.set_plan_slab_enabled(true));
+    QVERIFY(house.set_plan_facade_enabled(true));
+    QVERIFY(house.add_opening(1000, 900, 1200, 1200));
+    const auto saved = house.house_project();
+    QVERIFY(saved.has_value());
+    QVERIFY(saved->settings.roof_enabled);
+    QVERIFY(saved->settings.slab_enabled);
+    QVERIFY(saved->settings.facade_enabled);
+    QCOMPARE(saved->settings.openings[0].size(), 1u);
+    house.clear_plan();
+    QVERIFY(!house.plan_mode());
+    house.set_house_project(saved);
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_roof_enabled());
+    QVERIFY(house.plan_slab_enabled());
+    QVERIFY(house.plan_facade_enabled());
+    QCOMPARE(house.openings().size(), 1);
+  }
+
   void plan_project_roundtrip() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {

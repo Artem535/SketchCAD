@@ -64,6 +64,78 @@ TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
   EXPECT_EQ(result_walls.walls.size(), 2u);
 }
 
+TEST(HouseProjectIo, RoundTripsConceptSettings) {
+  HouseProject house;
+  HouseLevel level;
+  level.plan = plan_with_line();
+  house.levels.push_back(level);
+  house.settings.roof_enabled = true;
+  house.settings.roof_height = 2400.0;
+  house.settings.roof_overhang = 450.0;
+  house.settings.slab_enabled = true;
+  house.settings.slab_thickness = 250.0;
+  house.settings.facade_enabled = true;
+  sketchcad::FacadeOpening opening;
+  opening.x = 1000.0;
+  opening.y = 900.0;
+  opening.width = 1200.0;
+  opening.height = 1200.0;
+  house.settings.openings[0].push_back(opening);
+  ProjectData project;
+  project.sketch = level.plan;
+  project.house = house;
+  const auto encoded = sketchcad::encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  const auto decoded = sketchcad::decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& result = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(result.house.has_value());
+  const auto& settings = result.house->settings;
+  EXPECT_TRUE(settings.roof_enabled);
+  EXPECT_DOUBLE_EQ(settings.roof_height, 2400.0);
+  EXPECT_DOUBLE_EQ(settings.roof_overhang, 450.0);
+  EXPECT_TRUE(settings.slab_enabled);
+  EXPECT_DOUBLE_EQ(settings.slab_thickness, 250.0);
+  EXPECT_TRUE(settings.facade_enabled);
+  ASSERT_EQ(settings.openings[0].size(), 1u);
+  EXPECT_DOUBLE_EQ(settings.openings[0][0].width, 1200.0);
+}
+
+TEST(HouseProjectIo, ReadsLegacyVersion38WithoutConceptSettings) {
+  Sketch plan;
+  const auto a = plan.create_point(Position{0, 0});
+  const auto b = plan.create_point(Position{4000, 0});
+  ASSERT_TRUE(a && b);
+  ASSERT_TRUE(plan.create_line(*a, *b));
+  ProjectData plan_project;
+  plan_project.sketch = plan;
+  auto plan_json = sketchcad::encode_project(plan_project);
+  ASSERT_TRUE(plan_json.has_value());
+  std::string escaped;
+  for (char c : *plan_json) {
+    if (c == '\\' || c == '"') escaped.push_back('\\');
+    if (c == '\n') {
+      escaped += "\\n";
+      continue;
+    }
+    escaped.push_back(c);
+  }
+  const std::string legacy =
+      R"({"format":"SketchCAD","version":38,"revision":"0","house":{"active":0,"levels":[)"
+      R"({"name":"1","elevation":0.0,"height":3000.0,"wall_thickness":200.0,"plan":")" +
+      escaped + R"("}]}})";
+  const auto decoded = sketchcad::decode_project(legacy);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& result = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(result.house.has_value());
+  EXPECT_FALSE(result.house->settings.roof_enabled);
+  EXPECT_DOUBLE_EQ(result.house->settings.roof_height, 2500.0);
+  EXPECT_FALSE(result.house->settings.slab_enabled);
+  EXPECT_FALSE(result.house->settings.facade_enabled);
+  for (const auto& side : result.house->settings.openings)
+    EXPECT_TRUE(side.empty());
+}
+
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {
   HouseProject house;
   HouseLevel level;

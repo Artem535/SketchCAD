@@ -904,6 +904,13 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   sketchcad::HouseProject project;
   project.levels = impl_->plan_levels;
   project.active_level = static_cast<std::size_t>(impl_->active_plan_level);
+  project.settings.roof_enabled = plan_roof_enabled_;
+  project.settings.roof_height = plan_roof_height_;
+  project.settings.roof_overhang = plan_roof_overhang_;
+  project.settings.slab_enabled = plan_slab_enabled_;
+  project.settings.slab_thickness = plan_slab_thickness_;
+  project.settings.facade_enabled = plan_facade_enabled_;
+  project.settings.openings = house_openings_;
   return project;
 }
 
@@ -927,6 +934,13 @@ void HouseController::set_house_project(
   impl_->plan_levels = std::move(candidate.levels);
   impl_->active_plan_level = static_cast<int>(candidate.active_level);
   impl_->plan_mode = true;
+  plan_roof_enabled_ = candidate.settings.roof_enabled;
+  plan_roof_height_ = candidate.settings.roof_height;
+  plan_roof_overhang_ = candidate.settings.roof_overhang;
+  plan_slab_enabled_ = candidate.settings.slab_enabled;
+  plan_slab_thickness_ = candidate.settings.slab_thickness;
+  plan_facade_enabled_ = candidate.settings.facade_enabled;
+  house_openings_ = candidate.settings.openings;
   error_.clear();
   preview_error_.clear();
   rebuild_geometry();
