@@ -1744,6 +1744,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     double first_width = 0.0;
     double first_depth = 0.0;
     sketchcad::FacadeLayout first_layout;
+    bool first_rectangular = false;
+    bool any_non_rectangular = false;
     for (std::size_t i = 0; i < parsed.floors.size(); ++i) {
       const sketchcad::HouseFloorSpec& floor = parsed.floors[i];
       if (!(floor.height > 0.0) || !std::isfinite(floor.height)) {
@@ -1755,6 +1757,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       sketchcad::Sketch plan;
       double outer_width = floor.width;
       double outer_depth = floor.depth;
+      bool rectangular = true;
       if (floor.walls.empty()) {
         if (!(floor.width > thickness) || !(floor.depth > thickness) ||
             !std::isfinite(floor.width) || !std::isfinite(floor.depth)) {
@@ -1786,26 +1789,49 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
           return false;
         }
         PlanRectangle envelope;
-        if (!rectangular_envelope(probe, &envelope)) {
-          ai_error_ = QStringLiteral(
-              "ai_house_walls_require_rectangular_outline");
-          ai_status_ = QStringLiteral(
-              "AI-план должен иметь прямоугольный наружный контур");
-          emit changed();
-          return false;
+        rectangular = rectangular_envelope(probe, &envelope);
+        if (rectangular) {
+          outer_width = (envelope.x1 - envelope.x0) + thickness;
+          outer_depth = (envelope.y1 - envelope.y0) + thickness;
+        } else {
+          const sketchcad::ProfileAnalysis profile =
+              sketchcad::analyze_profiles(plan);
+          if (!profile.ready_for_extrude()) {
+            ai_error_ = QStringLiteral(
+                "ai_house_walls_require_closed_profiles");
+            ai_status_ = QStringLiteral(
+                "AI-план должен быть замкнутым");
+            emit changed();
+            return false;
+          }
+          any_non_rectangular = true;
+          double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+          for (const sketchcad::PlanWall& wall : walls.walls) {
+            x0 = std::min({x0, wall.start.x, wall.end.x});
+            x1 = std::max({x1, wall.start.x, wall.end.x});
+            y0 = std::min({y0, wall.start.y, wall.end.y});
+            y1 = std::max({y1, wall.start.y, wall.end.y});
+          }
+          outer_width = (x1 - x0) + thickness;
+          outer_depth = (y1 - y0) + thickness;
         }
-        outer_width = (envelope.x1 - envelope.x0) + thickness;
-        outer_depth = (envelope.y1 - envelope.y0) + thickness;
       }
-      sketchcad::HouseParams house;
-      house.width = outer_width;
-      house.depth = outer_depth;
-      house.wall_height = floor.height;
-      house.wall_thickness = thickness;
-      house.facade = next;
-      house.facade.openings.clear();
-      house.openings = ai_openings;
-      const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);
+      sketchcad::FacadeLayout layout;
+      if (rectangular) {
+        sketchcad::HouseParams house;
+        house.width = outer_width;
+        house.depth = outer_depth;
+        house.wall_height = floor.height;
+        house.wall_thickness = thickness;
+        house.facade = next;
+        house.facade.openings.clear();
+        house.openings = ai_openings;
+        layout = sketchcad::layout_house(house);
+      } else {
+        sketchcad::FacadeParams wall_params = next;
+        wall_params.openings.clear();
+        layout = sketchcad::layout_facade(wall_params);
+      }
       if (!layout.error.empty()) {
         ai_error_ = QString::fromStdString(layout.error);
         ai_status_ = QStringLiteral("AI предложил дом, но проверка не пройдена");
@@ -1816,6 +1842,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         first_layout = layout;
         first_width = outer_width;
         first_depth = outer_depth;
+        first_rectangular = rectangular;
       }
       if (plan.snapshot().entities.empty()) {
         ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
@@ -1830,6 +1857,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       level.plan = plan;
       levels.push_back(std::move(level));
       elevation += floor.height;
+    }
+    if (any_non_rectangular) {
+      for (auto& side : ai_openings) side.clear();
     }
     const sketchcad::HouseWalls walls = sketchcad::build_house_walls(levels);
     if (!walls.ok()) {
@@ -1858,8 +1888,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     active_wall_ = 0;
     layout_ = first_layout;
     const int floors = static_cast<int>(levels.size());
-    plan_roof_enabled_ = single_floor;
-    plan_slab_enabled_ = single_floor;
+    plan_roof_enabled_ = single_floor && first_rectangular;
+    plan_slab_enabled_ = single_floor && first_rectangular;
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;

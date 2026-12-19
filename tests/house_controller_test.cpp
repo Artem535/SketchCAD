@@ -573,6 +573,27 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.ai_error().isEmpty());
   }
 
+  void ai_house_with_l_shaped_walls_builds_plan() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("floors":[{"width":6000,"depth":6000,"height":3000,"walls":[)"
+        R"({"x0":0,"y0":0,"x1":6000,"y1":0},)"
+        R"({"x0":6000,"y0":0,"x1":6000,"y1":3000},)"
+        R"({"x0":6000,"y0":3000,"x1":3000,"y1":3000},)"
+        R"({"x0":3000,"y0":3000,"x1":3000,"y1":6000},)"
+        R"({"x0":3000,"y0":6000,"x1":0,"y1":6000},)"
+        R"({"x0":0,"y0":6000,"x1":0,"y1":0}]}]})",
+        QStringLiteral("L-shaped plan")));
+    QVERIFY(house.plan_mode());
+    QCOMPARE(house.plan_wall_count(), 6);
+    QVERIFY(house.plan_facade_enabled());
+    QVERIFY(!house.plan_roof_enabled());
+    QVERIFY(!house.plan_slab_enabled());
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.geometry_ready());
+  }
+
   void ai_house_with_wall_segments_builds_plan() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(
@@ -600,7 +621,7 @@ class HouseControllerTest : public QObject {
         R"("openings":[]})"));
     QCOMPARE(house.plan_level_count(), 1);
     QVERIFY(house.ai_error().contains(
-        QStringLiteral("ai_house_walls_require_rectangular_outline")));
+        QStringLiteral("ai_house_walls_require_closed_profiles")));
   }
 
   void ai_single_storey_house_gets_roof_slab_and_front_openings() {

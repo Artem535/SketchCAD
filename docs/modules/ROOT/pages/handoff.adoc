@@ -90,13 +90,24 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Одиннадцатый срез: ИИ-план может быть непрямоугольным замкнутым
+  ортогональным контуром (L-образным). Проверка `analyze_profiles` требует
+  замкнутой сети; прямоугольный путь по-прежнему допускает перегородки,
+  непрямоугольный — только замкнутые стены без разрывов. Для непрямоугольного
+  плана крыша/плита выключены, наружные проёмы не применяются, фасад на плане
+  строится по наружным стенам. Проверка
+  `house_controller_test::ai_house_with_l_shaped_walls_builds_plan` (6 стен,
+  фасад есть, крыша/плита выключены); полный CTest — 778/778
+  (`build/ai-nonrect-full-ctest.log`), Filament house 3/3
+  (`build/ai-nonrect-filament-tests.log`).
 * Шестой срез: ИИ может строить план из отрезков. У элемента `floors`
   необязательный `walls` (`{x0,y0,x1,y1}`); наружные стены должны быть
   непрерывным прямоугольным контуром, перегородки и дверные разрывы
   допускаются. `plan_from_wall_specs` строит Sketch, `rectangular_envelope`
   проверяет контур, наружные габариты вычисляются по нему. Ошибки:
-  `ai_house_walls_invalid` и `ai_house_walls_require_rectangular_outline`,
-  состояние не меняется. Одноэтажный план с walls получает крышу/плиту/проёмы
+  `ai_house_walls_invalid` и `ai_house_walls_require_closed_profiles`,
+  состояние не меняется. Одноэтажный прямоугольный план с walls получает
+  крышу/плиту/проёмы
   передней стены; многоэтажный — без них. Проверки: `HousePlan` (walls в
   схеме/парсере), `house_controller_test::ai_house_with_wall_segments_builds_plan`,
   полный CTest 776/776 (`build/ai-walls-full-ctest.log`), Filament house 3/3
