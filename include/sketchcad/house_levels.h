@@ -29,6 +29,11 @@ struct PlanWall {
   double top_z = 0.0;
 };
 
+struct HouseProject {
+  std::vector<HouseLevel> levels;
+  std::size_t active_level = 0;
+};
+
 struct HouseWalls {
   std::vector<PlanWall> walls;
   std::string error;

@@ -13,6 +13,7 @@
 
 #include "json_strict.h"
 #include "part_project_io.h"
+#include "house_project_io.h"
 #include "sketchcad/part_feature.h"
 #include "sketchcad/sketch_profile.h"
 #include "sketchcad/solver.h"
@@ -282,6 +283,10 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
         return ProjectError::kUnsupportedVersion;
       return decode_part_project(root);
     }
+    if (yyjson_obj_get(root, "house") != nullptr) {
+      if (format_version != 38) return ProjectError::kUnsupportedVersion;
+      return decode_house_project(root);
+    }
     if (format_version < 1 || format_version > 4)
       return ProjectError::kUnsupportedVersion;
     const bool root_shape = format_version == 3
@@ -427,6 +432,7 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
 
 std::optional<std::string> encode_project(const ProjectData& project) {
   try {
+    if (project.house) return encode_house_project(project);
     if (project.part) return encode_part_project(project);
     // Undo can restore a pre-promotion sketch while retaining consumed feature
     // IDs. Persist that watermark without changing the in-memory history.

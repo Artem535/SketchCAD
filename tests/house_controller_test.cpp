@@ -83,6 +83,34 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.geometry_ready());
   }
 
+  void plan_project_roundtrip() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 3000, 0);
+    add_line(3000, 0, 3000, 2000);
+
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    const auto saved = house.house_project();
+    QVERIFY(saved.has_value());
+    QCOMPARE(saved->levels.size(), 1u);
+    QCOMPARE(saved->active_level, 0u);
+    house.clear_plan();
+    QVERIFY(!house.plan_mode());
+    house.set_house_project(saved);
+    QVERIFY(house.plan_mode());
+    QCOMPARE(house.plan_level_count(), 1);
+    QCOMPARE(house.plan_wall_count(), 2);
+    house.set_house_project(std::nullopt);
+    QVERIFY(!house.plan_mode());
+  }
+
   void default_wall_builds_and_matches_layout() {
     HouseController house;
     QVERIFY(house.valid());

@@ -333,3 +333,39 @@ Limitations: Android storage providers/device input, Windows runtime, power-loss
 UI latency are unverified. No autosave/crash recovery (F02) is implemented. A deliberately near-exhausted
 revision may reach UINT64_MAX on the final permitted edit and then fail save/further editing; ordinary revisions
 cannot approach this boundary in practice. No legacy format migration is claimed before a previous schema exists.
+
+== House projects (version 38)
+
+A project that owns a house floor-plan set uses the root shape below. The
+previous sketch and part versions remain readable; files without `house` keep
+their existing versions.
+
+[source,json]
+----
+{
+  "format": "SketchCAD",
+  "version": 38,
+  "revision": "0",
+  "house": {
+    "active": 0,
+    "levels": [
+      {
+        "name": "1",
+        "elevation": 0.0,
+        "height": 3000.0,
+        "wall_thickness": 200.0,
+        "plan": "{...serialized sketch project...}"
+      }
+    ]
+  }
+}
+----
+
+* `house.levels` is non-empty; each plan is a nested sketch project with
+  revision `"0"` and no part/extrusion/house content.
+* `house.active` selects the level; the selected plan becomes the loaded base
+  sketch in `ProjectData`. The same plan is present in the level list.
+* `revision` is the project revision; dimensions are millimetres.
+* Legacy sketch v1–v4 and part versions are unchanged. Invalid active
+  indices, non-finite/zero wall dimensions, malformed nested plans and extra
+  fields are rejected rather than repaired.

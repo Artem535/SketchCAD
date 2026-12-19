@@ -116,6 +116,9 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_active_plan_level(int index);
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
+  // Project persistence hooks (house-plan.adoc).
+  std::optional<sketchcad::HouseProject> house_project();
+  void set_house_project(const std::optional<sketchcad::HouseProject>& project);
 
   // Applies all values atomically: on a rule violation the error key is shown
   // and the last valid parameters, layout and geometry stay untouched.

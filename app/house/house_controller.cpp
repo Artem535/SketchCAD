@@ -512,6 +512,55 @@ void HouseController::refresh_plan() {
   emit changed();
 }
 
+std::optional<sketchcad::HouseProject> HouseController::house_project() {
+  if (!impl_->plan_mode || impl_->plan_levels.empty()) return std::nullopt;
+  if (plan_provider_ && impl_->active_plan_level >= 0 &&
+      impl_->active_plan_level < static_cast<int>(impl_->plan_levels.size())) {
+    sketchcad::HouseLevel& active = impl_->plan_levels[
+        static_cast<std::size_t>(impl_->active_plan_level)];
+    sketchcad::Sketch current = plan_provider_();
+    const sketchcad::HouseWalls walls = sketchcad::build_level_walls(
+        sketchcad::HouseLevel{active.name, active.elevation, active.height,
+                              active.wall_thickness, current});
+    if (!walls.ok()) {
+      error_ = QString::fromStdString(walls.error);
+      return std::nullopt;
+    }
+    active.plan = std::move(current);
+  }
+  sketchcad::HouseProject project;
+  project.levels = impl_->plan_levels;
+  project.active_level = static_cast<std::size_t>(impl_->active_plan_level);
+  return project;
+}
+
+void HouseController::set_house_project(
+    const std::optional<sketchcad::HouseProject>& project) {
+  if (!project || project->levels.empty() || project->active_level >= project->levels.size()) {
+    if (impl_->plan_mode) clear_plan();
+    return;
+  }
+  sketchcad::HouseProject candidate = *project;
+  if (plan_provider_ && candidate.active_level < candidate.levels.size()) {
+    candidate.levels[candidate.active_level].plan = plan_provider_();
+  }
+  const sketchcad::HouseWalls walls =
+      sketchcad::build_house_walls(candidate.levels);
+  if (!walls.ok()) {
+    error_ = QString::fromStdString(walls.error);
+    emit changed();
+    return;
+  }
+  impl_->plan_levels = std::move(candidate.levels);
+  impl_->active_plan_level = static_cast<int>(candidate.active_level);
+  impl_->plan_mode = true;
+  error_.clear();
+  preview_error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+}
+
 QString HouseController::active_wall_name() const {
   switch (active_wall_) {
     case 0:

@@ -81,6 +81,11 @@ int main(int argc, char** argv) {
   house.set_plan_loader([&controller](const sketchcad::Sketch& plan) {
     return controller.load_plan_sketch(plan);
   });
+  project.set_house_export([&house] { return house.house_project(); });
+  project.set_house_import(
+      [&house](const std::optional<sketchcad::HouseProject>& saved) {
+        house.set_house_project(saved);
+      });
   QObject::connect(&controller, &SketchController::changed, &house,
                    [&house] { house.refresh_plan(); });
   register_house_plugin(*PluginRegistry::instance());

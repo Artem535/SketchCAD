@@ -2,8 +2,12 @@
 #include <QObject>
 #include <QUrl>
 
+#include <functional>
+#include <optional>
+
 #include "project_file.h"
 #include "sketchcad/document.h"
+#include "sketchcad/house_levels.h"
 class SketchController;
 class RecoveryCoordinator;
 class ProjectSession : public QObject {
@@ -22,6 +26,14 @@ class ProjectSession : public QObject {
   bool busy() const;
   // Null keeps the F01 behaviour without recovery checkpoints.
   void set_recovery(RecoveryCoordinator*);
+  // The House plugin supplies the floor-plan data for save/recovery and
+  // receives it after open, new-project and recovery installs.
+  using HouseExport = std::function<std::optional<sketchcad::HouseProject>()>;
+  using HouseImport =
+      std::function<void(const std::optional<sketchcad::HouseProject>&)>;
+  void set_house_export(HouseExport export_house);
+  void set_house_import(HouseImport import_house);
+  std::optional<sketchcad::HouseProject> current_house_project() const;
   Q_INVOKABLE void request_restore(const QString& session_id);
   Q_INVOKABLE void request_new();
   Q_INVOKABLE void request_open();
@@ -61,6 +73,9 @@ class ProjectSession : public QObject {
   bool recovered_ = false;  // Restored from a checkpoint, not yet saved.
   QUrl recovered_from_;
   QString restore_id_;
+  HouseExport house_export_;
+  HouseImport house_import_;
+  std::optional<sketchcad::HouseProject> house_;
   Action pending_ = Action::kNone;
   Phase phase_ = Phase::kIdle;
 };
