@@ -277,19 +277,23 @@ int main(int argc, char** argv) {
         house.set_plan_roof_height(2500);
         house.set_plan_roof_overhang(500);
         const bool roofed = house.set_plan_roof_enabled(true);
-        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, roofed, view] {
+        const bool slabbed = house.set_plan_slab_enabled(true);
+        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, roofed, slabbed, view] {
           const bool saved =
               main_window->grabWindow().save(shot + QStringLiteral(".png"));
-          const bool ok = replaced && entered && used && roofed && view &&
-                          house.plan_roof_enabled() && house.plan_wall_count() == 4 &&
-                          house.component_count() == 2 &&
+          const bool ok = replaced && entered && used && roofed && slabbed && view &&
+                          house.plan_roof_enabled() && house.plan_slab_enabled() &&
+                          house.plan_wall_count() == 4 &&
+                          house.component_count() == 3 &&
                           house.geometry_ready() && saved;
           std::fprintf(stderr,
-                       "house roof smoke: replaced=%d entered=%d used=%d roofed=%d "
-                       "view=%d roof=%d walls=%d components=%d geometry=%d saved=%d\n",
-                       replaced, entered, used, roofed, view != nullptr,
-                       house.plan_roof_enabled(), house.plan_wall_count(),
-                       house.component_count(), house.geometry_ready(), saved);
+                       "house concept smoke: replaced=%d entered=%d used=%d roofed=%d "
+                       "slabbed=%d view=%d roof=%d slab=%d walls=%d components=%d "
+                       "geometry=%d saved=%d\n",
+                       replaced, entered, used, roofed, slabbed, view != nullptr,
+                       house.plan_roof_enabled(), house.plan_slab_enabled(),
+                       house.plan_wall_count(), house.component_count(),
+                       house.geometry_ready(), saved);
           app.exit(ok ? 0 : 15);
         });
       });

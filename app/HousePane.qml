@@ -298,6 +298,15 @@ Rectangle {
                         Layout.leftMargin: 12
                         onToggled: house.set_plan_roof_enabled(checked)
                     }
+                    CheckBox {
+                        objectName: "housePlanSlab"
+                        visible: house.plan_mode
+                        text: qsTr("Перекрытие")
+                        checked: house.plan_slab_enabled
+                        font.pixelSize: 12
+                        Layout.leftMargin: 12
+                        onToggled: house.set_plan_slab_enabled(checked)
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.leftMargin: 12

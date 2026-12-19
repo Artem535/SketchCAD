@@ -35,10 +35,18 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   `build/house-roof.png`, `build/house-roof-smoke.log`. Полный CTest —
   773/773 (`build/house-concept-roof-full-ctest.log`), Filament house 3/3
   (`build/house-concept-roof-filament-tests.log`).
-* Вне среза: перекрытия, проёмы/окна/двери/помещения, крыша для нескольких
-  этажей и непрямоугольных контуров, кровельные материалы/водосток,
-  Filament/3D-PNG, стройпроект. Концепт S86 использует 15×9,2 м; файл
-  задачи — xref:house-concept.adoc[].
+* Второй срез: `plan_slab_enabled` (по умолчанию выключен),
+  `plan_slab_thickness` = 300, чекбокс «Перекрытие». Плита kSlab лежит под
+  стенами по наружным граням (верх на отметке этажа, низ на толщину ниже),
+  то же условие одного прямоугольного этажа; ошибка
+  `plan_slab_requires_rectangular_plan`; не в слоях фасада; `viewer_bounds`
+  учитывает низ. X11-смоук обновлён (крыша+плита, `build/house-concept.png`).
+  Полный CTest — 773/773 (`build/house-concept-slab-full-ctest.log`),
+  Filament house 3/3 (`build/house-concept-slab-filament-tests.log`).
+* Вне среза: проёмы/окна/двери/помещения, крыша для нескольких этажей и
+  непрямоугольных контуров, кровельные материалы/водосток, Filament/3D-PNG,
+  стройпроект. Концепт S86 использует 15×9,2 м; файл задачи —
+  xref:house-concept.adoc[].
 
 == Срез 20 декабря 2026: этап 3 — ИИ строит прямоугольный дом (#237)
 

@@ -813,6 +813,29 @@ bool HouseController::set_plan_roof_overhang(double overhang) {
   return true;
 }
 
+bool HouseController::set_plan_slab_enabled(bool enabled) {
+  if (plan_slab_enabled_ == enabled) return true;
+  plan_slab_enabled_ = enabled;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_plan_slab_thickness(double thickness) {
+  if (!(thickness > 0.0) || !std::isfinite(thickness)) return false;
+  if (plan_slab_thickness_ == thickness) return true;
+  plan_slab_thickness_ = thickness;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_facade_enabled(bool enabled) {
   if (plan_facade_enabled_ == enabled) return true;
   plan_facade_enabled_ = enabled;
@@ -1223,6 +1246,33 @@ void HouseController::build_plan_geometry() {
       impl_->component_kinds.push_back(kind);
       builder.Add(overall, facade_component);
     }
+    impl_->overall = overall;
+  }
+  if (plan_slab_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      error_ = QStringLiteral("plan_slab_requires_rectangular_plan");
+      return;
+    }
+    PlanRectangle envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &envelope)) {
+      error_ = QStringLiteral("plan_slab_requires_rectangular_plan");
+      return;
+    }
+    TopoDS_Compound slab;
+    builder.MakeCompound(slab);
+    const double half = level.wall_thickness / 2.0;
+    BRepPrimAPI_MakeBox primitive(
+        gp_Pnt(envelope.x0 - half, envelope.y0 - half,
+               level.elevation - plan_slab_thickness_),
+        (envelope.x1 - envelope.x0) + level.wall_thickness,
+        (envelope.y1 - envelope.y0) + level.wall_thickness,
+        plan_slab_thickness_);
+    builder.Add(slab, primitive.Shape());
+    impl_->components.push_back(
+        CadColoredShape{slab, material_color(sketchcad::FacadeBoxKind::kSlab)});
+    impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kSlab);
+    builder.Add(overall, slab);
     impl_->overall = overall;
   }
   if (plan_roof_enabled_) {
@@ -1941,17 +1991,23 @@ QVariantMap HouseController::viewer_bounds() const {
     bounds.insert(QStringLiteral("max_x"), max_x);
     bounds.insert(QStringLiteral("min_y"), min_y);
     bounds.insert(QStringLiteral("max_y"), max_y);
-    if (plan_roof_enabled_ && impl_->plan_levels.size() == 1) {
+    if ((plan_roof_enabled_ || plan_slab_enabled_) &&
+        impl_->plan_levels.size() == 1) {
       const sketchcad::HouseLevel& level = impl_->plan_levels.front();
       PlanRectangle envelope;
       if (rectangular_envelope(level, &envelope)) {
-        const double half = level.wall_thickness / 2.0 + plan_roof_overhang_;
-        min_x = std::min(min_x, envelope.x0 - half);
-        max_x = std::max(max_x, envelope.x1 + half);
-        min_y = std::min(min_y, envelope.y0 - half);
-        max_y = std::max(max_y, envelope.y1 + half);
-        max_z = std::max(max_z,
-                         level.elevation + level.height + plan_roof_height_);
+        const double wall_half = level.wall_thickness / 2.0;
+        if (plan_slab_enabled_)
+          min_z = std::min(min_z, level.elevation - plan_slab_thickness_);
+        if (plan_roof_enabled_) {
+          const double half = wall_half + plan_roof_overhang_;
+          min_x = std::min(min_x, envelope.x0 - half);
+          max_x = std::max(max_x, envelope.x1 + half);
+          min_y = std::min(min_y, envelope.y0 - half);
+          max_y = std::max(max_y, envelope.y1 + half);
+          max_z = std::max(max_z,
+                           level.elevation + level.height + plan_roof_height_);
+        }
       }
     }
     bounds.insert(QStringLiteral("min_z"), min_z);
