@@ -1,8 +1,11 @@
 #include "house/house_controller.h"
 
 #include <QColor>
+#include <QLinearGradient>
 #include <QPainter>
+#include <QPen>
 #include <QPointer>
+#include <QPolygonF>
 #include <QUrl>
 #include <QVariant>
 
@@ -80,6 +83,64 @@ bool assign_parameter(sketchcad::FacadeParams& params, const QString& name,
   else if (name == QStringLiteral("framing_width")) params.framing_width = value;
   else return false;
   return true;
+}
+
+struct RenderVec {
+  double x = 0;
+  double y = 0;
+  double z = 0;
+};
+
+double dot(const RenderVec& a, const RenderVec& b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+RenderVec cross(const RenderVec& a, const RenderVec& b) {
+  return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z,
+          a.x * b.y - a.y * b.x};
+}
+
+RenderVec normalized(const RenderVec& v) {
+  const double length = std::sqrt(dot(v, v));
+  if (length <= 1e-12) return v;
+  return {v.x / length, v.y / length, v.z / length};
+}
+
+QColor shaded(const QColor& color, double factor) {
+  return QColor::fromRgbF(
+      std::clamp(color.redF() * factor, 0.0, 1.0),
+      std::clamp(color.greenF() * factor, 0.0, 1.0),
+      std::clamp(color.blueF() * factor, 0.0, 1.0));
+}
+
+struct RenderFace {
+  std::vector<RenderVec> points;
+  RenderVec normal;
+  double depth = 0;
+  int layer = 0;
+  QColor color;
+};
+
+// The facade is layered: wall, battens/framing, panels, corners/J-profile,
+// drip cap. Ordinary painter depth sorting by face centre fails for a large
+// wall face spanning the whole facade, so the material layer is the primary
+// order and depth only refines inside one layer.
+int render_layer(sketchcad::FacadeBoxKind kind) {
+  switch (kind) {
+    case sketchcad::FacadeBoxKind::kWall:
+      return 0;
+    case sketchcad::FacadeBoxKind::kBatten:
+    case sketchcad::FacadeBoxKind::kFraming:
+      return 1;
+    case sketchcad::FacadeBoxKind::kPanel:
+      return 2;
+    case sketchcad::FacadeBoxKind::kCorner:
+    case sketchcad::FacadeBoxKind::kJProfile:
+      return 3;
+    case sketchcad::FacadeBoxKind::kDripCap:
+      return 4;
+  }
+  return 0;
 }
 
 }  // namespace
@@ -367,6 +428,148 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
   emit ai_applied();
   emit changed();
   return true;
+}
+
+QImage HouseController::render_axonometric_image() const {
+  if (layout_.boxes.empty() || params_.wall_width <= 0) return {};
+  const int width = 1600;
+  const int height = 900;
+  const int margin = 70;
+  const double azimuth = 35.0 * 3.14159265358979323846 / 180.0;
+  const double elevation = 20.0 * 3.14159265358979323846 / 180.0;
+  const RenderVec view = normalized(
+      {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
+       std::cos(azimuth) * std::cos(elevation)});
+  const RenderVec right = normalized(cross({0, 1, 0}, view));
+  const RenderVec up = normalized(cross(view, right));
+  const double panel_front = params_.vent_gap + params_.panel_thickness;
+  const std::array<RenderVec, 4> ground{
+      RenderVec{-1000, 0, -params_.wall_thickness - 600},
+      RenderVec{params_.wall_width + 1000, 0, -params_.wall_thickness - 600},
+      RenderVec{params_.wall_width + 1000, 0,
+                panel_front + params_.drip_cap_depth + 1000},
+      RenderVec{-1000, 0, panel_front + params_.drip_cap_depth + 1000},
+  };
+
+  // Fit all box corners and the ground into the image.
+  double min_x = 0, max_x = 0, min_y = 0, max_y = 0;
+  bool first = true;
+  auto include = [&](const RenderVec& point) {
+    const double x = dot(point, right);
+    const double y = dot(point, up);
+    if (first) {
+      min_x = max_x = x;
+      min_y = max_y = y;
+      first = false;
+      return;
+    }
+    min_x = std::min(min_x, x);
+    max_x = std::max(max_x, x);
+    min_y = std::min(min_y, y);
+    max_y = std::max(max_y, y);
+  };
+  for (const RenderVec& point : ground) include(point);
+  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+    for (double x : {box.x0, box.x1})
+      for (double y : {box.y0, box.y1})
+        for (double z : {box.z0, box.z1}) include({x, y, z});
+  }
+  const double span_x = max_x - min_x;
+  const double span_y = max_y - min_y;
+  if (span_x <= 1e-9 || span_y <= 1e-9) return {};
+  const double scale = std::min((width - 2 * margin) / span_x,
+                                (height - 2 * margin) / span_y);
+  auto project = [&](const RenderVec& point) {
+    const double x = dot(point, right);
+    const double y = dot(point, up);
+    return QPointF(margin + (x - min_x) * scale,
+                   height - margin - (y - min_y) * scale);
+  };
+
+  QImage image(width, height, QImage::Format_RGB32);
+  QPainter painter(&image);
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  QLinearGradient gradient(0, 0, 0, height);
+  gradient.setColorAt(0.0, QColor(QStringLiteral("#d6e5f5")));
+  gradient.setColorAt(0.65, QColor(QStringLiteral("#eef4fa")));
+  gradient.setColorAt(1.0, QColor(QStringLiteral("#f8fafc")));
+  painter.fillRect(image.rect(), gradient);
+
+  QPolygonF ground_polygon;
+  for (const RenderVec& point : ground) ground_polygon << project(point);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor(QStringLiteral("#c8d1db")));
+  painter.drawPolygon(ground_polygon);
+
+  std::vector<RenderFace> faces;
+  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+    const double x0 = box.x0, x1 = box.x1;
+    const double y0 = box.y0, y1 = box.y1;
+    const double z0 = box.z0, z1 = box.z1;
+    const QColor color = material_color(box.kind);
+    auto add_face = [&](std::array<RenderVec, 4> points,
+                        const RenderVec& normal) {
+      if (dot(normal, view) <= 1e-9) return;
+      RenderFace face;
+      face.points.assign(points.begin(), points.end());
+      face.normal = normal;
+      face.color = color;
+      face.layer = render_layer(box.kind);
+      RenderVec center;
+      for (const RenderVec& point : points) {
+        center.x += point.x / 4.0;
+        center.y += point.y / 4.0;
+        center.z += point.z / 4.0;
+      }
+      face.depth = dot(center, view);
+      faces.push_back(std::move(face));
+    };
+    // Front (+Z), back (-Z), right (+X), left (-X), top (+Y), bottom (-Y).
+    add_face({RenderVec{x0, y0, z1}, RenderVec{x1, y0, z1},
+              RenderVec{x1, y1, z1}, RenderVec{x0, y1, z1}},
+             {0, 0, 1});
+    add_face({RenderVec{x1, y0, z0}, RenderVec{x0, y0, z0},
+              RenderVec{x0, y1, z0}, RenderVec{x1, y1, z0}},
+             {0, 0, -1});
+    add_face({RenderVec{x1, y0, z0}, RenderVec{x1, y0, z1},
+              RenderVec{x1, y1, z1}, RenderVec{x1, y1, z0}},
+             {1, 0, 0});
+    add_face({RenderVec{x0, y0, z1}, RenderVec{x0, y0, z0},
+              RenderVec{x0, y1, z0}, RenderVec{x0, y1, z1}},
+             {-1, 0, 0});
+    add_face({RenderVec{x0, y1, z0}, RenderVec{x1, y1, z0},
+              RenderVec{x1, y1, z1}, RenderVec{x0, y1, z1}},
+             {0, 1, 0});
+    add_face({RenderVec{x0, y0, z1}, RenderVec{x1, y0, z1},
+              RenderVec{x1, y0, z0}, RenderVec{x0, y0, z0}},
+             {0, -1, 0});
+  }
+  std::sort(faces.begin(), faces.end(),
+            [](const RenderFace& a, const RenderFace& b) {
+              if (a.layer != b.layer) return a.layer < b.layer;
+              return a.depth < b.depth;
+            });
+  const RenderVec light = normalized({0.35, 1.0, 0.75});
+  for (const RenderFace& face : faces) {
+    const double lit = std::max(0.0, dot(face.normal, light));
+    const double factor = 0.60 + 0.40 * lit;
+    QPolygonF polygon;
+    for (const RenderVec& point : face.points) polygon << project(point);
+    painter.setBrush(shaded(face.color, factor));
+    painter.setPen(QPen(shaded(face.color, factor * 0.78), 1.0));
+    painter.drawPolygon(polygon);
+  }
+  painter.end();
+  return image;
+}
+
+bool HouseController::render_axonometric(const QString& path) const {
+  QString file = path;
+  const QUrl url(path);
+  if (url.isLocalFile()) file = url.toLocalFile();
+  const QImage image = render_axonometric_image();
+  if (image.isNull()) return false;
+  return image.save(file, "PNG");
 }
 
 QImage HouseController::render_elevation_image() const {

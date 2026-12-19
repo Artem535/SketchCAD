@@ -78,6 +78,7 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseWallWidth"));
     QVERIFY(item("houseApply"));
     QVERIFY(item("houseRender"));
+    QVERIFY(item("houseRender3D"));
     QVERIFY(house.geometry_ready());
     QVERIFY(item("houseAiPhoto"));
     QVERIFY(item("houseAiGoal"));

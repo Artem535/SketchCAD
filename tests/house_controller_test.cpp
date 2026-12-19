@@ -134,6 +134,36 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.ai_status(), QStringLiteral("Ключ не настроен"));
   }
 
+  void axonometric_render_is_a_shaded_3d_png() {
+    HouseController house;
+    const QImage image = house.render_axonometric_image();
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.width(), 1600);
+    QCOMPARE(image.height(), 900);
+    int warm_pixels = 0;
+    for (int y = 0; y < image.height(); y += 2)
+      for (int x = 0; x < image.width(); x += 2) {
+        const QColor color = image.pixelColor(x, y);
+        if (color.red() > color.blue() + 8) ++warm_pixels;
+      }
+    QVERIFY2(warm_pixels > 50000, qPrintable(QString::number(warm_pixels)));
+    const QImage flat = house.render_elevation_image();
+    QVERIFY(image != flat);
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("facade3d.png"));
+    QVERIFY(house.render_axonometric(path));
+    QImage saved(path);
+    QVERIFY(!saved.isNull());
+    QCOMPARE(saved.size(), image.size());
+
+    QVERIFY(house.add_opening(2000, 900, 1200, 1200));
+    const QImage opened = house.render_axonometric_image();
+    QVERIFY(!opened.isNull());
+    QVERIFY(opened != image);
+  }
+
   void house_plugin_contributes_workspace_and_tool() {
     PluginRegistry registry;
     register_house_plugin(registry);

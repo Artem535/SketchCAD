@@ -89,6 +89,15 @@ Rectangle {
         onAccepted: house.render_elevation(selectedFile.toString())
     }
     FileDialog {
+        id: render3DDialog
+        objectName: "houseRender3DDialog"
+        title: qsTr("Рендер 3D фасада PNG")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: [qsTr("PNG (*.png)")]
+        onAccepted: house.render_axonometric(selectedFile.toString())
+    }
+    FileDialog {
         id: aiImageDialog
         objectName: "houseAiImageDialog"
         title: qsTr("Фото фасада")
@@ -186,6 +195,14 @@ Rectangle {
                             Layout.fillWidth: true
                             onClicked: renderDialog.open()
                         }
+                    }
+                    Button {
+                        objectName: "houseRender3D"
+                        text: qsTr("Рендер 3D PNG…")
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        onClicked: render3DDialog.open()
                     }
                     RowLayout {
                         Layout.fillWidth: true

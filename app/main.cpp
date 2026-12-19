@@ -134,18 +134,20 @@ int main(int argc, char** argv) {
         auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
         const bool geometry = house.geometry_ready() && house.batten_count() > 0;
         const bool rendered = house.render_elevation(shot);
+        const bool rendered3d =
+            house.render_axonometric(shot + QStringLiteral(".3d.png"));
         const auto frame = main_window->grabWindow();
         const bool saved = !frame.isNull() &&
                            frame.save(shot + QStringLiteral(".window.png"));
         const bool frames = view && view->rendered_frames() >= 1 &&
                             view->error().isEmpty();
-        const bool ok = entered && pane && view && geometry && rendered && saved &&
-                        frames;
+        const bool ok = entered && pane && view && geometry && rendered &&
+                        rendered3d && saved && frames;
         std::fprintf(stderr,
                      "house smoke: enter=%d pane=%d view=%d geometry=%d render=%d "
-                     "frames=%d saved=%d\n",
+                     "render3d=%d frames=%d saved=%d\n",
                      entered, pane != nullptr, view != nullptr, geometry, rendered,
-                     frames, saved);
+                     rendered3d, frames, saved);
         app.exit(ok ? 0 : 15);
       });
     });

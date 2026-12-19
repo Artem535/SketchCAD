@@ -69,6 +69,7 @@ class HouseController : public QObject {
   Q_INVOKABLE void clear_openings();
   Q_INVOKABLE void attach_view(QObject* view);
   Q_INVOKABLE bool render_elevation(const QString& path) const;
+  Q_INVOKABLE bool render_axonometric(const QString& path) const;
   // Sends a photo/text plan request to the configured OpenAI-compatible
   // provider on a worker thread. The result is validated by layout_facade
   // before it replaces the current facade.
@@ -82,6 +83,10 @@ class HouseController : public QObject {
   // Deterministic front elevation without OpenGL (used by the PNG render and
   // by tests). Returns a null image when no valid layout exists.
   QImage render_elevation_image() const;
+  // Deterministic 1600x900 orthographic axonometric render of the same boxes
+  // with a gradient sky, ground plane, directional light and outlines. No
+  // OpenGL; a null image means there is no valid layout.
+  QImage render_axonometric_image() const;
 
  signals:
   void changed();
