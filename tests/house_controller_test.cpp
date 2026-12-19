@@ -22,7 +22,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.row_count(), 10);
     QVERIFY(qAbs(house.step() - 397.0) < 1e-9);
     QVERIFY(house.geometry_ready());
-    QCOMPARE(house.component_count(), 6);
+    QCOMPARE(house.component_count(), 7);
   }
 
   void invalid_parameter_keeps_last_valid_model() {
@@ -57,7 +57,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.openings().size(), 1);
     QCOMPARE(house.framing_count(), 4);
     QCOMPARE(house.batten_count(), 12);
-    QCOMPARE(house.component_count(), 7);
+    QCOMPARE(house.component_count(), 8);
     QVERIFY(house.geometry_ready());
 
     QTemporaryDir dir;
@@ -81,7 +81,7 @@ class HouseControllerTest : public QObject {
 
     QVERIFY(house.remove_opening(0));
     QCOMPARE(house.framing_count(), 0);
-    QCOMPARE(house.component_count(), 6);
+    QCOMPARE(house.component_count(), 7);
 
     QVERIFY(!house.add_opening(-10, 100, 500, 500));
     QCOMPARE(house.error(), QStringLiteral("opening_invalid"));
@@ -122,8 +122,25 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.render_axonometric_image().isNull());
     QCOMPARE(house.batten_count(), 16);
     QCOMPARE(house.panel_count(), 40);
-    QCOMPARE(house.component_count(), 6);
+    QCOMPARE(house.component_count(), 7);
     QVERIFY(!house.set_facade_layer_visible(QStringLiteral("unknown"), false));
+  }
+
+  void batten_type_switches_between_nfs_and_wood() {
+    HouseController house;
+    QCOMPARE(house.batten_type(), QStringLiteral("nfs"));
+    const int nfs_components = house.component_count();
+    const QImage nfs = house.render_axonometric_image();
+    QVERIFY(!nfs.isNull());
+    QVERIFY(house.set_batten_type(QStringLiteral("wood")));
+    QCOMPARE(house.batten_type(), QStringLiteral("wood"));
+    const QImage wood = house.render_axonometric_image();
+    QVERIFY(!wood.isNull());
+    QVERIFY(nfs != wood);
+    QVERIFY(house.component_count() < nfs_components);
+    QCOMPARE(house.batten_count(), 16);
+    QVERIFY(house.set_batten_type(QStringLiteral("nfs")));
+    QVERIFY(!house.set_batten_type(QStringLiteral("unknown")));
   }
 
   void render_preview_shows_then_saves() {

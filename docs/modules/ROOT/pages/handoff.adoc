@@ -17,6 +17,51 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
+== Срез 19 декабря 2026: фотореалистичный PBR-рендер и обрешётка НФС/дерево (#232)
+
+Пользователь отклонил POC-рендер как «фальшивый» и попросил фотореалистичность,
+а обрешётку — как на рисунке «Обрешетка НФС Grand Line». Выбрано: оба варианта
+обрешётки переключателем (по умолчанию НФС), вьюпорт и рендер перспективные с
+HDRI-небом.
+
+* `HouseController::batten_type` (`nfs` по умолчанию / `wood`), комбобокс
+  `houseBattenType`. Для `nfs` `presentation_layout` заменяет прямоугольный
+  брус на серый Г-профиль (полка + две боковые стенки, 1.2 мм) и белые
+  кронштейны с шагом 600 мм (POC-допущение; НФС-инструкция оставляет шаг
+  проекту). Профиль/кронштейны входят в слой «Обрешётка», счётчики и
+  раскладка не меняются. Дерево — прежний брус. В презентации панели
+  ужимаются на 4 мм по краям для читаемых швов. Компонентов по умолчанию 7
+  (с проёмом 8).
+* `CadView::set_perspective` (команда `kPerspective`); `HousePane` открывает
+  вьюпорт в перспективе. `CadView::perspective` — свойство, проверяется
+  QML-тестом и smoke. Filament получает перспективную камеру и HDRI-skybox.
+* PBR-материал `house_surface.mat`: `baseColorMap` + `normalMap`, UV0 в
+  мировых метрах (1 текстура на метр). В `house_filament_renderer.cpp`
+  процедурно генерируются base-color и normal-карты для кирпичной стены,
+  панелей, дерева, металла и земли; включены SSAO, MSAA 4x, карта теней 2048.
+  Цвет стены тёплый `#b9ad99`. Full HD 1920×1080 сохранён.
+* Тесты: `house_controller_test` — переключение `nfs`/`wood`, различие
+  рендеров, счётчики; `house_filament_test` — `controller_renders_nfs_frame`
+  (скрыты панели/углы/J-профиль/отлив, PNG `nfs-frame.png` 1920×1080);
+  `viewer3d_test` — `perspective`; `house_qml_test` — `houseView.perspective`,
+  `houseBattenType`. RED: `build/photoreal-red-build.log`. Зелёные:
+  `build/photoreal-final-default-tests.log` (3/3),
+  `build/photoreal-final-filament-tests.log` (2/2),
+  `build/photoreal-frame-test.log` (HouseFilamentTest 9/9),
+  `build/photoreal-final3-smoke.log` (`camera=1 perspective=1 ...`);
+  `build/photoreal-final2-2d-qml.log` (2D `qml_test`), PNG
+  `build/photoreal-final3.render.png`, `build/filament-run/filament/nfs-frame.png`.
+  Полный обычный CTest — 765/765 (`build/photoreal-full-ctest2.log`).
+
+Ограничения: текстуры процедурные (не фотосканы), геометрия коробочная без
+bevel; Г-профиль НФС вписан в текущий габарит бруса (точные 40×40/40×60 —
+отдельный инженерный шаг), шаг кронштейнов 600 мм — POC; сам вьюпорт «Дома»
+по-прежнему сбрасывается в изометрию при повторном открытии, камера для
+рендера не сохраняется в проект; программный 3D-PNG и плоский фасад —
+фиксированная камера, только Full HD; House AI одноходовый, история чата не
+пишется в `.sketchcad`. Вкладка «Рендер» и AI-чат доступны только в
+desktop-сборке с `ai`; Filament — только при `SKETCHCAD_BUILD_FILAMENT=ON`.
+
 == Срез 19 декабря 2026: камера, слои, вкладка «Рендер», единый AI-чат (#227–#230)
 
 Поставлена цель довести рендер-сценарий и AI-чат до согласованного

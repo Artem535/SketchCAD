@@ -35,13 +35,15 @@
 
 namespace {
 
-constexpr const char* kWallColor = "#9aa5b1";
+constexpr const char* kWallColor = "#b9ad99";
 constexpr const char* kBattenColor = "#b98a4f";
 constexpr const char* kFramingColor = "#a97b43";
 constexpr const char* kPanelColor = "#d9d0bd";
 constexpr const char* kCornerColor = "#ece7dd";
 constexpr const char* kJProfileColor = "#f4f4f4";
 constexpr const char* kDripCapColor = "#59606b";
+constexpr const char* kProfileColor = "#b9c3ce";
+constexpr const char* kBracketColor = "#e7edf3";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
 struct FacadeLayerDef {
@@ -61,6 +63,9 @@ constexpr std::array<FacadeLayerDef, 7> kFacadeLayerDefs{{
 }};
 
 int layer_index(sketchcad::FacadeBoxKind kind) {
+  if (kind == sketchcad::FacadeBoxKind::kProfile ||
+      kind == sketchcad::FacadeBoxKind::kBracket)
+    return 1;  // part of the batten layer
   for (size_t i = 0; i < kFacadeLayerDefs.size(); ++i)
     if (kFacadeLayerDefs[i].kind == kind) return static_cast<int>(i);
   return -1;
@@ -122,6 +127,10 @@ QColor material_color(sketchcad::FacadeBoxKind kind) {
       return QColor(QString::fromLatin1(kJProfileColor));
     case sketchcad::FacadeBoxKind::kDripCap:
       return QColor(QString::fromLatin1(kDripCapColor));
+    case sketchcad::FacadeBoxKind::kProfile:
+      return QColor(QString::fromLatin1(kProfileColor));
+    case sketchcad::FacadeBoxKind::kBracket:
+      return QColor(QString::fromLatin1(kBracketColor));
   }
   return Qt::gray;
 }
@@ -199,6 +208,8 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
       return 0;
     case sketchcad::FacadeBoxKind::kBatten:
     case sketchcad::FacadeBoxKind::kFraming:
+    case sketchcad::FacadeBoxKind::kProfile:
+    case sketchcad::FacadeBoxKind::kBracket:
       return 1;
     case sketchcad::FacadeBoxKind::kPanel:
       return 2;
@@ -491,10 +502,13 @@ void HouseController::rebuild_geometry() {
   TopoDS_Compound overall;
   builder.MakeCompound(overall);
   bool has_box = false;
-  const std::array<sketchcad::FacadeBoxKind, 7> kinds{
+  const sketchcad::FacadeLayout presentation = presentation_layout(layout_);
+  const std::array<sketchcad::FacadeBoxKind, 9> kinds{
       sketchcad::FacadeBoxKind::kWall,
       sketchcad::FacadeBoxKind::kBatten,
       sketchcad::FacadeBoxKind::kFraming,
+      sketchcad::FacadeBoxKind::kProfile,
+      sketchcad::FacadeBoxKind::kBracket,
       sketchcad::FacadeBoxKind::kPanel,
       sketchcad::FacadeBoxKind::kCorner,
       sketchcad::FacadeBoxKind::kJProfile,
@@ -502,7 +516,7 @@ void HouseController::rebuild_geometry() {
   };
   for (const sketchcad::FacadeBoxKind kind : kinds) {
     std::vector<const sketchcad::FacadeBox*> boxes;
-    for (const sketchcad::FacadeBox& box : layout_.boxes)
+    for (const sketchcad::FacadeBox& box : presentation.boxes)
       if (box.kind == kind) boxes.push_back(&box);
     if (boxes.empty()) continue;
     TopoDS_Compound component;
@@ -673,6 +687,90 @@ bool HouseController::filament_available() const {
 #endif
 }
 
+sketchcad::FacadeLayout HouseController::presentation_layout(
+    const sketchcad::FacadeLayout& source) const {
+  sketchcad::FacadeLayout result = source;
+  result.boxes.clear();
+  double wall_min_x = source.boxes.empty() ? 0.0 : source.boxes.front().x0;
+  double wall_max_x = source.boxes.empty() ? 0.0 : source.boxes.front().x1;
+  for (const sketchcad::FacadeBox& box : source.boxes) {
+    if (box.kind != sketchcad::FacadeBoxKind::kWall) continue;
+    wall_min_x = std::min(wall_min_x, box.x0);
+    wall_max_x = std::max(wall_max_x, box.x1);
+  }
+  constexpr double kSheet = 1.2;
+  constexpr double kBracketStep = 600.0;
+  constexpr double kBracketHeight = 40.0;
+  constexpr double kArmExtension = 40.0;
+  auto add = [&result](sketchcad::FacadeBoxKind kind, double x0, double y0,
+                       double z0, double x1, double y1, double z1) {
+    if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
+    sketchcad::FacadeBox box;
+    box.kind = kind;
+    box.x0 = x0;
+    box.y0 = y0;
+    box.z0 = z0;
+    box.x1 = x1;
+    box.y1 = y1;
+    box.z1 = z1;
+    result.boxes.push_back(box);
+  };
+  constexpr double kPanelSeam = 4.0;
+  for (const sketchcad::FacadeBox& box : source.boxes) {
+    if (box.kind == sketchcad::FacadeBoxKind::kPanel) {
+      sketchcad::FacadeBox panel = box;
+      if (panel.x1 - panel.x0 > 2.0 * kPanelSeam) {
+        panel.x0 += kPanelSeam;
+        panel.x1 -= kPanelSeam;
+      }
+      if (panel.y1 - panel.y0 > 2.0 * kPanelSeam) {
+        panel.y0 += kPanelSeam;
+        panel.y1 -= kPanelSeam;
+      }
+      result.boxes.push_back(panel);
+      continue;
+    }
+    if (box.kind != sketchcad::FacadeBoxKind::kBatten ||
+        batten_type_ != QStringLiteral("nfs")) {
+      result.boxes.push_back(box);
+      continue;
+    }
+    // NFS G-profile: a thin front flange with two folded side webs.
+    add(sketchcad::FacadeBoxKind::kProfile, box.x0, box.y0, box.z1 - kSheet,
+        box.x1, box.y1, box.z1);
+    add(sketchcad::FacadeBoxKind::kProfile, box.x0, box.y0, box.z0,
+        box.x0 + kSheet, box.y1, box.z1);
+    add(sketchcad::FacadeBoxKind::kProfile, box.x1 - kSheet, box.y0, box.z0,
+        box.x1, box.y1, box.z1);
+    // POC bracket spacing (the NFS manual leaves step to the project).
+    for (double center = box.y0 + 100.0;
+         center + kBracketHeight / 2.0 <= box.y1;
+         center += kBracketStep) {
+      const double y0 = center - kBracketHeight / 2.0;
+      const double y1 = center + kBracketHeight / 2.0;
+      const double left = std::max(wall_min_x, box.x0 - kArmExtension);
+      const double right = std::min(wall_max_x, box.x1 + kArmExtension);
+      add(sketchcad::FacadeBoxKind::kBracket, left, y0, 0.0, right, y1, 2.0);
+      add(sketchcad::FacadeBoxKind::kBracket, left, y0, 2.0, box.x0, y1,
+          box.z1 - kSheet);
+      add(sketchcad::FacadeBoxKind::kBracket, box.x1, y0, 2.0, right, y1,
+          box.z1 - kSheet);
+    }
+  }
+  return result;
+}
+
+bool HouseController::set_batten_type(const QString& type) {
+  if (type != QStringLiteral("nfs") && type != QStringLiteral("wood"))
+    return false;
+  if (batten_type_ == type) return true;
+  batten_type_ = type;
+  rebuild_geometry();
+  publish(false);
+  emit changed();
+  return true;
+}
+
 #ifdef SKETCHCAD_WITH_FILAMENT
 bool HouseController::current_filament_camera(
     SketchcadFilamentCamera* camera) {
@@ -686,7 +784,7 @@ bool HouseController::current_filament_camera(
 bool HouseController::render_filament(const QString& path) {
 #ifdef SKETCHCAD_WITH_FILAMENT
   filament_error_.clear();
-  const sketchcad::FacadeLayout visible = visible_layout();
+  const sketchcad::FacadeLayout visible = presentation_layout(visible_layout());
   if (visible.boxes.empty()) {
     filament_error_ = QStringLiteral("no visible facade layers");
     emit changed();
@@ -809,14 +907,14 @@ bool HouseController::render_preview(const QString& kind) {
 #ifdef SKETCHCAD_WITH_FILAMENT
     if (!filament_available()) {
       preview_error_ = QStringLiteral("filament is not built");
-    } else if (visible_layout().boxes.empty()) {
+    } else if (presentation_layout(visible_layout()).boxes.empty()) {
       preview_error_ = QStringLiteral("no visible facade layers");
     } else {
       QString error;
       SketchcadFilamentCamera camera{};
       const bool has_camera = current_filament_camera(&camera);
       image = render_house_filament_image(
-          visible_layout(), 1920, 1080, QString(), &error,
+          presentation_layout(visible_layout()), 1920, 1080, QString(), &error,
           has_camera ? &camera : nullptr);
       if (image.isNull()) {
         preview_error_ =
@@ -887,7 +985,7 @@ void HouseController::clear_preview() {
 }
 
 QImage HouseController::render_axonometric_image() const {
-  const sketchcad::FacadeLayout visible = visible_layout();
+  const sketchcad::FacadeLayout visible = presentation_layout(visible_layout());
   if (visible.boxes.empty()) return {};
   const int width = 1920;
   const int height = 1080;
@@ -1066,6 +1164,7 @@ QImage HouseController::render_elevation_image() const {
                               !facade_layer_visible_[static_cast<size_t>(index)];
                      }),
       local.boxes.end());
+  local = presentation_layout(local);
   if (local.boxes.empty() || !local.error.empty() || wall_width <= 0) return {};
   const int width = 1920;
   const int height = 1080;

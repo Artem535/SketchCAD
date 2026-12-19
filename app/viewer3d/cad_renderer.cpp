@@ -227,6 +227,18 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
             clear_face_overlay();
             picked_face_.Nullify();
             break;
+          case K::kPerspective: {
+            Handle(Graphic3d_Camera) camera = view_->Camera();
+            if (!camera.IsNull()) {
+              camera->SetProjectionType(
+                  cmd.perspective
+                      ? Graphic3d_Camera::Projection_Perspective
+                      : Graphic3d_Camera::Projection_Orthographic);
+              view_->FitAll(.1, false);
+              view_->ZFitAll();
+            }
+            break;
+          }
           case K::kPickAssemblyReference:
             pick_assembly_reference_at(std::lround(cmd.x * dpr_),
                                        std::lround(cmd.y * dpr_),

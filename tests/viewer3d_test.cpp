@@ -78,6 +78,15 @@ class Viewer3dTest : public QObject {
     QCOMPARE(map.value(QStringLiteral("eye")).toList().size(), 3);
   }
 
+  void perspective_is_reported() {
+    CadView view;
+    QVERIFY(!view.perspective());
+    view.set_perspective(true);
+    QVERIFY(view.perspective());
+    view.set_perspective(false);
+    QVERIFY(!view.perspective());
+  }
+
   void standard_view_reports_and_resets() {
     CadView view;
     QVERIFY(view.set_standard_view("isoy"));

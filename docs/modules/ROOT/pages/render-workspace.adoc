@@ -17,7 +17,9 @@
 * `HouseController` запоминает последнее валидное состояние камеры
   подключённого `CadView` (`render_camera_ready`). Пока камера не выбрана,
   рендер из вкладки отключён; после выбора ракурса в «Доме» она доступна.
-* Workspace `render` регистрируется в Filament-сборке (title «Рендер»,
+* Вьюпорт «Дома» теперь перспективный и показывает HDRI-небо; рендер
+  использует эту же камеру (filament-render.adoc). Workspace `render`
+  регистрируется в Filament-сборке (title «Рендер»,
   page `qrc:/RenderPane.qml`, requires modeling, order 41).
 * `RenderPane` не содержит собственного `CadView` и не двигает камеру.
   В нём: полнооконный `Image` с `house.preview_url`, кнопки «Рендер»

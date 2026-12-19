@@ -14,6 +14,7 @@
 #include <filament/Skybox.h>
 #include <filament/SwapChain.h>
 #include <filament/Texture.h>
+#include <filament/TextureSampler.h>
 #include <filament/TransformManager.h>
 #include <filament/View.h>
 #include <filament/Viewport.h>
@@ -51,30 +52,35 @@ using utils::Entity;
 
 namespace {
 
-constexpr int kKindCount = 7;
-constexpr int kGroundMesh = 7;
-constexpr int kMeshCount = 8;
+constexpr int kKindCount = 9;
+constexpr int kGroundMesh = 9;
+constexpr int kMeshCount = 10;
 constexpr int kMaxDimension = 8192;
 constexpr float kEnvironmentIntensity = 30000.0f;
 constexpr float kSunIntensity = 80000.0f;
 constexpr float kFillIntensity = 10000.0f;
 
 const uint32_t kColors[kKindCount] = {
-    0x9aa5b1,  // wall
+    0xb9ad99,  // wall
     0xb98a4f,  // batten
     0xa97b43,  // framing
     0xd9d0bd,  // panel
     0xece7dd,  // corner
     0xf4f4f4,  // J-profile
     0x59606b,  // drip cap
+    0xb9c3ce,  // NFS metal profile
+    0xe7edf3,  // NFS bracket
 };
 const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
-                                      0.60f, 0.35f, 0.55f};
+                                      0.60f, 0.35f, 0.55f, 0.35f, 0.45f};
+const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                     0.20f, 0.85f, 0.55f};
 constexpr uint32_t kGroundColor = 0x7f8c63;
 
 struct Vertex {
   float3 position;
   float4 tangent;
+  float2 uv;
 };
 
 struct Mesh {
@@ -130,14 +136,21 @@ float4 normal_quaternion(float3 normal) {
   return {0.0f, 0.0f, 0.0f, 1.0f};
 }
 
+float2 face_uv(float3 p, float3 normal) {
+  constexpr float kUvScale = 0.001f;  // one texture tile per metre
+  if (std::fabs(normal.z) > 0.5f) return {p.x * kUvScale, p.y * kUvScale};
+  if (std::fabs(normal.x) > 0.5f) return {p.z * kUvScale, p.y * kUvScale};
+  return {p.x * kUvScale, p.z * kUvScale};
+}
+
 void add_quad(Mesh& mesh, float3 a, float3 b, float3 c, float3 d,
               float3 normal) {
   const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
   const float4 tangent = normal_quaternion(normal);
-  mesh.vertices.push_back({a, tangent});
-  mesh.vertices.push_back({b, tangent});
-  mesh.vertices.push_back({c, tangent});
-  mesh.vertices.push_back({d, tangent});
+  mesh.vertices.push_back({a, tangent, face_uv(a, normal)});
+  mesh.vertices.push_back({b, tangent, face_uv(b, normal)});
+  mesh.vertices.push_back({c, tangent, face_uv(c, normal)});
+  mesh.vertices.push_back({d, tangent, face_uv(d, normal)});
   mesh.indices.push_back(base + 0);
   mesh.indices.push_back(base + 1);
   mesh.indices.push_back(base + 2);
@@ -165,6 +178,149 @@ void add_box(Mesh& mesh, const sketchcad::FacadeBox& box) {
            {0, 0, 1});
   add_quad(mesh, {x1, y0, z0}, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0},
            {0, 0, -1});
+}
+
+float hash01(uint32_t x, uint32_t y, uint32_t seed) {
+  uint32_t value = x * 374761393u + y * 668265263u + seed * 2246822519u;
+  value = (value ^ (value >> 13)) * 1274126177u;
+  value ^= value >> 16;
+  return static_cast<float>(value & 0xffffu) / 65535.0f;
+}
+
+float value_noise(float u, float v, uint32_t seed) {
+  const int x = static_cast<int>(std::floor(u));
+  const int y = static_cast<int>(std::floor(v));
+  const float fx = u - static_cast<float>(x);
+  const float fy = v - static_cast<float>(y);
+  const float sx = fx * fx * (3.0f - 2.0f * fx);
+  const float sy = fy * fy * (3.0f - 2.0f * fy);
+  const float a = hash01(static_cast<uint32_t>(x), static_cast<uint32_t>(y), seed);
+  const float b = hash01(static_cast<uint32_t>(x + 1), static_cast<uint32_t>(y), seed);
+  const float c = hash01(static_cast<uint32_t>(x), static_cast<uint32_t>(y + 1), seed);
+  const float d = hash01(static_cast<uint32_t>(x + 1), static_cast<uint32_t>(y + 1), seed);
+  return (a + (b - a) * sx) * (1.0f - sy) +
+         (c + (d - c) * sx) * sy;
+}
+
+// Grayscale detail maps multiply the per-kind base colour. They are generated
+// deterministically at runtime so the build needs no extra image assets.
+std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size) {
+  std::vector<uint8_t> pixels(static_cast<size_t>(size) * size * 4);
+  for (int y = 0; y < size; ++y) {
+    for (int x = 0; x < size; ++x) {
+      const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(size);
+      const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(size);
+      float level = 1.0f;
+      if (ground) {
+        level = 0.76f + 0.18f * value_noise(u * 34.0f, v * 34.0f, 11) +
+                0.08f * value_noise(u * 110.0f, v * 110.0f, 29);
+      } else if (kind == 0) {
+        // Existing wall: large beige bricks with darker mortar joints.
+        const float row = std::floor(v * 4.0f);
+        const float bx = std::fmod(u * 2.0f + static_cast<float>(static_cast<int>(row) & 1) * 0.5f, 1.0f);
+        const float by = std::fmod(v * 4.0f, 1.0f);
+        const bool mortar = bx < 0.035f || by < 0.055f;
+        level = mortar ? 0.58f
+                       : 0.80f + 0.12f * value_noise(u * 12.0f, v * 12.0f, 3) +
+                             0.05f * value_noise(u * 70.0f, v * 70.0f, 7);
+      } else if (kind == 1 || kind == 2) {
+        // Vertical wood grain for battens/framing.
+        const float grain = 0.5f + 0.5f * std::sin(
+            (u * 34.0f + value_noise(u * 3.0f, v * 2.0f, 13) * 3.5f) *
+            6.2831853f);
+        level = 0.76f + 0.14f * grain +
+                0.09f * value_noise(u * 5.0f, v * 70.0f, 17) +
+                0.04f * value_noise(u * 45.0f, v * 180.0f, 23);
+      } else if (kind == 3) {
+        // Panels: fine horizontal grain with gentle panel mottling.
+        const float grain = 0.5f + 0.5f * std::sin(
+            (v * 26.0f + value_noise(u * 2.0f, v * 3.0f, 31) * 3.0f) *
+            6.2831853f);
+        level = 0.82f + 0.14f * grain +
+                0.06f * value_noise(u * 6.0f, v * 45.0f, 37) +
+                0.03f * value_noise(u * 22.0f, v * 22.0f, 41);
+      } else if (kind == 4 || kind == 5) {
+        // Painted white profiles/corners.
+        level = 0.94f + 0.04f * value_noise(u * 28.0f, v * 28.0f, 43) +
+                0.02f * value_noise(u * 80.0f, v * 80.0f, 47);
+      } else {
+        // Brushed metal for NFS profiles, brackets and the drip cap.
+        level = 0.82f + 0.10f * value_noise(u * 10.0f, v * 190.0f, 53) +
+                0.05f * value_noise(u * 190.0f, v * 8.0f, 59) +
+                0.03f * value_noise(u * 25.0f, v * 25.0f, 61);
+      }
+      const uint8_t c = static_cast<uint8_t>(
+          std::clamp(level, 0.0f, 1.0f) * 255.0f + 0.5f);
+      const size_t at = (static_cast<size_t>(y) * size + x) * 4;
+      pixels[at + 0] = c;
+      pixels[at + 1] = c;
+      pixels[at + 2] = c;
+      pixels[at + 3] = 255;
+    }
+  }
+  return pixels;
+}
+
+Texture* pixels_texture(Engine* engine, std::vector<uint8_t> pixels, int size) {
+  auto* data = new std::vector<uint8_t>(std::move(pixels));
+  Texture* texture = Texture::Builder()
+                         .width(size)
+                         .height(size)
+                         .levels(1)
+                         .format(Texture::InternalFormat::RGBA8)
+                         .sampler(Texture::Sampler::SAMPLER_2D)
+                         .usage(Texture::Usage::DEFAULT)
+                         .build(*engine);
+  if (!texture) {
+    delete data;
+    return nullptr;
+  }
+  Texture::PixelBufferDescriptor descriptor(
+      data->data(), data->size(), Texture::Format::RGBA, Texture::Type::UBYTE,
+      [](void*, size_t, void* user) {
+        delete static_cast<std::vector<uint8_t>*>(user);
+      },
+      data);
+  texture->setImage(*engine, 0, std::move(descriptor));
+  return texture;
+}
+
+Texture* make_detail_texture(Engine* engine, int kind, bool ground) {
+  constexpr int kSize = 256;
+  return pixels_texture(engine, make_detail_pixels(kind, ground, kSize), kSize);
+}
+
+Texture* make_normal_texture(Engine* engine, int kind, bool ground) {
+  constexpr int kSize = 256;
+  const std::vector<uint8_t> height = make_detail_pixels(kind, ground, kSize);
+  float strength = 1.0f;
+  if (ground) strength = 1.2f;
+  else if (kind == 0) strength = 3.0f;       // brick mortar
+  else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
+  else if (kind == 3) strength = 1.2f;       // panel grain
+  else if (kind == 4 || kind == 5) strength = 0.4f;
+  else strength = 0.9f;                      // brushed metal
+  auto height_at = [&](int x, int y) {
+    const int xx = (x + kSize) % kSize;
+    const int yy = (y + kSize) % kSize;
+    return static_cast<float>(
+               height[(static_cast<size_t>(yy) * kSize + xx) * 4]) /
+           255.0f;
+  };
+  std::vector<uint8_t> pixels(static_cast<size_t>(kSize) * kSize * 4);
+  for (int y = 0; y < kSize; ++y) {
+    for (int x = 0; x < kSize; ++x) {
+      const float dx = (height_at(x + 1, y) - height_at(x - 1, y)) * strength;
+      const float dy = (height_at(x, y + 1) - height_at(x, y - 1)) * strength;
+      const float3 n = normalize(float3{-dx, -dy, 1.0f});
+      const size_t at = (static_cast<size_t>(y) * kSize + x) * 4;
+      pixels[at + 0] = static_cast<uint8_t>((n.x * 0.5f + 0.5f) * 255.0f + 0.5f);
+      pixels[at + 1] = static_cast<uint8_t>((n.y * 0.5f + 0.5f) * 255.0f + 0.5f);
+      pixels[at + 2] = static_cast<uint8_t>((n.z * 0.5f + 0.5f) * 255.0f + 0.5f);
+      pixels[at + 3] = 255;
+    }
+  }
+  return pixels_texture(engine, std::move(pixels), kSize);
 }
 
 void on_read_pixels(void* buffer, size_t size, void* user) {
@@ -214,6 +370,7 @@ struct SceneState {
   bool has_key = false;
   bool has_fill = false;
   std::vector<Built> built;
+  std::vector<Texture*> detail_textures;
 
   ~SceneState() { cleanup(); }
 
@@ -226,6 +383,10 @@ struct SceneState {
       if (item.instance) engine->destroy(item.instance);
     }
     built.clear();
+    for (Texture* texture : detail_textures) {
+      if (texture) engine->destroy(texture);
+    }
+    detail_textures.clear();
     if (skybox) engine->destroy(skybox);
     if (indirect) engine->destroy(indirect);
     if (environment) engine->destroy(environment);
@@ -339,6 +500,18 @@ extern "C" int sketchcad_house_filament_render(
       return 0;
     }
     state.view->setPostProcessingEnabled(true);
+    View::AmbientOcclusionOptions ambient;
+    ambient.enabled = true;
+    ambient.aoType = View::AmbientOcclusionOptions::AmbientOcclusionType::SAO;
+    ambient.quality = QualityLevel::HIGH;
+    ambient.resolution = 1.0f;
+    ambient.radius = 180.0f;
+    ambient.power = 2.0f;
+    ambient.bias = 0.5f;
+    ambient.intensity = 1.2f;
+    ambient.lowPassFilter = QualityLevel::MEDIUM;
+    ambient.upsampling = QualityLevel::HIGH;
+    state.view->setAmbientOcclusionOptions(ambient);
     MultiSampleAntiAliasingOptions msaa;
     msaa.enabled = true;
     msaa.sampleCount = 4;
@@ -369,6 +542,9 @@ extern "C" int sketchcad_house_filament_render(
               .attribute(VertexAttribute::TANGENTS, 0,
                          VertexBuffer::AttributeType::FLOAT4,
                          offsetof(Vertex, tangent), sizeof(Vertex))
+              .attribute(VertexAttribute::UV0, 0,
+                         VertexBuffer::AttributeType::FLOAT2,
+                         offsetof(Vertex, uv), sizeof(Vertex))
               .build(*state.engine);
       auto* vertices = new std::vector<Vertex>(mesh.vertices);
       vertex_buffer->setBufferAt(
@@ -394,6 +570,26 @@ extern "C" int sketchcad_house_filament_render(
               },
               indices));
       MaterialInstance* instance = state.material->createInstance();
+      const bool ground = mesh_index == kGroundMesh;
+      Texture* detail_texture =
+          make_detail_texture(state.engine, static_cast<int>(mesh_index), ground);
+      if (!detail_texture) {
+        set_error(error, error_capacity, "detail texture creation failed");
+        return 0;
+      }
+      state.detail_textures.push_back(detail_texture);
+      Texture* normal_texture =
+          make_normal_texture(state.engine, static_cast<int>(mesh_index), ground);
+      if (!normal_texture) {
+        set_error(error, error_capacity, "normal texture creation failed");
+        return 0;
+      }
+      state.detail_textures.push_back(normal_texture);
+      const TextureSampler sampler(TextureSampler::MinFilter::LINEAR,
+                                   TextureSampler::MagFilter::LINEAR,
+                                   TextureSampler::WrapMode::REPEAT);
+      instance->setParameter("baseColorMap", detail_texture, sampler);
+      instance->setParameter("normalMap", normal_texture, sampler);
       instance->setParameter(
           "baseColor",
           hex_color(mesh_index == kGroundMesh ? kGroundColor
@@ -401,7 +597,9 @@ extern "C" int sketchcad_house_filament_render(
       instance->setParameter(
           "roughness", mesh_index == kGroundMesh ? 0.95f
                                                  : kRoughness[mesh_index]);
-      instance->setParameter("metallic", 0.0f);
+      instance->setParameter("metallic", mesh_index == kGroundMesh
+                                               ? 0.0f
+                                               : kMetallic[mesh_index]);
       Entity entity = entity_manager.create();
       state.built.push_back({entity, vertex_buffer, index_buffer, instance});
       float3 mesh_min{kLarge, kLarge, kLarge};

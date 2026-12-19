@@ -1037,6 +1037,8 @@ int main(int argc, char** argv) {
         auto* button =
             pane ? pane->findChild<QQuickItem*>("houseFilamentRender") : nullptr;
         const bool camera = view && view->camera_state().valid;
+        const bool perspective =
+            view && !view->camera_state().orthographic;
         const bool frames = view && view->rendered_frames() >= 1;
         const bool ready = house.render_camera_ready();
         const bool button_text =
@@ -1049,8 +1051,9 @@ int main(int argc, char** argv) {
           view->start_orbit(260, 200);
           view->orbit(330, 240);
         }
-        QTimer::singleShot(600, &app, [&, shot, entered, camera, frames, ready,
-                                       button_text, eye_x, eye_y, eye_z] {
+        QTimer::singleShot(600, &app, [&, shot, entered, camera, perspective,
+                                       frames, ready, button_text, eye_x, eye_y,
+                                       eye_z] {
           auto* loader2 = main_window->findChild<QObject*>("pluginPane");
           auto* pane2 = loader2
                             ? qvariant_cast<QObject*>(loader2->property("item"))
@@ -1068,8 +1071,9 @@ int main(int argc, char** argv) {
           }
           const bool clicked =
               button2 && QMetaObject::invokeMethod(button2, "clicked");
-          QTimer::singleShot(3000, &app, [&, shot, entered, camera, frames,
-                                          ready, button_text, moved, clicked] {
+          QTimer::singleShot(3000, &app, [&, shot, entered, camera, perspective,
+                                          frames, ready, button_text, moved,
+                                          clicked] {
             auto* loader3 = main_window->findChild<QObject*>("pluginPane");
             auto* pane3 = loader3
                               ? qvariant_cast<QObject*>(loader3->property("item"))
@@ -1093,19 +1097,20 @@ int main(int argc, char** argv) {
                                 image_visible && house.render_camera_ready();
             const bool again_clicked =
                 refresh && QMetaObject::invokeMethod(refresh, "clicked");
-            QTimer::singleShot(2600, &app, [&, shot, entered, camera, frames,
-                                            ready, button_text, moved, clicked,
-                                            no_cad, image_visible, viewer,
+            QTimer::singleShot(2600, &app, [&, shot, entered, camera, perspective,
+                                            frames, ready, button_text, moved,
+                                            clicked, no_cad, image_visible, viewer,
                                             preview, hd, saved, again_clicked] {
-              const bool ok = entered && camera && frames && ready && button_text &&
-                              moved && clicked && viewer && preview && hd &&
-                              saved && again_clicked;
+              const bool ok = entered && camera && perspective && frames && ready &&
+                              button_text && moved && clicked && viewer &&
+                              preview && hd && saved && again_clicked;
               std::fprintf(stderr,
-                           "render smoke: enter=%d camera=%d frames=%d ready=%d "
+                           "render smoke: enter=%d camera=%d perspective=%d frames=%d ready=%d "
                            "button_text=%d moved=%d clicked=%d viewer=%d no_cad=%d "
                            "image_visible=%d preview=%d hd=%d saved=%d "
                            "again_clicked=%d\n",
-                           entered, camera, frames, ready, button_text, moved,
+                           entered, camera, perspective, frames, ready,
+                           button_text, moved,
                            clicked, viewer, no_cad, image_visible, preview, hd,
                            saved, again_clicked);
               app.exit(ok ? 0 : 16);

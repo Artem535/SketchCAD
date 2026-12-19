@@ -16,6 +16,10 @@ enum class FacadeBoxKind {
   kCorner,
   kJProfile,
   kDripCap,
+  // Presentation-only metal NFS profile and bracket (not produced by the
+  // Yafasad layout itself; HouseController expands batten envelopes into them).
+  kProfile,
+  kBracket,
 };
 
 struct FacadeBox {

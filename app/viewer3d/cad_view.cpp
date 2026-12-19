@@ -127,6 +127,16 @@ void CadView::command(CommandKind kind, double x, double y) {
   update();
 }
 void CadView::fit_all() { command(CommandKind::kFit); }
+void CadView::set_perspective(bool enabled) {
+  if (perspective_ == enabled) return;
+  perspective_ = enabled;
+  Command cmd{CommandKind::kPerspective};
+  cmd.perspective = enabled;
+  commands_.push_back(cmd);
+  update();
+  emit changed();
+}
+
 void CadView::start_orbit(double x, double y) {
   if (!standard_view_.isEmpty()) {
     standard_view_.clear();

@@ -102,6 +102,7 @@ class HouseQmlTest : public QObject {
     // Facade geometry is Y-up; the viewer must not default to its Z-up view.
     QTRY_COMPARE(item("houseView")->property("standardView").toString(),
                  QStringLiteral("iso"));
+    QTRY_VERIFY(item("houseView")->property("perspective").toBool());
     QVERIFY(item("houseWallWidth"));
     QVERIFY(item("houseApply"));
     QVERIFY(item("houseRender"));
@@ -113,6 +114,7 @@ class HouseQmlTest : public QObject {
     QCOMPARE(item("houseFilamentRender")->isVisible(),
              house.filament_available());
     QVERIFY(house.geometry_ready());
+    QVERIFY(item("houseBattenType"));
     QVERIFY(item("houseLayerPanel"));
     QVERIFY(item("houseToggleFacade"));
 
@@ -130,7 +132,8 @@ class HouseQmlTest : public QObject {
                              "houseRender3D", "houseFilamentRender",
                              "houseShapeWall",
                              "houseShapeHouse", "houseWallWidth",
-                             "houseBattenWidth", "houseOpenX", "houseOpenW"})
+                             "houseBattenType", "houseBattenWidth",
+                             "houseOpenX", "houseOpenW"})
       fits(name);
 
     // Render is preview-first: the click renders the image and shows it with

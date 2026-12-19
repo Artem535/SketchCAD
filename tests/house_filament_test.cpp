@@ -111,6 +111,22 @@ class HouseFilamentTest : public QObject {
     QVERIFY(house.preview_url().isEmpty());
   }
 
+  void controller_renders_nfs_frame() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QCOMPARE(house.batten_type(), QStringLiteral("nfs"));
+    QVERIFY(house.set_facade_layer_visible(QStringLiteral("panel"), false));
+    QVERIFY(house.set_facade_layer_visible(QStringLiteral("corner"), false));
+    QVERIFY(house.set_facade_layer_visible(QStringLiteral("jprofile"), false));
+    QVERIFY(house.set_facade_layer_visible(QStringLiteral("dripcap"), false));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.size(), QSize(1920, 1080));
+    QVERIFY(image.save(output_dir() + QStringLiteral("/nfs-frame.png")));
+  }
+
   void renders_with_explicit_viewport_cameras() {
     sketchcad::HouseParams house;
     const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);

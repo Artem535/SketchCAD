@@ -387,6 +387,25 @@ Rectangle {
                         ParamField { id: wallThickness; objectName: "houseWallThickness" }
 
                         SectionLabel { text: qsTr("Обрешётка (9.3–9.9)") }
+                        RowLayout {
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label {
+                                text: qsTr("Тип обрешётки")
+                                font.pixelSize: 12
+                                color: pane.mutedC
+                            }
+                            ComboBox {
+                                objectName: "houseBattenType"
+                                Layout.fillWidth: true
+                                model: [qsTr("НФС Grand Line"),
+                                        qsTr("Деревянная 45×45")]
+                                currentIndex: house.batten_type === "nfs" ? 0 : 1
+                                onActivated: house.set_batten_type(
+                                                 currentIndex === 0 ? "nfs" : "wood")
+                            }
+                        }
                         ParamLabel { text: qsTr("Ширина бруса, мм") }
                         ParamField { id: battenWidth; objectName: "houseBattenWidth" }
                         ParamLabel { text: qsTr("Глубина бруса, мм") }
@@ -528,6 +547,7 @@ Rectangle {
                 gridStep: 100
                 Component.onCompleted: {
                     house.attach_view(cad)
+                    cad.set_perspective(true)
                     cad.set_standard_view("iso")
                 }
                 Component.onDestruction: house.attach_view(null)

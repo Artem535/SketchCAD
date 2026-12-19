@@ -49,6 +49,7 @@ class CadView : public QQuickFramebufferObject {
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(int renderedFrames READ rendered_frames NOTIFY frame_rendered)
   Q_PROPERTY(QString standardView READ standard_view NOTIFY changed)
+  Q_PROPERTY(bool perspective READ perspective NOTIFY changed)
   Q_PROPERTY(QVariantMap cameraState READ camera_state_map NOTIFY changed)
   Q_PROPERTY(bool darkTheme READ dark_theme WRITE set_dark_theme NOTIFY changed)
   Q_PROPERTY(double gridStep READ grid_step WRITE set_grid_step NOTIFY changed)
@@ -65,6 +66,7 @@ class CadView : public QQuickFramebufferObject {
   // Last standard camera requested via set_standard_view; empty when the
   // user has started a free orbit/since the last reset.
   QString standard_view() const { return standard_view_; }
+  bool perspective() const { return perspective_; }
   CadCameraState camera_state() const { return camera_state_; }
   QVariantMap camera_state_map() const { return camera_state_map_; }
   bool dark_theme() const { return dark_; }
@@ -79,6 +81,9 @@ class CadView : public QQuickFramebufferObject {
   // height axis is Y. Returns false for unknown names; never touches the
   // document or the operation.
   Q_INVOKABLE bool set_standard_view(const QString& name);
+  // Switches the render camera projection and refits. Only the lens changes;
+  // the current orientation and target are kept.
+  Q_INVOKABLE void set_perspective(bool enabled);
   Q_INVOKABLE bool load_sketch(const QUrl& url);
   Q_INVOKABLE void fit_all();
   Q_INVOKABLE void start_orbit(double x, double y);
@@ -129,13 +134,14 @@ class CadView : public QQuickFramebufferObject {
                            kViewFrontZ, kViewBackZ, kViewBackY,
                            kViewLeftYUp, kViewRightYUp, kViewIsoYUp,
                            kPick, kPickReference, kPickFace, kClearFaceHighlight,
-                           kPickAssemblyReference };
+                           kPickAssemblyReference, kPerspective };
   struct Command {
     CommandKind kind;
     double x = 0;
     double y = 0;
     sketchcad::EdgeReference reference{};
     int reference_mode = 0;
+    bool perspective = false;
   };
   void command(CommandKind kind, double x = 0, double y = 0);
   void report_render(const QString& error);
@@ -147,6 +153,7 @@ class CadView : public QQuickFramebufferObject {
   int revision_ = 0;
   int rendered_frames_ = 0;
   QString standard_view_;
+  bool perspective_ = false;
   CadCameraState camera_state_;
   QVariantMap camera_state_map_;
   bool dark_ = true;

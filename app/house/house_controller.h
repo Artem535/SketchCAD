@@ -50,6 +50,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QVariantList facade_layers READ facade_layers NOTIFY changed)
   Q_PROPERTY(bool facade_visible READ facade_visible NOTIFY changed)
   Q_PROPERTY(bool render_camera_ready READ render_camera_ready NOTIFY changed)
+  Q_PROPERTY(QString batten_type READ batten_type NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -84,6 +85,7 @@ class HouseController : public QObject {
   QVariantList facade_layers() const;
   bool facade_visible() const;
   bool render_camera_ready() const;
+  QString batten_type() const { return batten_type_; }
 
   // The AI connection settings are owned by the app shell (main.cpp) and may
   // be absent in tests; without them plan_ai reports a missing key.
@@ -114,6 +116,7 @@ class HouseController : public QObject {
   // counts and the facade layout stay intact. Toggling never refits the view.
   Q_INVOKABLE bool set_facade_layer_visible(const QString& id, bool visible);
   Q_INVOKABLE bool set_facade_visible(bool visible);
+  Q_INVOKABLE bool set_batten_type(const QString& type);
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
   Q_INVOKABLE void clear_preview();
@@ -148,6 +151,8 @@ class HouseController : public QObject {
   void rebuild_geometry();
   void publish(bool fit_all = true);
   sketchcad::FacadeLayout visible_layout() const;
+  sketchcad::FacadeLayout presentation_layout(
+      const sketchcad::FacadeLayout& source) const;
   void ai_finished(quint64 generation, bool ok, const QString& error,
                    const QString& arguments_json, const QString& text);
   void sync_camera_state();
@@ -177,6 +182,7 @@ class HouseController : public QObject {
   quint64 preview_generation_ = 0;
   std::array<bool, 7> facade_layer_visible_{true, true, true, true,
                                             true, true, true};
+  QString batten_type_ = QStringLiteral("nfs");
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
