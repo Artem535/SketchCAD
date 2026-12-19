@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QSize>
 #include <QString>
+#include <QUrl>
 #include <QtTest>
 
 #include "house/house_controller.h"
@@ -89,6 +90,24 @@ class HouseFilamentTest : public QObject {
     QVERIFY(house.filament_error().isEmpty());
     const QImage image(path);
     QCOMPARE(image.size(), QSize(1600, 900));
+  }
+
+  void controller_previews_filament_before_save() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    QVERIFY(!house.preview_url().isEmpty());
+    const QImage preview(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!preview.isNull());
+    QCOMPARE(preview.size(), QSize(1600, 900));
+    const QString path = output_dir() + QStringLiteral("/preview-filament.png");
+    QVERIFY2(house.save_preview(path), qPrintable(house.preview_error()));
+    const QImage saved(path);
+    QVERIFY(!saved.isNull());
+    QCOMPARE(saved.size(), QSize(1600, 900));
+    house.clear_preview();
+    QVERIFY(house.preview_url().isEmpty());
   }
 
   void rejects_empty_layout_and_bad_hdri() {

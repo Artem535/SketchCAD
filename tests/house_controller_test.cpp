@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QImage>
 #include <QTemporaryDir>
+#include <QUrl>
 
 #include "plugins/plugin_registry.h"
 #include "house/house_controller.h"
@@ -85,6 +86,31 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.add_opening(-10, 100, 500, 500));
     QCOMPARE(house.error(), QStringLiteral("opening_invalid"));
     QCOMPARE(house.openings().size(), 0);
+  }
+
+  void render_preview_shows_then_saves() {
+    HouseController house;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(house.render_preview(QStringLiteral("elevation")));
+    QVERIFY(!house.preview_url().isEmpty());
+    QVERIFY(house.preview_error().isEmpty());
+    const QString saved = dir.filePath(QStringLiteral("preview.png"));
+    QVERIFY(house.save_preview(saved));
+    const QImage saved_image(saved);
+    QVERIFY(!saved_image.isNull());
+    QCOMPARE(saved_image.size(), QSize(1200, 640));
+
+    QVERIFY(house.render_preview(QStringLiteral("axonometric")));
+    const QImage preview(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!preview.isNull());
+    QCOMPARE(preview.size(), QSize(1600, 900));
+    house.clear_preview();
+    QVERIFY(house.preview_url().isEmpty());
+    QVERIFY(house.preview_error().isEmpty());
+
+    QVERIFY(!house.render_preview(QStringLiteral("unknown")));
+    QVERIFY(!house.preview_error().isEmpty());
   }
 
   void render_elevation_default_center_is_a_panel() {

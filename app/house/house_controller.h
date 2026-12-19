@@ -44,6 +44,8 @@ class HouseController : public QObject {
   Q_PROPERTY(QString active_wall_name READ active_wall_name NOTIFY changed)
   Q_PROPERTY(bool filament_available READ filament_available CONSTANT)
   Q_PROPERTY(QString filament_error READ filament_error NOTIFY changed)
+  Q_PROPERTY(QString preview_url READ preview_url NOTIFY changed)
+  Q_PROPERTY(QString preview_error READ preview_error NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -73,6 +75,8 @@ class HouseController : public QObject {
   // True only when the optional Filament desktop renderer was compiled in.
   bool filament_available() const;
   QString filament_error() const { return filament_error_; }
+  QString preview_url() const { return preview_url_; }
+  QString preview_error() const { return preview_error_; }
 
   // The AI connection settings are owned by the app shell (main.cpp) and may
   // be absent in tests; without them plan_ai reports a missing key.
@@ -94,6 +98,12 @@ class HouseController : public QObject {
   // Returns false without touching the facade model when Filament is absent or
   // the render cannot be saved.
   Q_INVOKABLE bool render_filament(const QString& path);
+  // Renders elevation/axonometric/filament into an in-memory preview and a
+  // temporary PNG exposed through preview_url. The save dialog only follows
+  // when the user explicitly asks to save.
+  Q_INVOKABLE bool render_preview(const QString& kind);
+  Q_INVOKABLE bool save_preview(const QString& path);
+  Q_INVOKABLE void clear_preview();
   // Sends a photo/text plan request to the configured OpenAI-compatible
   // provider on a worker thread. The result is validated by layout_facade
   // before it replaces the current facade.
@@ -144,6 +154,11 @@ class HouseController : public QObject {
   QString ai_error_;
   QString ai_text_;
   QString filament_error_;
+  QString preview_url_;
+  QString preview_error_;
+  QString preview_path_;
+  QImage preview_image_;
+  quint64 preview_generation_ = 0;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

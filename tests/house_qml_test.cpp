@@ -133,6 +133,16 @@ class HouseQmlTest : public QObject {
                              "houseBattenWidth", "houseOpenX", "houseOpenW"})
       fits(name);
 
+    // Render is preview-first: the click renders the image and shows it with
+    // a separate Save button; closing clears the temporary preview.
+    click("houseRender");
+    QTRY_VERIFY(!house.preview_url().isEmpty());
+    QTRY_VERIFY(item("houseRenderPreview") &&
+                item("houseRenderPreview")->isVisible());
+    QVERIFY(item("houseRenderPreviewSave"));
+    click("houseRenderPreviewClose");
+    QTRY_VERIFY(house.preview_url().isEmpty());
+
     // A plain wall: 16 battens, 10 rows, 40 panels.
     QCOMPARE(house.batten_count(), 16);
     QCOMPARE(house.panel_count(), 40);

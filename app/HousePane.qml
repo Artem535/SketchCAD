@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs
@@ -84,31 +85,73 @@ Rectangle {
     Component.onCompleted: loadFields()
 
     FileDialog {
-        id: renderDialog
-        objectName: "houseRenderDialog"
-        title: qsTr("Рендер фасада PNG")
+        id: renderSaveDialog
+        objectName: "houseRenderSaveDialog"
+        title: qsTr("Сохранить рендер")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG (*.png)")]
-        onAccepted: house.render_elevation(selectedFile.toString())
+        onAccepted: {
+            if (house.save_preview(selectedFile.toLocalFile()))
+                renderPreviewDialog.close()
+        }
     }
-    FileDialog {
-        id: render3DDialog
-        objectName: "houseRender3DDialog"
-        title: qsTr("Рендер 3D фасада PNG")
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "png"
-        nameFilters: [qsTr("PNG (*.png)")]
-        onAccepted: house.render_axonometric(selectedFile.toString())
-    }
-    FileDialog {
-        id: filamentRenderDialog
-        objectName: "houseFilamentRenderDialog"
-        title: qsTr("Рендер Filament PNG")
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "png"
-        nameFilters: [qsTr("PNG (*.png)")]
-        onAccepted: house.render_filament(selectedFile.toString())
+    Dialog {
+        id: renderPreviewDialog
+        objectName: "houseRenderPreviewDialog"
+        parent: Overlay.overlay
+        modal: true
+        x: parent ? (parent.width - width) / 2 : 0
+        y: parent ? (parent.height - height) / 2 : 0
+        width: Math.min(1000, parent ? parent.width - 32 : 1000)
+        height: Math.min(800, parent ? parent.height - 48 : 800)
+        closePolicy: Popup.CloseOnEscape
+        title: qsTr("Предпросмотр рендера")
+        background: Rectangle {
+            color: pane.surfaceC
+            radius: 16
+            border.color: pane.lineC
+        }
+        Overlay.modal: Rectangle { color: "#33000000" }
+        onClosed: house.clear_preview()
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                objectName: "houseRenderPreviewError"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: house.preview_error
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+                color: pane.errC
+            }
+            Image {
+                objectName: "houseRenderPreview"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                fillMode: Image.PreserveAspectFit
+                cache: false
+                source: house.preview_url
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                FormButton {
+                    objectName: "houseRenderPreviewSave"
+                    text: qsTr("Сохранить…")
+                    highlighted: true
+                    enabled: house.preview_url.length > 0
+                    Layout.fillWidth: true
+                    onClicked: renderSaveDialog.open()
+                }
+                FormButton {
+                    objectName: "houseRenderPreviewClose"
+                    text: qsTr("Закрыть")
+                    Layout.fillWidth: true
+                    onClicked: renderPreviewDialog.close()
+                }
+            }
+        }
     }
     FileDialog {
         id: aiImageDialog
@@ -223,7 +266,7 @@ Rectangle {
                             objectName: "houseRender"
                             text: qsTr("Рендер PNG…")
                             Layout.fillWidth: true
-                            onClicked: renderDialog.open()
+                            onClicked: { if (house.render_preview("elevation")) renderPreviewDialog.open() }
                         }
                     }
                     FormButton {
@@ -232,7 +275,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
-                        onClicked: render3DDialog.open()
+                        onClicked: { if (house.render_preview("axonometric")) renderPreviewDialog.open() }
                     }
                     FormButton {
                         objectName: "houseFilamentRender"
@@ -241,7 +284,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
-                        onClicked: filamentRenderDialog.open()
+                        onClicked: { if (house.render_preview("filament")) renderPreviewDialog.open() }
                     }
                     Label {
                         objectName: "houseFilamentError"
@@ -250,6 +293,17 @@ Rectangle {
                         Layout.rightMargin: 12
                         visible: text.length > 0
                         text: house.filament_error
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.errC
+                    }
+                    Label {
+                        objectName: "houseRenderFormError"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.preview_error
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12
                         color: pane.errC

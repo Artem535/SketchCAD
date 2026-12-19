@@ -1,6 +1,8 @@
 #include "house/house_controller.h"
 
 #include <QColor>
+#include <QDir>
+#include <QFile>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPen>
@@ -592,6 +594,97 @@ bool HouseController::render_filament(const QString& path) {
   emit changed();
   return false;
 #endif
+}
+
+bool HouseController::render_preview(const QString& kind) {
+  preview_error_.clear();
+  if (!preview_path_.isEmpty()) {
+    QFile::remove(preview_path_);
+    preview_path_.clear();
+  }
+  preview_url_.clear();
+  preview_image_ = QImage();
+
+  QImage image;
+  if (kind == QStringLiteral("elevation")) {
+    image = render_elevation_image();
+  } else if (kind == QStringLiteral("axonometric")) {
+    image = render_axonometric_image();
+  } else if (kind == QStringLiteral("filament")) {
+#ifdef SKETCHCAD_WITH_FILAMENT
+    if (!filament_available()) {
+      preview_error_ = QStringLiteral("filament is not built");
+    } else if (layout_.boxes.empty()) {
+      preview_error_ = QStringLiteral("no valid facade layout");
+    } else {
+      QString error;
+      image = render_house_filament_image(layout_, 1600, 900, QString(), &error);
+      if (image.isNull()) {
+        preview_error_ =
+            error.isEmpty() ? QStringLiteral("filament render failed") : error;
+      }
+    }
+#else
+    preview_error_ = QStringLiteral("filament is not built");
+#endif
+  } else {
+    preview_error_ = QStringLiteral("unknown render kind");
+  }
+  if (image.isNull()) {
+    if (preview_error_.isEmpty())
+      preview_error_ = QStringLiteral("no valid facade layout");
+    emit changed();
+    return false;
+  }
+  ++preview_generation_;
+  const QString path = QDir(QDir::tempPath())
+                           .filePath(QStringLiteral("sketchcad-house-preview-%1.png")
+                                         .arg(preview_generation_));
+  if (!image.save(path)) {
+    preview_error_ = QStringLiteral("preview save failed: ") + path;
+    emit changed();
+    return false;
+  }
+  preview_image_ = image;
+  preview_path_ = path;
+  preview_url_ = QUrl::fromLocalFile(path).toString();
+  emit changed();
+  return true;
+}
+
+bool HouseController::save_preview(const QString& path) {
+  if (preview_image_.isNull()) {
+    preview_error_ = QStringLiteral("no render preview");
+    emit changed();
+    return false;
+  }
+  QString local = path;
+  if (local.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive))
+    local = QUrl(local).toLocalFile();
+  if (local.isEmpty()) {
+    preview_error_ = QStringLiteral("empty save path");
+    emit changed();
+    return false;
+  }
+  if (!preview_image_.save(local)) {
+    preview_error_ = QStringLiteral("image save failed: ") + local;
+    emit changed();
+    return false;
+  }
+  preview_error_.clear();
+  emit changed();
+  return true;
+}
+
+void HouseController::clear_preview() {
+  if (!preview_path_.isEmpty()) {
+    QFile::remove(preview_path_);
+    preview_path_.clear();
+  }
+  preview_url_.clear();
+  preview_error_.clear();
+  preview_image_ = QImage();
+  emit changed();
 }
 
 QImage HouseController::render_axonometric_image() const {
