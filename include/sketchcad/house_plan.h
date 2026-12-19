@@ -26,11 +26,15 @@ struct HousePlanParse {
   bool ok = false;
   std::string error;
   FacadeParams params;
+  // Optional house request from the same tool call. Zero means absent.
+  double house_depth = 0.0;
+  int floor_count = 0;
 };
 
 // Parses the set_facade_parameters arguments. Every field is optional; missing
-// fields keep the functional defaults. Values are still subject to
-// layout_facade validation when the controller applies the plan.
+// fields keep the functional defaults. Optional house_depth/floor_count ask
+// the controller to build a rectangular house through the plan levels. The
+// remaining values are still subject to facade validation when applied.
 HousePlanParse parse_house_plan(const std::string& arguments_json);
 
 }  // namespace sketchcad

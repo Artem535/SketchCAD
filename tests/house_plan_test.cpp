@@ -20,6 +20,17 @@ TEST(HousePlan, RequestCarriesLocalSchemaPromptAndImages) {
   EXPECT_NE(request.system_prompt.find("400 mm"), std::string::npos);
 }
 
+TEST(HousePlan, ReadsOptionalHouseDimensionsAndFloors) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"wall_width":6000,"house_depth":8000,"floor_count":2})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  EXPECT_DOUBLE_EQ(parsed.house_depth, 8000.0);
+  EXPECT_EQ(parsed.floor_count, 2);
+  const std::string schema = sketchcad::house_plan_schema_json();
+  EXPECT_NE(schema.find("\"house_depth\""), std::string::npos);
+  EXPECT_NE(schema.find("\"floor_count\""), std::string::npos);
+}
+
 TEST(HousePlan, ParsesPartialPlanOverTheDefaults) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"wall_width":4200,"row_offset":0,"expansion_gap":10})");

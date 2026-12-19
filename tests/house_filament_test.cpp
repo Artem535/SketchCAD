@@ -188,6 +188,22 @@ class HouseFilamentTest : public QObject {
     QVERIFY(image.save(output_dir() + QStringLiteral("/plan-facade.png")));
   }
 
+  void controller_renders_ai_house_through_filament() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":2})",
+        QStringLiteral("house from drawing")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_facade_enabled());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.size(), QSize(1920, 1080));
+    QVERIFY(image.save(output_dir() + QStringLiteral("/ai-house.png")));
+  }
+
   void renders_with_explicit_viewport_cameras() {
     sketchcad::HouseParams house;
     const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);

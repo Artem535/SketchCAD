@@ -38,6 +38,8 @@ struct ArgsWire {
   rfl::Field<"drip_cap_height", std::optional<double>> drip_cap_height;
   rfl::Field<"framing_width", std::optional<double>> framing_width;
   rfl::Field<"openings", std::optional<std::vector<OpeningWire>>> openings;
+  rfl::Field<"house_depth", std::optional<double>> house_depth;
+  rfl::Field<"floor_count", std::optional<int>> floor_count;
 };
 
 void assign_field(const std::optional<double>& value, double& target) {
@@ -48,25 +50,29 @@ void assign_field(const std::optional<double>& value, double& target) {
 
 std::string house_plan_schema_json() {
   return R"({"tools":[{"name":"set_facade_parameters","parameters":{"type":"object","properties":{)"
-         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
+         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"}},"required":[],"additionalProperties":false}}]})";
 }
 
 std::string house_plan_system_prompt() {
-  return "You are SketchCAD's facade planner. You receive a photo and/or a text "
-         "request for a hinged facade on a flat wall, and you call the "
-         "set_facade_parameters tool exactly once with the best plan. All "
-         "dimensions are millimetres, X runs along the wall from the left edge, "
-         "Y runs up from the ground and openings are rectangular holes in that "
-         "wall plane. The wall is flat: do not invent corners of a building or "
-         "multiple walls. Use the mounting instruction limits: batten axis step "
-         "at most 400 mm, bottom gap at least 30 mm, ventilated gap at least "
-         "50 mm, wooden battens at least 45x45 mm, expansion gaps 6-10 mm, "
-         "framing battens 100-150 mm around openings. A 6000 x 3000 mm wall is "
-         "the default when the photo gives no reliable scale. Read windows and "
-         "doors from the photo as openings; if there are none, pass an empty "
-         "openings array. Do not call any other tool and do not write code. "
-         "After the tool call, answer with one short sentence describing the "
-         "assumptions made from the photo.";
+  return "You are SketchCAD's facade planner and house-plan reader. You receive "
+         "a photo and/or a text request for a hinged facade or a small house, "
+         "and you call the set_facade_parameters tool exactly once with the best "
+         "plan. All dimensions are millimetres, X runs along the wall from the "
+         "left edge, Y runs up from the ground and openings are rectangular "
+         "holes in that wall plane. If the request or drawing clearly shows a "
+         "rectangular house, set wall_width (overall house width), house_depth "
+         "(overall house depth) and floor_count (identical rectangular floors); "
+         "otherwise omit house_depth and floor_count for a flat wall. "
+         "Do not invent complex room layouts. Use the mounting instruction "
+         "limits: batten axis step at most 400 mm, bottom gap at least 30 mm, "
+         "ventilated gap at least 50 mm, wooden battens at least 45x45 mm, "
+         "expansion gaps 6-10 mm, framing battens 100-150 mm around openings. "
+         "A 6000 x 3000 mm wall is the default when the photo gives no reliable "
+         "scale. Read windows and doors from the photo as openings; if there "
+         "are none, pass an empty openings array. House openings are ignored in "
+         "the first house slice. Do not call any other tool and do not write "
+         "code. After the tool call, answer with one short sentence describing "
+         "the assumptions made from the photo.";
 }
 
 ProviderRequest build_house_plan_request(const std::string& goal,
@@ -114,6 +120,12 @@ HousePlanParse parse_house_plan(const std::string& arguments_json) {
                                   params.drip_cap_height);
   house_plan_detail::assign_field(parsed->framing_width.get(),
                                   params.framing_width);
+  if (parsed->house_depth.get()) {
+    result.house_depth = *parsed->house_depth.get();
+  }
+  if (parsed->floor_count.get()) {
+    result.floor_count = *parsed->floor_count.get();
+  }
   if (parsed->openings.get()) {
     params.openings.clear();
     for (const house_plan_detail::OpeningWire& wire : *parsed->openings.get()) {

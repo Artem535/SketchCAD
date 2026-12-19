@@ -17,6 +17,35 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
+== Срез 20 декабря 2026: этап 3 — ИИ строит прямоугольный дом (#237)
+
+Первый срез ИИ-планировщика дома: по тексту/изображению он может вернуть
+прямоугольный дом (ширина/глубина/число одинаковых этажей) и параметры
+фасада. Сложные планы и проёмы — вне среза.
+
+* `house_plan` schema/prompt/`HousePlanParse` получили необязательные
+  `house_depth` и `floor_count`; без них прежний путь плоского фасада.
+  `wall_width` — наружная ширина, `house_depth` — наружная глубина,
+  `wall_height` — высота этажа, `wall_thickness` — толщина стен.
+* `HouseController::apply_ai_plan` при `house_depth>0` строит одинаковые
+  прямоугольные планы этажей (по осям `wall_width-thickness` ×
+  `house_depth-thickness`), этажи на `N*wall_height`, включает режим плана и
+  «Фасад на план», применяет фасад; активный план загружается в «Эскиз»
+  (при ошибке загрузки состояние не меняется). `floor_count` 1–10;
+  `floor_count` без глубины — `ai_house_depth_required`; невалидные габариты
+  не меняют прежнее состояние.
+* Проверки: `HousePlan` 6/6 (включая новые поля), `house_controller_test`
+  `ai_plan_applies_valid_parameters...` и
+  `ai_house_plan_builds_rectangular_levels`, `house_filament_test`
+  `controller_renders_ai_house_through_filament` (PNG
+  `build/filament-run/filament/ai-house.png`). Полный CTest — 773/773
+  (`build/house-ai-full-ctest.log`), Filament `house_filament_test` —
+  `build/house-ai-filament-test.log`.
+* Единый AI-чат уже передаёт изображение в House-планировщик; реальный
+  сетевой ответ не проверяется без ключа/сети.
+* Вне среза: произвольные планы/комнаты, проёмы, точные НФС-профили,
+  болты/крепёж, обучение модели; старый AI-выход с болтами ещё не сверен.
+
 == Срез 19 декабря 2026: этап 2 — фасад на прямоугольном плане (#236)
 
 Первый срез этапа 2: перенести существующий фасад на стены плана. Ограничение

@@ -351,6 +351,32 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.batten_count(), 8);
   }
 
+  void ai_house_plan_builds_rectangular_levels() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":2})",
+        QStringLiteral("house from the drawing")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_facade_enabled());
+    QCOMPARE(house.plan_level_count(), 2);
+    QCOMPARE(house.active_plan_level(), 0);
+    QCOMPARE(house.plan_wall_count(), 8);
+    QCOMPARE(house.shape(), QStringLiteral("house"));
+    QCOMPARE(house.house_width(), 6000.0);
+    QCOMPARE(house.house_depth(), 8000.0);
+    QVERIFY(house.component_count() > 1);
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.ai_error().isEmpty());
+
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":6000,"house_depth":8000,"floor_count":11})"));
+    QCOMPARE(house.plan_level_count(), 2);
+    QVERIFY(!house.apply_ai_plan(R"({"floor_count":2})"));
+    QCOMPARE(house.plan_level_count(), 2);
+    QVERIFY(!house.ai_error().isEmpty());
+  }
+
   void ai_plan_without_settings_reports_missing_key() {
     HouseController house;
     house.plan_ai(QStringLiteral("x"), QString());

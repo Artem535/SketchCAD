@@ -283,6 +283,23 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
 
 }  // namespace
 
+sketchcad::Sketch rectangle_plan(double width, double depth) {
+  sketchcad::Sketch plan;
+  if (!(width > 0.0) || !(depth > 0.0) || !std::isfinite(width) ||
+      !std::isfinite(depth))
+    return plan;
+  const auto p0 = plan.create_point(sketchcad::Position{0.0, 0.0});
+  const auto p1 = plan.create_point(sketchcad::Position{width, 0.0});
+  const auto p2 = plan.create_point(sketchcad::Position{width, depth});
+  const auto p3 = plan.create_point(sketchcad::Position{0.0, depth});
+  if (!p0 || !p1 || !p2 || !p3) return plan;
+  plan.create_line(*p0, *p1);
+  plan.create_line(*p1, *p2);
+  plan.create_line(*p2, *p3);
+  plan.create_line(*p3, *p0);
+  return plan;
+}
+
 struct HouseController::Impl {
   QPointer<CadView> view;
   TopoDS_Shape overall;
@@ -291,6 +308,7 @@ struct HouseController::Impl {
   bool geometry_ready = false;
   CadCameraState last_camera_state;
   bool plan_mode = false;
+  bool suppress_plan_refresh = false;
   std::vector<sketchcad::HouseLevel> plan_levels;
   int active_plan_level = 0;
   std::vector<sketchcad::PlanWall> plan_walls;
@@ -642,6 +660,7 @@ bool HouseController::clear_plan() {
 }
 
 void HouseController::refresh_plan() {
+  if (impl_->suppress_plan_refresh) return;
   if (!impl_->plan_mode || !plan_provider_) return;
   if (impl_->plan_levels.empty()) return;
   sketchcad::HouseLevel& candidate =
@@ -1252,6 +1271,104 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
   }
   ai_error_.clear();
   sketchcad::FacadeParams next = parsed.params;
+
+  const bool house_requested =
+      parsed.house_depth != 0.0 || parsed.floor_count != 0;
+  if (house_requested) {
+    if (!(parsed.house_depth > 0.0) || !std::isfinite(parsed.house_depth) ||
+        parsed.floor_count < 0 || parsed.floor_count > 10) {
+      ai_error_ = parsed.floor_count > 0 && !(parsed.house_depth > 0.0)
+                      ? QStringLiteral("ai_house_depth_required")
+                      : QStringLiteral("ai_house_invalid_dimensions");
+      ai_status_ = QStringLiteral("AI вернул некорректные габариты дома");
+      emit changed();
+      return false;
+    }
+    const int floors = parsed.floor_count > 0 ? parsed.floor_count : 1;
+    const double width = next.wall_width;
+    const double depth = parsed.house_depth;
+    const double height = next.wall_height;
+    const double thickness = next.wall_thickness;
+    const double footprint_width = width - thickness;
+    const double footprint_depth = depth - thickness;
+    if (!(footprint_width > 0.0) || !(footprint_depth > 0.0) ||
+        !(thickness > 0.0) || !(height > 0.0)) {
+      ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
+      ai_status_ = QStringLiteral("AI вернул некорректные габариты дома");
+      emit changed();
+      return false;
+    }
+    sketchcad::HouseParams house;
+    house.width = width;
+    house.depth = depth;
+    house.wall_height = height;
+    house.wall_thickness = thickness;
+    house.facade = next;
+    house.facade.openings.clear();
+    const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);
+    if (!layout.error.empty()) {
+      ai_error_ = QString::fromStdString(layout.error);
+      ai_status_ = QStringLiteral("AI предложил дом, но проверка не пройдена");
+      emit changed();
+      return false;
+    }
+    const sketchcad::Sketch base_plan = rectangle_plan(footprint_width, footprint_depth);
+    if (base_plan.snapshot().entities.empty()) {
+      ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
+      emit changed();
+      return false;
+    }
+    std::vector<sketchcad::HouseLevel> levels;
+    levels.reserve(static_cast<std::size_t>(floors));
+    for (int i = 0; i < floors; ++i) {
+      sketchcad::HouseLevel level;
+      level.name = "Этаж " + std::to_string(i + 1);
+      level.elevation = i * height;
+      level.height = height;
+      level.wall_thickness = thickness;
+      level.plan = base_plan;
+      levels.push_back(std::move(level));
+    }
+    const sketchcad::HouseWalls walls = sketchcad::build_house_walls(levels);
+    if (!walls.ok()) {
+      ai_error_ = QString::fromStdString(walls.error);
+      ai_status_ = QStringLiteral("AI предложил дом, но стены не построились");
+      emit changed();
+      return false;
+    }
+    if (plan_loader_) {
+      impl_->suppress_plan_refresh = true;
+      const bool loaded = plan_loader_(levels.front().plan);
+      impl_->suppress_plan_refresh = false;
+      if (!loaded) {
+        ai_error_ = QStringLiteral("plan_load_failed");
+        ai_status_ = QStringLiteral("Не удалось загрузить план AI в Эскиз");
+        emit changed();
+        return false;
+      }
+    }
+    params_ = next;
+    params_.openings.clear();
+    shape_ = QStringLiteral("house");
+    house_width_ = width;
+    house_depth_ = depth;
+    house_openings_ = {};
+    active_wall_ = 0;
+    layout_ = layout;
+    impl_->plan_levels = std::move(levels);
+    impl_->active_plan_level = 0;
+    impl_->plan_mode = true;
+    plan_facade_enabled_ = true;
+    preview_error_.clear();
+    error_.clear();
+    rebuild_geometry();
+    publish();
+    ai_status_ = QStringLiteral("AI построил дом: этажей %1").arg(floors);
+    emit ai_applied();
+    emit changed();
+    return true;
+  }
+
   auto next_openings = house_openings_;
   if (shape_ == QStringLiteral("house")) {
     next_openings[active_wall_] = next.openings;
