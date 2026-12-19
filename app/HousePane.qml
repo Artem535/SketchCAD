@@ -568,7 +568,7 @@ Rectangle {
                             columns: 2
                             columnSpacing: 8
                             rowSpacing: 4
-                            visible: house.shape === "house"
+                            visible: house.shape === "house" || house.plan_mode
                             Label {
                                 Layout.columnSpan: 2
                                 text: qsTr("Стена для проёмов")

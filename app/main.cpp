@@ -278,20 +278,25 @@ int main(int argc, char** argv) {
         house.set_plan_roof_overhang(500);
         const bool roofed = house.set_plan_roof_enabled(true);
         const bool slabbed = house.set_plan_slab_enabled(true);
-        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, roofed, slabbed, view] {
+        const bool opened = house.add_opening(6000, 900, 1800, 1200);
+        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, roofed, slabbed, opened, view] {
           const bool saved =
               main_window->grabWindow().save(shot + QStringLiteral(".png"));
-          const bool ok = replaced && entered && used && roofed && slabbed && view &&
-                          house.plan_roof_enabled() && house.plan_slab_enabled() &&
+          const bool ok = replaced && entered && used && roofed && slabbed && opened &&
+                          view && house.plan_roof_enabled() &&
+                          house.plan_slab_enabled() &&
                           house.plan_wall_count() == 4 &&
+                          house.openings().size() == 1 &&
                           house.component_count() == 3 &&
                           house.geometry_ready() && saved;
           std::fprintf(stderr,
                        "house concept smoke: replaced=%d entered=%d used=%d roofed=%d "
-                       "slabbed=%d view=%d roof=%d slab=%d walls=%d components=%d "
-                       "geometry=%d saved=%d\n",
-                       replaced, entered, used, roofed, slabbed, view != nullptr,
-                       house.plan_roof_enabled(), house.plan_slab_enabled(),
+                       "slabbed=%d opened=%d view=%d roof=%d slab=%d openings=%d "
+                       "walls=%d components=%d geometry=%d saved=%d\n",
+                       replaced, entered, used, roofed, slabbed, opened,
+                       view != nullptr, house.plan_roof_enabled(),
+                       house.plan_slab_enabled(),
+                       static_cast<int>(house.openings().size()),
                        house.plan_wall_count(), house.component_count(),
                        house.geometry_ready(), saved);
           app.exit(ok ? 0 : 15);

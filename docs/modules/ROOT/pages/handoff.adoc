@@ -43,10 +43,22 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   учитывает низ. X11-смоук обновлён (крыша+плита, `build/house-concept.png`).
   Полный CTest — 773/773 (`build/house-concept-slab-full-ctest.log`),
   Filament house 3/3 (`build/house-concept-slab-filament-tests.log`).
-* Вне среза: проёмы/окна/двери/помещения, крыша для нескольких этажей и
-  непрямоугольных контуров, кровельные материалы/водосток, Filament/3D-PNG,
-  стройпроект. Концепт S86 использует 15×9,2 м; файл задачи —
-  xref:house-concept.adoc[].
+* Третий срез: проёмы наружных стен. В плане раскрыт существующий блок
+  «Проёмы» (`houseWall0..3`), `add_opening`/`openings`/`clear_openings` в
+  plan-mode работают с `house_openings_`. Для одноэтажного прямоугольного
+  плана (внутренние перегородки допускаются) коробки наружных стен режутся
+  насквозь (`BRepAlgoAPI_Cut`), а `plan_facade_layout` передаёт те же проёмы
+  в `layout_house` (рама/панели). Стороны: передняя `y=min`, правая `x=max`,
+  задняя `y=max`, левая `x=min`; задняя/левая зеркальны. Вне среза: проёмы
+  внутренних стен/непрямоугольных планов, сохранение проёмов в проект,
+  стекло/рамы, Filament/3D-PNG с отверстиями. Smoke `--house-roof-smoke`
+  теперь показывает крышу, плиту и окно: `build/house-concept-openings.png`.
+  Полный CTest — 773/773 (`build/house-concept-openings-full-ctest.log`),
+  Filament house 3/3 (`build/house-concept-openings-filament-tests.log`).
+* Вне среза: проёмы внутренних стен/непрямоугольных планов, помещения/рамы/
+  стекло, крыша для нескольких этажей и непрямоугольных контуров, кровельные
+  материалы/водосток, Filament/3D-PNG, стройпроект. Концепт S86 использует
+  15×9,2 м; файл задачи — xref:house-concept.adoc[].
 
 == Срез 20 декабря 2026: этап 3 — ИИ строит прямоугольный дом (#237)
 

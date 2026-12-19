@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QVariant>
 
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <TopoDS_Compound.hxx>
@@ -508,9 +509,10 @@ QVariantMap HouseController::parameters() const {
 
 QVariantList HouseController::openings() const {
   QVariantList list;
-  const auto& openings =
-      shape_ == QStringLiteral("house") ? house_openings_[active_wall_]
-                                       : params_.openings;
+  const bool house_wall_openings =
+      shape_ == QStringLiteral("house") || impl_->plan_mode;
+  const auto& openings = house_wall_openings ? house_openings_[active_wall_]
+                                             : params_.openings;
   for (const sketchcad::FacadeOpening& opening : openings) {
     QVariantMap map;
     map.insert(QStringLiteral("x"), opening.x);
@@ -1023,7 +1025,7 @@ bool HouseController::add_opening(double x, double y, double width,
   opening.y = y;
   opening.width = width;
   opening.height = height;
-  if (shape_ == QStringLiteral("house")) {
+  if (shape_ == QStringLiteral("house") || impl_->plan_mode) {
     next_openings[active_wall_].push_back(opening);
   } else {
     next.openings.push_back(opening);
@@ -1035,15 +1037,18 @@ bool HouseController::add_opening(double x, double y, double width,
 bool HouseController::remove_opening(int index) {
   sketchcad::FacadeParams next = params_;
   auto next_openings = house_openings_;
-  const int count = shape_ == QStringLiteral("house")
-                        ? static_cast<int>(next_openings[active_wall_].size())
-                        : static_cast<int>(next.openings.size());
+  const bool house_wall_openings =
+      shape_ == QStringLiteral("house") || impl_->plan_mode;
+  const int count =
+      house_wall_openings
+          ? static_cast<int>(next_openings[active_wall_].size())
+          : static_cast<int>(next.openings.size());
   if (index < 0 || index >= count) {
     error_ = QStringLiteral("opening_index_invalid");
     emit changed();
     return false;
   }
-  if (shape_ == QStringLiteral("house")) {
+  if (house_wall_openings) {
     next_openings[active_wall_].erase(
         next_openings[active_wall_].begin() + index);
   } else {
@@ -1056,7 +1061,7 @@ bool HouseController::remove_opening(int index) {
 void HouseController::clear_openings() {
   sketchcad::FacadeParams next = params_;
   auto next_openings = house_openings_;
-  if (shape_ == QStringLiteral("house")) {
+  if (shape_ == QStringLiteral("house") || impl_->plan_mode) {
     next_openings[active_wall_].clear();
   } else {
     next.openings.clear();
@@ -1189,6 +1194,12 @@ void HouseController::build_plan_geometry() {
   builder.MakeCompound(overall);
   TopoDS_Compound component;
   builder.MakeCompound(component);
+  PlanRectangle opening_envelope;
+  const bool cut_openings =
+      impl_->plan_levels.size() == 1 &&
+      rectangular_envelope(impl_->plan_levels.front(), &opening_envelope);
+  const sketchcad::HouseLevel* opening_level =
+      cut_openings ? &impl_->plan_levels.front() : nullptr;
   for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
     const double dx = wall.end.x - wall.start.x;
     const double dy = wall.end.y - wall.start.y;
@@ -1207,7 +1218,66 @@ void HouseController::build_plan_geometry() {
         gp_Vec((wall.start.x + wall.end.x) / 2.0,
                (wall.start.y + wall.end.y) / 2.0, wall.base_z));
     BRepBuilderAPI_Transform moved(primitive.Shape(), transform, true);
-    builder.Add(component, moved.Shape());
+    TopoDS_Shape wall_shape = moved.Shape();
+    if (cut_openings && opening_level) {
+      constexpr double kEps = 1e-6;
+      int side = -1;
+      if (std::fabs(dy) <= kEps) {
+        if (std::fabs(wall.start.y - opening_envelope.y0) <= kEps)
+          side = 0;
+        else if (std::fabs(wall.start.y - opening_envelope.y1) <= kEps)
+          side = 2;
+      } else if (std::fabs(dx) <= kEps) {
+        if (std::fabs(wall.start.x - opening_envelope.x0) <= kEps)
+          side = 3;
+        else if (std::fabs(wall.start.x - opening_envelope.x1) <= kEps)
+          side = 1;
+      }
+      if (side >= 0) {
+        const double side_length =
+            (side == 0 || side == 2)
+                ? (opening_envelope.x1 - opening_envelope.x0)
+                : (opening_envelope.y1 - opening_envelope.y0);
+        const double thickness = wall.thickness;
+        const double margin = 1.0;
+        for (const sketchcad::FacadeOpening& opening :
+             house_openings_[static_cast<size_t>(side)]) {
+          if (!(opening.x >= 0.0) || !(opening.y >= 0.0) ||
+              !(opening.width > 0.0) || !(opening.height > 0.0) ||
+              opening.x + opening.width > side_length + kEps ||
+              opening.y + opening.height > opening_level->height + kEps)
+            continue;
+          double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
+          const double z0 = wall.base_z + opening.y;
+          if (side == 0) {
+            x0 = opening_envelope.x0 + opening.x;
+            x1 = x0 + opening.width;
+            y0 = opening_envelope.y0 - thickness / 2.0 - margin;
+            y1 = opening_envelope.y0 + thickness / 2.0 + margin;
+          } else if (side == 2) {
+            x0 = opening_envelope.x1 - opening.x - opening.width;
+            x1 = opening_envelope.x1 - opening.x;
+            y0 = opening_envelope.y1 - thickness / 2.0 - margin;
+            y1 = opening_envelope.y1 + thickness / 2.0 + margin;
+          } else if (side == 1) {
+            y0 = opening_envelope.y0 + opening.x;
+            y1 = y0 + opening.width;
+            x0 = opening_envelope.x1 - thickness / 2.0 - margin;
+            x1 = opening_envelope.x1 + thickness / 2.0 + margin;
+          } else {
+            y0 = opening_envelope.y1 - opening.x - opening.width;
+            y1 = opening_envelope.y1 - opening.x;
+            x0 = opening_envelope.x0 - thickness / 2.0 - margin;
+            x1 = opening_envelope.x0 + thickness / 2.0 + margin;
+          }
+          BRepPrimAPI_MakeBox cutter(gp_Pnt(x0, y0, z0), x1 - x0, y1 - y0,
+                                     opening.height);
+          BRepAlgoAPI_Cut cut(wall_shape, cutter.Shape());
+          if (cut.IsDone()) wall_shape = cut.Shape();
+        }
+      }
+    }
+    builder.Add(component, wall_shape);
   }
   impl_->components.push_back(
       CadColoredShape{component, material_color(sketchcad::FacadeBoxKind::kWall)});
@@ -1307,7 +1377,7 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
   for (const sketchcad::HouseLevel& level : impl_->plan_levels) {
     const double thickness = level.wall_thickness;
     PlanRectangle rectangle;
-    if (rectangular_level(level, &rectangle)) {
+    if (rectangular_envelope(level, &rectangle)) {
       sketchcad::HouseParams house;
       house.width = (rectangle.x1 - rectangle.x0) + thickness;
       house.depth = (rectangle.y1 - rectangle.y0) + thickness;
@@ -1315,6 +1385,7 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
       house.wall_thickness = thickness;
       house.facade = params_;
       house.facade.openings.clear();
+      house.openings = house_openings_;
       const sketchcad::FacadeLayout house_layout = sketchcad::layout_house(house);
       if (!house_layout.error.empty()) {
         result.error = house_layout.error;

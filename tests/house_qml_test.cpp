@@ -192,6 +192,8 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(house.plan_roof_enabled());
     click("housePlanRoof");
     QTRY_VERIFY(!house.plan_roof_enabled());
+    QVERIFY(item("houseWall0"));
+    QVERIFY(item("houseAddOpening"));
     QVERIFY(item("housePlanSlab"));
     QVERIFY(!house.plan_slab_enabled());
     click("housePlanSlab");

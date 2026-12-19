@@ -125,6 +125,33 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.geometry_ready());
   }
 
+  void plan_openings_are_applied_to_walls_and_facade() {
+    sketchcad::Sketch rectangle;
+    const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,
+                             double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      if (!a || !b) return false;
+      return plan.create_line(*a, *b).has_value();
+    };
+    QVERIFY(add_line(rectangle, 0, 0, 15000, 0));
+    QVERIFY(add_line(rectangle, 15000, 0, 15000, 9200));
+    QVERIFY(add_line(rectangle, 15000, 9200, 0, 9200));
+    QVERIFY(add_line(rectangle, 0, 9200, 0, 0));
+    QVERIFY(add_line(rectangle, 7000, 0, 7000, 9200));
+    HouseController house;
+    house.set_plan_provider([&rectangle] { return rectangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_facade_enabled(true));
+    const int before = house.component_count();
+    QVERIFY(house.add_opening(1000, 900, 1200, 1200));
+    QTRY_COMPARE(house.openings().size(), 1);
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.component_count() > before);
+    house.clear_openings();
+    QCOMPARE(house.openings().size(), 0);
+  }
+
   void plan_slab_builds_base_for_rectangular_floor() {
     sketchcad::Sketch rectangle;
     const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,
