@@ -248,6 +248,38 @@ Rectangle {
                         Layout.rightMargin: 12
                         spacing: 8
                         FormButton {
+                            objectName: "houseUseSketchPlan"
+                            visible: house.plan_source_available
+                            text: qsTr("План из эскиза")
+                            Layout.fillWidth: true
+                            onClicked: house.use_current_sketch_as_plan()
+                        }
+                        FormButton {
+                            objectName: "houseClearPlan"
+                            visible: house.plan_mode
+                            text: qsTr("Убрать план")
+                            Layout.fillWidth: true
+                            onClicked: house.clear_plan()
+                        }
+                    }
+                    Label {
+                        objectName: "housePlanStatus"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        text: qsTr("План этажа из текущего эскиза · стен: %1")
+                              .arg(house.plan_wall_count)
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.mutedC
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        FormButton {
                             objectName: "houseApply"
                             text: qsTr("Пересобрать")
                             highlighted: true
@@ -257,6 +289,7 @@ Rectangle {
                         FormButton {
                             objectName: "houseRender"
                             text: qsTr("Рендер PNG…")
+                            enabled: !house.plan_mode
                             Layout.fillWidth: true
                             onClicked: { if (house.render_preview("elevation")) renderPreviewDialog.open() }
                         }
@@ -264,6 +297,7 @@ Rectangle {
                     FormButton {
                         objectName: "houseRender3D"
                         text: qsTr("Рендер 3D PNG…")
+                        enabled: !house.plan_mode
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
@@ -273,6 +307,7 @@ Rectangle {
                         objectName: "houseFilamentRender"
                         visible: house.filament_available
                         text: qsTr("Рендер")
+                        enabled: !house.plan_mode
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12

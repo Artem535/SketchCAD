@@ -28,6 +28,7 @@ class HouseQmlTest : public QObject {
     PartController part(sketch);
     AiController ai(part);
     HouseController house;
+    house.set_plan_provider([&sketch] { return sketch.document().sketch(); });
     ProjectSession project(sketch);
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -174,6 +175,14 @@ class HouseQmlTest : public QObject {
              house.filament_available());
     QVERIFY(house.geometry_ready());
     QVERIFY(item("houseBattenType"));
+    QVERIFY(item("houseUseSketchPlan"));
+    click("houseUseSketchPlan");
+    QTRY_VERIFY(house.plan_mode());
+    QVERIFY(item("housePlanStatus"));
+    QVERIFY(!item("houseRender")->isEnabled());
+    click("houseClearPlan");
+    QTRY_VERIFY(!house.plan_mode());
+    QVERIFY(item("houseRender")->isEnabled());
     QVERIFY(item("houseLayerPanel"));
     QVERIFY(item("houseToggleFacade"));
 

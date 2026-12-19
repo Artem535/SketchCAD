@@ -13,9 +13,14 @@
 
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shape.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include <algorithm>
 #include <array>
@@ -231,6 +236,9 @@ struct HouseController::Impl {
   std::vector<sketchcad::FacadeBoxKind> component_kinds;
   bool geometry_ready = false;
   CadCameraState last_camera_state;
+  bool plan_mode = false;
+  sketchcad::HouseLevel plan_level;
+  std::vector<sketchcad::PlanWall> plan_walls;
 };
 
 HouseController::HouseController(QObject* parent)
@@ -304,6 +312,11 @@ int HouseController::component_count() const {
 }
 
 QString HouseController::summary() const {
+  if (impl_ && impl_->plan_mode) {
+    return QStringLiteral("План: %1 стен · высота %2 мм")
+        .arg(impl_->plan_walls.size())
+        .arg(QString::number(params_.wall_height, 'g', 6));
+  }
   if (shape_ == QStringLiteral("house")) {
     return QStringLiteral("Дом %1×%2: брусьев %3 · панелей %4 · рама: %5 · макс. рядов: %6")
         .arg(QString::number(house_width_, 'g', 6))
@@ -319,6 +332,82 @@ QString HouseController::summary() const {
       .arg(layout_.framing_count)
       .arg(layout_.row_count)
       .arg(layout_.panel_count);
+}
+
+bool HouseController::plan_mode() const { return impl_ && impl_->plan_mode; }
+
+int HouseController::plan_wall_count() const {
+  return impl_ ? static_cast<int>(impl_->plan_walls.size()) : 0;
+}
+
+bool HouseController::plan_source_available() const {
+  return plan_provider_ != nullptr;
+}
+
+void HouseController::set_plan_provider(PlanProvider provider) {
+  plan_provider_ = std::move(provider);
+  emit changed();
+}
+
+bool HouseController::use_current_sketch_as_plan() {
+  if (!plan_provider_) {
+    error_ = QStringLiteral("plan_source_unavailable");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseLevel level;
+  level.name = "Текущий эскиз";
+  level.plan = plan_provider_();
+  level.height = params_.wall_height;
+  level.wall_thickness = params_.wall_thickness;
+  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+  if (!walls.ok()) {
+    error_ = QString::fromStdString(walls.error);
+    emit changed();
+    return false;
+  }
+  impl_->plan_level = std::move(level);
+  impl_->plan_walls = walls.walls;
+  impl_->plan_mode = true;
+  error_.clear();
+  preview_error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
+bool HouseController::clear_plan() {
+  if (!impl_->plan_mode) return true;
+  impl_->plan_mode = false;
+  impl_->plan_level = sketchcad::HouseLevel{};
+  impl_->plan_walls.clear();
+  error_.clear();
+  preview_error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
+void HouseController::refresh_plan() {
+  if (!impl_->plan_mode || !plan_provider_) return;
+  sketchcad::HouseLevel candidate = impl_->plan_level;
+  candidate.plan = plan_provider_();
+  candidate.height = params_.wall_height;
+  candidate.wall_thickness = params_.wall_thickness;
+  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(candidate);
+  if (!walls.ok()) {
+    error_ = QString::fromStdString(walls.error);
+    emit changed();
+    return;
+  }
+  impl_->plan_level = std::move(candidate);
+  impl_->plan_walls = walls.walls;
+  error_.clear();
+  rebuild_geometry();
+  publish(false);
+  emit changed();
 }
 
 QString HouseController::active_wall_name() const {
@@ -487,6 +576,14 @@ bool HouseController::apply_state(
   active_wall_ = active_wall;
   layout_ = std::move(layout);
   error_.clear();
+  if (impl_->plan_mode) {
+    impl_->plan_level.height = params_.wall_height;
+    impl_->plan_level.wall_thickness = params_.wall_thickness;
+    rebuild_geometry();
+    publish();
+    emit changed();
+    return true;
+  }
   rebuild_geometry();
   publish();
   emit changed();
@@ -494,6 +591,10 @@ bool HouseController::apply_state(
 }
 
 void HouseController::rebuild_geometry() {
+  if (impl_->plan_mode) {
+    build_plan_geometry();
+    return;
+  }
   impl_->overall = TopoDS_Shape();
   impl_->components.clear();
   impl_->component_kinds.clear();
@@ -538,6 +639,58 @@ void HouseController::rebuild_geometry() {
     impl_->overall = overall;
     impl_->geometry_ready = true;
   }
+}
+
+void HouseController::build_plan_geometry() {
+  impl_->overall = TopoDS_Shape();
+  impl_->components.clear();
+  impl_->component_kinds.clear();
+  impl_->geometry_ready = false;
+  impl_->plan_walls.clear();
+
+  const sketchcad::HouseWalls plan = sketchcad::build_level_walls(impl_->plan_level);
+  if (!plan.ok()) {
+    error_ = QString::fromStdString(plan.error);
+    return;
+  }
+  impl_->plan_walls = plan.walls;
+  if (impl_->plan_walls.empty()) {
+    error_.clear();
+    return;
+  }
+
+  BRep_Builder builder;
+  TopoDS_Compound overall;
+  builder.MakeCompound(overall);
+  TopoDS_Compound component;
+  builder.MakeCompound(component);
+  for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+    const double dx = wall.end.x - wall.start.x;
+    const double dy = wall.end.y - wall.start.y;
+    const double length = std::hypot(dx, dy);
+    const double height = wall.top_z - wall.base_z;
+    if (!(length > 0.0) || !(height > 0.0) || !(wall.thickness > 0.0))
+      continue;
+    BRepPrimAPI_MakeBox primitive(
+        gp_Pnt(-length / 2.0, -wall.thickness / 2.0, 0.0), length,
+        wall.thickness, height);
+    gp_Trsf transform;
+    transform.SetRotation(
+        gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0)),
+        std::atan2(dy, dx));
+    transform.SetTranslationPart(
+        gp_Vec((wall.start.x + wall.end.x) / 2.0,
+               (wall.start.y + wall.end.y) / 2.0, wall.base_z));
+    BRepBuilderAPI_Transform moved(primitive.Shape(), transform, true);
+    builder.Add(component, moved.Shape());
+  }
+  impl_->components.push_back(
+      CadColoredShape{component, material_color(sketchcad::FacadeBoxKind::kWall)});
+  impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kWall);
+  builder.Add(overall, component);
+  impl_->overall = overall;
+  impl_->geometry_ready = true;
+  error_.clear();
 }
 
 void HouseController::attach_view(QObject* view) {
@@ -783,6 +936,11 @@ bool HouseController::current_filament_camera(
 
 bool HouseController::render_filament(const QString& path) {
 #ifdef SKETCHCAD_WITH_FILAMENT
+  if (impl_->plan_mode) {
+    filament_error_ = QStringLiteral("plan_render_not_supported");
+    emit changed();
+    return false;
+  }
   filament_error_.clear();
   const sketchcad::FacadeLayout visible = presentation_layout(visible_layout());
   if (visible.boxes.empty()) {
@@ -818,6 +976,27 @@ bool HouseController::render_filament(const QString& path) {
 
 QVariantMap HouseController::viewer_bounds() const {
   QVariantMap bounds;
+  if (impl_->plan_mode) {
+    if (impl_->plan_walls.empty()) return bounds;
+    double min_x = 1e300, min_y = 1e300, min_z = 1e300;
+    double max_x = -1e300, max_y = -1e300, max_z = -1e300;
+    for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+      const double half = wall.thickness / 2.0;
+      min_x = std::min({min_x, wall.start.x - half, wall.end.x - half});
+      max_x = std::max({max_x, wall.start.x + half, wall.end.x + half});
+      min_y = std::min({min_y, wall.start.y - half, wall.end.y - half});
+      max_y = std::max({max_y, wall.start.y + half, wall.end.y + half});
+      min_z = std::min(min_z, wall.base_z);
+      max_z = std::max(max_z, wall.top_z);
+    }
+    bounds.insert(QStringLiteral("min_x"), min_x);
+    bounds.insert(QStringLiteral("max_x"), max_x);
+    bounds.insert(QStringLiteral("min_y"), min_y);
+    bounds.insert(QStringLiteral("max_y"), max_y);
+    bounds.insert(QStringLiteral("min_z"), min_z);
+    bounds.insert(QStringLiteral("max_z"), max_z);
+    return bounds;
+  }
   if (layout_.boxes.empty()) return bounds;
   double min_x = 1e300, min_y = 1e300, min_z = 1e300;
   double max_x = -1e300, max_y = -1e300, max_z = -1e300;
@@ -890,6 +1069,11 @@ sketchcad::FacadeLayout HouseController::visible_layout() const {
 }
 
 bool HouseController::render_preview(const QString& kind) {
+  if (impl_->plan_mode) {
+    preview_error_ = QStringLiteral("plan_render_not_supported");
+    emit changed();
+    return false;
+  }
   preview_error_.clear();
   if (!preview_path_.isEmpty()) {
     QFile::remove(preview_path_);
@@ -985,6 +1169,7 @@ void HouseController::clear_preview() {
 }
 
 QImage HouseController::render_axonometric_image() const {
+  if (impl_->plan_mode) return {};
   const sketchcad::FacadeLayout visible = presentation_layout(visible_layout());
   if (visible.boxes.empty()) return {};
   const int width = 1920;
@@ -1136,6 +1321,7 @@ bool HouseController::render_axonometric(const QString& path) const {
 }
 
 QImage HouseController::render_elevation_image() const {
+  if (impl_->plan_mode) return {};
   sketchcad::FacadeLayout local;
   double wall_width = params_.wall_width;
   double wall_height = params_.wall_height;

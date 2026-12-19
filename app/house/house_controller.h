@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QString>
 #include <QThread>
+
+#include <functional>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -12,6 +14,7 @@
 #include <vector>
 
 #include "sketchcad/facade_layout.h"
+#include "sketchcad/house_levels.h"
 
 class AiSettings;
 class HouseAiWorker;
@@ -51,6 +54,9 @@ class HouseController : public QObject {
   Q_PROPERTY(bool facade_visible READ facade_visible NOTIFY changed)
   Q_PROPERTY(bool render_camera_ready READ render_camera_ready NOTIFY changed)
   Q_PROPERTY(QString batten_type READ batten_type NOTIFY changed)
+  Q_PROPERTY(bool plan_mode READ plan_mode NOTIFY changed)
+  Q_PROPERTY(int plan_wall_count READ plan_wall_count NOTIFY changed)
+  Q_PROPERTY(bool plan_source_available READ plan_source_available NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -90,6 +96,18 @@ class HouseController : public QObject {
   // The AI connection settings are owned by the app shell (main.cpp) and may
   // be absent in tests; without them plan_ai reports a missing key.
   void set_ai_settings(AiSettings* settings) { ai_settings_ = settings; }
+  // The app shell supplies the active Sketch document. The facade/sketch
+  // bridge is optional so standalone HouseController tests still work.
+  using PlanProvider = std::function<sketchcad::Sketch()>;
+  void set_plan_provider(PlanProvider provider);
+  bool plan_mode() const;
+  int plan_wall_count() const;
+  bool plan_source_available() const;
+  // Uses the current Sketch as the single plan and shows its walls in the
+  // Z-up view. Floors, facade attachment and persistence come later.
+  Q_INVOKABLE bool use_current_sketch_as_plan();
+  Q_INVOKABLE bool clear_plan();
+  void refresh_plan();
 
   // Applies all values atomically: on a rule violation the error key is shown
   // and the last valid parameters, layout and geometry stay untouched.
@@ -149,6 +167,7 @@ class HouseController : public QObject {
       const std::array<std::vector<sketchcad::FacadeOpening>, 4>& house_openings,
       int active_wall);
   void rebuild_geometry();
+  void build_plan_geometry();
   void publish(bool fit_all = true);
   sketchcad::FacadeLayout visible_layout() const;
   sketchcad::FacadeLayout presentation_layout(
@@ -183,6 +202,7 @@ class HouseController : public QObject {
   std::array<bool, 7> facade_layer_visible_{true, true, true, true,
                                             true, true, true};
   QString batten_type_ = QStringLiteral("nfs");
+  PlanProvider plan_provider_;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

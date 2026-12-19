@@ -21,6 +21,7 @@
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
 #include "plugins/plugin_registry.h"
+#include "sketchcad/sketch.h"
 #endif
 #ifdef SKETCHCAD_WITH_MODELING
 #include <QDebug>
@@ -76,6 +77,9 @@ int main(int argc, char** argv) {
 #ifdef SKETCHCAD_WITH_HOUSE
   HouseController house;
   house.set_ai_settings(&ai_settings);
+  house.set_plan_provider([&controller] { return controller.document().sketch(); });
+  QObject::connect(&controller, &SketchController::changed, &house,
+                   [&house] { house.refresh_plan(); });
   register_house_plugin(*PluginRegistry::instance());
 #endif
   const auto sync_project_directory = [&project, &part] {
@@ -187,6 +191,51 @@ int main(int argc, char** argv) {
                        house.batten_count(), house.panel_count(), house_rendered,
                        saved_house);
           app.exit(saved_house && house_rendered && house_counts ? 0 : 15);
+        });
+      });
+    });
+  }
+#endif
+#ifdef SKETCHCAD_WITH_HOUSE
+  const int house_plan_smoke_at = app.arguments().indexOf("--house-plan-smoke");
+  if (house_plan_smoke_at >= 0 &&
+      house_plan_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_plan_smoke_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      sketchcad::Sketch plan;
+      const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+        const auto a = plan.create_point(sketchcad::Position{x0, y0});
+        const auto b = plan.create_point(sketchcad::Position{x1, y1});
+        return a && b && plan.create_line(*a, *b);
+      };
+      const bool plan_built = add_line(0, 0, 4000, 0) &&
+                              add_line(4000, 0, 4000, 3000) &&
+                              add_line(4000, 3000, 0, 3000) &&
+                              add_line(0, 3000, 0, 0);
+      const bool replaced = plan_built && controller.document().replace(
+          plan, 0, false);
+      const bool entered =
+          QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+          main_window->property("houseMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, replaced, entered] {
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        const bool used = house.use_current_sketch_as_plan();
+        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, view] {
+          const bool saved =
+              main_window->grabWindow().save(shot + QStringLiteral(".png"));
+          const bool ok = replaced && entered && used && view &&
+                          house.plan_mode() && house.plan_wall_count() == 4 &&
+                          house.geometry_ready() && saved;
+          std::fprintf(stderr,
+                       "house plan smoke: replaced=%d entered=%d used=%d view=%d "
+                       "mode=%d walls=%d geometry=%d saved=%d\n",
+                       replaced, entered, used, view != nullptr,
+                       house.plan_mode(), house.plan_wall_count(),
+                       house.geometry_ready(), saved);
+          app.exit(ok ? 0 : 15);
         });
       });
     });

@@ -39,9 +39,19 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   размеры). RED: `build/house-levels-red-build.log`; зелёные:
   `build/house-levels-test.log`, `build/house-levels-related-tests.log`
   (17/17 HouseLevels/FacadeLayout/HousePlan).
-* Пока НЕ сделано: сохранение уровней в проекте, UI этажей/плана в
-  «Эскизе» и «Доме», 3D-стены в viewport/Filament. Следующий шаг — модель
-  проекта и UI; фасадный конфигуратор не ломаем.
+* План-режим: `HouseController::set_plan_provider` (main передаёт текущий
+  `Sketch`), `use_current_sketch_as_plan`, `refresh_plan`, `clear_plan`;
+  кнопки «План из эскиза» / «Убрать план» и строка стен; 3D-стены строятся
+  произвольно ориентированными OCCT-боксами в viewport. В плане кнопки
+  PNG/3D PNG/Filament отключены, `plan_render_not_supported`; фасадный
+  конфигуратор не ломается. X11 smoke:
+  `house plan smoke: replaced=1 entered=1 used=1 ... mode=1 walls=4
+  geometry=1 saved=1`, скриншот `build/house-plan-smoke.png`.
+  Тесты: `house_controller_test` — `plan_from_current_sketch_builds_walls`;
+  `house_qml_test` — кнопки/переключение/disabled render.
+* Пока НЕ сделано: этажи и переключение уровней, сохранение планов в
+  проекте, признак плана в «Эскизе», 3D-стены в Filament/растре. Следующий
+  шаг — этажи + проект; фасадный конфигуратор не ломаем.
 * Фасадный POC остаётся как есть; инженерная точность НФС (профили
   40×40/40×60, крепёж/болты/отверстия) — отдельная задача этапа 2/сверки.
 

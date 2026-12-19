@@ -8,10 +8,48 @@
 #include "plugins/plugin_registry.h"
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
+#include "sketchcad/sketch.h"
 
 class HouseControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void plan_from_current_sketch_builds_walls() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 4000, 0);
+    add_line(4000, 0, 4000, 3000);
+    add_line(4000, 3000, 0, 3000);
+    add_line(0, 3000, 0, 0);
+
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.plan_source_available());
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.plan_mode());
+    QCOMPARE(house.plan_wall_count(), 4);
+    QVERIFY(house.geometry_ready());
+    QCOMPARE(house.component_count(), 1);
+    QVERIFY(house.error().isEmpty());
+
+    add_line(500, 0, 500, 1000);
+    house.refresh_plan();
+    QCOMPARE(house.plan_wall_count(), 5);
+    QVERIFY(house.error().isEmpty());
+
+    QVERIFY(!house.render_preview(QStringLiteral("axonometric")));
+    QCOMPARE(house.preview_error(), QStringLiteral("plan_render_not_supported"));
+
+    QVERIFY(house.clear_plan());
+    QVERIFY(!house.plan_mode());
+    QCOMPARE(house.batten_count(), 16);
+    QVERIFY(house.geometry_ready());
+  }
+
   void default_wall_builds_and_matches_layout() {
     HouseController house;
     QVERIFY(house.valid());
