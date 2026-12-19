@@ -40,15 +40,16 @@ HDRI и буфер RGBA.
 только при `house.filament_available` и строка `houseFilamentError`. В
 обычной сборке кнопка скрыта.
 
-После отклика пользователя закрыты два UI-дефекта: #224 — 3D-вид «Дом»
-принудительно открывается в Y-up изометрии `isoy` (иначе геометрия фасада,
-где Y — высота, выглядела лежащей на XOY); `CadView` получил
-`standardView`, сбрасываемый ручной орбитой. #225 — рендеры стали
-preview-first: кнопки «Рендер PNG…», «Рендер 3D PNG…» и «Рендер Filament
-PNG…» сначала показывают общий диалог предпросмотра с «Сохранить…» и
-«Закрыть», и только «Сохранить…» открывает выбор файла. В контроллере —
-`render_preview`, `save_preview`, `clear_preview`, `preview_url`,
-`preview_error`.
+После отклика пользователя закрыты UI-дефекты: #224 сначала добавил Y-up
+вид `isoy`, но пользователь попросил высоту по Z; #226 это заменяет:
+OCCT-геометрия разворачивается `(x, y, z) → (x, −z, y)`, высота идёт по Z,
+страница «Дом» открывает Z-up `iso`; `HouseController::viewer_bounds` отдаёт
+Z-up габарит. `CadView` получил `standardView`, сбрасываемый ручной орбитой.
+#225 — рендеры стали preview-first: кнопки «Рендер PNG…», «Рендер 3D PNG…» и
+«Рендер Filament PNG…» сначала показывают общий диалог предпросмотра с
+«Сохранить…» и «Закрыть», и только «Сохранить…» открывает выбор файла. В
+контроллере — `render_preview`, `save_preview`, `clear_preview`,
+`preview_url`, `preview_error`.
 
 Важные детали, найденные при проверке: `Renderer::readPixels` отдаёт буфер
 в порядке сверху-вниз, поэтому дополнительный переворот строк убран
@@ -66,16 +67,18 @@ PNG…» сначала показывают общий диалог предп�
 (`build/house-preview-filament-tests2.log`), PNG
 `build/filament-run/filament/{house,wall,controller}.png`; обычная
 (без Filament) сборка и `house_controller_test`/`house_qml_test` — 2/2
-(`build/house-preview-tests2.log`), Y-up: `house_qml_test` +
-`viewer3d_test` — 2/2 (`build/house-yup-tests2.log`), `qml_smoke` — 1/1
+(`build/house-preview-tests2.log`), Z-up: `house_controller_test` +
+`house_qml_test` + `viewer3d_test` — 3/3 (`build/house-zup-tests.log`),
+Filament-сборка — 4/4 (`build/house-zup-filament-tests.log`), `qml_smoke` — 1/1
 (`build/filament-default-smoke.log`), real-GL `--house-smoke` в
 Filament-сборке — `enter=1 pane=1 view=1 geometry=1 render=1 render3d=1
 house=1 frames=1 saved=1` и `live battens=74 panels=200 render=1 saved=1`
 (`build/filament-house-smoke2.log`). RED: `build/filament-red/red2.log`
 (`render_house_filament_image` не определён), `build/house-yup-red-after-issue.log`
 (`standardView` пуст), `build/house-preview-red-controller-build.log` и
-`build/house-preview-red-qml.log` (нет preview API/диалога). Полный обычный
-CTest — 765/765 (`build/house-latest-full-ctest.log`).
+`build/house-preview-red-qml.log` (нет preview API/диалога), `build/house-zup-red-controller.log`
+(нет `viewer_bounds`) и `build/house-zup-red-qml.log` (`isoy` вместо `iso`).
+Полный обычный CTest — 765/765 (`build/house-latest-full-ctest.log`).
 
 Ограничения: только Linux desktop/OpenGL (Xvfb/llvmpipe для headless); не
 Android и не планшет; нет живого viewport — только PNG по кнопке; нет
