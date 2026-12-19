@@ -62,6 +62,9 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   `build/unified-chat-tests-default.log` (house/ai/part 3/3),
   `build/unified-chat-tests-filament.log` (house/part; AI-тест
   `build/unified-chat-filament-ai-test.log`), `build/render-smoke-chat.log`.
+  Полный обычный CTest — 765/765 (`build/unified-chat-full-ctest.log`);
+  2D-приложение и `qml_test` — `build/unified-chat-2d-build.log`,
+  `build/unified-chat-2d-qml.log`.
 
 Ограничения текущего среза: программный 3D-PNG и плоская фронтальная
 визуализация всё ещё с фиксированной камерой; камера вкладки «Рендер» не
