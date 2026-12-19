@@ -46,6 +46,9 @@ struct HousePlanParse {
   // Optional per-storey rectangular footprints; takes precedence over
   // house_depth/floor_count. Width/depth are outer dimensions in mm.
   std::vector<HouseFloorSpec> floors;
+  // Openings per house side (front/right/back/left), in each wall's local
+  // coordinates. Filled from openings/openings_right/back/left.
+  std::array<std::vector<FacadeOpening>, 4> house_openings;
 };
 
 // Parses the set_facade_parameters arguments. Every field is optional; missing

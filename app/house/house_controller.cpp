@@ -1727,7 +1727,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     const double thickness = next.wall_thickness;
     const bool single_floor = parsed.floors.size() == 1;
     std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings;
-    if (single_floor) ai_openings[0] = next.openings;
+    if (single_floor) ai_openings = parsed.house_openings;
     std::vector<sketchcad::HouseLevel> levels;
     levels.reserve(parsed.floors.size());
     double elevation = 0.0;
@@ -1876,7 +1876,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     const int floors = parsed.floor_count > 0 ? parsed.floor_count : 1;
     const bool single_floor = floors == 1;
     std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings;
-    if (single_floor) ai_openings[0] = next.openings;
+    if (single_floor) ai_openings = parsed.house_openings;
     const double width = next.wall_width;
     const double depth = parsed.house_depth;
     const double height = next.wall_height;

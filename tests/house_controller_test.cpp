@@ -571,7 +571,8 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.apply_ai_plan(
         R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
         R"("house_depth":8000,"floor_count":1,"openings":[)"
-        R"({"x":1000,"y":900,"width":1200,"height":1200}]})",
+        R"({"x":1000,"y":900,"width":1200,"height":1200}],)"
+        R"("openings_right":[{"x":1000,"y":900,"width":1200,"height":1200}]})",
         QStringLiteral("single storey from the photo")));
     QVERIFY(house.plan_mode());
     QVERIFY(house.plan_facade_enabled());
@@ -579,6 +580,9 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_slab_enabled());
     QCOMPARE(house.plan_level_count(), 1);
     QCOMPARE(house.openings().size(), 1);
+    QVERIFY(house.set_active_wall(1));
+    QCOMPARE(house.openings().size(), 1);
+    QVERIFY(house.set_active_wall(0));
     QVERIFY(house.error().isEmpty());
 
     QVERIFY(house.apply_ai_plan(

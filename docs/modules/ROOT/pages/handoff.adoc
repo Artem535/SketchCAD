@@ -55,6 +55,16 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   теперь показывает крышу, плиту и окно: `build/house-concept-openings.png`.
   Полный CTest — 773/773 (`build/house-concept-openings-full-ctest.log`),
   Filament house 3/3 (`build/house-concept-openings-filament-tests.log`).
+* Восьмой срез: проёмы ИИ на все стороны. Добавлены
+  `openings_right`/`openings_back`/`openings_left` (локальные координаты
+  стен); `HousePlanParse.house_openings` содержит 4 набора, а одноэтажный
+  ИИ-дом переносит их в `house_openings_` (стены/фасад/проёмы). Многоэтажный
+  по-прежнему игнорирует проёмы. Проверки: `HousePlan` 7/7,
+  `house_controller_test::ai_single_storey_house_gets_roof_slab_and_front_openings`
+  (правая стена), полный CTest — 777/777
+  (`build/ai-side-openings-full-ctest2.log`; первый прогон дал флейк
+  part_workflow_qml_test, повторные зелёные), Filament house 3/3
+  (`build/ai-side-openings-filament-tests.log`).
 * Седьмой срез: НФС-профиль. `FacadeParams.metal_profile` разрешает минимум
   40×40 вместо 45×45; `HouseController` по умолчанию ставит НФС 40×40,
   переключение на дерево — 45×45, обратно — 40×40 (пользовательские размеры

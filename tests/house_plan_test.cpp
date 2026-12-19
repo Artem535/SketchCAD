@@ -50,6 +50,25 @@ TEST(HousePlan, ReadsOptionalHouseDimensionsAndFloors) {
   EXPECT_DOUBLE_EQ(per_floor.floors[1].height, 2800);
 }
 
+TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"
+      R"("openings_right":[{"x":200,"y":900,"width":900,"height":1200}],)"
+      R"("openings_back":[{"x":300,"y":900,"width":800,"height":1200}],)"
+      R"("openings_left":[{"x":400,"y":900,"width":700,"height":1200}]})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_EQ(parsed.house_openings[0].size(), 1u);
+  ASSERT_EQ(parsed.house_openings[1].size(), 1u);
+  ASSERT_EQ(parsed.house_openings[2].size(), 1u);
+  ASSERT_EQ(parsed.house_openings[3].size(), 1u);
+  EXPECT_DOUBLE_EQ(parsed.house_openings[1][0].x, 200.0);
+  EXPECT_DOUBLE_EQ(parsed.house_openings[3][0].width, 700.0);
+  const std::string schema = sketchcad::house_plan_schema_json();
+  EXPECT_NE(schema.find("\"openings_right\""), std::string::npos);
+  EXPECT_NE(schema.find("\"openings_back\""), std::string::npos);
+  EXPECT_NE(schema.find("\"openings_left\""), std::string::npos);
+}
+
 TEST(HousePlan, ParsesPartialPlanOverTheDefaults) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"wall_width":4200,"row_offset":0,"expansion_gap":10})");

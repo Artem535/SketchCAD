@@ -38,6 +38,9 @@ struct ArgsWire {
   rfl::Field<"drip_cap_height", std::optional<double>> drip_cap_height;
   rfl::Field<"framing_width", std::optional<double>> framing_width;
   rfl::Field<"openings", std::optional<std::vector<OpeningWire>>> openings;
+  rfl::Field<"openings_right", std::optional<std::vector<OpeningWire>>> openings_right;
+  rfl::Field<"openings_back", std::optional<std::vector<OpeningWire>>> openings_back;
+  rfl::Field<"openings_left", std::optional<std::vector<OpeningWire>>> openings_left;
   rfl::Field<"house_depth", std::optional<double>> house_depth;
   rfl::Field<"floor_count", std::optional<int>> floor_count;
   struct WallWire {
@@ -63,7 +66,7 @@ void assign_field(const std::optional<double>& value, double& target) {
 
 std::string house_plan_schema_json() {
   return R"({"tools":[{"name":"set_facade_parameters","parameters":{"type":"object","properties":{)"
-         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"floors":{"type":"array","description":"Optional per-storey footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"walls":{"type":"array","description":"Optional wall centerlines in mm; include the continuous outer rectangle and interior partitions","items":{"type":"object","properties":{"x0":{"type":"number"},"y0":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"}},"required":["x0","y0","x1","y1"],"additionalProperties":false}}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
+         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_right":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_back":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_left":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"floors":{"type":"array","description":"Optional per-storey footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"walls":{"type":"array","description":"Optional wall centerlines in mm; include the continuous outer rectangle and interior partitions","items":{"type":"object","properties":{"x0":{"type":"number"},"y0":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"}},"required":["x0","y0","x1","y1"],"additionalProperties":false}}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
 }
 
 std::string house_plan_system_prompt() {
@@ -88,8 +91,10 @@ std::string house_plan_system_prompt() {
          "A 6000 x 3000 mm wall is the default when the photo gives no reliable "
          "scale. Read windows and doors from the photo as openings; if there "
          "are none, pass an empty openings array. For a single-storey house "
-         "openings describe the front wall; for a multi-storey house omit "
-         "openings. Do not call any other tool and do not write code. After the "
+         "openings describe the front wall; use openings_right, openings_back "
+         "and openings_left for the other exterior walls when visible. For a "
+         "multi-storey house omit openings. Do not call any other tool and do "
+         "not write code. After the "
          "tool call, answer with one short sentence describing "
          "the assumptions made from the photo.";
 }
@@ -159,22 +164,47 @@ HousePlanParse parse_house_plan(const std::string& arguments_json) {
       result.floors.push_back(std::move(spec));
     }
   }
-  if (parsed->openings.get()) {
-    params.openings.clear();
-    for (const house_plan_detail::OpeningWire& wire : *parsed->openings.get()) {
+  auto parse_opening_list =
+      [&result](const std::optional<std::vector<house_plan_detail::OpeningWire>>&
+                    wires,
+                std::vector<FacadeOpening>& out) -> bool {
+    if (!wires) return true;
+    out.clear();
+    for (const house_plan_detail::OpeningWire& wire : *wires) {
       if (!wire.x.get() || !wire.y.get() || !wire.width.get() ||
           !wire.height.get()) {
         result.ok = false;
         result.error = "ai_invalid_opening";
-        return result;
+        return false;
       }
       FacadeOpening opening;
       opening.x = *wire.x.get();
       opening.y = *wire.y.get();
       opening.width = *wire.width.get();
       opening.height = *wire.height.get();
-      params.openings.push_back(opening);
+      if (!(opening.width > 0.0) || !(opening.height > 0.0)) {
+        result.ok = false;
+        result.error = "ai_invalid_opening";
+        return false;
+      }
+      out.push_back(opening);
     }
+    return true;
+  };
+  if (parsed->openings.get()) {
+    params.openings.clear();
+    if (!parse_opening_list(parsed->openings.get(), params.openings)) {
+      return result;
+    }
+  }
+  result.house_openings[0] = params.openings;
+  if (!parse_opening_list(parsed->openings_right.get(),
+                          result.house_openings[1]) ||
+      !parse_opening_list(parsed->openings_back.get(),
+                          result.house_openings[2]) ||
+      !parse_opening_list(parsed->openings_left.get(),
+                          result.house_openings[3])) {
+    return result;
   }
   result.ok = true;
   return result;
