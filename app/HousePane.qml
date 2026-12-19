@@ -102,6 +102,15 @@ Rectangle {
         onAccepted: house.render_axonometric(selectedFile.toString())
     }
     FileDialog {
+        id: filamentRenderDialog
+        objectName: "houseFilamentRenderDialog"
+        title: qsTr("Рендер Filament PNG")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: [qsTr("PNG (*.png)")]
+        onAccepted: house.render_filament(selectedFile.toString())
+    }
+    FileDialog {
         id: aiImageDialog
         objectName: "houseAiImageDialog"
         title: qsTr("Фото фасада")
@@ -224,6 +233,26 @@ Rectangle {
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
                         onClicked: render3DDialog.open()
+                    }
+                    FormButton {
+                        objectName: "houseFilamentRender"
+                        visible: house.filament_available
+                        text: qsTr("Рендер Filament PNG…")
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        onClicked: filamentRenderDialog.open()
+                    }
+                    Label {
+                        objectName: "houseFilamentError"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.filament_error
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.errC
                     }
                     RowLayout {
                         Layout.fillWidth: true

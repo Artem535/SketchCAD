@@ -17,6 +17,61 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
+== Срез 19 декабря 2026: экспериментальный Filament-рендер фасада (#221)
+
+Ветка `feat/plugin-house-facade` (PR #215), новый issue #221. Пользователь
+попросил попробовать Filament как настоящий PBR-рендерер и затем уточнял
+HDRI, небо и тени. Реализован *необязательный* desktop-рендер:
+`SKETCHCAD_BUILD_FILAMENT=OFF` по умолчанию, Filament SDK 1.82.0 (Linux,
+Apache 2.0), Clang + libc++ для изолированной обёртки. Filament-код собран в
+`libsketchcad_house_filament.so` с libc++ и C ABI (`house_filament_abi.h`);
+Qt-часть (`house_filament_image.cpp`, libstdc++) не включает заголовки
+Filament. Через C ABI передаются только `FacadeBox`-массив, размеры, путь
+HDRI и буфер RGBA.
+
+Сделано: рендер коробок `FacadeLayout` в PBR-материалы по видам, карта HDRI
+`assets/hdri/meadow_2_1k.hdr` (Poly Haven, CC0; `assets/hdri/LICENSE.txt`)
+через `IBLPrefilterContext`/`Skybox`/`IndirectLight`, перспективная камера
+(FOV 35°, азимут 35°, возвышение 0°), служебная видимая зелёная плоскость
+земли с тенями, ключевой directional-свет (`castShadows`) и заполняющий
+свет. `house_filament_test` проверяет дом/стену, цвета, различие картинок,
+ошибки пустого layout/битой HDRI и сохранение 1600×900 через
+`HouseController::render_filament`. В QML — кнопка «Рендер Filament PNG…»
+только при `house.filament_available` и строка `houseFilamentError`. В
+обычной сборке кнопка скрыта.
+
+Важные детали, найденные при проверке: `Renderer::readPixels` отдаёт буфер
+в порядке сверху-вниз, поэтому дополнительный переворот строк убран
+(иначе отлив/земля были сверху); HDRI загружается без переворота — строки
+сверху вниз совпадают с equirect-раскладкой Filament. Ортографическая камера с
+`Skybox` давала радиально искажённый фон, поэтому Filament-рендер
+использует перспективу. Ключевой свет намеренно направлен спереди-слева,
+а не по солнцу HDRI: у `meadow_2` солнце за камерой, и такая расстановка
+даёт читаемые тени. Это записано как ограничение POC: для строгой привязки
+тени к солнцу нужно вычислять направление по карте.
+
+Проверки: Filament-сборка `house_filament_test` — 6/6
+(`build/filament-test-hdri-upright.log`), `house_controller_test` +
+`house_qml_test` + `house_filament_test` — 3/3
+(`build/filament-house-tests-final.log`), PNG
+`build/filament-run/filament/{house,wall,controller}.png`; обычная
+(без Filament) сборка и `house_controller_test`/`house_qml_test` — 2/2
+(`build/filament-default-tests.log`), `qml_smoke` — 1/1
+(`build/filament-default-smoke.log`), real-GL `--house-smoke` в
+Filament-сборке — `enter=1 pane=1 view=1 geometry=1 render=1 render3d=1
+house=1 frames=1 saved=1` и `live battens=74 panels=200 render=1 saved=1`
+(`build/filament-house-smoke2.log`). RED: `build/filament-red/red2.log`
+(`render_house_filament_image` не определён). Полный обычный CTest —
+765/765 (`build/filament-full-ctest.log`).
+
+Ограничения: только Linux desktop/OpenGL (Xvfb/llvmpipe для headless); не
+Android и не планшет; нет живого viewport — только PNG по кнопке; нет
+текстур/швов панелей, крыши, пола и внутренних фасадов; SDK и libc++ не
+устанавливаются автоматически; HDRI 1k и статичная; служебная земля,
+направление ключевого света и экспозиция подобраны вручную; `readPixels`
+не для интерактивного FPS. `app/ai/part_snapshot.cpp` и неотслеживаемые
+каталоги не трогались.
+
 == Срез 19 декабря 2026: плагинная система и плагин «Дом» (#213, #214, #216, #217, #218, #219)
 
 Ветка `feat/plugin-house-facade` от `feat/user-feedback-six-improvements`

@@ -25,6 +25,9 @@
 #include "cad_colored_shape.h"
 #include "cad_view.h"
 #include "house/house_ai_worker.h"
+#ifdef SKETCHCAD_WITH_FILAMENT
+#include "house/house_filament_image.h"
+#endif
 #include "sketchcad/house_plan.h"
 
 namespace {
@@ -549,6 +552,46 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
   emit ai_applied();
   emit changed();
   return true;
+}
+
+bool HouseController::filament_available() const {
+#ifdef SKETCHCAD_WITH_FILAMENT
+  return true;
+#else
+  return false;
+#endif
+}
+
+bool HouseController::render_filament(const QString& path) {
+#ifdef SKETCHCAD_WITH_FILAMENT
+  filament_error_.clear();
+  if (layout_.boxes.empty()) {
+    filament_error_ = QStringLiteral("no valid facade layout");
+    emit changed();
+    return false;
+  }
+  QString error;
+  const QImage image =
+      render_house_filament_image(layout_, 1600, 900, QString(), &error);
+  if (image.isNull()) {
+    filament_error_ =
+        error.isEmpty() ? QStringLiteral("filament render failed") : error;
+    emit changed();
+    return false;
+  }
+  if (!image.save(path)) {
+    filament_error_ = QStringLiteral("image save failed: ") + path;
+    emit changed();
+    return false;
+  }
+  emit changed();
+  return true;
+#else
+  Q_UNUSED(path);
+  filament_error_ = QStringLiteral("filament is not built");
+  emit changed();
+  return false;
+#endif
 }
 
 QImage HouseController::render_axonometric_image() const {

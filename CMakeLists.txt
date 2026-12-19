@@ -36,6 +36,10 @@ target_compile_definitions(recovery_io_test PRIVATE RECOVERY_FIXTURE_DIR="${CMAK
 option(SKETCHCAD_BUILD_MODELING "Build experimental OCCT modeling" OFF)
 option(SKETCHCAD_BUILD_APP "Build Qt Quick app" ON)
 option(SKETCHCAD_BUILD_3D_SPIKE "Build experimental Linux GLX viewer" OFF)
+option(SKETCHCAD_BUILD_FILAMENT "Build optional Filament desktop house renderer" OFF)
+set(SKETCHCAD_FILAMENT_ROOT "" CACHE PATH "Filament SDK root (filament-v1.82.0-linux)")
+set(SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR "" CACHE PATH "Optional libc++ include directory")
+set(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR "" CACHE PATH "Optional libc++ library directory")
 if(SKETCHCAD_BUILD_3D_SPIKE AND NOT SKETCHCAD_BUILD_MODELING)
  message(FATAL_ERROR "SKETCHCAD_BUILD_3D_SPIKE requires SKETCHCAD_BUILD_MODELING")
 endif()
@@ -172,6 +176,117 @@ if(SKETCHCAD_BUILD_APP)
  target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
  if(TARGET sketchcad_house)
   target_link_libraries(sketchcad_house PUBLIC sketchcad_ai_http sketchcad_settings)
+ endif()
+ if(SKETCHCAD_BUILD_FILAMENT)
+  if(NOT TARGET sketchcad_house)
+   message(STATUS "SKETCHCAD_BUILD_FILAMENT requires the house target; Filament renderer skipped")
+  else()
+   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "SKETCHCAD_BUILD_FILAMENT requires Clang for its libc++-isolated target")
+   endif()
+   if(NOT SKETCHCAD_FILAMENT_ROOT)
+    message(FATAL_ERROR "SKETCHCAD_BUILD_FILAMENT requires SKETCHCAD_FILAMENT_ROOT")
+   endif()
+   set(_filament_include "${SKETCHCAD_FILAMENT_ROOT}/include")
+   set(_filament_libdir "${SKETCHCAD_FILAMENT_ROOT}/lib/x86_64")
+   if(NOT EXISTS "${_filament_include}/filament/Engine.h" OR
+      NOT EXISTS "${_filament_libdir}/libfilament.a")
+    message(FATAL_ERROR "SKETCHCAD_FILAMENT_ROOT does not contain the Filament Linux SDK: ${SKETCHCAD_FILAMENT_ROOT}")
+   endif()
+   if(NOT EXISTS "${SKETCHCAD_FILAMENT_ROOT}/bin/matc")
+    message(FATAL_ERROR "Filament material compiler matc is missing from ${SKETCHCAD_FILAMENT_ROOT}/bin")
+   endif()
+   set(_libcxx_paths)
+   if(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR)
+    list(APPEND _libcxx_paths "${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR}")
+   endif()
+   find_library(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY NAMES c++ PATHS ${_libcxx_paths})
+   find_library(SKETCHCAD_FILAMENT_LIBCXXABI_LIBRARY NAMES c++abi PATHS ${_libcxx_paths})
+   if(NOT SKETCHCAD_FILAMENT_LIBCXX_LIBRARY OR NOT SKETCHCAD_FILAMENT_LIBCXXABI_LIBRARY)
+    message(FATAL_ERROR "libc++/libc++abi not found; pass SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR or install libc++ development files")
+   endif()
+
+   set(_filament_hdri "${CMAKE_CURRENT_SOURCE_DIR}/assets/hdri/meadow_2_1k.hdr")
+   set(_filament_hdri_dir "${CMAKE_CURRENT_BINARY_DIR}/assets/hdri")
+   file(COPY "${_filament_hdri}" DESTINATION "${_filament_hdri_dir}")
+   set(_filament_hdri_build "${_filament_hdri_dir}/meadow_2_1k.hdr")
+   set(_filament_material_src "${CMAKE_CURRENT_SOURCE_DIR}/assets/filament/house_surface.mat")
+   set(_filament_material "${CMAKE_CURRENT_BINARY_DIR}/house_surface.filamat")
+   add_custom_command(
+    OUTPUT "${_filament_material}"
+    COMMAND "${SKETCHCAD_FILAMENT_ROOT}/bin/matc" -a opengl -p desktop
+            -o "${_filament_material}" "${_filament_material_src}"
+    DEPENDS "${_filament_material_src}"
+    COMMENT "Compiling Filament house material"
+    VERBATIM)
+   add_custom_target(sketchcad_house_filament_material DEPENDS "${_filament_material}")
+
+   add_library(sketchcad_house_filament SHARED
+    app/house/house_filament_renderer.cpp app/house/house_filament_abi.h)
+   target_include_directories(sketchcad_house_filament PRIVATE
+    app/house "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${_filament_include}" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb")
+   target_compile_definitions(sketchcad_house_filament PRIVATE
+    SKETCHCAD_FILAMENT_MATERIAL="${_filament_material}"
+    SKETCHCAD_HDRI_PATH="${_filament_hdri_build}")
+   add_dependencies(sketchcad_house_filament sketchcad_house_filament_material)
+   if(SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR)
+    target_compile_options(sketchcad_house_filament PRIVATE
+     -nostdinc++ -isystem "${SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR}")
+   else()
+    target_compile_options(sketchcad_house_filament PRIVATE -stdlib=libc++)
+   endif()
+   target_link_options(sketchcad_house_filament PRIVATE -stdlib=libc++)
+   if(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR)
+    target_link_options(sketchcad_house_filament PRIVATE
+     "-L${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR}"
+     "-Wl,-rpath,${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR}")
+   endif()
+   target_link_libraries(sketchcad_house_filament PRIVATE
+    "${_filament_libdir}/libfilament-iblprefilter.a"
+    "${_filament_libdir}/libfilament.a"
+    "${_filament_libdir}/libbackend.a"
+    "${_filament_libdir}/libfilaflat.a"
+    "${_filament_libdir}/libfilabridge.a"
+    "${_filament_libdir}/libutils.a"
+    "${_filament_libdir}/libzstd.a"
+    "${_filament_libdir}/libsmol-v.a"
+    "${_filament_libdir}/libbluegl.a"
+    "${_filament_libdir}/libbluevk.a"
+    "${_filament_libdir}/libwebgpu_dawn.a"
+    "${_filament_libdir}/libstb.a"
+    "${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY}"
+    "${SKETCHCAD_FILAMENT_LIBCXXABI_LIBRARY}"
+    EGL GL X11 xcb dl pthread)
+
+   add_library(sketchcad_house_filament_image STATIC
+    app/house/house_filament_image.cpp app/house/house_filament_image.h
+    app/house/house_filament_abi.h)
+   target_include_directories(sketchcad_house_filament_image PUBLIC app)
+   target_compile_definitions(sketchcad_house_filament_image PRIVATE
+    SKETCHCAD_HDRI_PATH="${_filament_hdri_build}")
+   target_link_libraries(sketchcad_house_filament_image PUBLIC
+    sketchcad_house_filament sketchcad_core Qt6::Gui)
+   target_link_libraries(sketchcad_house PUBLIC sketchcad_house_filament_image)
+   target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_WITH_FILAMENT)
+
+   add_executable(house_filament_test tests/house_filament_test.cpp)
+   target_link_libraries(house_filament_test PRIVATE
+    sketchcad_house_filament_image sketchcad_house sketchcad_core
+    Qt6::Test Qt6::Gui)
+   target_compile_definitions(house_filament_test PRIVATE
+    SKETCHCAD_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/filament")
+   find_program(XVFB_RUN_EXECUTABLE xvfb-run)
+   if(XVFB_RUN_EXECUTABLE)
+    add_test(NAME house_filament_test COMMAND
+     ${XVFB_RUN_EXECUTABLE} -a -s "-screen 0 1280x800x24 +extension GLX +render"
+     $<TARGET_FILE:house_filament_test>)
+    set_tests_properties(house_filament_test PROPERTIES
+     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 180)
+   else()
+    message(STATUS "xvfb-run not found; house_filament_test built without a CTest entry")
+   endif()
+  endif()
  endif()
  add_executable(ai_smoke app/ai/main.cpp)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)

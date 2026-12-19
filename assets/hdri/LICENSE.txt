@@ -1,6 +1,6 @@
-Kloofendal 43d Clear (HDRI)
-Source: https://polyhaven.com/a/kloofendal_43d_clear
-Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_43d_clear_1k.hdr
+Meadow 2 (HDRI)
+Source: https://polyhaven.com/a/meadow_2
+Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr
 License: CC0 1.0 Universal (public domain dedication)
 License text: https://creativecommons.org/publicdomain/zero/1.0/
 Poly Haven license: https://polyhaven.com/license

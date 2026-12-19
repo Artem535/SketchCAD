@@ -100,6 +100,10 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseApply"));
     QVERIFY(item("houseRender"));
     QVERIFY(item("houseRender3D"));
+    QVERIFY(item("houseFilamentRender"));
+    QVERIFY(item("houseFilamentError"));
+    QCOMPARE(item("houseFilamentRender")->isVisible(),
+             house.filament_available());
     QVERIFY(house.geometry_ready());
     QVERIFY(item("houseAiPhoto"));
     QVERIFY(item("houseAiGoal"));
@@ -119,7 +123,8 @@ class HouseQmlTest : public QObject {
       QVERIFY2(right.x() <= scroll->width() + 1.0, name);
     };
     for (const char* name : {"houseSummary", "houseApply", "houseRender",
-                             "houseRender3D", "houseShapeWall",
+                             "houseRender3D", "houseFilamentRender",
+                             "houseShapeWall",
                              "houseShapeHouse", "houseAiPhoto", "houseAiImage",
                              "houseAiGoal", "houseAiPlan", "houseWallWidth",
                              "houseBattenWidth", "houseOpenX", "houseOpenW"})
@@ -198,7 +203,8 @@ class HouseQmlTest : public QObject {
     window->setHeight(480);
     QTest::qWait(300);
     for (const char* name : {"houseSummary", "houseApply", "houseRender3D",
-                             "houseShapeWall", "houseShapeHouse",
+                             "houseFilamentRender", "houseShapeWall",
+                             "houseShapeHouse",
                              "houseFootprintWidth", "houseFootprintDepth",
                              "houseWall0", "houseWall3", "houseAiGoal",
                              "houseAiPlan", "houseOpenX", "houseOpenW",
