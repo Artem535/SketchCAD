@@ -932,6 +932,47 @@ void HouseController::build_plan_geometry() {
   error_.clear();
 }
 
+sketchcad::FacadeLayout HouseController::plan_render_layout() const {
+  sketchcad::FacadeLayout layout;
+  if (!impl_->plan_mode || impl_->plan_walls.empty()) {
+    layout.error = "plan_empty";
+    return layout;
+  }
+  constexpr double kEpsilon = 1e-6;
+  for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+    const double dx = wall.end.x - wall.start.x;
+    const double dy = wall.end.y - wall.start.y;
+    if (std::fabs(dy) <= kEpsilon) {
+      const double yc = (wall.start.y + wall.end.y) / 2.0;
+      sketchcad::FacadeBox box;
+      box.kind = sketchcad::FacadeBoxKind::kWall;
+      box.x0 = std::min(wall.start.x, wall.end.x);
+      box.x1 = std::max(wall.start.x, wall.end.x);
+      box.y0 = wall.base_z;
+      box.y1 = wall.top_z;
+      box.z0 = -(yc + wall.thickness / 2.0);
+      box.z1 = -(yc - wall.thickness / 2.0);
+      layout.boxes.push_back(box);
+    } else if (std::fabs(dx) <= kEpsilon) {
+      const double xc = (wall.start.x + wall.end.x) / 2.0;
+      sketchcad::FacadeBox box;
+      box.kind = sketchcad::FacadeBoxKind::kWall;
+      box.x0 = xc - wall.thickness / 2.0;
+      box.x1 = xc + wall.thickness / 2.0;
+      box.y0 = wall.base_z;
+      box.y1 = wall.top_z;
+      box.z0 = -std::max(wall.start.y, wall.end.y);
+      box.z1 = -std::min(wall.start.y, wall.end.y);
+      layout.boxes.push_back(box);
+    } else {
+      layout.boxes.clear();
+      layout.error = "plan_render_requires_orthogonal_walls";
+      return layout;
+    }
+  }
+  return layout;
+}
+
 void HouseController::attach_view(QObject* view) {
   if (impl_->view) disconnect(impl_->view, nullptr, this, nullptr);
   impl_->view = qobject_cast<CadView*>(view);
@@ -1175,13 +1216,15 @@ bool HouseController::current_filament_camera(
 
 bool HouseController::render_filament(const QString& path) {
 #ifdef SKETCHCAD_WITH_FILAMENT
-  if (impl_->plan_mode) {
-    filament_error_ = QStringLiteral("plan_render_not_supported");
+  filament_error_.clear();
+  const sketchcad::FacadeLayout visible = impl_->plan_mode
+      ? plan_render_layout()
+      : presentation_layout(visible_layout());
+  if (!visible.error.empty()) {
+    filament_error_ = QString::fromStdString(visible.error);
     emit changed();
     return false;
   }
-  filament_error_.clear();
-  const sketchcad::FacadeLayout visible = presentation_layout(visible_layout());
   if (visible.boxes.empty()) {
     filament_error_ = QStringLiteral("no visible facade layers");
     emit changed();
@@ -1308,12 +1351,12 @@ sketchcad::FacadeLayout HouseController::visible_layout() const {
 }
 
 bool HouseController::render_preview(const QString& kind) {
-  if (impl_->plan_mode) {
+  preview_error_.clear();
+  if (impl_->plan_mode && kind != QStringLiteral("filament")) {
     preview_error_ = QStringLiteral("plan_render_not_supported");
     emit changed();
     return false;
   }
-  preview_error_.clear();
   if (!preview_path_.isEmpty()) {
     QFile::remove(preview_path_);
     preview_path_.clear();
@@ -1330,18 +1373,25 @@ bool HouseController::render_preview(const QString& kind) {
 #ifdef SKETCHCAD_WITH_FILAMENT
     if (!filament_available()) {
       preview_error_ = QStringLiteral("filament is not built");
-    } else if (presentation_layout(visible_layout()).boxes.empty()) {
-      preview_error_ = QStringLiteral("no visible facade layers");
     } else {
-      QString error;
-      SketchcadFilamentCamera camera{};
-      const bool has_camera = current_filament_camera(&camera);
-      image = render_house_filament_image(
-          presentation_layout(visible_layout()), 1920, 1080, QString(), &error,
-          has_camera ? &camera : nullptr);
-      if (image.isNull()) {
-        preview_error_ =
-            error.isEmpty() ? QStringLiteral("filament render failed") : error;
+      const sketchcad::FacadeLayout layout = impl_->plan_mode
+          ? plan_render_layout()
+          : presentation_layout(visible_layout());
+      if (!layout.error.empty()) {
+        preview_error_ = QString::fromStdString(layout.error);
+      } else if (layout.boxes.empty()) {
+        preview_error_ = QStringLiteral("no visible facade layers");
+      } else {
+        QString error;
+        SketchcadFilamentCamera camera{};
+        const bool has_camera = current_filament_camera(&camera);
+        image = render_house_filament_image(
+            layout, 1920, 1080, QString(), &error,
+            has_camera ? &camera : nullptr);
+        if (image.isNull()) {
+          preview_error_ =
+              error.isEmpty() ? QStringLiteral("filament render failed") : error;
+        }
       }
     }
 #else

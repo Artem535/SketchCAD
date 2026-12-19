@@ -184,6 +184,8 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_level_count(), 1);
     QVERIFY(item("housePlanStatus"));
     QVERIFY(!item("houseRender")->isEnabled());
+    if (house.filament_available())
+      QVERIFY(item("houseFilamentRender")->isEnabled());
     click("houseAddPlanLevel");
     QTRY_COMPARE(house.plan_level_count(), 2);
     QTRY_COMPARE(house.active_plan_level(), 1);

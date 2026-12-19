@@ -9,6 +9,7 @@
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #include "sketchcad/facade_layout.h"
+#include "sketchcad/sketch.h"
 
 namespace {
 
@@ -125,6 +126,40 @@ class HouseFilamentTest : public QObject {
     QVERIFY(!image.isNull());
     QCOMPARE(image.size(), QSize(1920, 1080));
     QVERIFY(image.save(output_dir() + QStringLiteral("/nfs-frame.png")));
+  }
+
+  void controller_renders_orthogonal_plan_through_filament() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 4000, 0);
+    add_line(4000, 0, 4000, 3000);
+    add_line(4000, 3000, 0, 3000);
+    add_line(0, 3000, 0, 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.size(), QSize(1920, 1080));
+    QVERIFY(image.save(output_dir() + QStringLiteral("/plan-filament.png")));
+
+    sketchcad::Sketch diagonal;
+    const auto p0 = diagonal.create_point(sketchcad::Position{0, 0});
+    const auto p1 = diagonal.create_point(sketchcad::Position{2000, 1000});
+    QVERIFY(p0 && p1);
+    QVERIFY(diagonal.create_line(*p0, *p1));
+    house.set_plan_provider([&diagonal] { return diagonal; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(!house.render_preview(QStringLiteral("filament")));
+    QVERIFY(house.preview_error().contains(
+        QStringLiteral("plan_render_requires_orthogonal_walls")));
   }
 
   void renders_with_explicit_viewport_cameras() {

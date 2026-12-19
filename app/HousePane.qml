@@ -362,7 +362,6 @@ Rectangle {
                         objectName: "houseFilamentRender"
                         visible: house.filament_available
                         text: qsTr("Рендер")
-                        enabled: !house.plan_mode
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12

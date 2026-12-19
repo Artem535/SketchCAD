@@ -79,9 +79,17 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   CTest — 772/772 (`build/house-rename-full-ctest.log`), Filament house —
   3/3 (`build/house-rename-filament-tests.log`), 2D `qml_test` —
   `build/house-rename-2d-qml.log` (бейдж безопасен без `house`).
-* Пока НЕ сделано: 3D-стены в Filament/растре, фасад на плане. Следующий
-  шаг — Filament-стены и переход к этапу 2 (фасад на стенах из плана);
-  фасадный конфигуратор не ломаем.
+* Filament-рендер плана: для ортогональных стен `plan_render_layout`
+  превращает стены в Y-up `FacadeBox` (kWall), `render_preview("filament")`
+  и `render_filament` используют его; наклонные стены дают
+  `plan_render_requires_orthogonal_walls`. 3D-вид по-прежнему поддерживает
+  произвольный угол. Проверка: `house_filament_test` рендерит план 4×3 м
+  (`build/filament-run/filament/plan-filament.png`), отклоняет диагональ.
+  Полный CTest — 772/772 (`build/house-planrender-full-ctest.log`), Filament
+  house-тесты — 3/3 (`build/house-planrender-filament-tests.log`).
+* Пока НЕ сделано: 3D-PNG-рендер стен плана, фасад на плане. Следующий
+  шаг — переход к этапу 2 (фасад на стенах из плана); фасадный
+  конфигуратор не ломаем.
 * Фасадный POC остаётся как есть; инженерная точность НФС (профили
   40×40/40×60, крепёж/болты/отверстия) — отдельная задача этапа 2/сверки.
 

@@ -185,6 +185,7 @@ class HouseController : public QObject {
       int active_wall);
   void rebuild_geometry();
   void build_plan_geometry();
+  sketchcad::FacadeLayout plan_render_layout() const;
   void publish(bool fit_all = true);
   sketchcad::FacadeLayout visible_layout() const;
   sketchcad::FacadeLayout presentation_layout(
