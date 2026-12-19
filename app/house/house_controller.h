@@ -46,6 +46,8 @@ class HouseController : public QObject {
   Q_PROPERTY(QString filament_error READ filament_error NOTIFY changed)
   Q_PROPERTY(QString preview_url READ preview_url NOTIFY changed)
   Q_PROPERTY(QString preview_error READ preview_error NOTIFY changed)
+  Q_PROPERTY(QVariantList facade_layers READ facade_layers NOTIFY changed)
+  Q_PROPERTY(bool facade_visible READ facade_visible NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -77,6 +79,8 @@ class HouseController : public QObject {
   QString filament_error() const { return filament_error_; }
   QString preview_url() const { return preview_url_; }
   QString preview_error() const { return preview_error_; }
+  QVariantList facade_layers() const;
+  bool facade_visible() const;
 
   // The AI connection settings are owned by the app shell (main.cpp) and may
   // be absent in tests; without them plan_ai reports a missing key.
@@ -103,6 +107,10 @@ class HouseController : public QObject {
   // when the user explicitly asks to save.
   // Bounds of the displayed (Z-up) OCCT geometry: height runs along Z.
   Q_INVOKABLE QVariantMap viewer_bounds() const;
+  // Layer visibility affects the OCCT view and the PNG/Filament renders;
+  // counts and the facade layout stay intact. Toggling never refits the view.
+  Q_INVOKABLE bool set_facade_layer_visible(const QString& id, bool visible);
+  Q_INVOKABLE bool set_facade_visible(bool visible);
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
   Q_INVOKABLE void clear_preview();
@@ -135,7 +143,8 @@ class HouseController : public QObject {
       const std::array<std::vector<sketchcad::FacadeOpening>, 4>& house_openings,
       int active_wall);
   void rebuild_geometry();
-  void publish();
+  void publish(bool fit_all = true);
+  sketchcad::FacadeLayout visible_layout() const;
   void ai_finished(quint64 generation, bool ok, const QString& error,
                    const QString& arguments_json, const QString& text);
 
@@ -161,6 +170,8 @@ class HouseController : public QObject {
   QString preview_path_;
   QImage preview_image_;
   quint64 preview_generation_ = 0;
+  std::array<bool, 7> facade_layer_visible_{true, true, true, true,
+                                            true, true, true};
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

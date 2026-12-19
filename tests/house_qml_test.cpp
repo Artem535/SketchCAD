@@ -111,6 +111,8 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseAiPhoto"));
     QVERIFY(item("houseAiGoal"));
     QVERIFY(item("houseAiPlan"));
+    QVERIFY(item("houseLayerPanel"));
+    QVERIFY(item("houseToggleFacade"));
     QVERIFY(item("houseAiStatus"));
     QVERIFY(item("houseAiError"));
     QVERIFY(item("houseAiImage"));
@@ -142,6 +144,22 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseRenderPreviewSave"));
     click("houseRenderPreviewClose");
     QTRY_VERIFY(house.preview_url().isEmpty());
+
+    auto panel_visible = [&] {
+      for (const QVariant& entry : house.facade_layers()) {
+        const QVariantMap layer = entry.toMap();
+        if (layer.value(QStringLiteral("id")).toString() ==
+            QStringLiteral("panel"))
+          return layer.value(QStringLiteral("visible")).toBool();
+      }
+      return false;
+    };
+    QVERIFY(panel_visible());
+    QVERIFY(item("houseLayer_panel"));
+    click("houseLayer_panel");
+    QTRY_VERIFY(!panel_visible());
+    click("houseLayer_panel");
+    QTRY_VERIFY(panel_visible());
 
     // A plain wall: 16 battens, 10 rows, 40 panels.
     QCOMPARE(house.batten_count(), 16);

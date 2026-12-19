@@ -334,6 +334,41 @@ Rectangle {
                             onClicked: house.set_shape("house")
                         }
                     }
+                    SectionLabel { text: qsTr("Слои фасада") }
+                    GridLayout {
+                        objectName: "houseLayerPanel"
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 0
+                        Repeater {
+                            model: house.facade_layers
+                            delegate: CheckBox {
+                                objectName: "houseLayer_" + modelData.id
+                                text: modelData.title
+                                checked: modelData.visible
+                                font.pixelSize: 12
+                                Layout.fillWidth: true
+                                onToggled: house.set_facade_layer_visible(
+                                               modelData.id, checked)
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        FormButton {
+                            objectName: "houseToggleFacade"
+                            text: house.facade_visible ? qsTr("Скрыть фасад")
+                                                       : qsTr("Показать фасад")
+                            Layout.fillWidth: true
+                            onClicked: house.set_facade_visible(!house.facade_visible)
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.leftMargin: 12

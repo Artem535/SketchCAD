@@ -96,6 +96,36 @@ class HouseControllerTest : public QObject {
     QVERIFY(bounds.value(QStringLiteral("max_y")).toDouble() > 0.0);
   }
 
+  void facade_layers_can_be_hidden() {
+    HouseController house;
+    QCOMPARE(house.facade_layers().size(), 7);
+    QVERIFY(house.facade_visible());
+    const QImage before = house.render_axonometric_image();
+    QVERIFY(!before.isNull());
+    QVERIFY(house.set_facade_layer_visible(QStringLiteral("panel"), false));
+    bool panel_hidden = false;
+    for (const QVariant& entry : house.facade_layers()) {
+      const QVariantMap layer = entry.toMap();
+      if (layer.value(QStringLiteral("id")).toString() ==
+          QStringLiteral("panel"))
+        panel_hidden = !layer.value(QStringLiteral("visible")).toBool();
+    }
+    QVERIFY(panel_hidden);
+    const QImage without_panels = house.render_axonometric_image();
+    QVERIFY(!without_panels.isNull());
+    QVERIFY(without_panels != before);
+    QVERIFY(house.set_facade_visible(false));
+    QVERIFY(!house.facade_visible());
+    QVERIFY(house.render_axonometric_image().isNull());
+    QVERIFY(house.set_facade_visible(true));
+    QVERIFY(house.facade_visible());
+    QVERIFY(!house.render_axonometric_image().isNull());
+    QCOMPARE(house.batten_count(), 16);
+    QCOMPARE(house.panel_count(), 40);
+    QCOMPARE(house.component_count(), 6);
+    QVERIFY(!house.set_facade_layer_visible(QStringLiteral("unknown"), false));
+  }
+
   void render_preview_shows_then_saves() {
     HouseController house;
     QTemporaryDir dir;

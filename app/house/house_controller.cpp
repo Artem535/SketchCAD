@@ -44,6 +44,28 @@ constexpr const char* kJProfileColor = "#f4f4f4";
 constexpr const char* kDripCapColor = "#59606b";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
+struct FacadeLayerDef {
+  const char* id;
+  const char* title;
+  sketchcad::FacadeBoxKind kind;
+};
+
+constexpr std::array<FacadeLayerDef, 7> kFacadeLayerDefs{{
+    {"wall", "Стена", sketchcad::FacadeBoxKind::kWall},
+    {"batten", "Обрешётка", sketchcad::FacadeBoxKind::kBatten},
+    {"framing", "Рама", sketchcad::FacadeBoxKind::kFraming},
+    {"panel", "Панели", sketchcad::FacadeBoxKind::kPanel},
+    {"corner", "Углы", sketchcad::FacadeBoxKind::kCorner},
+    {"jprofile", "J-профиль", sketchcad::FacadeBoxKind::kJProfile},
+    {"dripcap", "Отлив", sketchcad::FacadeBoxKind::kDripCap},
+}};
+
+int layer_index(sketchcad::FacadeBoxKind kind) {
+  for (size_t i = 0; i < kFacadeLayerDefs.size(); ++i)
+    if (kFacadeLayerDefs[i].kind == kind) return static_cast<int>(i);
+  return -1;
+}
+
 // The facade layout is Y-up (X across, Y up, Z out). The OCCT viewport and
 // the rest of CAD are Z-up, so the displayed geometry is rotated:
 // (x, y, z) -> (x, -z, y): height along Z, thickness/out along Y.
@@ -196,6 +218,7 @@ struct HouseController::Impl {
   QPointer<CadView> view;
   TopoDS_Shape overall;
   std::vector<CadColoredShape> components;
+  std::vector<sketchcad::FacadeBoxKind> component_kinds;
   bool geometry_ready = false;
 };
 
@@ -462,6 +485,7 @@ bool HouseController::apply_state(
 void HouseController::rebuild_geometry() {
   impl_->overall = TopoDS_Shape();
   impl_->components.clear();
+  impl_->component_kinds.clear();
   impl_->geometry_ready = false;
   BRep_Builder builder;
   TopoDS_Compound overall;
@@ -493,6 +517,7 @@ void HouseController::rebuild_geometry() {
       has_box = true;
     }
     impl_->components.push_back(CadColoredShape{component, material_color(kind)});
+    impl_->component_kinds.push_back(kind);
     builder.Add(overall, component);
   }
   if (has_box) {
@@ -506,10 +531,31 @@ void HouseController::attach_view(QObject* view) {
   publish();
 }
 
-void HouseController::publish() {
-  if (!impl_->view || !impl_->geometry_ready) return;
-  impl_->view->show_colored_shape(impl_->overall, impl_->components);
-  impl_->view->fit_all();
+void HouseController::publish(bool fit_all) {
+  if (!impl_->view) return;
+  if (!impl_->geometry_ready) {
+    impl_->view->show_colored_shape(TopoDS_Shape(), {});
+    return;
+  }
+  BRep_Builder builder;
+  TopoDS_Compound visible;
+  builder.MakeCompound(visible);
+  std::vector<CadColoredShape> visible_components;
+  bool has_visible = false;
+  for (size_t i = 0; i < impl_->components.size(); ++i) {
+    const int index = layer_index(impl_->component_kinds[i]);
+    if (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)])
+      continue;
+    visible_components.push_back(impl_->components[i]);
+    builder.Add(visible, impl_->components[i].shape);
+    has_visible = true;
+  }
+  if (!has_visible) {
+    impl_->view->show_colored_shape(TopoDS_Shape(), {});
+    return;
+  }
+  impl_->view->show_colored_shape(visible, std::move(visible_components));
+  if (fit_all) impl_->view->fit_all();
 }
 
 void HouseController::plan_ai(const QString& goal, const QString& image_path) {
@@ -611,8 +657,9 @@ bool HouseController::filament_available() const {
 bool HouseController::render_filament(const QString& path) {
 #ifdef SKETCHCAD_WITH_FILAMENT
   filament_error_.clear();
-  if (layout_.boxes.empty()) {
-    filament_error_ = QStringLiteral("no valid facade layout");
+  const sketchcad::FacadeLayout visible = visible_layout();
+  if (visible.boxes.empty()) {
+    filament_error_ = QStringLiteral("no visible facade layers");
     emit changed();
     return false;
   }
@@ -621,7 +668,7 @@ bool HouseController::render_filament(const QString& path) {
   const bool has_camera =
       impl_ && to_filament_camera(impl_->view.data(), &camera);
   const QImage image = render_house_filament_image(
-      layout_, 1600, 900, QString(), &error, has_camera ? &camera : nullptr);
+      visible, 1600, 900, QString(), &error, has_camera ? &camera : nullptr);
   if (image.isNull()) {
     filament_error_ =
         error.isEmpty() ? QStringLiteral("filament render failed") : error;
@@ -666,6 +713,56 @@ QVariantMap HouseController::viewer_bounds() const {
   return bounds;
 }
 
+QVariantList HouseController::facade_layers() const {
+  QVariantList layers;
+  for (size_t i = 0; i < kFacadeLayerDefs.size(); ++i) {
+    const FacadeLayerDef& def = kFacadeLayerDefs[i];
+    QVariantMap layer;
+    layer.insert(QStringLiteral("id"), QString::fromLatin1(def.id));
+    layer.insert(QStringLiteral("title"), QString::fromUtf8(def.title));
+    layer.insert(QStringLiteral("visible"), facade_layer_visible_[i]);
+    layers.push_back(layer);
+  }
+  return layers;
+}
+
+bool HouseController::facade_visible() const {
+  return std::any_of(facade_layer_visible_.begin(), facade_layer_visible_.end(),
+                     [](bool visible) { return visible; });
+}
+
+bool HouseController::set_facade_layer_visible(const QString& id, bool visible) {
+  for (size_t i = 0; i < kFacadeLayerDefs.size(); ++i) {
+    if (id != QString::fromLatin1(kFacadeLayerDefs[i].id)) continue;
+    if (facade_layer_visible_[i] == visible) return true;
+    facade_layer_visible_[i] = visible;
+    publish(false);
+    emit changed();
+    return true;
+  }
+  return false;
+}
+
+bool HouseController::set_facade_visible(bool visible) {
+  facade_layer_visible_.fill(visible);
+  publish(false);
+  emit changed();
+  return true;
+}
+
+sketchcad::FacadeLayout HouseController::visible_layout() const {
+  sketchcad::FacadeLayout visible = layout_;
+  visible.boxes.erase(
+      std::remove_if(visible.boxes.begin(), visible.boxes.end(),
+                     [this](const sketchcad::FacadeBox& box) {
+                       const int index = layer_index(box.kind);
+                       return index < 0 ||
+                              !facade_layer_visible_[static_cast<size_t>(index)];
+                     }),
+      visible.boxes.end());
+  return visible;
+}
+
 bool HouseController::render_preview(const QString& kind) {
   preview_error_.clear();
   if (!preview_path_.isEmpty()) {
@@ -684,15 +781,15 @@ bool HouseController::render_preview(const QString& kind) {
 #ifdef SKETCHCAD_WITH_FILAMENT
     if (!filament_available()) {
       preview_error_ = QStringLiteral("filament is not built");
-    } else if (layout_.boxes.empty()) {
-      preview_error_ = QStringLiteral("no valid facade layout");
+    } else if (visible_layout().boxes.empty()) {
+      preview_error_ = QStringLiteral("no visible facade layers");
     } else {
       QString error;
       SketchcadFilamentCamera camera{};
       const bool has_camera =
           impl_ && to_filament_camera(impl_->view.data(), &camera);
       image = render_house_filament_image(
-          layout_, 1600, 900, QString(), &error,
+          visible_layout(), 1600, 900, QString(), &error,
           has_camera ? &camera : nullptr);
       if (image.isNull()) {
         preview_error_ =
@@ -763,7 +860,8 @@ void HouseController::clear_preview() {
 }
 
 QImage HouseController::render_axonometric_image() const {
-  if (layout_.boxes.empty()) return {};
+  const sketchcad::FacadeLayout visible = visible_layout();
+  if (visible.boxes.empty()) return {};
   const int width = 1600;
   const int height = 900;
   const int margin = 70;
@@ -774,11 +872,11 @@ QImage HouseController::render_axonometric_image() const {
        std::cos(azimuth) * std::cos(elevation)});
   const RenderVec right = normalized(cross({0, 1, 0}, view));
   const RenderVec up = normalized(cross(view, right));
-  double box_min_x = layout_.boxes.front().x0;
-  double box_max_x = layout_.boxes.front().x1;
-  double box_min_z = layout_.boxes.front().z0;
-  double box_max_z = layout_.boxes.front().z1;
-  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+  double box_min_x = visible.boxes.front().x0;
+  double box_max_x = visible.boxes.front().x1;
+  double box_min_z = visible.boxes.front().z0;
+  double box_max_z = visible.boxes.front().z1;
+  for (const sketchcad::FacadeBox& box : visible.boxes) {
     box_min_x = std::min(box_min_x, box.x0);
     box_max_x = std::max(box_max_x, box.x1);
     box_min_z = std::min(box_min_z, box.z0);
@@ -809,7 +907,7 @@ QImage HouseController::render_axonometric_image() const {
     max_y = std::max(max_y, y);
   };
   for (const RenderVec& point : ground) include(point);
-  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+  for (const sketchcad::FacadeBox& box : visible.boxes) {
     for (double x : {box.x0, box.x1})
       for (double y : {box.y0, box.y1})
         for (double z : {box.z0, box.z1}) include({x, y, z});
@@ -842,7 +940,7 @@ QImage HouseController::render_axonometric_image() const {
   painter.drawPolygon(ground_polygon);
 
   std::vector<RenderFace> faces;
-  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+  for (const sketchcad::FacadeBox& box : visible.boxes) {
     const double x0 = box.x0, x1 = box.x1;
     const double y0 = box.y0, y1 = box.y1;
     const double z0 = box.z0, z1 = box.z1;
@@ -933,6 +1031,14 @@ QImage HouseController::render_elevation_image() const {
   } else {
     local = layout_;
   }
+  local.boxes.erase(
+      std::remove_if(local.boxes.begin(), local.boxes.end(),
+                     [this](const sketchcad::FacadeBox& box) {
+                       const int index = layer_index(box.kind);
+                       return index < 0 ||
+                              !facade_layer_visible_[static_cast<size_t>(index)];
+                     }),
+      local.boxes.end());
   if (local.boxes.empty() || !local.error.empty() || wall_width <= 0) return {};
   const int width = 1200;
   const int margin = 40;
