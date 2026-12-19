@@ -587,6 +587,15 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                 }
             }
+            ViewCube {
+                id: houseViewCube
+                objectName: "houseViewCube"
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 10
+                view: cad
+                theme: pane.theme
+            }
         }
     }
 }

@@ -76,10 +76,10 @@ class CadView : public QQuickFramebufferObject {
   // Set by the renderer once the ground grid has been applied to the view.
   bool grid_drawn() const { return grid_drawn_; }
   Q_INVOKABLE bool extrude_height(double height);
-  // Camera-only standard orientation: top/front/left/right/iso plus Y-up
-  // inspection views frontz/backz/back/lefty/righty/isoy for models whose
-  // height axis is Y. Returns false for unknown names; never touches the
-  // document or the operation.
+  // Camera-only standard orientation: top/front/left/right/iso plus
+  // backzup/bottom for Z-up models and Y-up inspection views
+  // frontz/backz/back/lefty/righty/isoy. Returns false for unknown names;
+  // never touches the document or the operation.
   Q_INVOKABLE bool set_standard_view(const QString& name);
   // Switches the render camera projection and refits. Only the lens changes;
   // the current orientation and target are kept.
@@ -134,7 +134,8 @@ class CadView : public QQuickFramebufferObject {
                            kViewFrontZ, kViewBackZ, kViewBackY,
                            kViewLeftYUp, kViewRightYUp, kViewIsoYUp,
                            kPick, kPickReference, kPickFace, kClearFaceHighlight,
-                           kPickAssemblyReference, kPerspective };
+                           kPickAssemblyReference, kPerspective, kViewBackZUp,
+                           kViewBottom };
   struct Command {
     CommandKind kind;
     double x = 0;

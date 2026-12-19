@@ -57,6 +57,12 @@ class Viewer3dTest : public QObject {
     QVERIFY(!view.pick_face(std::nan(""), 0));
   }
 
+  void z_up_back_and_bottom_views() {
+    CadView view;
+    QVERIFY(view.set_standard_view(QStringLiteral("backzup")));
+    QVERIFY(view.set_standard_view(QStringLiteral("bottom")));
+  }
+
   void camera_state_is_reported() {
     CadView view;
     CadCameraState state;

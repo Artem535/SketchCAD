@@ -103,6 +103,41 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(item("houseView")->property("standardView").toString(),
                  QStringLiteral("iso"));
     QTRY_VERIFY(item("houseView")->property("perspective").toBool());
+    QVERIFY(item("houseViewCube"));
+    QTRY_VERIFY(item("houseViewCube")->property("faces").toList().size() == 6);
+    QVERIFY(item("houseProjection"));
+    QVERIFY(item("houseFitView"));
+    QVERIFY(item("houseIsoView"));
+    click("houseProjection");
+    QTRY_VERIFY(!item("houseView")->property("perspective").toBool());
+    click("houseProjection");
+    QTRY_VERIFY(item("houseView")->property("perspective").toBool());
+    const QVariantList faces = item("houseViewCube")->property("faces").toList();
+    QVERIFY(!faces.isEmpty());
+    QVariantMap topFace;
+    for (const QVariant& face : faces) {
+      const QVariantMap value = face.toMap();
+      if (value.value("visible").toBool() &&
+          value.value("view").toString() == QStringLiteral("top")) {
+        topFace = value;
+        break;
+      }
+    }
+    QVERIFY(!topFace.isEmpty());
+    const QVariantList center = topFace.value("center").toList();
+    QCOMPARE(center.size(), 2);
+    auto* cubeCanvas = item("houseViewCubeCanvas");
+    QVERIFY(cubeCanvas);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      cubeCanvas
+                          ->mapToScene(QPointF(center[0].toDouble(),
+                                               center[1].toDouble()))
+                          .toPoint());
+    QTRY_COMPARE(item("houseView")->property("standardView").toString(),
+                 QStringLiteral("top"));
+    click("houseIsoView");
+    QTRY_COMPARE(item("houseView")->property("standardView").toString(),
+                 QStringLiteral("iso"));
     QVERIFY(item("houseWallWidth"));
     QVERIFY(item("houseApply"));
     QVERIFY(item("houseRender"));

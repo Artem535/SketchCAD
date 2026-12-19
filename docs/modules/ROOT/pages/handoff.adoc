@@ -17,6 +17,39 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
+== Срез 19 декабря 2026: ViewCube и переключатель проекции (#233)
+
+Пользователь попросил вернуть управляемость вьюпорта после включения
+перспективы: переключатель «Орто/Перспектива» и виджет камеры как в Blender —
+куб с нажимными плоскостями.
+
+* `app/ViewCube.qml` — оверлей в правом верхнем углу вьюпорта «Дома»:
+  ориентационный куб по `CadView.cameraState` (мировые оси; видны грани,
+  обращённые к камере), грани окрашены по осям (X красный, Y зелёный,
+  Z синий) и подписаны «Спереди/Сзади/Слева/Справа/Сверху/Снизу». Нажатие
+  грани вызывает `set_standard_view`; чекбокс «Перспектива» переключает
+  `set_perspective`, кнопки «Вписать» (`fit_all`) и «Изо» (`iso`).
+* Для Z-up добавлены стандартные виды `backzup` (+Y) и `bottom` (−Z) в
+  `CadView`/`CadRenderer`; существующие виды не изменились.
+* Куб нарисован через `QtQuick.Shapes` (PathSvg), а не Canvas, чтобы не
+  перерисовывать JS-Canvas на каждом кадре орбиты. `houseViewCube` содержит
+  6 граней; видимость и точки пересчитываются из камеры.
+* Проверки: `viewer3d_test` — `backzup`/`bottom`; `house_qml_test` — объекты
+  `houseViewCube/houseProjection/houseFitView/houseIsoView`, чекбокс
+  true→false→true, 6 граней, нажатие грани «Сверху» даёт `top`, кнопка «Изо»
+  возвращает `iso`. RED — `build/viewcube-red-build.log`,
+  `build/viewcube-red-tests.log`; зелёные — `build/viewcube-click-test.log`,
+  `build/viewcube-iso-test.log`, `build/viewcube-qml-test2.log`. X11-снимок —
+  `build/viewcube-color-house.window.png`. Полный CTest — 765/765
+  (`build/viewcube-full-ctest.log`), 2D `qml_test` —
+  `build/viewcube-final-2d-qml.log`, Filament house-тесты — 2/2
+  (`build/viewcube-final-filament-tests.log`), render-smoke —
+  `build/viewcube-final-render-smoke.log` (`camera=1 perspective=1`).
+* Ограничения: виджет только в «Доме»; это 2D-проекция куба, без
+  drag-вращения самого куба и без клавиатурной навигации; камера/проекция
+  по-прежнему не пишутся в `.sketchcad`; перспектива вьюпорта остаётся
+  включённой по умолчанию.
+
 == Срез 19 декабря 2026: фотореалистичный PBR-рендер и обрешётка НФС/дерево (#232)
 
 Пользователь отклонил POC-рендер как «фальшивый» и попросил фотореалистичность,

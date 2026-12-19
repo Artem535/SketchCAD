@@ -210,6 +210,8 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
           case K::kViewLeft: view_->SetProj(V3d_Xneg); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewRight: view_->SetProj(V3d_Xpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewIso: view_->SetProj(V3d_XposYnegZpos); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewBackZUp: view_->SetProj(V3d_Ypos, false); view_->FitAll(.1, false); view_->ZFitAll(); break;
+          case K::kViewBottom: view_->SetProj(V3d_Zneg, false); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewFrontZ: view_->SetProj(V3d_Zneg, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewBackZ: view_->SetProj(V3d_Zpos, true); view_->FitAll(.1, false); view_->ZFitAll(); break;
           case K::kViewBackY: view_->SetProj(V3d_Ypos, true); view_->FitAll(.1, false); view_->ZFitAll(); break;

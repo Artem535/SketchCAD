@@ -108,6 +108,8 @@ bool CadView::set_standard_view(const QString& name) {
   else if (name == QStringLiteral("left")) kind = CommandKind::kViewLeft;
   else if (name == QStringLiteral("right")) kind = CommandKind::kViewRight;
   else if (name == QStringLiteral("iso")) kind = CommandKind::kViewIso;
+  else if (name == QStringLiteral("backzup")) kind = CommandKind::kViewBackZUp;
+  else if (name == QStringLiteral("bottom")) kind = CommandKind::kViewBottom;
   else if (name == QStringLiteral("frontz")) kind = CommandKind::kViewFrontZ;
   else if (name == QStringLiteral("backz")) kind = CommandKind::kViewBackZ;
   else if (name == QStringLiteral("back")) kind = CommandKind::kViewBackY;
