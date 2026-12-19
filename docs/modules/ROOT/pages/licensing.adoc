@@ -6,7 +6,7 @@ https://polyformproject.org/licenses/internal-use/1.0.0[PolyForm Internal Use Li
 Полный текст и Required Notice находятся в `LICENSE` в корне репозитория.
 Это source-available лицензия: она не является OSI- или open-source-лицензией.
 
-Решение владельца продукта от 2026-12-19: использовать PolyForm Internal Use 1.0.0
+Решение владельца продукта от 2026-12-19 (issue #222): использовать PolyForm Internal Use 1.0.0
 вместо собственного черновика Source-Available 1.0. Юридическое ревью выбора
 не проводилось; L01 (issue #2) остаётся открытым.
 
@@ -45,7 +45,7 @@ xref:galaxy-assets.adoc[] (Galaxy speakers): Audiowide OFL, оригинальн
 
 == Проверка принятия
 * `LICENSE` содержит полный текст PolyForm Internal Use 1.0.0 и Required Notice.
-* `LICENSE.draft.md` удалён; активные документы не ссылаются на собственный черновик.
+* Собственный черновик удалён; активные документы не ссылаются на него.
 * README, product vision, decision log, roadmap, backlog и agent instructions
   согласованы с выбранной лицензией.
 * `npm run check:license` и `npm run docs` проходят.

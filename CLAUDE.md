@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-`AGENTS.md` is the canonical agent entry point (mandatory workflow, stack boundaries, style, product constraints) and applies here in full. Key points: every task goes Antora spec (behavior, constraints, acceptance criteria) → GitHub issue linking the spec → labels for type, `area:*` and `status:ready` → tests with the expected failure observed (RED) → implementation, passing checks and a PR linked to the issue with a closing keyword (`Closes #N`), with evidence recorded in the issue. Never implement undocumented or untracked behavior; never claim Android support from desktop-only tests; do not add payment integrations or pick a license (`LICENSE.draft.md` is a draft, not in force).
+`AGENTS.md` is the canonical agent entry point (mandatory workflow, stack boundaries, style, product constraints) and applies here in full. Key points: every task goes Antora spec (behavior, constraints, acceptance criteria) → GitHub issue linking the spec → labels for type, `area:*` and `status:ready` → tests with the expected failure observed (RED) → implementation, passing checks and a PR linked to the issue with a closing keyword (`Closes #N`), with evidence recorded in the issue. Never implement undocumented or untracked behavior; never claim Android support from desktop-only tests; do not add payment integrations or change the license without a recorded project decision (`LICENSE` is the PolyForm Internal Use 1.0.0, source-available and not open source).
 
 ## Build and test
 
@@ -17,8 +17,8 @@ ctest --test-dir build/desktop --output-on-failure
 - Core only, no Qt: add `-DSKETCHCAD_BUILD_APP=OFF`.
 - Single test binary / case: `ctest --test-dir build/desktop -R sketch_test --output-on-failure`, or `./build/desktop/sketch_test --gtest_filter=Suite.Case`. GoogleTest cases are auto-registered via `gtest_discover_tests`; `sketch_controller_test`, `qml_test` and `qml_smoke` are plain CTest entries.
 - QML tests and smoke need `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software` (CTest sets this itself; set it manually when running the binaries directly). `./build/desktop/sketchcad --smoke` is the app smoke mode.
-- Docs: `npm ci && npm run docs` (Antora). Antora reads Git HEAD, so commit docs before building the site.
-- CI (`.github/workflows/ci.yml`) runs the desktop build + ctest on Ubuntu 24.04 and the Antora build. `build/` is a local build directory (it also holds scratch files from backlog tooling); `design/` holds the interactive HTML UI mockups (tablet sketch, part, assembly, drawing).
+- Docs and license check: `npm ci && npm run check:license && npm run docs` (Antora). Antora reads Git HEAD, so commit docs before building the site.
+- CI (`.github/workflows/ci.yml`) runs the desktop build + ctest on Ubuntu 24.04 and the license check + Antora build. `build/` is a local build directory (it also holds scratch files from backlog tooling); `design/` holds the interactive HTML UI mockups (tablet sketch, part, assembly, drawing).
 
 ## Architecture
 

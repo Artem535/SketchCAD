@@ -1,6 +1,6 @@
 # SketchCAD
 
-Tablet-first parametric CAD, using C++20, Qt Quick and Ceres/Eigen. OCCT follows the sketcher milestone. Distribution: pay what you want; software license remains undecided.
+Tablet-first parametric CAD, using C++20, Qt Quick and Ceres/Eigen. OCCT follows the sketcher milestone. Official builds are free; support is voluntary pay-what-you-want. The software is source-available under PolyForm Internal Use 1.0.0 (see [LICENSE](LICENSE)), not open source; recipients may not distribute copies.
 
 The first prototype is a constrained rectangle with editable dimensions, translation, anchoring and rollback on conflicts. Android readiness is not yet validated.
 
