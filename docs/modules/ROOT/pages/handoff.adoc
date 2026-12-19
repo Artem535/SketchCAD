@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Пятнадцатый срез: сохранение формы и активной стены. `HouseFacadeSettings`
+  получил `shape`, `house_width`, `house_depth`, `active_wall`; формат дома —
+  v41. `house_project`/`set_house_project` сохраняют/восстанавливают их и
+  пересобирают layout (для `house` — `layout_house`, для `wall` —
+  `layout_facade`). Старые v40 без полей получают `wall`/6000×8000/0.
+  Проверки: `HouseProjectIo.RoundTripsFacadeSettings` (shape house, 9000×7000,
+  активная стена 2), `house_controller_test::facade_shape_and_active_wall_survive_house_project_roundtrip`,
+  полный CTest 778/778 (`build/shape-state-full-ctest.log`), Filament house
+  3/3 (`build/shape-state-filament-tests.log`).
 * Четырнадцатый срез: проёмы многоэтажного плана. Один и тот же
   `house_openings_` применяется к каждому прямоугольному этажу: резы стен в
   `build_plan_geometry` подбирают этаж по `base_z`/`top_z`, а

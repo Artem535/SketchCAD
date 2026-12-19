@@ -150,6 +150,10 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.facade.params.panel_length = 1200.0;
   house.facade.params.row_offset = 200.0;
   house.facade.params.wall_width = 7000.0;
+  house.facade.shape = "house";
+  house.facade.house_width = 9000.0;
+  house.facade.house_depth = 7000.0;
+  house.facade.active_wall = 2;
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -166,6 +170,10 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_DOUBLE_EQ(result.house->facade.params.row_offset, 200.0);
   EXPECT_DOUBLE_EQ(result.house->facade.params.wall_width, 7000.0);
   EXPECT_FALSE(result.house->facade.params.metal_profile);
+  EXPECT_EQ(result.house->facade.shape, "house");
+  EXPECT_DOUBLE_EQ(result.house->facade.house_width, 9000.0);
+  EXPECT_DOUBLE_EQ(result.house->facade.house_depth, 7000.0);
+  EXPECT_EQ(result.house->facade.active_wall, 2);
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {

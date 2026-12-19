@@ -285,7 +285,7 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     }
     if (yyjson_obj_get(root, "house") != nullptr) {
       if (format_version != 38 && format_version != 39 &&
-          format_version != 40)
+          format_version != 40 && format_version != 41)
         return ProjectError::kUnsupportedVersion;
       return decode_house_project(root);
     }

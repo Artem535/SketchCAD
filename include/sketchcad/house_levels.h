@@ -47,6 +47,10 @@ struct HouseConceptSettings {
 struct HouseFacadeSettings {
   FacadeParams params;
   std::string batten_type = "nfs";
+  std::string shape = "wall";
+  double house_width = 6000.0;
+  double house_depth = 8000.0;
+  int active_wall = 0;
   HouseFacadeSettings() {
     params.metal_profile = true;
     params.batten_width = 40.0;

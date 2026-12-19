@@ -939,6 +939,10 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.openings = house_openings_;
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
+  project.facade.shape = shape_.toStdString();
+  project.facade.house_width = house_width_;
+  project.facade.house_depth = house_depth_;
+  project.facade.active_wall = active_wall_;
   return project;
 }
 
@@ -975,7 +979,31 @@ void HouseController::set_house_project(
       batten_type_ != QStringLiteral("wood"))
     batten_type_ = QStringLiteral("nfs");
   params_.metal_profile = batten_type_ == QStringLiteral("nfs");
-  layout_ = sketchcad::layout_facade(params_);
+  shape_ = QString::fromStdString(candidate.facade.shape);
+  if (shape_ != QStringLiteral("wall") &&
+      shape_ != QStringLiteral("house"))
+    shape_ = QStringLiteral("wall");
+  house_width_ = candidate.facade.house_width;
+  house_depth_ = candidate.facade.house_depth;
+  active_wall_ = candidate.facade.active_wall;
+  if (active_wall_ < 0 || active_wall_ > 3) active_wall_ = 0;
+  if (!(house_width_ > 0.0) || !(house_depth_ > 0.0)) {
+    house_width_ = 6000.0;
+    house_depth_ = 8000.0;
+  }
+  if (shape_ == QStringLiteral("house")) {
+    sketchcad::HouseParams house;
+    house.width = house_width_;
+    house.depth = house_depth_;
+    house.wall_height = params_.wall_height;
+    house.wall_thickness = params_.wall_thickness;
+    house.facade = params_;
+    house.facade.openings.clear();
+    house.openings = house_openings_;
+    layout_ = sketchcad::layout_house(house);
+  } else {
+    layout_ = sketchcad::layout_facade(params_);
+  }
   error_.clear();
   preview_error_.clear();
   rebuild_geometry();

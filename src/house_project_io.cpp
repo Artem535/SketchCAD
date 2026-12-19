@@ -65,6 +65,10 @@ struct WireFacade {
   double drip_cap_height;
   double framing_width;
   std::vector<WireFacadeOpening> openings;
+  std::optional<std::string> shape;
+  std::optional<double> house_width;
+  std::optional<double> house_depth;
+  std::optional<int> active_wall;
 };
 struct WireHouse {
   int active;
@@ -99,7 +103,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 40;
+  wire.version = 41;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -177,6 +181,18 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     for (const FacadeOpening& opening : p.openings)
       facade.openings.push_back(
           WireFacadeOpening{opening.x, opening.y, opening.width, opening.height});
+    if (house.facade.shape != "wall" && house.facade.shape != "house")
+      return std::nullopt;
+    if (!std::isfinite(house.facade.house_width) ||
+        !std::isfinite(house.facade.house_depth) ||
+        !(house.facade.house_width > 0.0) ||
+        !(house.facade.house_depth > 0.0) || house.facade.active_wall < 0 ||
+        house.facade.active_wall > 3)
+      return std::nullopt;
+    facade.shape = house.facade.shape;
+    facade.house_width = house.facade.house_width;
+    facade.house_depth = house.facade.house_depth;
+    facade.active_wall = house.facade.active_wall;
     wire.house.facade = std::move(facade);
   }
   auto bytes = rfl::json::write(wire);
@@ -191,7 +207,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   if (!parsed) return invalid;
   WireHouseProject wire = std::move(*parsed);
   if (wire.format != "SketchCAD" ||
-      (wire.version != 38 && wire.version != 39 && wire.version != 40))
+      (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
+       wire.version != 41))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -298,6 +315,24 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     if (!layout.error.empty()) return invalid;
     house.facade.batten_type = source.type;
     house.facade.params = p;
+    if (source.shape) {
+      if (*source.shape != "wall" && *source.shape != "house") return invalid;
+      house.facade.shape = *source.shape;
+    }
+    if (source.house_width) {
+      if (!std::isfinite(*source.house_width) || !(*source.house_width > 0.0))
+        return invalid;
+      house.facade.house_width = *source.house_width;
+    }
+    if (source.house_depth) {
+      if (!std::isfinite(*source.house_depth) || !(*source.house_depth > 0.0))
+        return invalid;
+      house.facade.house_depth = *source.house_depth;
+    }
+    if (source.active_wall) {
+      if (*source.active_wall < 0 || *source.active_wall > 3) return invalid;
+      house.facade.active_wall = *source.active_wall;
+    }
   }
   ProjectData project;
   project.sketch = house.levels[house.active_level].plan;

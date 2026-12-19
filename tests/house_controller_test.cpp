@@ -305,6 +305,37 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.openings().size(), 1);
   }
 
+  void facade_shape_and_active_wall_survive_house_project_roundtrip() {
+    sketchcad::Sketch rectangle;
+    const auto add_line = [&rectangle](double x0, double y0, double x1,
+                                       double y1) {
+      const auto a = rectangle.create_point(sketchcad::Position{x0, y0});
+      const auto b = rectangle.create_point(sketchcad::Position{x1, y1});
+      if (!a || !b) return false;
+      return rectangle.create_line(*a, *b).has_value();
+    };
+    QVERIFY(add_line(0, 0, 8000, 0));
+    QVERIFY(add_line(8000, 0, 8000, 6000));
+    QVERIFY(add_line(8000, 6000, 0, 6000));
+    QVERIFY(add_line(0, 6000, 0, 0));
+    HouseController house;
+    house.set_plan_provider([&rectangle] { return rectangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_shape(QStringLiteral("house")));
+    QVERIFY(house.set_parameter(QStringLiteral("house_width"), 9000.0));
+    QVERIFY(house.set_parameter(QStringLiteral("house_depth"), 7000.0));
+    QVERIFY(house.set_active_wall(2));
+    const auto saved = house.house_project();
+    QVERIFY(saved.has_value());
+    QCOMPARE(saved->facade.shape, std::string("house"));
+    house.clear_plan();
+    house.set_house_project(saved);
+    QCOMPARE(house.shape(), QStringLiteral("house"));
+    QCOMPARE(house.house_width(), 9000.0);
+    QCOMPARE(house.house_depth(), 7000.0);
+    QCOMPARE(house.active_wall(), 2);
+  }
+
   void plan_project_roundtrip() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
