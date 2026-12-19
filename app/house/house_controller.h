@@ -3,12 +3,16 @@
 #include <QImage>
 #include <QObject>
 #include <QString>
+#include <QThread>
 #include <QVariantList>
 #include <QVariantMap>
 
 #include <memory>
 
 #include "sketchcad/facade_layout.h"
+
+class AiSettings;
+class HouseAiWorker;
 
 // House-design plugin controller. Owns the facade parameters, validates them
 // against the Yafasad instruction rules, builds the OCCT compound shown by the
@@ -27,6 +31,10 @@ class HouseController : public QObject {
   Q_PROPERTY(double step READ step NOTIFY changed)
   Q_PROPERTY(int component_count READ component_count NOTIFY changed)
   Q_PROPERTY(QString summary READ summary NOTIFY changed)
+  Q_PROPERTY(bool ai_running READ ai_running NOTIFY changed)
+  Q_PROPERTY(QString ai_status READ ai_status NOTIFY changed)
+  Q_PROPERTY(QString ai_error READ ai_error NOTIFY changed)
+  Q_PROPERTY(QString ai_text READ ai_text NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -43,6 +51,14 @@ class HouseController : public QObject {
   double step() const { return layout_.step; }
   int component_count() const;
   QString summary() const;
+  bool ai_running() const { return ai_running_; }
+  QString ai_status() const { return ai_status_; }
+  QString ai_error() const { return ai_error_; }
+  QString ai_text() const { return ai_text_; }
+
+  // The AI connection settings are owned by the app shell (main.cpp) and may
+  // be absent in tests; without them plan_ai reports a missing key.
+  void set_ai_settings(AiSettings* settings) { ai_settings_ = settings; }
 
   // Applies all values atomically: on a rule violation the error key is shown
   // and the last valid parameters, layout and geometry stay untouched.
@@ -53,6 +69,15 @@ class HouseController : public QObject {
   Q_INVOKABLE void clear_openings();
   Q_INVOKABLE void attach_view(QObject* view);
   Q_INVOKABLE bool render_elevation(const QString& path) const;
+  // Sends a photo/text plan request to the configured OpenAI-compatible
+  // provider on a worker thread. The result is validated by layout_facade
+  // before it replaces the current facade.
+  Q_INVOKABLE void plan_ai(const QString& goal, const QString& image_path);
+  Q_INVOKABLE void cancel_ai();
+  // Applies set_facade_parameters arguments directly; also the slot used by
+  // the worker result and by tests.
+  bool apply_ai_plan(const QString& arguments_json,
+                     const QString& text = QString());
 
   // Deterministic front elevation without OpenGL (used by the PNG render and
   // by tests). Returns a null image when no valid layout exists.
@@ -60,15 +85,26 @@ class HouseController : public QObject {
 
  signals:
   void changed();
+  void ai_applied();
 
  private:
   bool apply(const sketchcad::FacadeParams& next);
   void rebuild_geometry();
   void publish();
+  void ai_finished(quint64 generation, bool ok, const QString& error,
+                   const QString& arguments_json, const QString& text);
 
   sketchcad::FacadeParams params_;
   sketchcad::FacadeLayout layout_;
   QString error_;
+  AiSettings* ai_settings_ = nullptr;
+  QThread ai_thread_;
+  HouseAiWorker* ai_worker_ = nullptr;
+  quint64 ai_generation_ = 0;
+  bool ai_running_ = false;
+  QString ai_status_;
+  QString ai_error_;
+  QString ai_text_;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

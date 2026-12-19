@@ -10,6 +10,7 @@ Rectangle {
     id: pane
     objectName: "housePane"
     property var theme: null
+    property string aiImagePath: ""
     readonly property bool dark: theme ? theme.dark : false
     readonly property color inkC: theme ? theme.ink : "#1c2b3a"
     readonly property color mutedC: theme ? theme.muted : "#5d7083"
@@ -86,6 +87,18 @@ Rectangle {
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG (*.png)")]
         onAccepted: house.render_elevation(selectedFile.toString())
+    }
+    FileDialog {
+        id: aiImageDialog
+        objectName: "houseAiImageDialog"
+        title: qsTr("Фото фасада")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)")]
+        onAccepted: pane.aiImagePath = selectedFile.toLocalFile()
+    }
+    Connections {
+        target: house
+        function onAi_applied() { pane.loadFields() }
     }
 
     component ParamLabel: Label {
@@ -173,6 +186,78 @@ Rectangle {
                             Layout.fillWidth: true
                             onClicked: renderDialog.open()
                         }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        Button {
+                            objectName: "houseAiPhoto"
+                            text: qsTr("Фото…")
+                            onClicked: aiImageDialog.open()
+                        }
+                        Label {
+                            objectName: "houseAiImage"
+                            Layout.fillWidth: true
+                            text: pane.aiImagePath.length > 0 ? pane.aiImagePath
+                                                              : qsTr("Фото не выбрано")
+                            elide: Text.ElideMiddle
+                            font.pixelSize: 11
+                            color: pane.mutedC
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        TextField {
+                            id: aiGoal
+                            objectName: "houseAiGoal"
+                            Layout.fillWidth: true
+                            text: qsTr("Проанализируй фото фасада и предложи параметры")
+                            font.pixelSize: 12
+                        }
+                        Button {
+                            objectName: "houseAiPlan"
+                            text: qsTr("AI по фото")
+                            enabled: !house.ai_running
+                            onClicked: house.plan_ai(aiGoal.text, pane.aiImagePath)
+                        }
+                    }
+                    Label {
+                        objectName: "houseAiStatus"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.ai_status
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.mutedC
+                    }
+                    Label {
+                        objectName: "houseAiError"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.ai_error
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.errC
+                    }
+                    Label {
+                        objectName: "houseAiText"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.ai_text
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                        color: pane.mutedC
                     }
                     GridLayout {
                         Layout.fillWidth: true

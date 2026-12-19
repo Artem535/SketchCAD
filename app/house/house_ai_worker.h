@@ -1,0 +1,19 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+
+// Runs the house photo/text plan in a worker thread: converts the attached
+// image to a data URL, sends the request-local facade tool schema through the
+// OpenAI-compatible provider and returns the single set_facade_parameters
+// arguments object. All Qt Network work stays off the GUI thread.
+class HouseAiWorker : public QObject {
+  Q_OBJECT
+ public:
+  Q_INVOKABLE void run(const QString& goal, const QString& image_path,
+                       quint64 generation, const QString& base_url,
+                       const QString& model, const QString& api_key);
+ signals:
+  void finished(quint64 generation, bool ok, const QString& error,
+                const QString& arguments_json, const QString& text);
+};

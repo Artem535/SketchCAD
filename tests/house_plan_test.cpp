@@ -1,0 +1,71 @@
+#include <gtest/gtest.h>
+
+#include <string>
+
+#include "sketchcad/facade_layout.h"
+#include "sketchcad/house_plan.h"
+
+TEST(HousePlan, RequestCarriesLocalSchemaPromptAndImages) {
+  const std::string image = "data:image/png;base64,AAAA";
+  const sketchcad::ProviderRequest request =
+      sketchcad::build_house_plan_request("house from the photo", {image});
+  EXPECT_EQ(request.goal, "house from the photo");
+  ASSERT_EQ(request.images.size(), 1u);
+  EXPECT_EQ(request.images[0], image);
+  EXPECT_NE(request.tool_schema_json.find("set_facade_parameters"),
+            std::string::npos);
+  EXPECT_NE(request.tool_schema_json.find("\"wall_width\""), std::string::npos);
+  EXPECT_NE(request.tool_schema_json.find("\"openings\""), std::string::npos);
+  EXPECT_NE(request.system_prompt.find("facade planner"), std::string::npos);
+  EXPECT_NE(request.system_prompt.find("400 mm"), std::string::npos);
+}
+
+TEST(HousePlan, ParsesPartialPlanOverTheDefaults) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"wall_width":4200,"row_offset":0,"expansion_gap":10})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  EXPECT_DOUBLE_EQ(parsed.params.wall_width, 4200);
+  EXPECT_DOUBLE_EQ(parsed.params.wall_height, 3000);
+  EXPECT_DOUBLE_EQ(parsed.params.row_offset, 0);
+  EXPECT_DOUBLE_EQ(parsed.params.expansion_gap, 10);
+  EXPECT_TRUE(parsed.params.openings.empty());
+  EXPECT_EQ(sketchcad::layout_facade(parsed.params).error, "");
+
+  const auto empty = sketchcad::parse_house_plan("{}");
+  ASSERT_TRUE(empty.ok);
+  EXPECT_DOUBLE_EQ(empty.params.wall_width, 6000);
+  EXPECT_DOUBLE_EQ(empty.params.batten_width, 45);
+}
+
+TEST(HousePlan, ReadsOpeningsFromThePhotoPlan) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"wall_width":6000,"wall_height":3000,"openings":[)"
+      R"({"x":2000,"y":900,"width":1200,"height":1200}]})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_EQ(parsed.params.openings.size(), 1u);
+  const auto& opening = parsed.params.openings[0];
+  EXPECT_DOUBLE_EQ(opening.x, 2000);
+  EXPECT_DOUBLE_EQ(opening.y, 900);
+  EXPECT_DOUBLE_EQ(opening.width, 1200);
+  EXPECT_DOUBLE_EQ(opening.height, 1200);
+  const auto layout = sketchcad::layout_facade(parsed.params);
+  EXPECT_EQ(layout.error, "");
+  EXPECT_EQ(layout.framing_count, 4);
+}
+
+TEST(HousePlan, RejectsMalformedJsonAndIncompleteOpenings) {
+  const auto bad = sketchcad::parse_house_plan("not json");
+  EXPECT_FALSE(bad.ok);
+  EXPECT_EQ(bad.error, "ai_invalid_parameters");
+
+  const auto incomplete = sketchcad::parse_house_plan(
+      R"({"openings":[{"x":100,"y":100,"width":500}]})");
+  EXPECT_FALSE(incomplete.ok);
+  EXPECT_EQ(incomplete.error, "ai_invalid_opening");
+}
+
+TEST(HousePlan, InstructionViolationsAreLeftToFacadeValidation) {
+  const auto parsed = sketchcad::parse_house_plan(R"({"max_batten_step":500})");
+  ASSERT_TRUE(parsed.ok);
+  EXPECT_EQ(sketchcad::layout_facade(parsed.params).error, "step_too_large");
+}

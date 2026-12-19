@@ -100,6 +100,40 @@ class HouseControllerTest : public QObject {
     QCOMPARE(image.pixelColor(600, 320), QColor(QStringLiteral("#d9d0bd")));
   }
 
+  void ai_plan_applies_valid_parameters_and_keeps_last_valid_on_failure() {
+    HouseController house;
+    QSignalSpy applied(&house, &HouseController::ai_applied);
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":4000,"row_offset":0,"openings":[)"
+        R"({"x":1000,"y":800,"width":1000,"height":1200}]})",
+        QStringLiteral("assumed from the photo")));
+    QCOMPARE(house.batten_count(), 8);
+    QCOMPARE(house.openings().size(), 1);
+    QCOMPARE(house.framing_count(), 4);
+    QVERIFY(house.ai_text().contains(QStringLiteral("assumed")));
+    QCOMPARE(applied.count(), 1);
+    QVERIFY(house.ai_status().contains(QStringLiteral("обновлены")));
+
+    QVERIFY(!house.apply_ai_plan(R"({"max_batten_step":500})"));
+    QCOMPARE(house.error(), QStringLiteral("step_too_large"));
+    QCOMPARE(house.ai_error(), QStringLiteral("step_too_large"));
+    QCOMPARE(house.batten_count(), 8);
+    QCOMPARE(house.openings().size(), 1);
+    QCOMPARE(applied.count(), 1);
+
+    QVERIFY(!house.apply_ai_plan(QStringLiteral("not json")));
+    QCOMPARE(house.ai_error(), QStringLiteral("ai_invalid_parameters"));
+    QCOMPARE(house.batten_count(), 8);
+  }
+
+  void ai_plan_without_settings_reports_missing_key() {
+    HouseController house;
+    house.plan_ai(QStringLiteral("x"), QString());
+    QVERIFY(!house.ai_running());
+    QVERIFY(house.ai_error().contains(QStringLiteral("AI key is not configured")));
+    QCOMPARE(house.ai_status(), QStringLiteral("Ключ не настроен"));
+  }
+
   void house_plugin_contributes_workspace_and_tool() {
     PluginRegistry registry;
     register_house_plugin(registry);

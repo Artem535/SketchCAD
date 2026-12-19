@@ -74,6 +74,7 @@ int main(int argc, char** argv) {
   ScriptController script;
 #ifdef SKETCHCAD_WITH_HOUSE
   HouseController house;
+  house.set_ai_settings(&ai_settings);
   register_house_plugin(*PluginRegistry::instance());
 #endif
   const auto sync_project_directory = [&project, &part] {

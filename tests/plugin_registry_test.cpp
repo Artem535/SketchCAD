@@ -61,12 +61,27 @@ class PluginRegistryTest : public QObject {
     const QStringList tool_ids = ids(registry.tools(QStringLiteral("sketch")));
     QCOMPARE(tool_ids, QStringList({"select", "line", "polyline", "spline",
                                     "rectangle", "circle", "arc", "dimension",
-                                    "trim", "extend", "chamfer", "fillet"}));
+                                    "trim", "extend", "chamfer", "fillet",
+                                    "sketchText", "sketchFont", "sketchPattern",
+                                    "sketchCircularPattern", "sketchMirror",
+                                    "sketchFill", "sketchHoneycomb"}));
     // The display name stays under `name` for the QML delegate.
     QCOMPARE(registry.tools(QStringLiteral("sketch")).at(1).toMap().value("name").toString(),
              QStringLiteral("line"));
     QCOMPARE(registry.tools(QStringLiteral("sketch")).at(1).toMap().value("label").toString(),
              QStringLiteral("Линия"));
+    const QVariantMap text_tool =
+        registry.tools(QStringLiteral("sketch")).at(12).toMap();
+    QCOMPARE(text_tool.value("kind").toString(), QStringLiteral("action"));
+    QCOMPARE(text_tool.value("label").toString(), QStringLiteral("Текст"));
+    QCOMPARE(text_tool.value("icon").toString(), QStringLiteral("script"));
+    const QVariantMap fill_tool =
+        registry.tools(QStringLiteral("sketch")).at(17).toMap();
+    QCOMPARE(fill_tool.value("requires").toString(),
+             QStringLiteral("sketch_support"));
+    QVERIFY(fill_tool.value("tooltip").toString().length() > 0);
+    QCOMPARE(registry.tools(QStringLiteral("sketch")).at(1).toMap()
+                 .value("requires").toString(), QStringLiteral("none"));
     QVERIFY(registry.tools(QStringLiteral("part")).isEmpty());
     QVERIFY(registry.tools(QStringLiteral("missing")).isEmpty());
     QVERIFY(registry.workspace(QStringLiteral("part")).value("page").toString().isEmpty());
@@ -216,6 +231,39 @@ class PluginRegistryTest : public QObject {
     QCOMPARE(ids(registry.tools(QStringLiteral("alpha-ws"))),
              QStringList({"op2", "op"}));
     QCOMPARE(ids(registry.tools(QStringLiteral("beta-ws"))), QStringList());
+  }
+
+  void action_tools_accept_kind_requires_and_tooltip_only_where_valid() {
+    PluginRegistry registry;
+    QJsonObject manifest = valid_manifest();
+    QJsonArray tools = manifest.value("tools").toArray();
+    QJsonObject tool = tools.at(0).toObject();
+    tool.insert("kind", QStringLiteral("action"));
+    tool.insert("requires", QStringLiteral("sketch_support"));
+    tool.insert("tooltip", QStringLiteral("Подсказка"));
+    manifest.insert("tools", QJsonArray{tool});
+    QString error;
+    QVERIFY2(registry.register_manifest(manifest, &error), qPrintable(error));
+    const QVariantMap registered =
+        registry.tools(QStringLiteral("test-ws")).at(0).toMap();
+    QCOMPARE(registered.value("kind").toString(), QStringLiteral("action"));
+    QCOMPARE(registered.value("requires").toString(),
+             QStringLiteral("sketch_support"));
+    QCOMPARE(registered.value("tooltip").toString(),
+             QStringLiteral("Подсказка"));
+
+    PluginRegistry bad_requires;
+    tool.insert("requires", QStringLiteral("magic"));
+    manifest.insert("tools", QJsonArray{tool});
+    QVERIFY(!bad_requires.register_manifest(manifest, &error));
+    QVERIFY(!error.isEmpty());
+
+    PluginRegistry bad_kind;
+    tool.insert("requires", QStringLiteral("none"));
+    tool.insert("kind", QStringLiteral("magic"));
+    manifest.insert("tools", QJsonArray{tool});
+    QVERIFY(!bad_kind.register_manifest(manifest, &error));
+    QVERIFY(!error.isEmpty());
   }
 
   void active_workspace_rejects_unknown_and_notifies() {

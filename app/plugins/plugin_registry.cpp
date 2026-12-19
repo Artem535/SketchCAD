@@ -18,7 +18,8 @@ constexpr const char* kPluginKeys[] = {"id",     "title",      "version",
 constexpr const char* kWorkspaceKeys[] = {"id",     "title",      "description",
                                           "requires", "page",     "order"};
 constexpr const char* kToolKeys[] = {"id",      "label",     "icon",
-                                     "workspace", "kind",    "order"};
+                                     "workspace", "kind",    "order",
+                                     "requires", "tooltip"};
 
 bool contains(const char* const* keys, std::size_t count, const QString& key) {
   for (std::size_t i = 0; i < count; ++i)
@@ -310,10 +311,33 @@ bool PluginRegistry::register_manifest(const QJsonObject& manifest,
           return false;
         }
         kind = object.value(QStringLiteral("kind")).toString();
-        if (kind != QStringLiteral("command") && kind != QStringLiteral("tool")) {
+        if (kind != QStringLiteral("command") && kind != QStringLiteral("tool") &&
+            kind != QStringLiteral("action")) {
           if (error) *error = QStringLiteral("invalid_kind");
           return false;
         }
+      }
+      QString requirement = QStringLiteral("none");
+      if (object.contains(QStringLiteral("requires"))) {
+        const QJsonValue requires_value = object.value(QStringLiteral("requires"));
+        if (!requires_value.isString()) {
+          if (error) *error = QStringLiteral("invalid_requires");
+          return false;
+        }
+        requirement = requires_value.toString();
+      }
+      if (requirement != QStringLiteral("none") &&
+          requirement != QStringLiteral("sketch_support")) {
+        if (error) *error = QStringLiteral("invalid_requires");
+        return false;
+      }
+      QString tooltip;
+      if (object.contains(QStringLiteral("tooltip"))) {
+        if (!object.value(QStringLiteral("tooltip")).isString()) {
+          if (error) *error = QStringLiteral("invalid_tooltip");
+          return false;
+        }
+        tooltip = object.value(QStringLiteral("tooltip")).toString();
       }
       int order = 1000;
       if (!optional_int(object, QStringLiteral("order"), &order, error))
@@ -325,6 +349,8 @@ bool PluginRegistry::register_manifest(const QJsonObject& manifest,
       map.insert(QStringLiteral("icon"), icon.isEmpty() ? id : icon);
       map.insert(QStringLiteral("workspace"), workspace);
       map.insert(QStringLiteral("kind"), kind);
+      map.insert(QStringLiteral("requires"), requirement);
+      map.insert(QStringLiteral("tooltip"), tooltip);
       map.insert(QStringLiteral("order"), order);
       map.insert(QStringLiteral("plugin"), plugin_id);
       map.insert(QStringLiteral("runtime"), runtime);
@@ -424,6 +450,20 @@ void register_builtin_plugins(PluginRegistry& registry) {
     object.insert(QStringLiteral("order"), order);
     return object;
   };
+  auto action = [](const QString& id, const QString& label,
+                   const QString& icon, const QString& requirement,
+                   const QString& tooltip, int order) {
+    QJsonObject object;
+    object.insert(QStringLiteral("id"), id);
+    object.insert(QStringLiteral("label"), label);
+    object.insert(QStringLiteral("icon"), icon);
+    object.insert(QStringLiteral("workspace"), QStringLiteral("sketch"));
+    object.insert(QStringLiteral("kind"), QStringLiteral("action"));
+    object.insert(QStringLiteral("requires"), requirement);
+    object.insert(QStringLiteral("tooltip"), tooltip);
+    object.insert(QStringLiteral("order"), order);
+    return object;
+  };
   auto plugin = [](const QString& id, const QString& title, int order,
                    const QJsonArray& workspaces, const QJsonArray& tools) {
     QJsonObject object;
@@ -463,6 +503,27 @@ void register_builtin_plugins(PluginRegistry& registry) {
                  tool(QStringLiteral("extend"), QStringLiteral("Удлинить"), 9),
                  tool(QStringLiteral("chamfer"), QStringLiteral("Фаска"), 10),
                  tool(QStringLiteral("fillet"), QStringLiteral("Скруглить"), 11)}));
+  registry.register_manifest(plugin(
+      QStringLiteral("sketch-features"), QStringLiteral("Возможности эскиза"), 4,
+      QJsonArray{},
+      QJsonArray{
+          action(QStringLiteral("sketchText"), QStringLiteral("Текст"),
+                 QStringLiteral("script"), QStringLiteral("none"), QString(), 12),
+          action(QStringLiteral("sketchFont"), QStringLiteral("Шрифт"),
+                 QStringLiteral("script"), QStringLiteral("sketch_support"),
+                 QStringLiteral("Импортировать TTF/OTF-текст в новый эскиз на опоре"), 13),
+          action(QStringLiteral("sketchPattern"), QStringLiteral("Массив"),
+                 QStringLiteral("select"), QStringLiteral("none"), QString(), 14),
+          action(QStringLiteral("sketchCircularPattern"), QStringLiteral("Круг"),
+                 QStringLiteral("arc"), QStringLiteral("none"), QString(), 15),
+          action(QStringLiteral("sketchMirror"), QStringLiteral("Симметр."),
+                 QStringLiteral("mirror"), QStringLiteral("none"), QString(), 16),
+          action(QStringLiteral("sketchFill"), QStringLiteral("Заполнить"),
+                 QStringLiteral("fill"), QStringLiteral("sketch_support"),
+                 QStringLiteral("Заполнить замкнутую область ромбами (нужен эскиз на грани тела)"), 17),
+          action(QStringLiteral("sketchHoneycomb"), QStringLiteral("Соты"),
+                 QStringLiteral("fill"), QStringLiteral("sketch_support"),
+                 QStringLiteral("Заполнить замкнутую область шестиугольниками (нужен эскиз на грани тела)"), 18)}));
   registry.register_manifest(plugin(
       QStringLiteral("part"), QStringLiteral("Деталь"), 10,
       QJsonArray{workspace(QStringLiteral("part"), QStringLiteral("Деталь"),

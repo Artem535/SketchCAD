@@ -17,8 +17,12 @@
 #include <cmath>
 #include <vector>
 
+#include "ai_key.h"
+#include "ai_settings.h"
 #include "cad_colored_shape.h"
 #include "cad_view.h"
+#include "house/house_ai_worker.h"
+#include "sketchcad/house_plan.h"
 
 namespace {
 
@@ -95,9 +99,18 @@ HouseController::HouseController(QObject* parent)
   } else {
     rebuild_geometry();
   }
+  ai_worker_ = new HouseAiWorker();
+  ai_worker_->moveToThread(&ai_thread_);
+  connect(&ai_thread_, &QThread::finished, ai_worker_, &QObject::deleteLater);
+  connect(ai_worker_, &HouseAiWorker::finished, this,
+          &HouseController::ai_finished, Qt::QueuedConnection);
+  ai_thread_.start();
 }
 
-HouseController::~HouseController() = default;
+HouseController::~HouseController() {
+  ai_thread_.quit();
+  ai_thread_.wait();
+}
 
 QVariantMap HouseController::parameters() const {
   QVariantMap map;
@@ -275,6 +288,85 @@ void HouseController::publish() {
   if (!impl_->view || !impl_->geometry_ready) return;
   impl_->view->show_colored_shape(impl_->overall, impl_->components);
   impl_->view->fit_all();
+}
+
+void HouseController::plan_ai(const QString& goal, const QString& image_path) {
+  if (ai_running_) return;
+  QString key = ai_settings_ ? ai_settings_->api_key() : QString();
+  if (key.isEmpty() && ai_settings_) key = load_ai_key();
+  if (key.isEmpty()) {
+    ai_error_ = QStringLiteral(
+        "AI key is not configured. Open settings to enter the key.");
+    ai_status_ = QStringLiteral("Ключ не настроен");
+    ai_text_.clear();
+    emit changed();
+    return;
+  }
+  const QString base_url =
+      ai_settings_ && !ai_settings_->base_url().isEmpty()
+          ? ai_settings_->base_url()
+          : default_ai_base_url();
+  const QString model = ai_settings_ && !ai_settings_->model().isEmpty()
+                            ? ai_settings_->model()
+                            : default_ai_model();
+  ai_generation_++;
+  ai_running_ = true;
+  ai_error_.clear();
+  ai_text_.clear();
+  ai_status_ = QStringLiteral("Анализирую фото…");
+  emit changed();
+  QMetaObject::invokeMethod(
+      ai_worker_, "run", Qt::QueuedConnection, Q_ARG(QString, goal),
+      Q_ARG(QString, image_path), Q_ARG(quint64, ai_generation_),
+      Q_ARG(QString, base_url), Q_ARG(QString, model), Q_ARG(QString, key));
+}
+
+void HouseController::cancel_ai() {
+  if (!ai_running_) return;
+  ai_generation_++;
+  ai_running_ = false;
+  ai_status_ = QStringLiteral("AI отменён");
+  emit changed();
+}
+
+void HouseController::ai_finished(quint64 generation, bool ok,
+                                  const QString& error,
+                                  const QString& arguments_json,
+                                  const QString& text) {
+  if (generation != ai_generation_) return;
+  ai_running_ = false;
+  ai_text_ = text;
+  if (!ok) {
+    ai_error_ = error;
+    ai_status_ = QStringLiteral("AI не смог предложить параметры");
+    emit changed();
+    return;
+  }
+  apply_ai_plan(arguments_json, text);
+}
+
+bool HouseController::apply_ai_plan(const QString& arguments_json,
+                                    const QString& text) {
+  ai_text_ = text;
+  const sketchcad::HousePlanParse parsed =
+      sketchcad::parse_house_plan(arguments_json.toStdString());
+  if (!parsed.ok) {
+    ai_error_ = QString::fromStdString(parsed.error);
+    ai_status_ = QStringLiteral("AI вернул некорректные параметры");
+    emit changed();
+    return false;
+  }
+  ai_error_.clear();
+  if (!apply(parsed.params)) {
+    ai_error_ = error_;
+    ai_status_ = QStringLiteral("AI предложил параметры, но проверка не пройдена");
+    emit changed();
+    return false;
+  }
+  ai_status_ = QStringLiteral("Параметры фасада обновлены по AI");
+  emit ai_applied();
+  emit changed();
+  return true;
 }
 
 QImage HouseController::render_elevation_image() const {

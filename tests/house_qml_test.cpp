@@ -79,6 +79,12 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseApply"));
     QVERIFY(item("houseRender"));
     QVERIFY(house.geometry_ready());
+    QVERIFY(item("houseAiPhoto"));
+    QVERIFY(item("houseAiGoal"));
+    QVERIFY(item("houseAiPlan"));
+    QVERIFY(item("houseAiStatus"));
+    QVERIFY(item("houseAiError"));
+    QVERIFY(item("houseAiImage"));
 
     // A plain wall: 16 battens, 10 rows, 40 panels.
     QCOMPARE(house.batten_count(), 16);
@@ -103,6 +109,14 @@ class HouseQmlTest : public QObject {
     width->setProperty("text", QStringLiteral("4000"));
     click("houseApply");
     QTRY_VERIFY(house.valid());
+
+    // Without AI settings the plan button reports the missing key instead of
+    // sending a request; the last valid facade stays on screen.
+    click("houseAiPlan");
+    QTRY_VERIFY(house.ai_error().contains(QStringLiteral("AI key is not configured")));
+    QTRY_VERIFY(item("houseAiError")->property("text")
+                    .toString().contains(QStringLiteral("AI key is not configured")));
+    QCOMPARE(house.batten_count(), 11);
 
     QVERIFY(window->property("houseMode").toBool());
     click("mode_part");

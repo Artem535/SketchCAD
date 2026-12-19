@@ -785,6 +785,26 @@ ApplicationWindow {
 
     function labelOf(key) { return actionLabels[key] || key }
 
+    // kind: action tools keep their dialogs in the shell; the plugin registry
+    // only declares the rail button (plugin-system.adoc).
+    function runToolAction(id) {
+        switch (id) {
+        case "sketchText": sketchTextDialog.open(); break
+        case "sketchFont":
+            if (sketch.has_support_reference) sketchFontDialog.open()
+            break
+        case "sketchPattern": sketchPatternDialog.open(); break
+        case "sketchCircularPattern": sketchCircularDialog.open(); break
+        case "sketchMirror": sketchMirrorDialog.open(); break
+        case "sketchFill":
+            if (sketch.has_support_reference) sketchFillDialog.open()
+            break
+        case "sketchHoneycomb":
+            if (sketch.has_support_reference) honeycombFillDialog.open()
+            break
+        }
+    }
+
     // Visible text for a controller message key.
     function describe(key) {
         switch (key) {
@@ -1439,73 +1459,24 @@ ApplicationWindow {
                 model: window.tools
                 delegate: RailButton {
                     required property var modelData
-                    objectName: "tool_" + modelData.name
-                    iconName: modelData.name
+                    objectName: modelData.kind === "action" ? modelData.name
+                                                            : "tool_" + modelData.name
+                    iconName: String(modelData.icon || modelData.name)
                     text: modelData.label
-                    checked: sketch.tool === modelData.name
-                    onClicked: sketch.tool = modelData.name
+                    checkable: modelData.kind !== "action"
+                    checked: modelData.kind !== "action" && sketch.tool === modelData.name
+                    enabled: modelData.requires === "sketch_support"
+                             ? sketch.has_support_reference : true
+                    ToolTip.visible: hovered && String(modelData.tooltip || "").length > 0
+                    ToolTip.delay: 600
+                    ToolTip.text: String(modelData.tooltip || "")
+                    onClicked: {
+                        if (modelData.kind === "action")
+                            window.runToolAction(modelData.name)
+                        else
+                            sketch.tool = modelData.name
+                    }
                 }
-            }
-            RailButton {
-                objectName: "sketchText"
-                iconName: "script"
-                text: qsTr("Текст")
-                checkable: false
-                onClicked: sketchTextDialog.open()
-            }
-            RailButton {
-                objectName: "sketchFont"
-                iconName: "script"
-                text: qsTr("Шрифт")
-                checkable: false
-                enabled: sketch.has_support_reference
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Импортировать TTF/OTF-текст в новый эскиз на опоре")
-                onClicked: sketchFontDialog.open()
-            }
-            RailButton {
-                objectName: "sketchPattern"
-                iconName: "select"
-                text: qsTr("Массив")
-                checkable: false
-                onClicked: sketchPatternDialog.open()
-            }
-            RailButton {
-                objectName: "sketchCircularPattern"
-                iconName: "arc"
-                text: qsTr("Круг")
-                checkable: false
-                onClicked: sketchCircularDialog.open()
-            }
-            RailButton {
-                objectName: "sketchMirror"
-                iconName: "mirror"
-                text: qsTr("Симметр.")
-                checkable: false
-                onClicked: sketchMirrorDialog.open()
-            }
-            RailButton {
-                objectName: "sketchFill"
-                iconName: "fill"
-                text: qsTr("Заполнить")
-                checkable: false
-                enabled: sketch.has_support_reference
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Заполнить замкнутую область ромбами (нужен эскиз на грани тела)")
-                onClicked: sketchFillDialog.open()
-            }
-            RailButton {
-                objectName: "sketchHoneycomb"
-                iconName: "fill"
-                text: qsTr("Соты")
-                checkable: false
-                enabled: sketch.has_support_reference
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Заполнить замкнутую область шестиугольниками (нужен эскиз на грани тела)")
-                onClicked: honeycombFillDialog.open()
             }
         }
         }

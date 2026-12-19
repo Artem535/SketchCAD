@@ -80,6 +80,15 @@ struct ApiErrorBody {
   rfl::Field<"message", std::optional<std::string>> message;
 };
 
+struct RequestToolSchemaEntry {
+  rfl::Field<"name", std::string> name;
+  rfl::Field<"parameters", rfl::Generic> parameters;
+};
+
+struct RequestToolSchema {
+  rfl::Field<"tools", std::vector<RequestToolSchemaEntry>> tools;
+};
+
 struct ApiResponse {
   rfl::Field<"choices", std::optional<std::vector<ApiChoice>>> choices;
   rfl::Field<"error", std::optional<ApiErrorBody>> error;
@@ -203,6 +212,7 @@ std::string endpoint(std::string base) {
 }
 
 std::string system_prompt(const ProviderRequest& request) {
+  if (!request.system_prompt.empty()) return request.system_prompt;
   std::string prompt =
       "You are SketchCAD's model builder. Build the complete parametric 3D "
          "model by calling the provided tools. All lengths are millimetres.\n"
@@ -584,7 +594,24 @@ ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& reque
   }
 
   std::vector<ToolDefinitionWire> tools;
-  for (const auto& definition : tool_definitions()) {
+  std::vector<ToolDefinition> definitions = tool_definitions();
+  if (!request.tool_schema_json.empty()) {
+    const auto parsed =
+        rfl::json::read<RequestToolSchema>(request.tool_schema_json);
+    if (!parsed) {
+      result.error = "invalid request tool schema: " +
+                     parsed.error().what();
+      return result;
+    }
+    if (!parsed->tools.get().empty()) {
+      definitions.clear();
+      for (const auto& entry : parsed->tools.get()) {
+        const auto encoded = rfl::json::write(entry.parameters.get());
+        definitions.push_back(ToolDefinition{entry.name.get(), encoded});
+      }
+    }
+  }
+  for (const auto& definition : definitions) {
     const auto parameters =
         rfl::json::read<rfl::Generic>(definition.parameters_json);
     if (!parameters) {

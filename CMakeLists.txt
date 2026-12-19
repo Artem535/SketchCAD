@@ -10,7 +10,7 @@ add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model
             src/constraint_diagnostics.cpp src/drag.cpp
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
             src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp src/sketch_fill.cpp src/gear_generator.cpp
-            src/assembly_solver.cpp src/facade_layout.cpp)
+            src/assembly_solver.cpp src/facade_layout.cpp src/house_plan.cpp)
 target_include_directories(sketchcad_core PUBLIC include)
 target_link_libraries(sketchcad_core PRIVATE Ceres::ceres reflectcpp::reflectcpp)
 enable_testing()
@@ -24,7 +24,7 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})
@@ -147,8 +147,9 @@ if(SKETCHCAD_BUILD_APP)
   target_link_libraries(sketchcad PRIVATE sketchcad_part)
   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_MODELING)
   add_library(sketchcad_house app/house/house_controller.cpp app/house/house_controller.h
-    app/house/house_plugin.cpp app/house/house_plugin.h)
-  target_include_directories(sketchcad_house PUBLIC app)
+    app/house/house_plugin.cpp app/house/house_plugin.h
+    app/house/house_ai_worker.cpp app/house/house_ai_worker.h)
+  target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
   target_link_libraries(sketchcad_house PUBLIC sketchcad_part sketchcad_viewer3d
     sketchcad_modeling sketchcad_core Qt6::Gui Qt6::Quick)
   target_link_libraries(sketchcad PRIVATE sketchcad_house)
@@ -169,6 +170,9 @@ if(SKETCHCAD_BUILD_APP)
  endif()
  add_library(sketchcad_ai_http app/ai/qt_http_transport.cpp app/ai/qt_http_transport.h)
  target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
+ if(TARGET sketchcad_house)
+  target_link_libraries(sketchcad_house PUBLIC sketchcad_ai_http sketchcad_settings)
+ endif()
  add_executable(ai_smoke app/ai/main.cpp)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)
  if(TARGET sketchcad_part)
