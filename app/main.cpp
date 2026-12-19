@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFile>
 #include <QFileInfo>
 #include <QQuickStyle>
 #include <QQuickItem>
@@ -21,6 +22,7 @@
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
 #include "plugins/plugin_registry.h"
+#include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
 #endif
 #ifdef SKETCHCAD_WITH_MODELING
@@ -299,6 +301,57 @@ int main(int argc, char** argv) {
                        static_cast<int>(house.openings().size()),
                        house.plan_wall_count(), house.component_count(),
                        house.geometry_ready(), saved);
+          app.exit(ok ? 0 : 15);
+        });
+      });
+    });
+  }
+  const int house_s86_smoke_at = app.arguments().indexOf("--house-s86-smoke");
+  if (house_s86_smoke_at >= 0) {
+    const QString shot = app.arguments().value(house_s86_smoke_at + 1);
+    const QString project_path =
+        app.arguments().value(house_s86_smoke_at + 2,
+                              QStringLiteral("examples/s86-concept.sketchcad"));
+    QTimer::singleShot(700, &app, [&, shot, project_path] {
+      QFile file(project_path);
+      if (!file.open(QIODevice::ReadOnly)) {
+        app.exit(16);
+        return;
+      }
+      const QByteArray bytes = file.readAll();
+      const auto decoded = sketchcad::decode_project(bytes.toStdString());
+      if (!std::holds_alternative<sketchcad::ProjectData>(decoded)) {
+        app.exit(17);
+        return;
+      }
+      const auto project = std::get<sketchcad::ProjectData>(decoded);
+      const bool replaced = controller.document().replace(project.sketch, 0, false);
+      const bool entered =
+          QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+          main_window->property("houseMode").toBool();
+      QTimer::singleShot(700, &app, [&, shot, project, replaced, entered] {
+        const bool loaded = (house.set_house_project(project.house), house.plan_mode());
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        QTimer::singleShot(900, &app, [&, shot, project, replaced, entered, loaded, view] {
+          const bool saved =
+              main_window->grabWindow().save(shot + QStringLiteral(".png"));
+          const bool ok = replaced && entered && loaded && view &&
+                          house.plan_mode() && house.plan_wall_count() > 15 &&
+                          house.plan_roof_enabled() && house.plan_slab_enabled() &&
+                          house.plan_facade_enabled() && house.error().isEmpty() &&
+                          house.geometry_ready() && saved;
+          std::fprintf(stderr,
+                       "house S86 smoke: replaced=%d entered=%d loaded=%d view=%d "
+                       "mode=%d walls=%d roof=%d slab=%d facade=%d errors=%s "
+                       "components=%d geometry=%d saved=%d\n",
+                       replaced, entered, loaded, view != nullptr,
+                       house.plan_mode(), house.plan_wall_count(),
+                       house.plan_roof_enabled(), house.plan_slab_enabled(),
+                       house.plan_facade_enabled(), qPrintable(house.error()),
+                       house.component_count(), house.geometry_ready(), saved);
           app.exit(ok ? 0 : 15);
         });
       });

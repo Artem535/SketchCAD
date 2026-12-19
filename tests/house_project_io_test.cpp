@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 #include "sketchcad/house_levels.h"
@@ -150,6 +153,29 @@ TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {
   project.house->active_level = 0;
   project.house->levels[0].height = 0.0;
   EXPECT_FALSE(sketchcad::encode_project(project).has_value());
+}
+
+TEST(HouseProjectIo, DecodesApproximateS86ConceptSample) {
+  const auto path = std::filesystem::path(__FILE__).parent_path().parent_path() /
+                    "examples" / "s86-concept.sketchcad";
+  std::ifstream input(path, std::ios::binary);
+  ASSERT_TRUE(input.good()) << path;
+  std::ostringstream buffer;
+  buffer << input.rdbuf();
+  const auto decoded = sketchcad::decode_project(buffer.str());
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& result = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(result.house.has_value());
+  EXPECT_EQ(result.house->levels.size(), 1u);
+  const auto walls =
+      sketchcad::build_house_walls(result.house->levels);
+  ASSERT_TRUE(walls.ok()) << walls.error;
+  EXPECT_GT(walls.walls.size(), 15u);
+  EXPECT_TRUE(result.house->settings.roof_enabled);
+  EXPECT_TRUE(result.house->settings.slab_enabled);
+  EXPECT_TRUE(result.house->settings.facade_enabled);
+  EXPECT_EQ(result.house->settings.openings[0].size(), 4u);
+  EXPECT_EQ(result.house->settings.openings[1].size(), 1u);
 }
 
 }  // namespace

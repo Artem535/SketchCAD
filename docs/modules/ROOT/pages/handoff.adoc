@@ -71,6 +71,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   полный CTest — 775/775 (`build/house-concept-persist-full-ctest2.log`;
   первый прогон дал флейк `part_workflow_qml_test`, повторный зелёный),
   Filament house 3/3 (`build/house-concept-persist-filament-tests.log`).
+* Пример S86: `examples/s86-concept.sketchcad` (v39, один этаж
+  15000×9200, 20 стен, перегородки, наружные проёмы, крыша/плита/фасад);
+  smoke `--house-s86-smoke <png> [project]` загружает его и снимает
+  3D-вид: `build/s86-concept.png`, `build/s86-smoke2.log`. Планировка
+  приблизительная, восстановлена по изображению; не стройпроект. Проверка
+  `HouseProjectIo.DecodesApproximateS86ConceptSample`; полный CTest —
+  776/776 (`build/s86-sample-full-ctest.log`), Filament house 3/3
+  (`build/s86-sample-filament-tests.log`).
 * Вне среза: проёмы внутренних стен/непрямоугольных планов, помещения/рамы/
   стекло, крыша для нескольких этажей и непрямоугольных контуров, кровельные
   материалы/водосток, Filament/3D-PNG, параметры фасада в проекте,
