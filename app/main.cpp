@@ -146,13 +146,21 @@ int main(int argc, char** argv) {
                            frame.save(shot + QStringLiteral(".window.png"));
         const bool frames = view && view->rendered_frames() >= 1 &&
                             view->error().isEmpty();
+        const bool camera = view && view->camera_state().valid;
+        bool camera_render = true;
+#ifdef SKETCHCAD_WITH_FILAMENT
+        camera_render = camera && house.render_preview(QStringLiteral("filament"));
+#endif
         const bool ok = entered && pane && view && geometry && rendered &&
-                        rendered3d && rendered_house && saved && frames;
+                        rendered3d && rendered_house && saved && frames && camera &&
+                        camera_render;
         std::fprintf(stderr,
                      "house smoke: enter=%d pane=%d view=%d geometry=%d render=%d "
-                     "render3d=%d house=%d frames=%d saved=%d\n",
+                     "render3d=%d house=%d frames=%d saved=%d camera=%d "
+                     "camera_render=%d\n",
                      entered, pane != nullptr, view != nullptr, geometry, rendered,
-                     rendered3d, rendered_house, frames, saved);
+                     rendered3d, rendered_house, frames, saved, camera,
+                     camera_render);
         if (!ok) {
           app.exit(15);
           return;

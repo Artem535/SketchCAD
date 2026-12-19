@@ -28,6 +28,7 @@
 #include "cad_view.h"
 #include "house/house_ai_worker.h"
 #ifdef SKETCHCAD_WITH_FILAMENT
+#include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #endif
 #include "sketchcad/house_plan.h"
@@ -58,6 +59,31 @@ struct DisplayBox {
 DisplayBox to_z_up(const sketchcad::FacadeBox& box) {
   return {box.x0, -box.z1, box.y0, box.x1, -box.z0, box.y1};
 }
+
+#ifdef SKETCHCAD_WITH_FILAMENT
+bool to_filament_camera(const CadView* view, SketchcadFilamentCamera* camera) {
+  if (!view || !camera) return false;
+  const CadCameraState state = view->camera_state();
+  if (!state.valid) return false;
+  const auto to_y_up = [](const std::array<double, 3>& p, double* out) {
+    out[0] = p[0];
+    out[1] = p[2];
+    out[2] = -p[1];
+  };
+  camera->orthographic = state.orthographic ? 1 : 0;
+  to_y_up(state.eye, camera->eye);
+  to_y_up(state.center, camera->center);
+  to_y_up(state.up, camera->up);
+  camera->fov_y = state.fov_y;
+  camera->ortho_height = state.ortho_height;
+  camera->near_plane = state.near_plane;
+  camera->far_plane = state.far_plane;
+  camera->background[0] = state.background[0];
+  camera->background[1] = state.background[1];
+  camera->background[2] = state.background[2];
+  return true;
+}
+#endif
 
 QColor material_color(sketchcad::FacadeBoxKind kind) {
   switch (kind) {
@@ -591,8 +617,11 @@ bool HouseController::render_filament(const QString& path) {
     return false;
   }
   QString error;
-  const QImage image =
-      render_house_filament_image(layout_, 1600, 900, QString(), &error);
+  SketchcadFilamentCamera camera{};
+  const bool has_camera =
+      impl_ && to_filament_camera(impl_->view.data(), &camera);
+  const QImage image = render_house_filament_image(
+      layout_, 1600, 900, QString(), &error, has_camera ? &camera : nullptr);
   if (image.isNull()) {
     filament_error_ =
         error.isEmpty() ? QStringLiteral("filament render failed") : error;
@@ -659,7 +688,12 @@ bool HouseController::render_preview(const QString& kind) {
       preview_error_ = QStringLiteral("no valid facade layout");
     } else {
       QString error;
-      image = render_house_filament_image(layout_, 1600, 900, QString(), &error);
+      SketchcadFilamentCamera camera{};
+      const bool has_camera =
+          impl_ && to_filament_camera(impl_->view.data(), &camera);
+      image = render_house_filament_image(
+          layout_, 1600, 900, QString(), &error,
+          has_camera ? &camera : nullptr);
       if (image.isNull()) {
         preview_error_ =
             error.isEmpty() ? QStringLiteral("filament render failed") : error;

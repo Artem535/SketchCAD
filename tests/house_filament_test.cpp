@@ -6,6 +6,7 @@
 #include <QtTest>
 
 #include "house/house_controller.h"
+#include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #include "sketchcad/facade_layout.h"
 
@@ -108,6 +109,44 @@ class HouseFilamentTest : public QObject {
     QCOMPARE(saved.size(), QSize(1600, 900));
     house.clear_preview();
     QVERIFY(house.preview_url().isEmpty());
+  }
+
+  void renders_with_explicit_viewport_cameras() {
+    sketchcad::HouseParams house;
+    const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);
+    QString error;
+    const QImage fixed =
+        render_house_filament_image(layout, 640, 360, QString(), &error);
+    QVERIFY2(!fixed.isNull(), qPrintable(error));
+
+    SketchcadFilamentCamera camera{};
+    camera.orthographic = 1;
+    camera.eye[0] = 9000;
+    camera.eye[1] = 5000;
+    camera.eye[2] = 18000;
+    camera.center[0] = 3000;
+    camera.center[1] = 1500;
+    camera.center[2] = 4000;
+    camera.up[0] = 0;
+    camera.up[1] = 1;
+    camera.up[2] = 0;
+    camera.ortho_height = 9000;
+    camera.near_plane = 1;
+    camera.far_plane = 100000;
+    camera.background[0] = 0.2;
+    camera.background[1] = 0.25;
+    camera.background[2] = 0.3;
+    const QImage orthographic = render_house_filament_image(
+        layout, 640, 360, QString(), &error, &camera);
+    QVERIFY2(!orthographic.isNull(), qPrintable(error));
+    QVERIFY(orthographic != fixed);
+
+    camera.orthographic = 0;
+    camera.fov_y = 40;
+    const QImage perspective = render_house_filament_image(
+        layout, 640, 360, QString(), &error, &camera);
+    QVERIFY2(!perspective.isNull(), qPrintable(error));
+    QVERIFY(perspective != orthographic);
   }
 
   void rejects_empty_layout_and_bad_hdri() {

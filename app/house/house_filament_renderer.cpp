@@ -262,8 +262,9 @@ bool box_is_valid(const sketchcad::FacadeBox& box) {
 
 extern "C" int sketchcad_house_filament_render(
     const sketchcad::FacadeBox* boxes, int box_count, int width, int height,
-    const char* hdri_path, unsigned char** out_rgba, int* out_width,
-    int* out_height, char* error, int error_capacity) {
+    const char* hdri_path, const SketchcadFilamentCamera* camera_params,
+    unsigned char** out_rgba, int* out_width, int* out_height,
+    char* error, int error_capacity) {
   if (out_rgba) *out_rgba = nullptr;
   if (out_width) *out_width = 0;
   if (out_height) *out_height = 0;
@@ -478,8 +479,24 @@ extern "C" int sketchcad_house_filament_render(
       return 0;
     }
     state.engine->flushAndWait();
-    state.skybox =
-        Skybox::Builder().environment(state.environment).build(*state.engine);
+    const bool orthographic = camera_params && camera_params->orthographic;
+    if (orthographic) {
+      const float bg_r = std::isfinite(camera_params->background[0])
+                             ? static_cast<float>(camera_params->background[0])
+                             : 0.875f;
+      const float bg_g = std::isfinite(camera_params->background[1])
+                             ? static_cast<float>(camera_params->background[1])
+                             : 0.906f;
+      const float bg_b = std::isfinite(camera_params->background[2])
+                             ? static_cast<float>(camera_params->background[2])
+                             : 0.933f;
+      state.skybox = Skybox::Builder()
+                         .color({bg_r, bg_g, bg_b, 1.0f})
+                         .build(*state.engine);
+    } else {
+      state.skybox =
+          Skybox::Builder().environment(state.environment).build(*state.engine);
+    }
     state.indirect = IndirectLight::Builder()
                          .reflections(state.reflections)
                          .intensity(kEnvironmentIntensity)
@@ -511,31 +528,63 @@ extern "C" int sketchcad_house_filament_render(
         .build(*state.engine, state.fill_entity);
     state.scene->addEntity(state.fill_entity);
 
-    // Perspective camera at the same azimuth/elevation as the software
-    // axonometric render, fitted to the facade boxes. Filament's skybox is
-    // unreliable with an orthographic projection and showed a distorted
-    // background, so the Filament preview always uses perspective.
+    // A live viewport camera takes precedence over the fixed POC fallback
+    // (perspective at 35 degrees, fitted to the boxes). The orthographic
+    // branch uses the viewport background color because Filament's equirect
+    // Skybox is distorted under an orthographic projection.
     state.camera_entity = entity_manager.create();
     state.has_camera = true;
     Camera* camera = state.engine->createCamera(state.camera_entity);
-    constexpr float kAzimuth = 35.0f * 3.14159265358979323846f / 180.0f;
-    constexpr float kElevation = 0.0f * 3.14159265358979323846f / 180.0f;
-    const float3 view_direction{
-        std::sin(kAzimuth) * std::cos(kElevation), std::sin(kElevation),
-        std::cos(kAzimuth) * std::cos(kElevation)};
-    const float3 center = (minimum + maximum) * 0.5f;
-    const float3 diagonal = maximum - minimum;
-    const float radius = length(diagonal) * 0.5f;
-    constexpr float kFovDegrees = 35.0f;
-    constexpr float kPi = 3.14159265358979323846f;
-    const float distance =
-        radius / std::sin(kFovDegrees * kPi / 180.0f * 0.5f) * 1.15f;
-    const float3 eye = center + view_direction * distance;
-    camera->lookAt(eye, center, {0, 1, 0});
     camera->setExposure(16.0f, 1.0f / 250.0f, 100.0f);
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
-    camera->setProjection(kFovDegrees, aspect, 0.1f,
-                          distance + radius * 6.0f);
+    if (camera_params) {
+      camera->lookAt(
+          {static_cast<float>(camera_params->eye[0]),
+           static_cast<float>(camera_params->eye[1]),
+           static_cast<float>(camera_params->eye[2])},
+          {static_cast<float>(camera_params->center[0]),
+           static_cast<float>(camera_params->center[1]),
+           static_cast<float>(camera_params->center[2])},
+          {static_cast<float>(camera_params->up[0]),
+           static_cast<float>(camera_params->up[1]),
+           static_cast<float>(camera_params->up[2])});
+      float near_plane =
+          static_cast<float>(camera_params->near_plane) > 0.0f
+              ? static_cast<float>(camera_params->near_plane)
+              : 0.1f;
+      float far_plane = static_cast<float>(camera_params->far_plane);
+      if (!(far_plane > near_plane)) far_plane = near_plane + 100000.0f;
+      if (camera_params->orthographic) {
+        const float half_height =
+            std::max(1.0f, static_cast<float>(camera_params->ortho_height) *
+                               0.5f);
+        const float half_width = half_height * aspect;
+        camera->setProjection(Camera::Projection::ORTHO, -half_width,
+                              half_width, -half_height, half_height, near_plane,
+                              far_plane);
+      } else {
+        float fov = static_cast<float>(camera_params->fov_y);
+        if (!(fov > 1.0f && fov < 170.0f)) fov = 35.0f;
+        camera->setProjection(fov, aspect, near_plane, far_plane);
+      }
+    } else {
+      constexpr float kAzimuth = 35.0f * 3.14159265358979323846f / 180.0f;
+      constexpr float kElevation = 0.0f * 3.14159265358979323846f / 180.0f;
+      const float3 view_direction{
+          std::sin(kAzimuth) * std::cos(kElevation), std::sin(kElevation),
+          std::cos(kAzimuth) * std::cos(kElevation)};
+      const float3 center = (minimum + maximum) * 0.5f;
+      const float3 diagonal = maximum - minimum;
+      const float radius = length(diagonal) * 0.5f;
+      constexpr float kFovDegrees = 35.0f;
+      constexpr float kPi = 3.14159265358979323846f;
+      const float distance =
+          radius / std::sin(kFovDegrees * kPi / 180.0f * 0.5f) * 1.15f;
+      const float3 eye = center + view_direction * distance;
+      camera->lookAt(eye, center, {0, 1, 0});
+      camera->setProjection(kFovDegrees, aspect, 0.1f,
+                            distance + radius * 6.0f);
+    }
     state.view->setCamera(camera);
     state.view->setScene(state.scene);
 

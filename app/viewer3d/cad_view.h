@@ -5,6 +5,7 @@
 #include <QQuickFramebufferObject>
 #include <QUrl>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include <array>
 #include <optional>
@@ -24,6 +25,22 @@ struct CadReferencePick {
 
 class CadRenderer;
 
+// Camera snapshot of the OCCT view. Coordinates are the viewport's Z-up world;
+// the house renderer converts them to its Y-up scene.
+struct CadCameraState {
+  bool valid = false;
+  std::array<double, 3> eye{0, 0, 0};
+  std::array<double, 3> center{0, 0, 0};
+  std::array<double, 3> up{0, 0, 1};
+  bool orthographic = true;
+  double fov_y = 45.0;
+  double ortho_height = 1000.0;
+  double aspect = 1.0;
+  double near_plane = 0.1;
+  double far_plane = 100000.0;
+  std::array<double, 3> background{0.875, 0.906, 0.933};
+};
+
 class CadView : public QQuickFramebufferObject {
   Q_OBJECT
   Q_PROPERTY(double heightMm READ height_mm NOTIFY changed)
@@ -32,6 +49,7 @@ class CadView : public QQuickFramebufferObject {
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(int renderedFrames READ rendered_frames NOTIFY frame_rendered)
   Q_PROPERTY(QString standardView READ standard_view NOTIFY changed)
+  Q_PROPERTY(QVariantMap cameraState READ camera_state_map NOTIFY changed)
   Q_PROPERTY(bool darkTheme READ dark_theme WRITE set_dark_theme NOTIFY changed)
   Q_PROPERTY(double gridStep READ grid_step WRITE set_grid_step NOTIFY changed)
  public:
@@ -40,11 +58,15 @@ class CadView : public QQuickFramebufferObject {
   double height_mm() const { return part_.height(); }
   double volume() const { return part_.result() ? part_.result()->volume : 0; }
   QString source_title() const { return source_title_; }
+  // Called on the GUI thread by the renderer after a frame.
+  void report_camera_state(const CadCameraState& state);
   QString error() const { return error_.isEmpty() ? render_error_ : error_; }
   int rendered_frames() const { return rendered_frames_; }
   // Last standard camera requested via set_standard_view; empty when the
   // user has started a free orbit/since the last reset.
   QString standard_view() const { return standard_view_; }
+  CadCameraState camera_state() const { return camera_state_; }
+  QVariantMap camera_state_map() const { return camera_state_map_; }
   bool dark_theme() const { return dark_; }
   void set_dark_theme(bool dark);
   double grid_step() const { return grid_step_; }
@@ -125,6 +147,8 @@ class CadView : public QQuickFramebufferObject {
   int revision_ = 0;
   int rendered_frames_ = 0;
   QString standard_view_;
+  CadCameraState camera_state_;
+  QVariantMap camera_state_map_;
   bool dark_ = true;
   bool background_dirty_ = true;
   double grid_step_ = 2;

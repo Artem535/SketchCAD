@@ -257,6 +257,29 @@ void CadView::report_render(const QString& error) {
   }
 }
 
+void CadView::report_camera_state(const CadCameraState& state) {
+  camera_state_ = state;
+  QVariantMap map;
+  map.insert(QStringLiteral("valid"), state.valid);
+  map.insert(QStringLiteral("eye"),
+             QVariantList{state.eye[0], state.eye[1], state.eye[2]});
+  map.insert(QStringLiteral("center"),
+             QVariantList{state.center[0], state.center[1], state.center[2]});
+  map.insert(QStringLiteral("up"),
+             QVariantList{state.up[0], state.up[1], state.up[2]});
+  map.insert(QStringLiteral("orthographic"), state.orthographic);
+  map.insert(QStringLiteral("fovY"), state.fov_y);
+  map.insert(QStringLiteral("orthoHeight"), state.ortho_height);
+  map.insert(QStringLiteral("aspect"), state.aspect);
+  map.insert(QStringLiteral("near"), state.near_plane);
+  map.insert(QStringLiteral("far"), state.far_plane);
+  map.insert(QStringLiteral("background"),
+             QVariantList{state.background[0], state.background[1],
+                          state.background[2]});
+  camera_state_map_ = map;
+  emit changed();
+}
+
 void CadView::show_shape(const TopoDS_Shape& shape) {
   external_shape_ = shape;
   external_components_.clear();

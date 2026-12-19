@@ -34,6 +34,7 @@
 #include <gp_Vec.hxx>
 #include <BRep_Tool.hxx>
 #include <Graphic3d_CView.hxx>
+#include <Graphic3d_Camera.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Pnt.hxx>
 #include <OpenGl_Caps.hxx>
@@ -252,6 +253,7 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
       }
       commands_.clear();
       view_->Redraw();
+      report_camera();
     } catch (const Standard_Failure& failure) {
       error = QString::fromUtf8(failure.what());
     }
@@ -581,6 +583,37 @@ class CadRenderer final : public QQuickFramebufferObject::Renderer {
   }
 
   QPointer<CadView> owner_;
+  void report_camera() {
+    if (!owner_ || view_.IsNull()) return;
+    Handle(Graphic3d_Camera) camera = view_->Camera();
+    if (camera.IsNull()) return;
+    const gp_Pnt eye = camera->Eye();
+    const gp_Pnt center = camera->Center();
+    const gp_Dir up = camera->Up();
+    CadCameraState state;
+    state.valid = true;
+    state.eye = {eye.X(), eye.Y(), eye.Z()};
+    state.center = {center.X(), center.Y(), center.Z()};
+    state.up = {up.X(), up.Y(), up.Z()};
+    state.orthographic = camera->IsOrthographic();
+    state.fov_y = camera->FOVy();
+    state.ortho_height = camera->Scale();
+    state.aspect = camera->Aspect();
+    state.near_plane = camera->ZNear();
+    state.far_plane = camera->ZFar();
+    state.background = dark_background_
+                           ? std::array<double, 3>{0.055, 0.075, 0.10}
+                           : std::array<double, 3>{0.875, 0.906, 0.933};
+    const QPointer<CadView> owner = owner_;
+    if (!QCoreApplication::instance()) return;
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [owner, state] {
+          if (owner) owner->report_camera_state(state);
+        },
+        Qt::QueuedConnection);
+  }
+
   Handle(OpenGl_GraphicDriver) driver_;
   Handle(AIS_InteractiveContext) context_;
   Handle(V3d_View) view_;
