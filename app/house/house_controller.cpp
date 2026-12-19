@@ -1603,35 +1603,151 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     return layout;
   }
   constexpr double kEpsilon = 1e-6;
+  std::vector<std::optional<PlanRectangle>> level_envelopes(
+      impl_->plan_levels.size());
+  for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
+    PlanRectangle envelope;
+    if (rectangular_envelope(impl_->plan_levels[i], &envelope))
+      level_envelopes[i] = envelope;
+  }
   for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
     const double dx = wall.end.x - wall.start.x;
     const double dy = wall.end.y - wall.start.y;
-    if (std::fabs(dy) <= kEpsilon) {
-      const double yc = (wall.start.y + wall.end.y) / 2.0;
-      sketchcad::FacadeBox box;
-      box.kind = sketchcad::FacadeBoxKind::kWall;
-      box.x0 = std::min(wall.start.x, wall.end.x);
-      box.x1 = std::max(wall.start.x, wall.end.x);
-      box.y0 = wall.base_z;
-      box.y1 = wall.top_z;
-      box.z0 = -(yc + wall.thickness / 2.0);
-      box.z1 = -(yc - wall.thickness / 2.0);
-      layout.boxes.push_back(box);
-    } else if (std::fabs(dx) <= kEpsilon) {
-      const double xc = (wall.start.x + wall.end.x) / 2.0;
-      sketchcad::FacadeBox box;
-      box.kind = sketchcad::FacadeBoxKind::kWall;
-      box.x0 = xc - wall.thickness / 2.0;
-      box.x1 = xc + wall.thickness / 2.0;
-      box.y0 = wall.base_z;
-      box.y1 = wall.top_z;
-      box.z0 = -std::max(wall.start.y, wall.end.y);
-      box.z1 = -std::min(wall.start.y, wall.end.y);
-      layout.boxes.push_back(box);
-    } else {
+    const bool horizontal = std::fabs(dy) <= kEpsilon;
+    const bool vertical = std::fabs(dx) <= kEpsilon;
+    if (!horizontal && !vertical) {
       layout.boxes.clear();
       layout.error = "plan_render_requires_orthogonal_walls";
       return layout;
+    }
+    sketchcad::FacadeBox full;
+    full.kind = sketchcad::FacadeBoxKind::kWall;
+    full.y0 = wall.base_z;
+    full.y1 = wall.top_z;
+    if (horizontal) {
+      const double yc = (wall.start.y + wall.end.y) / 2.0;
+      full.x0 = std::min(wall.start.x, wall.end.x);
+      full.x1 = std::max(wall.start.x, wall.end.x);
+      full.z0 = -(yc + wall.thickness / 2.0);
+      full.z1 = -(yc - wall.thickness / 2.0);
+    } else {
+      const double xc = (wall.start.x + wall.end.x) / 2.0;
+      full.x0 = xc - wall.thickness / 2.0;
+      full.x1 = xc + wall.thickness / 2.0;
+      full.z0 = -std::max(wall.start.y, wall.end.y);
+      full.z1 = -std::min(wall.start.y, wall.end.y);
+    }
+
+    const sketchcad::HouseLevel* opening_level = nullptr;
+    PlanRectangle opening_envelope;
+    for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
+      const sketchcad::HouseLevel& level = impl_->plan_levels[i];
+      if (std::fabs(wall.base_z - level.elevation) <= kEpsilon &&
+          std::fabs(wall.top_z - (level.elevation + level.height)) <= kEpsilon &&
+          level_envelopes[i]) {
+        opening_level = &level;
+        opening_envelope = *level_envelopes[i];
+        break;
+      }
+    }
+    int side = -1;
+    if (opening_level) {
+      if (horizontal) {
+        if (std::fabs(wall.start.y - opening_envelope.y0) <= kEpsilon)
+          side = 0;
+        else if (std::fabs(wall.start.y - opening_envelope.y1) <= kEpsilon)
+          side = 2;
+      } else {
+        if (std::fabs(wall.start.x - opening_envelope.x0) <= kEpsilon)
+          side = 3;
+        else if (std::fabs(wall.start.x - opening_envelope.x1) <= kEpsilon)
+          side = 1;
+      }
+    }
+    std::vector<sketchcad::FacadeOpening> openings;
+    const double side_length =
+        (side == 0 || side == 2)
+            ? (opening_envelope.x1 - opening_envelope.x0)
+            : (opening_envelope.y1 - opening_envelope.y0);
+    if (side >= 0) {
+      for (const sketchcad::FacadeOpening& opening :
+           house_openings_[static_cast<size_t>(side)]) {
+        if (!(opening.x >= 0.0) || !(opening.y >= 0.0) ||
+            !(opening.width > 0.0) || !(opening.height > 0.0) ||
+            opening.x + opening.width > side_length + kEpsilon ||
+            opening.y + opening.height > opening_level->height + kEpsilon)
+          continue;
+        openings.push_back(opening);
+      }
+    }
+    if (openings.empty()) {
+      layout.boxes.push_back(full);
+      continue;
+    }
+
+    std::vector<double> xs{0.0, side_length};
+    std::vector<double> ys{0.0, opening_level->height};
+    for (const sketchcad::FacadeOpening& opening : openings) {
+      xs.push_back(opening.x);
+      xs.push_back(opening.x + opening.width);
+      ys.push_back(opening.y);
+      ys.push_back(opening.y + opening.height);
+    }
+    const auto sort_unique = [](std::vector<double>& values) {
+      std::sort(values.begin(), values.end());
+      std::vector<double> unique;
+      for (const double value : values) {
+        if (unique.empty() || std::fabs(value - unique.back()) > 1e-6)
+          unique.push_back(value);
+      }
+      values = std::move(unique);
+    };
+    sort_unique(xs);
+    sort_unique(ys);
+    for (std::size_t xi = 0; xi + 1 < xs.size(); ++xi) {
+      const double a = xs[xi];
+      const double b = xs[xi + 1];
+      if (!(b > a)) continue;
+      for (std::size_t yi = 0; yi + 1 < ys.size(); ++yi) {
+        const double c = ys[yi];
+        const double d = ys[yi + 1];
+        if (!(d > c)) continue;
+        const double mid_x = (a + b) / 2.0;
+        const double mid_y = (c + d) / 2.0;
+        bool in_opening = false;
+        for (const sketchcad::FacadeOpening& opening : openings) {
+          if (mid_x > opening.x && mid_x < opening.x + opening.width &&
+              mid_y > opening.y && mid_y < opening.y + opening.height) {
+            in_opening = true;
+            break;
+          }
+        }
+        if (in_opening) continue;
+        sketchcad::FacadeBox box = full;
+        if (horizontal) {
+          if (side == 0) {
+            box.x0 = opening_envelope.x0 + a;
+            box.x1 = opening_envelope.x0 + b;
+          } else {
+            box.x0 = opening_envelope.x1 - b;
+            box.x1 = opening_envelope.x1 - a;
+          }
+          box.y0 = wall.base_z + c;
+          box.y1 = wall.base_z + d;
+        } else {
+          if (side == 1) {
+            box.z0 = -(opening_envelope.y0 + b);
+            box.z1 = -(opening_envelope.y0 + a);
+          } else {
+            box.z0 = -(opening_envelope.y1 - a);
+            box.z1 = -(opening_envelope.y1 - b);
+          }
+          box.y0 = wall.base_z + c;
+          box.y1 = wall.base_z + d;
+        }
+        if (box.x1 > box.x0 && box.y1 > box.y0 && box.z1 > box.z0)
+          layout.boxes.push_back(box);
+      }
     }
   }
   if (plan_facade_enabled_) {

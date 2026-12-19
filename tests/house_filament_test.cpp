@@ -215,6 +215,29 @@ class HouseFilamentTest : public QObject {
     QVERIFY(image.save(output_dir() + QStringLiteral("/plan-facade.png")));
   }
 
+  void controller_renders_multi_storey_openings_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":2,"openings":[)"
+        R"({"x":1000,"y":900,"width":1200,"height":1200}]})",
+        QStringLiteral("two floors with windows")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.set_plan_facade_enabled(false));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage with_openings(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!with_openings.isNull());
+    house.clear_openings();
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage without_openings(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!without_openings.isNull());
+    QVERIFY(with_openings != without_openings);
+    QVERIFY(with_openings.save(output_dir() + QStringLiteral("/plan-openings.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

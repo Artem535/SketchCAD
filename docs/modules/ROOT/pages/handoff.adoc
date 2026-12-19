@@ -90,6 +90,16 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Шестнадцатый срез: Filament-план показывает проёмы. `plan_render_layout`
+  разбивает прямоугольные стены уровня на боксы по сетке границ проёмов и
+  выбрасывает ячейки внутри отверстий; это работает для каждого этажа и
+  использует те же `house_openings_`. Filament-рендер AI-дома с двумя этажами
+  и окном теперь отличается от версии без окна. Проверка:
+  `house_filament_test::controller_renders_multi_storey_openings_through_filament`
+  (2 кадра, сравнение), полный CTest 778/778
+  (`build/filament-holes-full-ctest.log`), Filament house 3/3
+  (`build/filament-holes-filament-tests2.log`). Крыша/плита в Filament-план
+  по-прежнему не входят; 3D-PNG-план не сделан.
 * Пятнадцатый срез: сохранение формы и активной стены. `HouseFacadeSettings`
   получил `shape`, `house_width`, `house_depth`, `active_wall`; формат дома —
   v41. `house_project`/`set_house_project` сохраняют/восстанавливают их и
