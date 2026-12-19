@@ -62,6 +62,9 @@ class HouseController : public QObject {
   Q_PROPERTY(QVariantList plan_level_names READ plan_level_names NOTIFY changed)
   Q_PROPERTY(QString active_plan_name READ active_plan_name NOTIFY changed)
   Q_PROPERTY(bool plan_facade_enabled READ plan_facade_enabled NOTIFY changed)
+  Q_PROPERTY(bool plan_roof_enabled READ plan_roof_enabled NOTIFY changed)
+  Q_PROPERTY(double plan_roof_height READ plan_roof_height NOTIFY changed)
+  Q_PROPERTY(double plan_roof_overhang READ plan_roof_overhang NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -123,6 +126,12 @@ class HouseController : public QObject {
   Q_INVOKABLE bool remove_active_plan_level();
   Q_INVOKABLE bool set_plan_facade_enabled(bool enabled);
   bool plan_facade_enabled() const { return plan_facade_enabled_; }
+  Q_INVOKABLE bool set_plan_roof_enabled(bool enabled);
+  Q_INVOKABLE bool set_plan_roof_height(double height);
+  Q_INVOKABLE bool set_plan_roof_overhang(double overhang);
+  bool plan_roof_enabled() const { return plan_roof_enabled_; }
+  double plan_roof_height() const { return plan_roof_height_; }
+  double plan_roof_overhang() const { return plan_roof_overhang_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -227,6 +236,9 @@ class HouseController : public QObject {
   PlanProvider plan_provider_;
   PlanLoader plan_loader_;
   bool plan_facade_enabled_ = false;
+  bool plan_roof_enabled_ = false;
+  double plan_roof_height_ = 2500.0;
+  double plan_roof_overhang_ = 500.0;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

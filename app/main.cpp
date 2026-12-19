@@ -248,6 +248,53 @@ int main(int argc, char** argv) {
       });
     });
   }
+  const int house_roof_smoke_at = app.arguments().indexOf("--house-roof-smoke");
+  if (house_roof_smoke_at >= 0 &&
+      house_roof_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_roof_smoke_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      sketchcad::Sketch plan;
+      const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+        const auto a = plan.create_point(sketchcad::Position{x0, y0});
+        const auto b = plan.create_point(sketchcad::Position{x1, y1});
+        return a && b && plan.create_line(*a, *b);
+      };
+      const bool plan_built = add_line(0, 0, 15000, 0) &&
+                              add_line(15000, 0, 15000, 9200) &&
+                              add_line(15000, 9200, 0, 9200) &&
+                              add_line(0, 9200, 0, 0);
+      const bool replaced = plan_built && controller.document().replace(
+          plan, 0, false);
+      const bool entered =
+          QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+          main_window->property("houseMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, replaced, entered] {
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        const bool used = house.use_current_sketch_as_plan();
+        house.set_plan_roof_height(2500);
+        house.set_plan_roof_overhang(500);
+        const bool roofed = house.set_plan_roof_enabled(true);
+        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, roofed, view] {
+          const bool saved =
+              main_window->grabWindow().save(shot + QStringLiteral(".png"));
+          const bool ok = replaced && entered && used && roofed && view &&
+                          house.plan_roof_enabled() && house.plan_wall_count() == 4 &&
+                          house.component_count() == 2 &&
+                          house.geometry_ready() && saved;
+          std::fprintf(stderr,
+                       "house roof smoke: replaced=%d entered=%d used=%d roofed=%d "
+                       "view=%d roof=%d walls=%d components=%d geometry=%d saved=%d\n",
+                       replaced, entered, used, roofed, view != nullptr,
+                       house.plan_roof_enabled(), house.plan_wall_count(),
+                       house.component_count(), house.geometry_ready(), saved);
+          app.exit(ok ? 0 : 15);
+        });
+      });
+    });
+  }
 #endif
   const int edge_smoke_at = app.arguments().indexOf("--edge-fillet-smoke");
   if (edge_smoke_at >= 0 && edge_smoke_at + 1 < app.arguments().size()) {

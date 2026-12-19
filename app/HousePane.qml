@@ -289,6 +289,15 @@ Rectangle {
                         Layout.leftMargin: 12
                         onToggled: house.set_plan_facade_enabled(checked)
                     }
+                    CheckBox {
+                        objectName: "housePlanRoof"
+                        visible: house.plan_mode
+                        text: qsTr("Крыша")
+                        checked: house.plan_roof_enabled
+                        font.pixelSize: 12
+                        Layout.leftMargin: 12
+                        onToggled: house.set_plan_roof_enabled(checked)
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.leftMargin: 12

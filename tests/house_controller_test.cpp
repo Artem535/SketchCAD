@@ -89,6 +89,42 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.geometry_ready());
   }
 
+  void plan_roof_builds_only_for_single_rectangular_floor() {
+    sketchcad::Sketch rectangle;
+    const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,
+                             double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      if (!a || !b) return false;
+      return plan.create_line(*a, *b).has_value();
+    };
+    QVERIFY(add_line(rectangle, 0, 0, 15000, 0));
+    QVERIFY(add_line(rectangle, 15000, 0, 15000, 9200));
+    QVERIFY(add_line(rectangle, 15000, 9200, 0, 9200));
+    QVERIFY(add_line(rectangle, 0, 9200, 0, 0));
+
+    HouseController house;
+    house.set_plan_provider([&rectangle] { return rectangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QCOMPARE(house.component_count(), 1);
+    QVERIFY(!house.plan_roof_enabled());
+    QCOMPARE(house.component_count(), 1);
+    QVERIFY(house.set_plan_roof_enabled(true));
+    QVERIFY(house.plan_roof_enabled());
+    QVERIFY(house.error().isEmpty());
+    QCOMPARE(house.component_count(), 2);
+    QVERIFY(house.set_plan_roof_enabled(false));
+    QCOMPARE(house.component_count(), 1);
+
+    sketchcad::Sketch two_levels = rectangle;
+    house.set_plan_provider([&two_levels] { return two_levels; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.add_plan_level());
+    QVERIFY(house.set_plan_roof_enabled(true));
+    QCOMPARE(house.error(), QStringLiteral("plan_roof_requires_rectangular_plan"));
+    QVERIFY(house.geometry_ready());
+  }
+
   void plan_facade_requires_rectangular_level() {
     sketchcad::Sketch rectangle;
     const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,

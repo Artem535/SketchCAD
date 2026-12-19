@@ -186,6 +186,12 @@ class HouseQmlTest : public QObject {
     QVERIFY(!item("houseRender")->isEnabled());
     if (house.filament_available())
       QVERIFY(item("houseFilamentRender")->isEnabled());
+    QVERIFY(item("housePlanRoof"));
+    QVERIFY(!house.plan_roof_enabled());
+    click("housePlanRoof");
+    QTRY_VERIFY(house.plan_roof_enabled());
+    click("housePlanRoof");
+    QTRY_VERIFY(!house.plan_roof_enabled());
     QVERIFY(item("housePlanFacade"));
     click("housePlanFacade");
     QTRY_VERIFY(house.plan_facade_enabled());

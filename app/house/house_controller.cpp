@@ -11,7 +11,10 @@
 #include <QUrl>
 #include <QVariant>
 
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -49,6 +52,8 @@ constexpr const char* kCornerColor = "#ece7dd";
 constexpr const char* kJProfileColor = "#f4f4f4";
 constexpr const char* kDripCapColor = "#59606b";
 constexpr const char* kProfileColor = "#b9c3ce";
+constexpr const char* kRoofColor = "#8f3d36";
+constexpr const char* kSlabColor = "#9a9a9a";
 constexpr const char* kBracketColor = "#e7edf3";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
@@ -191,6 +196,10 @@ QColor material_color(sketchcad::FacadeBoxKind kind) {
       return QColor(QString::fromLatin1(kProfileColor));
     case sketchcad::FacadeBoxKind::kBracket:
       return QColor(QString::fromLatin1(kBracketColor));
+    case sketchcad::FacadeBoxKind::kRoof:
+      return QColor(QString::fromLatin1(kRoofColor));
+    case sketchcad::FacadeBoxKind::kSlab:
+      return QColor(QString::fromLatin1(kSlabColor));
   }
   return Qt::gray;
 }
@@ -278,6 +287,10 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
       return 3;
     case sketchcad::FacadeBoxKind::kDripCap:
       return 4;
+    case sketchcad::FacadeBoxKind::kRoof:
+      return 5;
+    case sketchcad::FacadeBoxKind::kSlab:
+      return 0;
   }
   return 0;
 }
@@ -290,6 +303,128 @@ bool point_in_any_face(const sketchcad::ProfileAnalysis& profile,
     if (sketchcad::profile_face_contains_point(face, point)) return true;
   }
   return false;
+}
+
+bool rectangular_envelope(const sketchcad::HouseLevel& level,
+                          PlanRectangle* rectangle) {
+  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+  if (!walls.ok() || walls.walls.empty()) return false;
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (const sketchcad::PlanWall& wall : walls.walls) {
+    x0 = std::min({x0, wall.start.x, wall.end.x});
+    x1 = std::max({x1, wall.start.x, wall.end.x});
+    y0 = std::min({y0, wall.start.y, wall.end.y});
+    y1 = std::max({y1, wall.start.y, wall.end.y});
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return false;
+  constexpr double kEps = 1e-6;
+  bool bottom = false, top = false, left = false, right = false;
+  for (const sketchcad::PlanWall& wall : walls.walls) {
+    const double dx = wall.end.x - wall.start.x;
+    const double dy = wall.end.y - wall.start.y;
+    if (std::fabs(dy) <= kEps) {
+      const double y = wall.start.y;
+      const double wall_x0 = std::min(wall.start.x, wall.end.x);
+      const double wall_x1 = std::max(wall.start.x, wall.end.x);
+      if (std::fabs(y - y0) <= kEps && std::fabs(wall_x0 - x0) <= kEps &&
+          std::fabs(wall_x1 - x1) <= kEps)
+        bottom = true;
+      else if (std::fabs(y - y1) <= kEps &&
+               std::fabs(wall_x0 - x0) <= kEps &&
+               std::fabs(wall_x1 - x1) <= kEps)
+        top = true;
+    } else if (std::fabs(dx) <= kEps) {
+      const double x = wall.start.x;
+      const double wall_y0 = std::min(wall.start.y, wall.end.y);
+      const double wall_y1 = std::max(wall.start.y, wall.end.y);
+      if (std::fabs(x - x0) <= kEps && std::fabs(wall_y0 - y0) <= kEps &&
+          std::fabs(wall_y1 - y1) <= kEps)
+        left = true;
+      else if (std::fabs(x - x1) <= kEps &&
+               std::fabs(wall_y0 - y0) <= kEps &&
+               std::fabs(wall_y1 - y1) <= kEps)
+        right = true;
+    }
+  }
+  if (!bottom || !top || !left || !right) return false;
+  rectangle->x0 = x0;
+  rectangle->y0 = y0;
+  rectangle->x1 = x1;
+  rectangle->y1 = y1;
+  return true;
+}
+
+TopoDS_Compound hip_roof_shape(const PlanRectangle& rectangle, double thickness,
+                               double eave_z, double rise, double overhang) {
+  BRep_Builder builder;
+  TopoDS_Compound roof;
+  builder.MakeCompound(roof);
+  const double ex0 = rectangle.x0 - thickness / 2.0 - overhang;
+  const double ex1 = rectangle.x1 + thickness / 2.0 + overhang;
+  const double ey0 = rectangle.y0 - thickness / 2.0 - overhang;
+  const double ey1 = rectangle.y1 + thickness / 2.0 + overhang;
+  const double width = ex1 - ex0;
+  const double depth = ey1 - ey0;
+  const double ridge_z = eave_z + rise;
+  auto add_face = [&builder, &roof](const std::vector<gp_Pnt>& points) {
+    BRepBuilderAPI_MakePolygon polygon;
+    for (const gp_Pnt& point : points) polygon.Add(point);
+    polygon.Close();
+    if (!polygon.IsDone()) return;
+    BRepBuilderAPI_MakeFace face(polygon.Wire());
+    if (!face.IsDone()) return;
+    builder.Add(roof, face.Face());
+  };
+  if (width >= depth) {
+    const double ymid = (ey0 + ey1) / 2.0;
+    const double x_left = ex0 + depth / 2.0;
+    const double x_right = ex1 - depth / 2.0;
+    if (x_right - x_left > 1e-6) {
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex1, ey0, eave_z),
+                gp_Pnt(x_right, ymid, ridge_z), gp_Pnt(x_left, ymid, ridge_z)});
+      add_face({gp_Pnt(ex0, ey1, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(x_right, ymid, ridge_z), gp_Pnt(x_left, ymid, ridge_z)});
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex0, ey1, eave_z),
+                gp_Pnt(x_left, ymid, ridge_z)});
+      add_face({gp_Pnt(ex1, ey0, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(x_right, ymid, ridge_z)});
+    } else {
+      const double xmid = (ex0 + ex1) / 2.0;
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex1, ey0, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+      add_face({gp_Pnt(ex0, ey1, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex0, ey1, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+      add_face({gp_Pnt(ex1, ey0, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+    }
+  } else {
+    const double xmid = (ex0 + ex1) / 2.0;
+    const double y_left = ey0 + width / 2.0;
+    const double y_right = ey1 - width / 2.0;
+    if (y_right - y_left > 1e-6) {
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex0, ey1, eave_z),
+                gp_Pnt(xmid, y_right, ridge_z), gp_Pnt(xmid, y_left, ridge_z)});
+      add_face({gp_Pnt(ex1, ey0, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(xmid, y_right, ridge_z), gp_Pnt(xmid, y_left, ridge_z)});
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex1, ey0, eave_z),
+                gp_Pnt(xmid, y_left, ridge_z)});
+      add_face({gp_Pnt(ex0, ey1, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(xmid, y_right, ridge_z)});
+    } else {
+      const double ymid = (ey0 + ey1) / 2.0;
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex0, ey1, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+      add_face({gp_Pnt(ex1, ey0, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+      add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex1, ey0, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+      add_face({gp_Pnt(ex0, ey1, eave_z), gp_Pnt(ex1, ey1, eave_z),
+                gp_Pnt(xmid, ymid, ridge_z)});
+    }
+  }
+  return roof;
 }
 
 sketchcad::Sketch rectangle_plan(double width, double depth) {
@@ -639,6 +774,41 @@ bool HouseController::remove_active_plan_level() {
   error_.clear();
   rebuild_geometry();
   publish();
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_plan_roof_enabled(bool enabled) {
+  if (plan_roof_enabled_ == enabled) return true;
+  plan_roof_enabled_ = enabled;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_plan_roof_height(double height) {
+  if (!(height > 0.0) || !std::isfinite(height)) return false;
+  if (plan_roof_height_ == height) return true;
+  plan_roof_height_ = height;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_plan_roof_overhang(double overhang) {
+  if (!(overhang >= 0.0) || !std::isfinite(overhang)) return false;
+  if (plan_roof_overhang_ == overhang) return true;
+  plan_roof_overhang_ = overhang;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
   emit changed();
   return true;
 }
@@ -1055,6 +1225,26 @@ void HouseController::build_plan_geometry() {
     }
     impl_->overall = overall;
   }
+  if (plan_roof_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      error_ = QStringLiteral("plan_roof_requires_rectangular_plan");
+      return;
+    }
+    PlanRectangle envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &envelope)) {
+      error_ = QStringLiteral("plan_roof_requires_rectangular_plan");
+      return;
+    }
+    const TopoDS_Compound roof = hip_roof_shape(
+        envelope, level.wall_thickness, level.elevation + level.height,
+        plan_roof_height_, plan_roof_overhang_);
+    impl_->components.push_back(
+        CadColoredShape{roof, material_color(sketchcad::FacadeBoxKind::kRoof)});
+    impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kRoof);
+    builder.Add(overall, roof);
+    impl_->overall = overall;
+  }
   error_.clear();
 }
 
@@ -1280,10 +1470,12 @@ void HouseController::publish(bool fit_all) {
   bool has_visible = false;
   for (size_t i = 0; i < impl_->components.size(); ++i) {
     const int index = layer_index(impl_->component_kinds[i]);
-    const bool base_plan_wall =
+    const bool base_plan_element =
         impl_->plan_mode &&
-        impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kWall;
-    if (!base_plan_wall &&
+        (impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kWall ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kRoof ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kSlab);
+    if (!base_plan_element &&
         (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)]))
       continue;
     visible_components.push_back(impl_->components[i]);
@@ -1749,6 +1941,19 @@ QVariantMap HouseController::viewer_bounds() const {
     bounds.insert(QStringLiteral("max_x"), max_x);
     bounds.insert(QStringLiteral("min_y"), min_y);
     bounds.insert(QStringLiteral("max_y"), max_y);
+    if (plan_roof_enabled_ && impl_->plan_levels.size() == 1) {
+      const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+      PlanRectangle envelope;
+      if (rectangular_envelope(level, &envelope)) {
+        const double half = level.wall_thickness / 2.0 + plan_roof_overhang_;
+        min_x = std::min(min_x, envelope.x0 - half);
+        max_x = std::max(max_x, envelope.x1 + half);
+        min_y = std::min(min_y, envelope.y0 - half);
+        max_y = std::max(max_y, envelope.y1 + half);
+        max_z = std::max(max_z,
+                         level.elevation + level.height + plan_roof_height_);
+      }
+    }
     bounds.insert(QStringLiteral("min_z"), min_z);
     bounds.insert(QStringLiteral("max_z"), max_z);
     return bounds;

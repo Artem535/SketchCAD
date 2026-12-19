@@ -20,6 +20,9 @@ enum class FacadeBoxKind {
   // Yafasad layout itself; HouseController expands batten envelopes into them).
   kProfile,
   kBracket,
+  // House-concept elements; not part of the Yafasad facade layout.
+  kRoof,
+  kSlab,
 };
 
 struct FacadeBox {
