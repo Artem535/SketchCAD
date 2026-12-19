@@ -186,6 +186,11 @@ class HouseQmlTest : public QObject {
     QVERIFY(!item("houseRender")->isEnabled());
     if (house.filament_available())
       QVERIFY(item("houseFilamentRender")->isEnabled());
+    QVERIFY(item("housePlanFacade"));
+    click("housePlanFacade");
+    QTRY_VERIFY(house.plan_facade_enabled());
+    click("housePlanFacade");
+    QTRY_VERIFY(!house.plan_facade_enabled());
     click("houseAddPlanLevel");
     QTRY_COMPARE(house.plan_level_count(), 2);
     QTRY_COMPARE(house.active_plan_level(), 1);

@@ -92,6 +92,60 @@ DisplayBox to_z_up(const sketchcad::FacadeBox& box) {
   return {box.x0, -box.z1, box.y0, box.x1, -box.z0, box.y1};
 }
 
+struct PlanRectangle {
+  double x0 = 0;
+  double y0 = 0;
+  double x1 = 0;
+  double y1 = 0;
+};
+
+// First stage-2 slice accepts one axis-aligned rectangle per level.
+bool rectangular_level(const sketchcad::HouseLevel& level, PlanRectangle* rectangle) {
+  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+  if (!walls.ok() || walls.walls.size() != 4) return false;
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (const sketchcad::PlanWall& wall : walls.walls) {
+    x0 = std::min({x0, wall.start.x, wall.end.x});
+    x1 = std::max({x1, wall.start.x, wall.end.x});
+    y0 = std::min({y0, wall.start.y, wall.end.y});
+    y1 = std::max({y1, wall.start.y, wall.end.y});
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return false;
+  constexpr double kEps = 1e-6;
+  int bottom = 0, top = 0, left = 0, right = 0;
+  for (const sketchcad::PlanWall& wall : walls.walls) {
+    const double dx = wall.end.x - wall.start.x;
+    const double dy = wall.end.y - wall.start.y;
+    if (std::fabs(dy) <= kEps) {
+      const double y = wall.start.y;
+      if (std::fabs(y - y0) <= kEps && std::fabs(std::min(wall.start.x, wall.end.x) - x0) <= kEps &&
+          std::fabs(std::max(wall.start.x, wall.end.x) - x1) <= kEps)
+        ++bottom;
+      else if (std::fabs(y - y1) <= kEps && std::fabs(std::min(wall.start.x, wall.end.x) - x0) <= kEps &&
+               std::fabs(std::max(wall.start.x, wall.end.x) - x1) <= kEps)
+        ++top;
+      else return false;
+    } else if (std::fabs(dx) <= kEps) {
+      const double x = wall.start.x;
+      if (std::fabs(x - x0) <= kEps && std::fabs(std::min(wall.start.y, wall.end.y) - y0) <= kEps &&
+          std::fabs(std::max(wall.start.y, wall.end.y) - y1) <= kEps)
+        ++left;
+      else if (std::fabs(x - x1) <= kEps && std::fabs(std::min(wall.start.y, wall.end.y) - y0) <= kEps &&
+               std::fabs(std::max(wall.start.y, wall.end.y) - y1) <= kEps)
+        ++right;
+      else return false;
+    } else {
+      return false;
+    }
+  }
+  if (bottom != 1 || top != 1 || left != 1 || right != 1) return false;
+  rectangle->x0 = x0;
+  rectangle->y0 = y0;
+  rectangle->x1 = x1;
+  rectangle->y1 = y1;
+  return true;
+}
+
 #ifdef SKETCHCAD_WITH_FILAMENT
 bool to_filament_camera(const CadCameraState& state,
                         SketchcadFilamentCamera* camera) {
@@ -562,6 +616,17 @@ bool HouseController::remove_active_plan_level() {
   return true;
 }
 
+bool HouseController::set_plan_facade_enabled(bool enabled) {
+  if (plan_facade_enabled_ == enabled) return true;
+  plan_facade_enabled_ = enabled;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::clear_plan() {
   if (!impl_->plan_mode) return true;
   impl_->plan_mode = false;
@@ -929,7 +994,84 @@ void HouseController::build_plan_geometry() {
   builder.Add(overall, component);
   impl_->overall = overall;
   impl_->geometry_ready = true;
+  if (plan_facade_enabled_) {
+    const sketchcad::FacadeLayout facade = plan_facade_layout();
+    if (!facade.error.empty()) {
+      error_ = QString::fromStdString(facade.error);
+      return;
+    }
+    const std::array<sketchcad::FacadeBoxKind, 8> facade_kinds{
+        sketchcad::FacadeBoxKind::kBatten, sketchcad::FacadeBoxKind::kFraming,
+        sketchcad::FacadeBoxKind::kPanel, sketchcad::FacadeBoxKind::kCorner,
+        sketchcad::FacadeBoxKind::kJProfile, sketchcad::FacadeBoxKind::kDripCap,
+        sketchcad::FacadeBoxKind::kProfile, sketchcad::FacadeBoxKind::kBracket};
+    for (const sketchcad::FacadeBoxKind kind : facade_kinds) {
+      TopoDS_Compound facade_component;
+      builder.MakeCompound(facade_component);
+      bool has_facade = false;
+      for (const sketchcad::FacadeBox& box : facade.boxes) {
+        if (box.kind != kind) continue;
+        const DisplayBox display = to_z_up(box);
+        BRepPrimAPI_MakeBox primitive(
+            gp_Pnt(display.x0, display.y0, display.z0),
+            display.x1 - display.x0, display.y1 - display.y0,
+            display.z1 - display.z0);
+        builder.Add(facade_component, primitive.Shape());
+        has_facade = true;
+      }
+      if (!has_facade) continue;
+      impl_->components.push_back(
+          CadColoredShape{facade_component, material_color(kind)});
+      impl_->component_kinds.push_back(kind);
+      builder.Add(overall, facade_component);
+    }
+    impl_->overall = overall;
+  }
   error_.clear();
+}
+
+sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
+  sketchcad::FacadeLayout result;
+  if (!impl_->plan_mode || impl_->plan_levels.empty()) {
+    result.error = "plan_facade_requires_rectangular_level";
+    return result;
+  }
+  for (const sketchcad::HouseLevel& level : impl_->plan_levels) {
+    PlanRectangle rectangle;
+    if (!rectangular_level(level, &rectangle)) {
+      result.error = "plan_facade_requires_rectangular_level";
+      return result;
+    }
+    const double thickness = level.wall_thickness;
+    sketchcad::HouseParams house;
+    house.width = (rectangle.x1 - rectangle.x0) + thickness;
+    house.depth = (rectangle.y1 - rectangle.y0) + thickness;
+    house.wall_height = level.height;
+    house.wall_thickness = thickness;
+    house.facade = params_;
+    house.facade.openings.clear();
+    const sketchcad::FacadeLayout house_layout = sketchcad::layout_house(house);
+    if (!house_layout.error.empty()) {
+      result.error = house_layout.error;
+      return result;
+    }
+    const sketchcad::FacadeLayout presented = presentation_layout(house_layout);
+    const double dx = rectangle.x0 - thickness / 2.0;
+    const double dz = -(rectangle.y1 + thickness / 2.0);
+    const double dy = level.elevation;
+    for (const sketchcad::FacadeBox& box : presented.boxes) {
+      if (box.kind == sketchcad::FacadeBoxKind::kWall) continue;
+      sketchcad::FacadeBox moved = box;
+      moved.x0 += dx;
+      moved.x1 += dx;
+      moved.y0 += dy;
+      moved.y1 += dy;
+      moved.z0 += dz;
+      moved.z1 += dz;
+      result.boxes.push_back(moved);
+    }
+  }
+  return result;
 }
 
 sketchcad::FacadeLayout HouseController::plan_render_layout() const {
@@ -968,6 +1110,20 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       layout.boxes.clear();
       layout.error = "plan_render_requires_orthogonal_walls";
       return layout;
+    }
+  }
+  if (plan_facade_enabled_) {
+    const sketchcad::FacadeLayout facade = plan_facade_layout();
+    if (!facade.error.empty()) {
+      layout.boxes.clear();
+      layout.error = facade.error;
+      return layout;
+    }
+    for (const sketchcad::FacadeBox& box : facade.boxes) {
+      const int index = layer_index(box.kind);
+      if (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)])
+        continue;
+      layout.boxes.push_back(box);
     }
   }
   return layout;
@@ -1010,7 +1166,11 @@ void HouseController::publish(bool fit_all) {
   bool has_visible = false;
   for (size_t i = 0; i < impl_->components.size(); ++i) {
     const int index = layer_index(impl_->component_kinds[i]);
-    if (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)])
+    const bool base_plan_wall =
+        impl_->plan_mode &&
+        impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kWall;
+    if (!base_plan_wall &&
+        (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)]))
       continue;
     visible_components.push_back(impl_->components[i]);
     builder.Add(visible, impl_->components[i].shape);

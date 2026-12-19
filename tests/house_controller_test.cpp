@@ -89,6 +89,45 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.geometry_ready());
   }
 
+  void plan_facade_requires_rectangular_level() {
+    sketchcad::Sketch rectangle;
+    const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,
+                             double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      if (!a || !b) return false;
+      return plan.create_line(*a, *b).has_value();
+    };
+    QVERIFY(add_line(rectangle, 0, 0, 4000, 0));
+    QVERIFY(add_line(rectangle, 4000, 0, 4000, 3000));
+    QVERIFY(add_line(rectangle, 4000, 3000, 0, 3000));
+    QVERIFY(add_line(rectangle, 0, 3000, 0, 0));
+
+    HouseController house;
+    house.set_plan_provider([&rectangle] { return rectangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QCOMPARE(house.component_count(), 1);
+    QVERIFY(!house.plan_facade_enabled());
+    QVERIFY(house.set_plan_facade_enabled(true));
+    QVERIFY(house.plan_facade_enabled());
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.component_count() > 1);
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.set_plan_facade_enabled(false));
+    QCOMPARE(house.component_count(), 1);
+
+    sketchcad::Sketch triangle;
+    QVERIFY(add_line(triangle, 0, 0, 3000, 0));
+    QVERIFY(add_line(triangle, 3000, 0, 0, 2000));
+    QVERIFY(add_line(triangle, 0, 2000, 0, 0));
+    house.set_plan_provider([&triangle] { return triangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_facade_enabled(true));
+    QCOMPARE(house.error(), QStringLiteral("plan_facade_requires_rectangular_level"));
+    QCOMPARE(house.component_count(), 1);
+    QVERIFY(house.geometry_ready());
+  }
+
   void plan_project_roundtrip() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {

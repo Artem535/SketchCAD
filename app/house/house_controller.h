@@ -61,6 +61,7 @@ class HouseController : public QObject {
   Q_PROPERTY(int active_plan_level READ active_plan_level NOTIFY changed)
   Q_PROPERTY(QVariantList plan_level_names READ plan_level_names NOTIFY changed)
   Q_PROPERTY(QString active_plan_name READ active_plan_name NOTIFY changed)
+  Q_PROPERTY(bool plan_facade_enabled READ plan_facade_enabled NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -120,6 +121,8 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_active_plan_level(int index);
   Q_INVOKABLE bool rename_active_plan_level(const QString& name);
   Q_INVOKABLE bool remove_active_plan_level();
+  Q_INVOKABLE bool set_plan_facade_enabled(bool enabled);
+  bool plan_facade_enabled() const { return plan_facade_enabled_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -186,6 +189,7 @@ class HouseController : public QObject {
   void rebuild_geometry();
   void build_plan_geometry();
   sketchcad::FacadeLayout plan_render_layout() const;
+  sketchcad::FacadeLayout plan_facade_layout() const;
   void publish(bool fit_all = true);
   sketchcad::FacadeLayout visible_layout() const;
   sketchcad::FacadeLayout presentation_layout(
@@ -222,6 +226,7 @@ class HouseController : public QObject {
   QString batten_type_ = QStringLiteral("nfs");
   PlanProvider plan_provider_;
   PlanLoader plan_loader_;
+  bool plan_facade_enabled_ = false;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

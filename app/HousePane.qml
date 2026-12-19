@@ -280,6 +280,15 @@ Rectangle {
                             }
                         }
                     }
+                    CheckBox {
+                        objectName: "housePlanFacade"
+                        visible: house.plan_mode
+                        text: qsTr("Фасад на план")
+                        checked: house.plan_facade_enabled
+                        font.pixelSize: 12
+                        Layout.leftMargin: 12
+                        onToggled: house.set_plan_facade_enabled(checked)
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
