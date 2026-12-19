@@ -164,6 +164,64 @@ class HouseControllerTest : public QObject {
     QVERIFY(opened != image);
   }
 
+  void house_shape_has_four_walls_and_edits_openings_per_wall() {
+    HouseController house;
+    QVERIFY(house.set_shape(QStringLiteral("house")));
+    QCOMPARE(house.shape(), QStringLiteral("house"));
+    QCOMPARE(house.batten_count(), 74);
+    QCOMPARE(house.panel_count(), 200);
+    QCOMPARE(house.framing_count(), 0);
+    QCOMPARE(house.row_count(), 10);
+    QVERIFY(qAbs(house.step() - 397.75) < 1e-9);
+    QVERIFY(house.geometry_ready());
+    QCOMPARE(house.active_wall(), 0);
+    QCOMPARE(house.active_wall_name(), QStringLiteral("Передняя"));
+
+    QVERIFY(house.add_opening(2000, 900, 1200, 1200));
+    QCOMPARE(house.framing_count(), 4);
+    QCOMPARE(house.batten_count(), 70);
+    const int front_openings_panels = house.panel_count();
+    QVERIFY(front_openings_panels > 200);
+
+    QVERIFY(house.set_active_wall(1));
+    QCOMPARE(house.active_wall_name(), QStringLiteral("Правая"));
+    QVERIFY(house.openings().isEmpty());
+    QVERIFY(house.add_opening(2000, 900, 1200, 1200));
+    QCOMPARE(house.framing_count(), 8);
+    const int both_openings_panels = house.panel_count();
+    QVERIFY(both_openings_panels > front_openings_panels);
+    QVERIFY(house.set_active_wall(0));
+    QCOMPARE(house.openings().size(), 1);
+
+    // Invalid plan keeps the last valid house and its counters.
+    QVERIFY(!house.set_parameter(QStringLiteral("house_width"), 0));
+    QCOMPARE(house.error(), QStringLiteral("front_wall_invalid"));
+    QCOMPARE(house.shape(), QStringLiteral("house"));
+    QCOMPARE(house.panel_count(), both_openings_panels);
+    QCOMPARE(house.framing_count(), 8);
+
+    // Flat render follows the active wall: front 6000 wide, side 8000 wide.
+    QVERIFY(house.set_active_wall(0));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString front_path = dir.filePath(QStringLiteral("front.png"));
+    QVERIFY(house.render_elevation(front_path));
+    QImage front(front_path);
+    QVERIFY(!front.isNull());
+    QCOMPARE(front.size(), QSize(1200, 640));
+    QVERIFY(house.set_active_wall(1));
+    const QImage right = house.render_elevation_image();
+    QCOMPARE(right.size(), QSize(1200, 500));
+    QVERIFY(!house.render_axonometric_image().isNull());
+
+    // Switching back to a wall carries the active wall openings over.
+    QVERIFY(house.set_shape(QStringLiteral("wall")));
+    QCOMPARE(house.shape(), QStringLiteral("wall"));
+    QCOMPARE(house.openings().size(), 1);
+    QCOMPARE(house.framing_count(), 4);
+    QCOMPARE(house.batten_count(), 12);
+  }
+
   void house_plugin_contributes_workspace_and_tool() {
     PluginRegistry registry;
     register_house_plugin(registry);

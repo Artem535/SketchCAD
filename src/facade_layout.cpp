@@ -300,4 +300,88 @@ FacadeLayout layout_facade(const FacadeParams& params) {
   return layout;
 }
 
+namespace {
+
+FacadeBox transform_house_box(const FacadeBox& box, HouseWall wall,
+                              double width, double depth) {
+  FacadeBox result = box;
+  switch (wall) {
+    case HouseWall::kFront:
+      result.z0 = depth + box.z0;
+      result.z1 = depth + box.z1;
+      break;
+    case HouseWall::kBack:
+      result.x0 = width - box.x1;
+      result.x1 = width - box.x0;
+      result.z0 = -box.z1;
+      result.z1 = -box.z0;
+      break;
+    case HouseWall::kRight:
+      result.x0 = width + box.z0;
+      result.x1 = width + box.z1;
+      result.z0 = depth - box.x1;
+      result.z1 = depth - box.x0;
+      break;
+    case HouseWall::kLeft:
+      result.x0 = -box.z1;
+      result.x1 = -box.z0;
+      result.z0 = box.x0;
+      result.z1 = box.x1;
+      break;
+  }
+  return result;
+}
+
+const char* wall_prefix(HouseWall wall) {
+  switch (wall) {
+    case HouseWall::kFront:
+      return "front_";
+    case HouseWall::kRight:
+      return "right_";
+    case HouseWall::kBack:
+      return "back_";
+    case HouseWall::kLeft:
+      return "left_";
+  }
+  return "";
+}
+
+}  // namespace
+
+FacadeParams house_wall_params(const HouseParams& house, HouseWall wall) {
+  FacadeParams params = house.facade;
+  const int index = static_cast<int>(wall);
+  const bool side = wall == HouseWall::kRight || wall == HouseWall::kLeft;
+  params.wall_width = side ? house.depth : house.width;
+  params.wall_height = house.wall_height;
+  params.wall_thickness = house.wall_thickness;
+  params.openings = house.openings[index];
+  return params;
+}
+
+FacadeLayout layout_house(const HouseParams& house) {
+  FacadeLayout result;
+  std::vector<FacadeBox> boxes;
+  for (const HouseWall wall :
+       {HouseWall::kFront, HouseWall::kRight, HouseWall::kBack,
+        HouseWall::kLeft}) {
+    const FacadeParams params = house_wall_params(house, wall);
+    FacadeLayout wall_layout = layout_facade(params);
+    if (!wall_layout.error.empty()) {
+      result.error = std::string(wall_prefix(wall)) + wall_layout.error;
+      return result;
+    }
+    for (const FacadeBox& box : wall_layout.boxes)
+      boxes.push_back(
+          transform_house_box(box, wall, house.width, house.depth));
+    result.batten_count += wall_layout.batten_count;
+    result.framing_count += wall_layout.framing_count;
+    result.panel_count += wall_layout.panel_count;
+    result.row_count = std::max(result.row_count, wall_layout.row_count);
+    result.step = std::max(result.step, wall_layout.step);
+  }
+  result.boxes = std::move(boxes);
+  return result;
+}
+
 }  // namespace sketchcad

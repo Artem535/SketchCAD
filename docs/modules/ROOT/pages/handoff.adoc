@@ -17,7 +17,7 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
-== Срез 19 декабря 2026: плагинная система и плагин «Дом» (#213, #214, #216, #217, #218)
+== Срез 19 декабря 2026: плагинная система и плагин «Дом» (#213, #214, #216, #217, #218, #219)
 
 Ветка `feat/plugin-house-facade` от `feat/user-feedback-six-improvements`
 (HEAD `733fe81`, #212). Пользователь попросил перейти на плагинную систему,
@@ -51,6 +51,17 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   фасад в PNG 1200×640 через `QPainter` без OpenGL. Страница `HousePane.qml`
   даёт форму параметров и проёмов, «Пересобрать» и «Рендер PNG…». Проект
   `.sketchcad` не меняется.
+* #219, xref:house-facade.adoc[] (раздел «Многостенный прямоугольный дом») —
+  прямоугольный дом 6000×8000 из четырёх наружных стен: ядро `HouseParams` /
+  `house_wall_params` / `layout_house`, повороты локальных коробок на 90°,
+  проёмы по стенам, суммарные счётчики (74 бруса, 200 панелей, 10 рядов) и
+  ошибки с префиксом стены (`front_step_too_large`). `HouseController`:
+  `shape` (`wall|house`), `house_width`/`house_depth`, активная стена,
+  проёмы активной стены, атомарное применение; 3D/аксонометрия — весь дом,
+  плоский рендер — активная стена. QML: переключатель «Стена»/«Дом», поля
+  плана, выбор активной стены; форма переведена на Flickable. Ограничения:
+  стены/угловые профили перекрываются и дублируются в углах, крыши и
+  внутренних фасадов нет.
 * #218, xref:house-facade.adoc[] (раздел «Интерфейс и рендер») — программный
   3D-рендер фасада 1600×900: ортографическая аксонометрия (азимут 35°,
   возвышение 20°), градиентное небо, плоскость земли, направленный свет и
@@ -67,24 +78,27 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   показывает статус/ошибку/ответ; без ключа запрос не уходит. В
   `HousePane.qml` — блок «AI по фото».
 
-Проверки: полный modeling Release CTest **762/762**
-(`build/house-ai-full-ctest.log`), core-only CTest **580/580**
-(`build/house-ai-core-ctest.log`), Werror-сборка чистая
-(`build/house-ai-werror-build.log`), 2D `qml_test` **31/31**
-(`build/house-ai-2d-qml.log`), 2D `plugin_registry_test` **9/9** и
-`house_plan_test` на 2D-сборке прошли. Real-GL `--house-smoke` под
-Xvfb/llvmpipe: `enter=1 pane=1 view=1 geometry=1 render=1 render3d=1
-frames=1 saved=1` (`build/house-smoke.log`, рендер `build/house-smoke.png`,
-3D-рендер `build/house-smoke.png.3d.png`, окно
-`build/house-smoke.png.window.png`). RED-логи: `build/plugin-facade-red.log`
+Проверки: полный modeling Release CTest **765/765**
+(`build/house-multiwall-full-ctest.log`), core-only CTest **583/583**
+(`build/house-multiwall-core-ctest.log`), Werror-сборка чистая
+(`build/house-multiwall-werror-build.log`), 2D `qml_test` **31/31**
+(`build/house-multiwall-2d-qml.log`). Real-GL `--house-smoke` под
+Xvfb/llvmpipe: `enter=1 pane=1 view=1 geometry=1 render=1 render3d=1 house=1
+frames=1 saved=1` и live-дом `battens=74 panels=200 render=1 saved=1`
+(`build/house-smoke.log`, `build/house-smoke.png`,
+`build/house-smoke.png.3d.png`, `build/house-smoke.png.house.3d.png`,
+`build/house-smoke.png.house.window.png`). RED-логи:
+`build/plugin-facade-red.log`
 (нет `facade_layout.h`), `build/plugin-registry-red.log` (нет
 `plugin_registry.h`), `build/plugin-tools-red.log` (12 вкладов вместо 19).
 Ограничения: панельный рельеф/текстура, кронштейны и саморезы, утеплитель,
 радиусные углы, наращивание угла >3 м и приоконные планки/отливы по
 стр. 16–22 не моделируются; реальный сетевой AI-smoke с ключом не выполнялся
-(проверены контракт, парсер, применение и UI без ключа); фотореалистичный
-рендер с текстурами/трассировкой и мультистеновые дома — следующие шаги;
-Android не проверялся.
+(проверены контракт, парсер, применение и UI без ключа); у дома нет крыши,
+внутренних фасадов и обработки пересечений в углах; программный
+3D-рендер многостенного дома использует слойную сортировку и может
+показывать внутренние грани; фотореалистичный рендер с
+текстурами/трассировкой — следующий шаг; Android не проверялся.
 
 == Срез 16 декабря 2026: отклик пользователя (#186–#191)
 

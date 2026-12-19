@@ -7,7 +7,9 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <array>
 #include <memory>
+#include <vector>
 
 #include "sketchcad/facade_layout.h"
 
@@ -35,6 +37,11 @@ class HouseController : public QObject {
   Q_PROPERTY(QString ai_status READ ai_status NOTIFY changed)
   Q_PROPERTY(QString ai_error READ ai_error NOTIFY changed)
   Q_PROPERTY(QString ai_text READ ai_text NOTIFY changed)
+  Q_PROPERTY(QString shape READ shape NOTIFY changed)
+  Q_PROPERTY(double house_width READ house_width NOTIFY changed)
+  Q_PROPERTY(double house_depth READ house_depth NOTIFY changed)
+  Q_PROPERTY(int active_wall READ active_wall NOTIFY changed)
+  Q_PROPERTY(QString active_wall_name READ active_wall_name NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -55,6 +62,12 @@ class HouseController : public QObject {
   QString ai_status() const { return ai_status_; }
   QString ai_error() const { return ai_error_; }
   QString ai_text() const { return ai_text_; }
+  // "wall" (single flat wall) or "house" (rectangular plan of four walls).
+  QString shape() const { return shape_; }
+  double house_width() const { return house_width_; }
+  double house_depth() const { return house_depth_; }
+  int active_wall() const { return active_wall_; }
+  QString active_wall_name() const;
 
   // The AI connection settings are owned by the app shell (main.cpp) and may
   // be absent in tests; without them plan_ai reports a missing key.
@@ -64,6 +77,8 @@ class HouseController : public QObject {
   // and the last valid parameters, layout and geometry stay untouched.
   Q_INVOKABLE bool set_parameters(const QVariantMap& values);
   Q_INVOKABLE bool set_parameter(const QString& name, double value);
+  Q_INVOKABLE bool set_shape(const QString& shape);
+  Q_INVOKABLE bool set_active_wall(int wall);
   Q_INVOKABLE bool add_opening(double x, double y, double width, double height);
   Q_INVOKABLE bool remove_opening(int index);
   Q_INVOKABLE void clear_openings();
@@ -93,7 +108,11 @@ class HouseController : public QObject {
   void ai_applied();
 
  private:
-  bool apply(const sketchcad::FacadeParams& next);
+  bool apply_state(
+      const sketchcad::FacadeParams& facade, const QString& shape,
+      double house_width, double house_depth,
+      const std::array<std::vector<sketchcad::FacadeOpening>, 4>& house_openings,
+      int active_wall);
   void rebuild_geometry();
   void publish();
   void ai_finished(quint64 generation, bool ok, const QString& error,
@@ -101,6 +120,11 @@ class HouseController : public QObject {
 
   sketchcad::FacadeParams params_;
   sketchcad::FacadeLayout layout_;
+  QString shape_ = QStringLiteral("wall");
+  double house_width_ = 6000;
+  double house_depth_ = 8000;
+  std::array<std::vector<sketchcad::FacadeOpening>, 4> house_openings_;
+  int active_wall_ = 0;
   QString error_;
   AiSettings* ai_settings_ = nullptr;
   QThread ai_thread_;

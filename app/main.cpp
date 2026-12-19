@@ -136,19 +136,49 @@ int main(int argc, char** argv) {
         const bool rendered = house.render_elevation(shot);
         const bool rendered3d =
             house.render_axonometric(shot + QStringLiteral(".3d.png"));
+        HouseController house_preview;
+        const bool house_shape = house_preview.set_shape(QStringLiteral("house"));
+        const bool rendered_house =
+            house_shape &&
+            house_preview.render_axonometric(shot + QStringLiteral(".house.3d.png"));
         const auto frame = main_window->grabWindow();
         const bool saved = !frame.isNull() &&
                            frame.save(shot + QStringLiteral(".window.png"));
         const bool frames = view && view->rendered_frames() >= 1 &&
                             view->error().isEmpty();
         const bool ok = entered && pane && view && geometry && rendered &&
-                        rendered3d && saved && frames;
+                        rendered3d && rendered_house && saved && frames;
         std::fprintf(stderr,
                      "house smoke: enter=%d pane=%d view=%d geometry=%d render=%d "
-                     "render3d=%d frames=%d saved=%d\n",
+                     "render3d=%d house=%d frames=%d saved=%d\n",
                      entered, pane != nullptr, view != nullptr, geometry, rendered,
-                     rendered3d, frames, saved);
-        app.exit(ok ? 0 : 15);
+                     rendered3d, rendered_house, frames, saved);
+        if (!ok) {
+          app.exit(15);
+          return;
+        }
+        // Switch the live workspace to the four-wall house and verify the
+        // real OCCT view and the 3D render of the same state.
+        if (!house.set_shape(QStringLiteral("house"))) {
+          std::fprintf(stderr, "house smoke live: shape switch failed\n");
+          app.exit(15);
+          return;
+        }
+        QTimer::singleShot(1000, &app, [&, shot] {
+          const auto house_frame = main_window->grabWindow();
+          const bool saved_house =
+              !house_frame.isNull() &&
+              house_frame.save(shot + QStringLiteral(".house.window.png"));
+          const bool house_rendered = house.render_axonometric(
+              shot + QStringLiteral(".house.live.3d.png"));
+          const bool house_counts =
+              house.batten_count() == 74 && house.panel_count() == 200;
+          std::fprintf(stderr,
+                       "house smoke live: battens=%d panels=%d render=%d saved=%d\n",
+                       house.batten_count(), house.panel_count(), house_rendered,
+                       saved_house);
+          app.exit(saved_house && house_rendered && house_counts ? 0 : 15);
+        });
       });
     });
   }

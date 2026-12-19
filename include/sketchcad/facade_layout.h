@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -88,5 +89,38 @@ struct FacadeLayout {
 // Returns an error key and no boxes when a parameter breaks the instruction
 // limits; no partially built layout is returned.
 FacadeLayout layout_facade(const FacadeParams& params);
+
+// Outer walls of a rectangular house footprint. Order matches the public
+// openings array and the error prefixes used by layout_house.
+enum class HouseWall {
+  kFront = 0,  // +Z
+  kRight = 1,  // +X
+  kBack = 2,   // -Z
+  kLeft = 3,   // -X
+};
+
+// Rectangular plan house. The footprint spans X [0, width] and Z [0, depth];
+// Y is up from the ground. The shared facade parameters supply battens,
+// panels, corners, J-profile and drip cap; wall_width/wall_height/
+// wall_thickness and openings are overridden per wall. Front/back walls use
+// width, right/left walls use depth. Openings are local to a wall: X runs
+// from its left edge as seen from outside and Y from the ground.
+struct HouseParams {
+  double width = 6000;
+  double depth = 8000;
+  double wall_height = 3000;
+  double wall_thickness = 200;
+  FacadeParams facade;
+  std::array<std::vector<FacadeOpening>, 4> openings;
+};
+
+// Complete facade parameters for one wall of the house.
+FacadeParams house_wall_params(const HouseParams& house, HouseWall wall);
+
+// Lays out all four outer facades in world coordinates. Each wall is
+// validated and the first error is returned with a wall prefix
+// (`front_`, `right_`, `back_`, `left_`). Counters sum over the walls;
+// row_count and step are the maximum across the walls.
+FacadeLayout layout_house(const HouseParams& house);
 
 }  // namespace sketchcad

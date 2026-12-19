@@ -362,3 +362,97 @@ TEST(FacadeLayout, StepIsEvenlyDistributedForDifferentWidths) {
 }
 
 }  // namespace
+
+namespace {
+
+bool has_box_at(const FacadeLayout& layout, FacadeBoxKind kind, int axis,
+                double value) {
+  for (const FacadeBox& box : layout.boxes) {
+    if (box.kind != kind) continue;
+    const double v0 = axis == 0 ? box.x0 : axis == 1 ? box.y0 : box.z0;
+    const double v1 = axis == 0 ? box.x1 : axis == 1 ? box.y1 : box.z1;
+    if (std::abs(v0 - value) < 1e-6 || std::abs(v1 - value) < 1e-6) return true;
+  }
+  return false;
+}
+
+TEST(HouseLayout, DefaultRectangularHouseHasFourFacades) {
+  sketchcad::HouseParams house;
+  const FacadeLayout layout = sketchcad::layout_house(house);
+  ASSERT_EQ(layout.error, "");
+  EXPECT_EQ(layout.batten_count, 74);
+  EXPECT_EQ(layout.framing_count, 0);
+  EXPECT_EQ(layout.panel_count, 200);
+  EXPECT_EQ(layout.row_count, 10);
+  EXPECT_NEAR(layout.step, 397.75, 1e-9);
+  expect_valid_boxes(layout);
+
+  // Front panels extend out of z = depth, back panels behind z = 0, right
+  // panels beyond x = width and left panels before x = 0.
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kPanel, 2, 8000 + 50));
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kPanel, 2, -58));
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kPanel, 0, 6000 + 50));
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kPanel, 0, -58));
+
+  // Wall boxes stay in the footprint thickness: front z 7800..8000, back
+  // 0..200, right x 7800..8000, left 0..200.
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kWall, 2, 7800));
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kWall, 2, 200));
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kWall, 0, 5800));
+  EXPECT_TRUE(has_box_at(layout, FacadeBoxKind::kWall, 0, 200));
+}
+
+TEST(HouseLayout, WallParametersFollowThePlanAndKeepOwnOpenings) {
+  sketchcad::HouseParams house;
+  FacadeOpening window;
+  window.x = 2000;
+  window.y = 900;
+  window.width = 1200;
+  window.height = 1200;
+  house.openings[0].push_back(window);
+
+  const auto front = sketchcad::house_wall_params(house, sketchcad::HouseWall::kFront);
+  EXPECT_DOUBLE_EQ(front.wall_width, 6000);
+  EXPECT_DOUBLE_EQ(front.wall_height, 3000);
+  EXPECT_DOUBLE_EQ(front.wall_thickness, 200);
+  ASSERT_EQ(front.openings.size(), 1u);
+  const auto right = sketchcad::house_wall_params(house, sketchcad::HouseWall::kRight);
+  EXPECT_DOUBLE_EQ(right.wall_width, 8000);
+  EXPECT_TRUE(right.openings.empty());
+  const auto left = sketchcad::house_wall_params(house, sketchcad::HouseWall::kLeft);
+  EXPECT_DOUBLE_EQ(left.wall_width, 8000);
+
+  const FacadeLayout layout = sketchcad::layout_house(house);
+  ASSERT_EQ(layout.error, "");
+  EXPECT_EQ(layout.framing_count, 4);
+  EXPECT_EQ(layout.batten_count, 70);
+  EXPECT_GT(layout.panel_count, 200);
+
+  // The opening is a hole in the front plane only: no right/back/left panel
+  // is cut, so the side walls keep their panel counts.
+  FacadeParams side;
+  side.wall_width = 8000;
+  side.wall_height = 3000;
+  EXPECT_EQ(sketchcad::layout_facade(side).panel_count, 60);
+}
+
+TEST(HouseLayout, ErrorsNameTheBrokenWall) {
+  {
+    sketchcad::HouseParams house;
+    house.facade.max_batten_step = 500;
+    EXPECT_EQ(sketchcad::layout_house(house).error, "front_step_too_large");
+  }
+  {
+    sketchcad::HouseParams house;
+    house.depth = 100;
+    EXPECT_EQ(sketchcad::layout_house(house).error, "right_panel_field_empty");
+  }
+  {
+    sketchcad::HouseParams house;
+    house.facade.max_batten_step = 400;
+    house.openings[1].push_back(sketchcad::FacadeOpening{0, 0, 0, 0});
+    EXPECT_EQ(sketchcad::layout_house(house).error, "right_opening_invalid");
+  }
+}
+
+}  // namespace

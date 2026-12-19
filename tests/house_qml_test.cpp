@@ -61,6 +61,27 @@ class HouseQmlTest : public QObject {
     auto click = [&](const char* name) {
       auto* target = item(name);
       QVERIFY2(target, name);
+      // The form is scrollable; bring a deep control into view first.
+      if (auto* scroll = item("houseScroll")) {
+        auto* content = scroll->property("contentItem").value<QQuickItem*>();
+        bool inside = false;
+        for (auto* parent = target->parentItem(); parent;
+             parent = parent->parentItem())
+          if (parent == content || parent == scroll) {
+            inside = true;
+            break;
+          }
+        if (inside && content) {
+          const QPointF local = target->mapToItem(content, QPointF(0, 0));
+          double offset = scroll->property("contentY").toDouble();
+          if (local.y() < offset)
+            offset = local.y();
+          else if (local.y() + target->height() > offset + scroll->height())
+            offset = local.y() + target->height() - scroll->height();
+          scroll->setProperty("contentY", offset);
+          QTest::qWait(80);
+        }
+      }
       QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                         target->mapToScene(QPointF(target->width() / 2,
                                                   target->height() / 2))
@@ -118,6 +139,37 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(item("houseAiError")->property("text")
                     .toString().contains(QStringLiteral("AI key is not configured")));
     QCOMPARE(house.batten_count(), 11);
+
+    // Rectangular house: four walls, per-wall openings and plan dimensions.
+    click("houseShapeHouse");
+    QTRY_COMPARE(house.shape(), QStringLiteral("house"));
+    QTRY_COMPARE(house.batten_count(), 74);
+    QTRY_COMPARE(house.panel_count(), 200);
+    QVERIFY(item("houseFootprintWidth"));
+    QVERIFY(item("houseFootprintDepth"));
+    QVERIFY(item("houseWall0"));
+    QVERIFY(item("houseWall1"));
+    QVERIFY(item("houseWall2"));
+    QVERIFY(item("houseWall3"));
+    click("houseWall2");
+    QTRY_COMPARE(house.active_wall(), 2);
+    QCOMPARE(house.openings().size(), 0);
+    click("houseAddOpening");
+    QTRY_COMPARE(house.framing_count(), 4);
+    QTRY_COMPARE(house.batten_count(), 70);
+    QTRY_VERIFY(item("houseOpenings")->property("text").toString().contains("1"));
+
+    auto* depth = item("houseFootprintDepth");
+    QVERIFY(depth);
+    depth->setProperty("text", QStringLiteral("6000"));
+    click("houseApply");
+    QTRY_COMPARE(house.batten_count(), 60);
+    QTRY_VERIFY(house.panel_count() > 160);
+    QTRY_VERIFY(item("houseSummary")->property("text").toString().contains(QStringLiteral("Дом")));
+
+    click("houseWall1");
+    QTRY_COMPARE(house.active_wall(), 1);
+    QCOMPARE(house.openings().size(), 0);
 
     QVERIFY(window->property("houseMode").toBool());
     click("mode_part");

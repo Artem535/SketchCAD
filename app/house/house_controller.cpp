@@ -195,12 +195,17 @@ QVariantMap HouseController::parameters() const {
   map.insert(QStringLiteral("drip_cap_depth"), params_.drip_cap_depth);
   map.insert(QStringLiteral("drip_cap_height"), params_.drip_cap_height);
   map.insert(QStringLiteral("framing_width"), params_.framing_width);
+  map.insert(QStringLiteral("house_width"), house_width_);
+  map.insert(QStringLiteral("house_depth"), house_depth_);
   return map;
 }
 
 QVariantList HouseController::openings() const {
   QVariantList list;
-  for (const sketchcad::FacadeOpening& opening : params_.openings) {
+  const auto& openings =
+      shape_ == QStringLiteral("house") ? house_openings_[active_wall_]
+                                       : params_.openings;
+  for (const sketchcad::FacadeOpening& opening : openings) {
     QVariantMap map;
     map.insert(QStringLiteral("x"), opening.x);
     map.insert(QStringLiteral("y"), opening.y);
@@ -218,6 +223,15 @@ int HouseController::component_count() const {
 }
 
 QString HouseController::summary() const {
+  if (shape_ == QStringLiteral("house")) {
+    return QStringLiteral("Дом %1×%2: брусьев %3 · панелей %4 · рама: %5 · макс. рядов: %6")
+        .arg(QString::number(house_width_, 'g', 6))
+        .arg(QString::number(house_depth_, 'g', 6))
+        .arg(layout_.batten_count)
+        .arg(layout_.panel_count)
+        .arg(layout_.framing_count)
+        .arg(layout_.row_count);
+  }
   return QStringLiteral("Брусьев: %1 · шаг %2 мм · рама: %3 · рядов: %4 · панелей: %5")
       .arg(layout_.batten_count)
       .arg(QString::number(layout_.step, 'g', 6))
@@ -226,18 +240,30 @@ QString HouseController::summary() const {
       .arg(layout_.panel_count);
 }
 
-bool HouseController::set_parameter(const QString& name, double value) {
-  sketchcad::FacadeParams next = params_;
-  if (!assign_parameter(next, name, value)) {
-    error_ = QStringLiteral("unknown_parameter");
-    emit changed();
-    return false;
+QString HouseController::active_wall_name() const {
+  switch (active_wall_) {
+    case 0:
+      return QStringLiteral("Передняя");
+    case 1:
+      return QStringLiteral("Правая");
+    case 2:
+      return QStringLiteral("Задняя");
+    case 3:
+      return QStringLiteral("Левая");
   }
-  return apply(next);
+  return QString();
+}
+
+bool HouseController::set_parameter(const QString& name, double value) {
+  QVariantMap values;
+  values.insert(name, value);
+  return set_parameters(values);
 }
 
 bool HouseController::set_parameters(const QVariantMap& values) {
   sketchcad::FacadeParams next = params_;
+  double next_width = house_width_;
+  double next_depth = house_depth_;
   for (auto it = values.constBegin(); it != values.constEnd(); ++it) {
     bool ok = false;
     const double value = it.value().toDouble(&ok);
@@ -246,52 +272,138 @@ bool HouseController::set_parameters(const QVariantMap& values) {
       emit changed();
       return false;
     }
-    if (!assign_parameter(next, it.key(), value)) {
+    if (it.key() == QStringLiteral("house_width")) {
+      next_width = value;
+    } else if (it.key() == QStringLiteral("house_depth")) {
+      next_depth = value;
+    } else if (!assign_parameter(next, it.key(), value)) {
       error_ = QStringLiteral("unknown_parameter");
       emit changed();
       return false;
     }
   }
-  return apply(next);
+  return apply_state(next, shape_, next_width, next_depth, house_openings_,
+                     active_wall_);
+}
+
+bool HouseController::set_shape(const QString& shape) {
+  if (shape != QStringLiteral("wall") && shape != QStringLiteral("house")) {
+    error_ = QStringLiteral("invalid_shape");
+    emit changed();
+    return false;
+  }
+  if (shape == shape_) return true;
+  sketchcad::FacadeParams next = params_;
+  auto next_openings = house_openings_;
+  int next_active = active_wall_;
+  if (shape == QStringLiteral("house")) {
+    // The current single-wall openings become the front facade of the house.
+    for (auto& list : next_openings) list.clear();
+    next_openings[0] = params_.openings;
+    next.openings.clear();
+    next_active = 0;
+  } else {
+    next.openings = house_openings_[active_wall_];
+    next_active = 0;
+  }
+  return apply_state(next, shape, house_width_, house_depth_, next_openings,
+                     next_active);
+}
+
+bool HouseController::set_active_wall(int wall) {
+  if (wall < 0 || wall > 3) {
+    error_ = QStringLiteral("invalid_wall");
+    emit changed();
+    return false;
+  }
+  if (wall == active_wall_) return true;
+  active_wall_ = wall;
+  emit changed();
+  return true;
 }
 
 bool HouseController::add_opening(double x, double y, double width,
                                   double height) {
   sketchcad::FacadeParams next = params_;
+  auto next_openings = house_openings_;
   sketchcad::FacadeOpening opening;
   opening.x = x;
   opening.y = y;
   opening.width = width;
   opening.height = height;
-  next.openings.push_back(opening);
-  return apply(next);
+  if (shape_ == QStringLiteral("house")) {
+    next_openings[active_wall_].push_back(opening);
+  } else {
+    next.openings.push_back(opening);
+  }
+  return apply_state(next, shape_, house_width_, house_depth_, next_openings,
+                     active_wall_);
 }
 
 bool HouseController::remove_opening(int index) {
-  if (index < 0 || index >= static_cast<int>(params_.openings.size())) {
+  sketchcad::FacadeParams next = params_;
+  auto next_openings = house_openings_;
+  const int count = shape_ == QStringLiteral("house")
+                        ? static_cast<int>(next_openings[active_wall_].size())
+                        : static_cast<int>(next.openings.size());
+  if (index < 0 || index >= count) {
     error_ = QStringLiteral("opening_index_invalid");
     emit changed();
     return false;
   }
-  sketchcad::FacadeParams next = params_;
-  next.openings.erase(next.openings.begin() + index);
-  return apply(next);
+  if (shape_ == QStringLiteral("house")) {
+    next_openings[active_wall_].erase(
+        next_openings[active_wall_].begin() + index);
+  } else {
+    next.openings.erase(next.openings.begin() + index);
+  }
+  return apply_state(next, shape_, house_width_, house_depth_, next_openings,
+                     active_wall_);
 }
 
 void HouseController::clear_openings() {
   sketchcad::FacadeParams next = params_;
-  next.openings.clear();
-  apply(next);
+  auto next_openings = house_openings_;
+  if (shape_ == QStringLiteral("house")) {
+    next_openings[active_wall_].clear();
+  } else {
+    next.openings.clear();
+  }
+  apply_state(next, shape_, house_width_, house_depth_, next_openings,
+              active_wall_);
 }
 
-bool HouseController::apply(const sketchcad::FacadeParams& next) {
-  sketchcad::FacadeLayout layout = sketchcad::layout_facade(next);
+bool HouseController::apply_state(
+    const sketchcad::FacadeParams& facade, const QString& shape,
+    double house_width, double house_depth,
+    const std::array<std::vector<sketchcad::FacadeOpening>, 4>& house_openings,
+    int active_wall) {
+  sketchcad::FacadeLayout layout;
+  if (shape == QStringLiteral("house")) {
+    sketchcad::HouseParams house;
+    house.width = house_width;
+    house.depth = house_depth;
+    house.wall_height = facade.wall_height;
+    house.wall_thickness = facade.wall_thickness;
+    house.facade = facade;
+    house.facade.openings.clear();
+    house.openings = house_openings;
+    layout = sketchcad::layout_house(house);
+  } else {
+    layout = sketchcad::layout_facade(facade);
+  }
   if (!layout.error.empty()) {
     error_ = QString::fromStdString(layout.error);
     emit changed();
     return false;
   }
-  params_ = next;
+  params_ = facade;
+  if (shape == QStringLiteral("house")) params_.openings.clear();
+  shape_ = shape;
+  house_width_ = house_width;
+  house_depth_ = house_depth;
+  house_openings_ = house_openings;
+  active_wall_ = active_wall;
   layout_ = std::move(layout);
   error_.clear();
   rebuild_geometry();
@@ -418,7 +530,16 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     return false;
   }
   ai_error_.clear();
-  if (!apply(parsed.params)) {
+  sketchcad::FacadeParams next = parsed.params;
+  auto next_openings = house_openings_;
+  if (shape_ == QStringLiteral("house")) {
+    next_openings[active_wall_] = next.openings;
+    next.openings.clear();
+  }
+  const bool ok =
+      apply_state(next, shape_, house_width_, house_depth_, next_openings,
+                  active_wall_);
+  if (!ok) {
     ai_error_ = error_;
     ai_status_ = QStringLiteral("AI предложил параметры, но проверка не пройдена");
     emit changed();
@@ -431,7 +552,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
 }
 
 QImage HouseController::render_axonometric_image() const {
-  if (layout_.boxes.empty() || params_.wall_width <= 0) return {};
+  if (layout_.boxes.empty()) return {};
   const int width = 1600;
   const int height = 900;
   const int margin = 70;
@@ -442,13 +563,21 @@ QImage HouseController::render_axonometric_image() const {
        std::cos(azimuth) * std::cos(elevation)});
   const RenderVec right = normalized(cross({0, 1, 0}, view));
   const RenderVec up = normalized(cross(view, right));
-  const double panel_front = params_.vent_gap + params_.panel_thickness;
+  double box_min_x = layout_.boxes.front().x0;
+  double box_max_x = layout_.boxes.front().x1;
+  double box_min_z = layout_.boxes.front().z0;
+  double box_max_z = layout_.boxes.front().z1;
+  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+    box_min_x = std::min(box_min_x, box.x0);
+    box_max_x = std::max(box_max_x, box.x1);
+    box_min_z = std::min(box_min_z, box.z0);
+    box_max_z = std::max(box_max_z, box.z1);
+  }
   const std::array<RenderVec, 4> ground{
-      RenderVec{-1000, 0, -params_.wall_thickness - 600},
-      RenderVec{params_.wall_width + 1000, 0, -params_.wall_thickness - 600},
-      RenderVec{params_.wall_width + 1000, 0,
-                panel_front + params_.drip_cap_depth + 1000},
-      RenderVec{-1000, 0, panel_front + params_.drip_cap_depth + 1000},
+      RenderVec{box_min_x - 1000, 0, box_min_z - 1000},
+      RenderVec{box_max_x + 1000, 0, box_min_z - 1000},
+      RenderVec{box_max_x + 1000, 0, box_max_z + 1000},
+      RenderVec{box_min_x - 1000, 0, box_max_z + 1000},
   };
 
   // Fit all box corners and the ground into the image.
@@ -573,19 +702,39 @@ bool HouseController::render_axonometric(const QString& path) const {
 }
 
 QImage HouseController::render_elevation_image() const {
-  if (layout_.boxes.empty() || params_.wall_width <= 0) return {};
+  sketchcad::FacadeLayout local;
+  double wall_width = params_.wall_width;
+  double wall_height = params_.wall_height;
+  if (shape_ == QStringLiteral("house")) {
+    sketchcad::HouseParams house;
+    house.width = house_width_;
+    house.depth = house_depth_;
+    house.wall_height = params_.wall_height;
+    house.wall_thickness = params_.wall_thickness;
+    house.facade = params_;
+    house.facade.openings.clear();
+    house.openings = house_openings_;
+    const sketchcad::FacadeParams wall = sketchcad::house_wall_params(
+        house, static_cast<sketchcad::HouseWall>(active_wall_));
+    wall_width = wall.wall_width;
+    wall_height = wall.wall_height;
+    local = sketchcad::layout_facade(wall);
+  } else {
+    local = layout_;
+  }
+  if (local.boxes.empty() || !local.error.empty() || wall_width <= 0) return {};
   const int width = 1200;
   const int margin = 40;
   const double content_width = width - 2 * margin;
-  const double scale = content_width / params_.wall_width;
+  const double scale = content_width / wall_width;
   const int content_height =
-      static_cast<int>(std::lround(params_.wall_height * scale));
+      static_cast<int>(std::lround(wall_height * scale));
   const int height = content_height + 2 * margin;
   QImage image(width, height, QImage::Format_RGB32);
   image.fill(QColor(QString::fromLatin1(kBackgroundColor)));
   QPainter painter(&image);
   painter.setRenderHint(QPainter::Antialiasing, false);
-  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+  for (const sketchcad::FacadeBox& box : local.boxes) {
     const QRectF rect(margin + box.x0 * scale,
                       margin + content_height - box.y1 * scale,
                       (box.x1 - box.x0) * scale, (box.y1 - box.y0) * scale);

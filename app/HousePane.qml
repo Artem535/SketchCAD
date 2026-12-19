@@ -49,7 +49,9 @@ Rectangle {
             "j_profile_thickness": numberText(jProfileThickness),
             "drip_cap_depth": numberText(dripDepth),
             "drip_cap_height": numberText(dripHeight),
-            "framing_width": numberText(framingWidth)
+            "framing_width": numberText(framingWidth),
+            "house_width": numberText(houseWidth),
+            "house_depth": numberText(houseDepth)
         })
     }
 
@@ -75,6 +77,8 @@ Rectangle {
         dripDepth.text = String(p.drip_cap_depth)
         dripHeight.text = String(p.drip_cap_height)
         framingWidth.text = String(p.framing_width)
+        houseWidth.text = String(p.house_width)
+        houseDepth.text = String(p.house_depth)
     }
 
     Component.onCompleted: loadFields()
@@ -140,12 +144,20 @@ Rectangle {
             Layout.fillHeight: true
             color: pane.surfaceC
             border.color: pane.lineC
-            ScrollView {
+            Flickable {
+                id: houseScroll
+                objectName: "houseScroll"
                 anchors.fill: parent
                 clip: true
-                contentWidth: availableWidth
+                contentWidth: width
+                contentHeight: formColumn.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollIndicator.vertical: ScrollIndicator {
+                    active: houseScroll.contentHeight > houseScroll.height
+                }
                 ColumnLayout {
-                    width: parent.width
+                    id: formColumn
+                    width: houseScroll.width
                     spacing: 4
                     anchors.margins: 12
                     Label {
@@ -203,6 +215,32 @@ Rectangle {
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
                         onClicked: render3DDialog.open()
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        Label {
+                            text: qsTr("Форма")
+                            font.pixelSize: 12
+                            color: pane.mutedC
+                            Layout.preferredWidth: 150
+                        }
+                        Button {
+                            objectName: "houseShapeWall"
+                            text: qsTr("Стена")
+                            highlighted: house.shape !== "house"
+                            Layout.fillWidth: true
+                            onClicked: house.set_shape("wall")
+                        }
+                        Button {
+                            objectName: "houseShapeHouse"
+                            text: qsTr("Дом")
+                            highlighted: house.shape === "house"
+                            Layout.fillWidth: true
+                            onClicked: house.set_shape("house")
+                        }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -286,8 +324,13 @@ Rectangle {
                         rowSpacing: 4
 
                         SectionLabel { text: qsTr("Стена") }
-                        ParamLabel { text: qsTr("Ширина, мм") }
-                        ParamField { id: wallWidth; objectName: "houseWallWidth" }
+                        SectionLabel { text: qsTr("Дом в плане"); visible: house.shape === "house" }
+                        ParamLabel { text: qsTr("Ширина плана, мм"); visible: house.shape === "house" }
+                        ParamField { id: houseWidth; objectName: "houseFootprintWidth"; visible: house.shape === "house" }
+                        ParamLabel { text: qsTr("Глубина плана, мм"); visible: house.shape === "house" }
+                        ParamField { id: houseDepth; objectName: "houseFootprintDepth"; visible: house.shape === "house" }
+                        ParamLabel { text: qsTr("Ширина стены, мм"); visible: house.shape !== "house" }
+                        ParamField { id: wallWidth; objectName: "houseWallWidth"; visible: house.shape !== "house" }
                         ParamLabel { text: qsTr("Высота, мм") }
                         ParamField { id: wallHeight; objectName: "houseWallHeight" }
                         ParamLabel { text: qsTr("Толщина, мм") }
@@ -334,6 +377,42 @@ Rectangle {
                         ParamField { id: dripHeight; objectName: "houseDripHeight" }
 
                         SectionLabel { text: qsTr("Проёмы") }
+                        RowLayout {
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            spacing: 4
+                            visible: house.shape === "house"
+                            Label {
+                                text: qsTr("Стена:")
+                                font.pixelSize: 12
+                                color: pane.mutedC
+                                Layout.preferredWidth: 60
+                            }
+                            Button {
+                                objectName: "houseWall0"
+                                text: qsTr("Передняя")
+                                highlighted: house.active_wall === 0
+                                onClicked: house.set_active_wall(0)
+                            }
+                            Button {
+                                objectName: "houseWall1"
+                                text: qsTr("Правая")
+                                highlighted: house.active_wall === 1
+                                onClicked: house.set_active_wall(1)
+                            }
+                            Button {
+                                objectName: "houseWall2"
+                                text: qsTr("Задняя")
+                                highlighted: house.active_wall === 2
+                                onClicked: house.set_active_wall(2)
+                            }
+                            Button {
+                                objectName: "houseWall3"
+                                text: qsTr("Левая")
+                                highlighted: house.active_wall === 3
+                                onClicked: house.set_active_wall(3)
+                            }
+                        }
                         ParamLabel { text: qsTr("X, Y, ширина, высота") }
                         RowLayout {
                             Layout.fillWidth: true
