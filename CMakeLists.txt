@@ -109,7 +109,7 @@ if(SKETCHCAD_BUILD_APP)
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
    app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml
-  app/SettingsDialog.qml app/HousePane.qml app/RenderPane.qml)
+  app/SettingsDialog.qml app/HousePane.qml app/RenderPane.qml app/AiChatPanel.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
   app/sketch_controller.h app/plugins/plugin_registry.cpp app/plugins/plugin_registry.h)
@@ -299,6 +299,9 @@ if(SKETCHCAD_BUILD_APP)
   target_include_directories(sketchcad_ai PUBLIC app/ai)
   target_link_libraries(sketchcad_ai PUBLIC sketchcad_ai_http sketchcad_part
     sketchcad_modeling sketchcad_settings Qt6::Gui)
+  if(TARGET house_qml_test)
+   target_link_libraries(house_qml_test PRIVATE sketchcad_ai)
+  endif()
   target_link_libraries(sketchcad PRIVATE sketchcad_ai)
   add_executable(ai_controller_test tests/ai_controller_test.cpp)
   target_link_libraries(ai_controller_test PRIVATE sketchcad_ai Qt6::Test)

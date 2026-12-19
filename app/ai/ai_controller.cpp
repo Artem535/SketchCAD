@@ -448,6 +448,13 @@ void AiController::clear_conversation() {
   emit changed();
 }
 
+void AiController::set_conversation(const QVariantList& conversation) {
+  if (running_) return;
+  conversation_ = conversation;
+  emit changed();
+}
+
+
 void AiController::cancel() {
   if (previewing()) part_.cancel();
   if (running_) {

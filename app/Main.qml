@@ -17,6 +17,7 @@ ApplicationWindow {
     property bool partMode: false
     property bool assemblyMode: false
     property bool drawingMode: false
+    property bool aiChatOpen: false
     // Workspaces and their order come from the plugin registry
     // (plugin-system.adoc). Built-in shell workspaces activate here; any other
     // plugin workspace is loaded by the generic Loader from its `page`.
@@ -1047,6 +1048,15 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             IconButton {
+                objectName: "openAi"
+                iconName: "help"
+                visible: typeof ai !== "undefined"
+                onClicked: window.aiChatOpen = !window.aiChatOpen
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("AI-чат")
+            }
+            IconButton {
                 objectName: "openSettings"
                 iconName: "settings"
                 visible: typeof aiSettings !== "undefined"
@@ -1592,6 +1602,13 @@ ApplicationWindow {
             font.pixelSize: 12
             color: theme.muted
         }
+    }
+
+    AiChatPanel {
+        id: aiChatPanel
+        open: window.aiChatOpen
+        theme: theme
+        onCloseRequested: window.aiChatOpen = false
     }
 
     Inspector {

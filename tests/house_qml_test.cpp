@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 
+#include "ai_controller.h"
 #include "cad_view.h"
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
@@ -25,6 +26,7 @@ class HouseQmlTest : public QObject {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;
     PartController part(sketch);
+    AiController ai(part);
     HouseController house;
     ProjectSession project(sketch);
     QTemporaryDir dir;
@@ -40,6 +42,7 @@ class HouseQmlTest : public QObject {
     engine.rootContext()->setContextProperty("project", &project);
     engine.rootContext()->setContextProperty("recovery", &recovery);
     engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
     engine.rootContext()->setContextProperty("house", &house);
     engine.load(QUrl("qrc:/Main.qml"));
     QVERIFY(!engine.rootObjects().isEmpty());
@@ -108,14 +111,8 @@ class HouseQmlTest : public QObject {
     QCOMPARE(item("houseFilamentRender")->isVisible(),
              house.filament_available());
     QVERIFY(house.geometry_ready());
-    QVERIFY(item("houseAiPhoto"));
-    QVERIFY(item("houseAiGoal"));
-    QVERIFY(item("houseAiPlan"));
     QVERIFY(item("houseLayerPanel"));
     QVERIFY(item("houseToggleFacade"));
-    QVERIFY(item("houseAiStatus"));
-    QVERIFY(item("houseAiError"));
-    QVERIFY(item("houseAiImage"));
 
     // The form must not overflow its pane horizontally at the default width.
     auto fits = [&](const char* name) {
@@ -130,8 +127,7 @@ class HouseQmlTest : public QObject {
     for (const char* name : {"houseSummary", "houseApply", "houseRender",
                              "houseRender3D", "houseFilamentRender",
                              "houseShapeWall",
-                             "houseShapeHouse", "houseAiPhoto", "houseAiImage",
-                             "houseAiGoal", "houseAiPlan", "houseWallWidth",
+                             "houseShapeHouse", "houseWallWidth",
                              "houseBattenWidth", "houseOpenX", "houseOpenW"})
       fits(name);
 
@@ -185,13 +181,25 @@ class HouseQmlTest : public QObject {
     click("houseApply");
     QTRY_VERIFY(house.valid());
 
-    // Without AI settings the plan button reports the missing key instead of
-    // sending a request; the last valid facade stays on screen.
-    click("houseAiPlan");
+    // One app-level chat: in House it routes to the house backend. Without
+    // AI settings the send reports the missing key and keeps the facade.
+    QVERIFY(item("openAi"));
+    click("openAi");
+    QTRY_VERIFY(item("aiPanel") && item("aiPanel")->isVisible());
+    QVERIFY(item("aiContext"));
+    QTRY_VERIFY(item("aiContext")->property("text").toString()
+                    .contains(QStringLiteral("Дом")));
+    QVERIFY(!item("houseAiGoal"));
+    QVERIFY(!item("houseAiPlan"));
+    item("aiGoal")->setProperty("text", QStringLiteral("Проанализируй фасад"));
+    click("aiRun");
     QTRY_VERIFY(house.ai_error().contains(QStringLiteral("AI key is not configured")));
-    QTRY_VERIFY(item("houseAiError")->property("text")
-                    .toString().contains(QStringLiteral("AI key is not configured")));
+    QTRY_VERIFY(item("aiError")->property("text").toString()
+                    .contains(QStringLiteral("AI key is not configured")));
+    QTRY_COMPARE(item("aiConversation")->property("count").toInt(), 2);
     QCOMPARE(house.batten_count(), 11);
+    click("openAi");
+    QTRY_VERIFY(!item("aiPanel")->isVisible());
 
     // Rectangular house: four walls, per-wall openings and plan dimensions.
     click("houseShapeHouse");
@@ -237,9 +245,8 @@ class HouseQmlTest : public QObject {
                              "houseFilamentRender", "houseShapeWall",
                              "houseShapeHouse",
                              "houseFootprintWidth", "houseFootprintDepth",
-                             "houseWall0", "houseWall3", "houseAiGoal",
-                             "houseAiPlan", "houseOpenX", "houseOpenW",
-                             "houseBattenWidth"})
+                             "houseWall0", "houseWall3", "houseOpenX",
+                             "houseOpenW", "houseBattenWidth"})
       fits(name);
     window->setWidth(1280);
     window->setHeight(800);
@@ -267,9 +274,18 @@ class HouseQmlTest : public QObject {
       window->setHeight(800);
       QTest::qWait(250);
     }
+    // History is shared: the two House messages stay when the same chat is
+    // viewed from the Part workspace, and the panel stays open on the switch.
+    click("openAi");
+    QTRY_VERIFY(item("aiPanel") && item("aiPanel")->isVisible());
+    QTRY_COMPARE(item("aiConversation")->property("count").toInt(), 2);
     click("mode_part");
     QTRY_VERIFY(window->property("partMode").toBool());
     QVERIFY(!window->property("houseMode").toBool());
+    QTRY_VERIFY(item("aiPanel")->isVisible());
+    QTRY_VERIFY(item("aiContext")->property("text").toString()
+                    .contains(QStringLiteral("Деталь")));
+    QCOMPARE(item("aiConversation")->property("count").toInt(), 2);
     QVERIFY(window->grabWindow().save(QCoreApplication::applicationDirPath() +
                                       "/house_mode.png"));
   }
