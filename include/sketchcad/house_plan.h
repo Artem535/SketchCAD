@@ -22,10 +22,18 @@ std::string house_plan_system_prompt();
 ProviderRequest build_house_plan_request(const std::string& goal,
                                          const std::vector<std::string>& images);
 
+struct HouseWallSpec {
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+};
+
 struct HouseFloorSpec {
   double width = 0.0;
   double depth = 0.0;
   double height = 0.0;
+  std::vector<HouseWallSpec> walls;
 };
 
 struct HousePlanParse {

@@ -428,6 +428,22 @@ TopoDS_Compound hip_roof_shape(const PlanRectangle& rectangle, double thickness,
   return roof;
 }
 
+sketchcad::Sketch plan_from_wall_specs(
+    const std::vector<sketchcad::HouseWallSpec>& walls) {
+  sketchcad::Sketch plan;
+  for (const sketchcad::HouseWallSpec& wall : walls) {
+    if (!std::isfinite(wall.x0) || !std::isfinite(wall.y0) ||
+        !std::isfinite(wall.x1) || !std::isfinite(wall.y1))
+      return sketchcad::Sketch();
+    if (wall.x0 == wall.x1 && wall.y0 == wall.y1) return sketchcad::Sketch();
+    const auto a = plan.create_point(sketchcad::Position{wall.x0, wall.y0});
+    const auto b = plan.create_point(sketchcad::Position{wall.x1, wall.y1});
+    if (!a || !b) return sketchcad::Sketch();
+    if (!plan.create_line(*a, *b)) return sketchcad::Sketch();
+  }
+  return plan;
+}
+
 sketchcad::Sketch rectangle_plan(double width, double depth) {
   sketchcad::Sketch plan;
   if (!(width > 0.0) || !(depth > 0.0) || !std::isfinite(width) ||
@@ -1716,19 +1732,60 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     sketchcad::FacadeLayout first_layout;
     for (std::size_t i = 0; i < parsed.floors.size(); ++i) {
       const sketchcad::HouseFloorSpec& floor = parsed.floors[i];
-      if (!(floor.width > 0.0) || !(floor.depth > 0.0) ||
-          !(floor.height > 0.0) || !std::isfinite(floor.width) ||
-          !std::isfinite(floor.depth) || !std::isfinite(floor.height) ||
-          !(floor.width - thickness > 0.0) ||
-          !(floor.depth - thickness > 0.0)) {
+      if (!(floor.height > 0.0) || !std::isfinite(floor.height)) {
         ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
         ai_status_ = QStringLiteral("AI вернул некорректные габариты дома");
         emit changed();
         return false;
       }
+      sketchcad::Sketch plan;
+      double outer_width = floor.width;
+      double outer_depth = floor.depth;
+      if (floor.walls.empty()) {
+        if (!(floor.width > thickness) || !(floor.depth > thickness) ||
+            !std::isfinite(floor.width) || !std::isfinite(floor.depth)) {
+          ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
+          ai_status_ = QStringLiteral("AI вернул некорректные габариты дома");
+          emit changed();
+          return false;
+        }
+        plan = rectangle_plan(floor.width - thickness,
+                              floor.depth - thickness);
+      } else {
+        plan = plan_from_wall_specs(floor.walls);
+        if (plan.snapshot().entities.empty()) {
+          ai_error_ = QStringLiteral("ai_house_walls_invalid");
+          ai_status_ = QStringLiteral("AI вернул некорректные стены плана");
+          emit changed();
+          return false;
+        }
+        sketchcad::HouseLevel probe;
+        probe.height = floor.height;
+        probe.wall_thickness = thickness;
+        probe.plan = plan;
+        const sketchcad::HouseWalls walls =
+            sketchcad::build_level_walls(probe);
+        if (!walls.ok()) {
+          ai_error_ = QStringLiteral("ai_house_walls_invalid");
+          ai_status_ = QStringLiteral("AI вернул некорректные стены плана");
+          emit changed();
+          return false;
+        }
+        PlanRectangle envelope;
+        if (!rectangular_envelope(probe, &envelope)) {
+          ai_error_ = QStringLiteral(
+              "ai_house_walls_require_rectangular_outline");
+          ai_status_ = QStringLiteral(
+              "AI-план должен иметь прямоугольный наружный контур");
+          emit changed();
+          return false;
+        }
+        outer_width = (envelope.x1 - envelope.x0) + thickness;
+        outer_depth = (envelope.y1 - envelope.y0) + thickness;
+      }
       sketchcad::HouseParams house;
-      house.width = floor.width;
-      house.depth = floor.depth;
+      house.width = outer_width;
+      house.depth = outer_depth;
       house.wall_height = floor.height;
       house.wall_thickness = thickness;
       house.facade = next;
@@ -1743,11 +1800,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       }
       if (i == 0) {
         first_layout = layout;
-        first_width = floor.width;
-        first_depth = floor.depth;
+        first_width = outer_width;
+        first_depth = outer_depth;
       }
-      const sketchcad::Sketch plan =
-          rectangle_plan(floor.width - thickness, floor.depth - thickness);
       if (plan.snapshot().entities.empty()) {
         ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
         emit changed();

@@ -30,6 +30,15 @@ TEST(HousePlan, ReadsOptionalHouseDimensionsAndFloors) {
   EXPECT_NE(schema.find("\"house_depth\""), std::string::npos);
   EXPECT_NE(schema.find("\"floor_count\""), std::string::npos);
   EXPECT_NE(schema.find("\"floors\""), std::string::npos);
+  EXPECT_NE(schema.find("\"walls\""), std::string::npos);
+  const auto with_walls = sketchcad::parse_house_plan(
+      R"({"floors":[{"width":6000,"depth":8000,"height":3000,)"
+      R"("walls":[{"x0":0,"y0":0,"x1":5800,"y1":0},)"
+      R"({"x0":0,"y0":7800,"x1":5800,"y1":7800}]}]})");
+  ASSERT_TRUE(with_walls.ok);
+  ASSERT_EQ(with_walls.floors.size(), 1u);
+  ASSERT_EQ(with_walls.floors[0].walls.size(), 2u);
+  EXPECT_DOUBLE_EQ(with_walls.floors[0].walls[1].x1, 5800.0);
 
   const auto per_floor = sketchcad::parse_house_plan(
       R"({"floors":[{"width":6000,"depth":8000,"height":3000},)"
