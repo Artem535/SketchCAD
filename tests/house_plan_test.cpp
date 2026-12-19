@@ -29,6 +29,16 @@ TEST(HousePlan, ReadsOptionalHouseDimensionsAndFloors) {
   const std::string schema = sketchcad::house_plan_schema_json();
   EXPECT_NE(schema.find("\"house_depth\""), std::string::npos);
   EXPECT_NE(schema.find("\"floor_count\""), std::string::npos);
+  EXPECT_NE(schema.find("\"floors\""), std::string::npos);
+
+  const auto per_floor = sketchcad::parse_house_plan(
+      R"({"floors":[{"width":6000,"depth":8000,"height":3000},)"
+      R"({"width":5000,"depth":7000,"height":2800}]})");
+  ASSERT_TRUE(per_floor.ok) << per_floor.error;
+  ASSERT_EQ(per_floor.floors.size(), 2u);
+  EXPECT_DOUBLE_EQ(per_floor.floors[0].width, 6000);
+  EXPECT_DOUBLE_EQ(per_floor.floors[1].depth, 7000);
+  EXPECT_DOUBLE_EQ(per_floor.floors[1].height, 2800);
 }
 
 TEST(HousePlan, ParsesPartialPlanOverTheDefaults) {

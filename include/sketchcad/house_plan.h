@@ -22,6 +22,12 @@ std::string house_plan_system_prompt();
 ProviderRequest build_house_plan_request(const std::string& goal,
                                          const std::vector<std::string>& images);
 
+struct HouseFloorSpec {
+  double width = 0.0;
+  double depth = 0.0;
+  double height = 0.0;
+};
+
 struct HousePlanParse {
   bool ok = false;
   std::string error;
@@ -29,6 +35,9 @@ struct HousePlanParse {
   // Optional house request from the same tool call. Zero means absent.
   double house_depth = 0.0;
   int floor_count = 0;
+  // Optional per-storey rectangular footprints; takes precedence over
+  // house_depth/floor_count. Width/depth are outer dimensions in mm.
+  std::vector<HouseFloorSpec> floors;
 };
 
 // Parses the set_facade_parameters arguments. Every field is optional; missing

@@ -40,6 +40,12 @@ struct ArgsWire {
   rfl::Field<"openings", std::optional<std::vector<OpeningWire>>> openings;
   rfl::Field<"house_depth", std::optional<double>> house_depth;
   rfl::Field<"floor_count", std::optional<int>> floor_count;
+  struct FloorWire {
+    double width;
+    double depth;
+    double height;
+  };
+  rfl::Field<"floors", std::optional<std::vector<FloorWire>>> floors;
 };
 
 void assign_field(const std::optional<double>& value, double& target) {
@@ -50,7 +56,7 @@ void assign_field(const std::optional<double>& value, double& target) {
 
 std::string house_plan_schema_json() {
   return R"({"tools":[{"name":"set_facade_parameters","parameters":{"type":"object","properties":{)"
-         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"}},"required":[],"additionalProperties":false}}]})";
+         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"floors":{"type":"array","description":"Optional per-storey rectangular footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
 }
 
 std::string house_plan_system_prompt() {
@@ -62,7 +68,9 @@ std::string house_plan_system_prompt() {
          "holes in that wall plane. If the request or drawing clearly shows a "
          "rectangular house, set wall_width (overall house width), house_depth "
          "(overall house depth) and floor_count (identical rectangular floors); "
-         "otherwise omit house_depth and floor_count for a flat wall. "
+         "when the drawing shows storeys with different rectangular footprints, "
+         "set floors to an array of {width, depth, height}; otherwise omit "
+         "house_depth, floor_count and floors for a flat wall. "
          "Do not invent complex room layouts. Use the mounting instruction "
          "limits: batten axis step at most 400 mm, bottom gap at least 30 mm, "
          "ventilated gap at least 50 mm, wooden battens at least 45x45 mm, "
@@ -125,6 +133,11 @@ HousePlanParse parse_house_plan(const std::string& arguments_json) {
   }
   if (parsed->floor_count.get()) {
     result.floor_count = *parsed->floor_count.get();
+  }
+  if (parsed->floors.get()) {
+    for (const auto& floor : *parsed->floors.get()) {
+      result.floors.push_back({floor.width, floor.depth, floor.height});
+    }
   }
   if (parsed->openings.get()) {
     params.openings.clear();

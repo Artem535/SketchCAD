@@ -365,6 +365,29 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.batten_count(), 8);
   }
 
+  void ai_house_plan_builds_different_floor_footprints() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("floors":[{"width":6000,"depth":8000,"height":3000},)"
+        R"({"width":5000,"depth":7000,"height":2800}]})",
+        QStringLiteral("two storeys from the drawing")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_facade_enabled());
+    QCOMPARE(house.plan_level_count(), 2);
+    QCOMPARE(house.plan_wall_count(), 8);
+    QCOMPARE(house.house_width(), 6000.0);
+    QCOMPARE(house.house_depth(), 8000.0);
+    QVERIFY(house.component_count() > 1);
+    QVERIFY(house.error().isEmpty());
+
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_thickness":200,"floors":[)"
+        R"({"width":100,"depth":8000,"height":3000}]})"));
+    QCOMPARE(house.plan_level_count(), 2);
+    QVERIFY(!house.ai_error().isEmpty());
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

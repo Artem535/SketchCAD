@@ -1367,8 +1367,110 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
   ai_error_.clear();
   sketchcad::FacadeParams next = parsed.params;
 
-  const bool house_requested =
-      parsed.house_depth != 0.0 || parsed.floor_count != 0;
+  const bool house_requested = parsed.house_depth != 0.0 ||
+                               parsed.floor_count != 0 ||
+                               !parsed.floors.empty();
+  if (!parsed.floors.empty()) {
+    if (parsed.floors.size() > 10 || !(next.wall_thickness > 0.0)) {
+      ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
+      ai_status_ = QStringLiteral("AI вернул некорректные габариты дома");
+      emit changed();
+      return false;
+    }
+    const double thickness = next.wall_thickness;
+    std::vector<sketchcad::HouseLevel> levels;
+    levels.reserve(parsed.floors.size());
+    double elevation = 0.0;
+    double first_width = 0.0;
+    double first_depth = 0.0;
+    sketchcad::FacadeLayout first_layout;
+    for (std::size_t i = 0; i < parsed.floors.size(); ++i) {
+      const sketchcad::HouseFloorSpec& floor = parsed.floors[i];
+      if (!(floor.width > 0.0) || !(floor.depth > 0.0) ||
+          !(floor.height > 0.0) || !std::isfinite(floor.width) ||
+          !std::isfinite(floor.depth) || !std::isfinite(floor.height) ||
+          !(floor.width - thickness > 0.0) ||
+          !(floor.depth - thickness > 0.0)) {
+        ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
+        ai_status_ = QStringLiteral("AI вернул некорректные габариты дома");
+        emit changed();
+        return false;
+      }
+      sketchcad::HouseParams house;
+      house.width = floor.width;
+      house.depth = floor.depth;
+      house.wall_height = floor.height;
+      house.wall_thickness = thickness;
+      house.facade = next;
+      house.facade.openings.clear();
+      const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);
+      if (!layout.error.empty()) {
+        ai_error_ = QString::fromStdString(layout.error);
+        ai_status_ = QStringLiteral("AI предложил дом, но проверка не пройдена");
+        emit changed();
+        return false;
+      }
+      if (i == 0) {
+        first_layout = layout;
+        first_width = floor.width;
+        first_depth = floor.depth;
+      }
+      const sketchcad::Sketch plan =
+          rectangle_plan(floor.width - thickness, floor.depth - thickness);
+      if (plan.snapshot().entities.empty()) {
+        ai_error_ = QStringLiteral("ai_house_invalid_dimensions");
+        emit changed();
+        return false;
+      }
+      sketchcad::HouseLevel level;
+      level.name = "Этаж " + std::to_string(i + 1);
+      level.elevation = elevation;
+      level.height = floor.height;
+      level.wall_thickness = thickness;
+      level.plan = plan;
+      levels.push_back(std::move(level));
+      elevation += floor.height;
+    }
+    const sketchcad::HouseWalls walls = sketchcad::build_house_walls(levels);
+    if (!walls.ok()) {
+      ai_error_ = QString::fromStdString(walls.error);
+      ai_status_ = QStringLiteral("AI предложил дом, но стены не построились");
+      emit changed();
+      return false;
+    }
+    if (plan_loader_) {
+      impl_->suppress_plan_refresh = true;
+      const bool loaded = plan_loader_(levels.front().plan);
+      impl_->suppress_plan_refresh = false;
+      if (!loaded) {
+        ai_error_ = QStringLiteral("plan_load_failed");
+        ai_status_ = QStringLiteral("Не удалось загрузить план AI в Эскиз");
+        emit changed();
+        return false;
+      }
+    }
+    params_ = next;
+    params_.openings.clear();
+    shape_ = QStringLiteral("house");
+    house_width_ = first_width;
+    house_depth_ = first_depth;
+    house_openings_ = {};
+    active_wall_ = 0;
+    layout_ = first_layout;
+    const int floors = static_cast<int>(levels.size());
+    impl_->plan_levels = std::move(levels);
+    impl_->active_plan_level = 0;
+    impl_->plan_mode = true;
+    plan_facade_enabled_ = true;
+    preview_error_.clear();
+    error_.clear();
+    rebuild_geometry();
+    publish();
+    ai_status_ = QStringLiteral("AI построил дом: этажей %1").arg(floors);
+    emit ai_applied();
+    emit changed();
+    return true;
+  }
   if (house_requested) {
     if (!(parsed.house_depth > 0.0) || !std::isfinite(parsed.house_depth) ||
         parsed.floor_count < 0 || parsed.floor_count > 10) {

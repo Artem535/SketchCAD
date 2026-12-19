@@ -14,14 +14,21 @@
 == Поведение
 
 * Инструмент House-планировщика `set_facade_parameters` получает
-  необязательные поля `house_depth` (глубина дома, мм) и `floor_count`
-  (число одинаковых этажей). Ширина дома задаётся существующим `wall_width`,
-  высота этажа — `wall_height`, толщина стены — `wall_thickness`.
+  необязательные поля `house_depth` (глубина дома, мм), `floor_count`
+  (число одинаковых этажей) и `floors` (массив этажей с собственными
+  прямоугольными габаритами `{width, depth, height}`). Ширина дома задаётся
+  существующим `wall_width`, высота этажа — `wall_height`, толщина стены —
+  `wall_thickness`.
+* Если `floors` непуст, он важнее `house_depth`/`floor_count`: каждый этаж
+  берёт свои наружные ширину/глубину/высоту, а планы — прямоугольники
+  `(width - wall_thickness) × (depth - wall_thickness)`. Пустой/отсутствующий
+  `floors` возвращает прежний путь `house_depth`/`floor_count` (одинаковые
+  этажи), а без них — плоский фасад.
 * Если `house_depth > 0`:
-  - ИИ-план принимается только при `floor_count` 1..10 и положительных
-    габаритах; ширина/глубина — наружный габарит дома. Планы этажей —
-    прямоугольники по осям стен `(wall_width - wall_thickness) ×
-    (house_depth - wall_thickness)`;
+  - ИИ-план принимается только при `floor_count` 1..10 (или `floors` 1..10) и
+    положительных габаритах; ширина/глубина — наружный габарит дома. Планы
+    этажей — прямоугольники по осям стен `(wall_width - wall_thickness) ×
+    (house_depth - wall_thickness)` либо пары из `floors`;
   - для каждого этажа создаётся `HouseLevel` с именем «Этаж N», отметкой
     `N * wall_height`, высотой `wall_height` и толщиной `wall_thickness`;
   - House переключается в режим плана, включает «Фасад на план» и применяет
@@ -39,12 +46,13 @@
 
 == Приёмка
 
-* `house_plan_test`: схема/промпт содержат `house_depth`/`floor_count`;
-  парсер читает их, отсутствие полей не меняет defaults.
-* `house_controller_test::ai_house_plan_builds_rectangular_levels`: JSON с
-  `house_depth` и `floor_count` создаёт указанное число этажей, 4 стены на
-  этаж, включает план/фасад, задаёт ширину/глубину; невалидные значения
-  оставляют прежнее состояние.
+* `house_plan_test`: схема/промпт содержат `house_depth`/`floor_count`/
+  `floors`; парсер читает их, отсутствие полей не меняет defaults.
+* `house_controller_test::ai_house_plan_builds_rectangular_levels` и
+  `ai_house_plan_builds_different_floor_footprints`: JSON с
+  `house_depth`/`floor_count` или `floors` создаёт указанное число этажей,
+  4 стены на этаж, включает план/фасад, задаёт ширину/глубину; невалидные
+  значения оставляют прежнее состояние.
 * `house_qml_test`/существующий AI-чат не ломаются; при отсутствии ключа
   ошибка остаётся.
 * При наличии Filament — Full HD-рендер AI-дома (опционально).
