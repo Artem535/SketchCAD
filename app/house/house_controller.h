@@ -101,6 +101,8 @@ class HouseController : public QObject {
   // Renders elevation/axonometric/filament into an in-memory preview and a
   // temporary PNG exposed through preview_url. The save dialog only follows
   // when the user explicitly asks to save.
+  // Bounds of the displayed (Z-up) OCCT geometry: height runs along Z.
+  Q_INVOKABLE QVariantMap viewer_bounds() const;
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
   Q_INVOKABLE void clear_preview();

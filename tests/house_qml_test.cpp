@@ -98,7 +98,7 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(item("houseView"));
     // Facade geometry is Y-up; the viewer must not default to its Z-up view.
     QTRY_COMPARE(item("houseView")->property("standardView").toString(),
-                 QStringLiteral("isoy"));
+                 QStringLiteral("iso"));
     QVERIFY(item("houseWallWidth"));
     QVERIFY(item("houseApply"));
     QVERIFY(item("houseRender"));

@@ -43,6 +43,22 @@ constexpr const char* kJProfileColor = "#f4f4f4";
 constexpr const char* kDripCapColor = "#59606b";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
+// The facade layout is Y-up (X across, Y up, Z out). The OCCT viewport and
+// the rest of CAD are Z-up, so the displayed geometry is rotated:
+// (x, y, z) -> (x, -z, y): height along Z, thickness/out along Y.
+struct DisplayBox {
+  double x0 = 0;
+  double y0 = 0;
+  double z0 = 0;
+  double x1 = 0;
+  double y1 = 0;
+  double z1 = 0;
+};
+
+DisplayBox to_z_up(const sketchcad::FacadeBox& box) {
+  return {box.x0, -box.z1, box.y0, box.x1, -box.z0, box.y1};
+}
+
 QColor material_color(sketchcad::FacadeBoxKind kind) {
   switch (kind) {
     case sketchcad::FacadeBoxKind::kWall:
@@ -442,9 +458,11 @@ void HouseController::rebuild_geometry() {
     TopoDS_Compound component;
     builder.MakeCompound(component);
     for (const sketchcad::FacadeBox* box : boxes) {
+      const DisplayBox display = to_z_up(*box);
       BRepPrimAPI_MakeBox primitive(
-          gp_Pnt(box->x0, box->y0, box->z0), box->x1 - box->x0,
-          box->y1 - box->y0, box->z1 - box->z0);
+          gp_Pnt(display.x0, display.y0, display.z0),
+          display.x1 - display.x0, display.y1 - display.y0,
+          display.z1 - display.z0);
       builder.Add(component, primitive.Shape());
       has_box = true;
     }
@@ -594,6 +612,29 @@ bool HouseController::render_filament(const QString& path) {
   emit changed();
   return false;
 #endif
+}
+
+QVariantMap HouseController::viewer_bounds() const {
+  QVariantMap bounds;
+  if (layout_.boxes.empty()) return bounds;
+  double min_x = 1e300, min_y = 1e300, min_z = 1e300;
+  double max_x = -1e300, max_y = -1e300, max_z = -1e300;
+  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+    const DisplayBox display = to_z_up(box);
+    min_x = std::min(min_x, display.x0);
+    max_x = std::max(max_x, display.x1);
+    min_y = std::min(min_y, display.y0);
+    max_y = std::max(max_y, display.y1);
+    min_z = std::min(min_z, display.z0);
+    max_z = std::max(max_z, display.z1);
+  }
+  bounds.insert(QStringLiteral("min_x"), min_x);
+  bounds.insert(QStringLiteral("max_x"), max_x);
+  bounds.insert(QStringLiteral("min_y"), min_y);
+  bounds.insert(QStringLiteral("max_y"), max_y);
+  bounds.insert(QStringLiteral("min_z"), min_z);
+  bounds.insert(QStringLiteral("max_z"), max_z);
+  return bounds;
 }
 
 bool HouseController::render_preview(const QString& kind) {

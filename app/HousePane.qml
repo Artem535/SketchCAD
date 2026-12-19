@@ -571,7 +571,7 @@ Rectangle {
                 gridStep: 100
                 Component.onCompleted: {
                     house.attach_view(cad)
-                    cad.set_standard_view("isoy")
+                    cad.set_standard_view("iso")
                 }
                 Component.onDestruction: house.attach_view(null)
                 MouseArea {

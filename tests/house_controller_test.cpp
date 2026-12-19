@@ -88,6 +88,14 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.openings().size(), 0);
   }
 
+  void viewer_geometry_is_z_up() {
+    HouseController house;
+    const QVariantMap bounds = house.viewer_bounds();
+    QCOMPARE(bounds.value(QStringLiteral("min_z")).toDouble(), 0.0);
+    QCOMPARE(bounds.value(QStringLiteral("max_z")).toDouble(), 3000.0);
+    QVERIFY(bounds.value(QStringLiteral("max_y")).toDouble() > 0.0);
+  }
+
   void render_preview_shows_then_saves() {
     HouseController house;
     QTemporaryDir dir;
