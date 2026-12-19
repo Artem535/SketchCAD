@@ -200,6 +200,16 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(house.plan_slab_enabled());
     click("housePlanSlab");
     QTRY_VERIFY(!house.plan_slab_enabled());
+    QVERIFY(item("housePlanRoofHeight"));
+    QVERIFY(item("housePlanRoofOverhang"));
+    QVERIFY(item("housePlanSlabThickness"));
+    item("housePlanRoofHeight")->setProperty("text", QStringLiteral("2200"));
+    item("housePlanRoofOverhang")->setProperty("text", QStringLiteral("400"));
+    item("housePlanSlabThickness")->setProperty("text", QStringLiteral("250"));
+    click("housePlanApply");
+    QTRY_COMPARE(house.plan_roof_height(), 2200.0);
+    QTRY_COMPARE(house.plan_roof_overhang(), 400.0);
+    QTRY_COMPARE(house.plan_slab_thickness(), 250.0);
     QVERIFY(item("housePlanFacade"));
     click("housePlanFacade");
     QTRY_VERIFY(house.plan_facade_enabled());

@@ -56,6 +56,12 @@ Rectangle {
         })
     }
 
+    function applyPlanFields() {
+        house.set_plan_roof_height(numberText(housePlanRoofHeight))
+        house.set_plan_roof_overhang(numberText(housePlanRoofOverhang))
+        house.set_plan_slab_thickness(numberText(housePlanSlabThickness))
+    }
+
     function loadFields() {
         const p = house.parameters
         wallWidth.text = String(p.wall_width)
@@ -80,6 +86,9 @@ Rectangle {
         framingWidth.text = String(p.framing_width)
         houseWidth.text = String(p.house_width)
         houseDepth.text = String(p.house_depth)
+        housePlanRoofHeight.text = String(house.plan_roof_height)
+        housePlanRoofOverhang.text = String(house.plan_roof_overhang)
+        housePlanSlabThickness.text = String(house.plan_slab_thickness)
     }
 
     Component.onCompleted: loadFields()
@@ -306,6 +315,42 @@ Rectangle {
                         font.pixelSize: 12
                         Layout.leftMargin: 12
                         onToggled: house.set_plan_slab_enabled(checked)
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 6
+                        TextField {
+                            id: housePlanRoofHeight
+                            objectName: "housePlanRoofHeight"
+                            width: 74
+                            font.pixelSize: 12
+                            placeholderText: qsTr("Крыша")
+                            onAccepted: pane.applyPlanFields()
+                        }
+                        TextField {
+                            id: housePlanRoofOverhang
+                            objectName: "housePlanRoofOverhang"
+                            width: 74
+                            font.pixelSize: 12
+                            placeholderText: qsTr("Свес")
+                            onAccepted: pane.applyPlanFields()
+                        }
+                        TextField {
+                            id: housePlanSlabThickness
+                            objectName: "housePlanSlabThickness"
+                            width: 74
+                            font.pixelSize: 12
+                            placeholderText: qsTr("Плита")
+                            onAccepted: pane.applyPlanFields()
+                        }
+                        FormButton {
+                            objectName: "housePlanApply"
+                            text: qsTr("Применить")
+                            onClicked: pane.applyPlanFields()
+                        }
                     }
                     RowLayout {
                         Layout.fillWidth: true
