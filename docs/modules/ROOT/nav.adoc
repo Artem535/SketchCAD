@@ -80,6 +80,7 @@
 ** xref:house-facade.adoc[Плагин «Дом»: навесной фасад ЯФАСАД]
 ** xref:filament-render.adoc[Экспериментальный рендер Filament]
 ** xref:render-workspace.adoc[Вкладка «Рендер»]
+** xref:view-cube.adoc[Виджет камеры (ViewCube)]
 ** xref:ai-chat.adoc[Единый AI-чат]
 ** xref:part-parameters.adoc[Named parameters and formulas]
 ** xref:part-feature-parameters.adoc[Редактирование параметров операций]
