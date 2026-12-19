@@ -284,7 +284,7 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.batten_count(), 11);
     QTRY_COMPARE(house.panel_count(), 30);
     QTRY_VERIFY(item("houseSummary")->property("text").toString().contains("11"));
-    QTRY_VERIFY(qAbs(house.step() - 395.5) < 1e-9);
+    QTRY_VERIFY(qAbs(house.step() - 396.0) < 1e-9);
 
     // Invalid input shows the error but keeps the last valid model.
     width->setProperty("text", QStringLiteral("0"));

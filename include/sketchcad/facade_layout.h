@@ -55,6 +55,10 @@ struct FacadeParams {
   // Vertical battens (obreshetka).
   double batten_width = 45;
   double batten_depth = 45;
+  // Metal NFS G-profile may be 40x40/40x60; wooden battens need at least 45.
+  // Standard layout calls keep the wooden default; HouseController selects
+  // the NFS default explicitly.
+  bool metal_profile = false;
   double max_batten_step = 400;
   double bottom_gap = 30;
   double vent_gap = 50;

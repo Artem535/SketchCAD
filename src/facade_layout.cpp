@@ -78,8 +78,10 @@ FacadeLayout layout_facade(const FacadeParams& params) {
       !positive_finite(params.wall_height) ||
       !positive_finite(params.wall_thickness))
     layout.error = "wall_invalid";
-  else if (!positive_finite(params.batten_width) || params.batten_width < 45 ||
-           !positive_finite(params.batten_depth) || params.batten_depth < 45)
+  else if (!positive_finite(params.batten_width) ||
+           params.batten_width < (params.metal_profile ? 40.0 : 45.0) ||
+           !positive_finite(params.batten_depth) ||
+           params.batten_depth < (params.metal_profile ? 40.0 : 45.0))
     layout.error = "batten_too_small";
   else if (!positive_finite(params.max_batten_step) ||
            params.max_batten_step > 400)

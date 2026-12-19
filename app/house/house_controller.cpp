@@ -477,6 +477,9 @@ struct HouseController::Impl {
 
 HouseController::HouseController(QObject* parent)
     : QObject(parent), impl_(std::make_unique<Impl>()) {
+  params_.metal_profile = true;
+  params_.batten_width = 40.0;
+  params_.batten_depth = 40.0;
   layout_ = sketchcad::layout_facade(params_);
   if (!layout_.error.empty()) {
     error_ = QString::fromStdString(layout_.error);
@@ -1709,6 +1712,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
   }
   ai_error_.clear();
   sketchcad::FacadeParams next = parsed.params;
+  next.metal_profile = batten_type_ == QStringLiteral("nfs");
 
   const bool house_requested = parsed.house_depth != 0.0 ||
                                parsed.floor_count != 0 ||
@@ -2065,10 +2069,24 @@ bool HouseController::set_batten_type(const QString& type) {
   if (type != QStringLiteral("nfs") && type != QStringLiteral("wood"))
     return false;
   if (batten_type_ == type) return true;
+  const QString old_type = batten_type_;
+  const sketchcad::FacadeParams old_params = params_;
   batten_type_ = type;
-  rebuild_geometry();
-  publish(false);
-  emit changed();
+  params_.metal_profile = type == QStringLiteral("nfs");
+  if (type == QStringLiteral("nfs")) {
+    params_.batten_width = 40.0;
+    params_.batten_depth = 40.0;
+  } else {
+    params_.batten_width = 45.0;
+    params_.batten_depth = 45.0;
+  }
+  const bool ok = apply_state(params_, shape_, house_width_, house_depth_,
+                              house_openings_, active_wall_);
+  if (!ok) {
+    batten_type_ = old_type;
+    params_ = old_params;
+    return false;
+  }
   return true;
 }
 

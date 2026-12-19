@@ -310,9 +310,25 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.framing_count(), 0);
     QCOMPARE(house.panel_count(), 40);
     QCOMPARE(house.row_count(), 10);
-    QVERIFY(qAbs(house.step() - 397.0) < 1e-9);
+    QVERIFY(qAbs(house.step() - 397.3333333333333) < 1e-9);
     QVERIFY(house.geometry_ready());
     QCOMPARE(house.component_count(), 7);
+  }
+
+  void nfs_profile_defaults_to_40_and_wood_to_45() {
+    HouseController house;
+    QCOMPARE(house.parameters().value(QStringLiteral("batten_width")).toDouble(),
+             40.0);
+    QCOMPARE(house.parameters().value(QStringLiteral("batten_depth")).toDouble(),
+             40.0);
+    QVERIFY(house.set_batten_type(QStringLiteral("wood")));
+    QCOMPARE(house.parameters().value(QStringLiteral("batten_width")).toDouble(),
+             45.0);
+    QCOMPARE(house.parameters().value(QStringLiteral("batten_depth")).toDouble(),
+             45.0);
+    QVERIFY(house.set_batten_type(QStringLiteral("nfs")));
+    QCOMPARE(house.parameters().value(QStringLiteral("batten_width")).toDouble(),
+             40.0);
   }
 
   void invalid_parameter_keeps_last_valid_model() {
@@ -320,7 +336,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.set_parameter(QStringLiteral("wall_width"), 4000));
     QCOMPARE(house.batten_count(), 11);
     QCOMPARE(house.panel_count(), 30);
-    QVERIFY(qAbs(house.step() - 395.5) < 1e-9);
+    QVERIFY(qAbs(house.step() - 396.0) < 1e-9);
     const int components = house.component_count();
     QVERIFY(house.geometry_ready());
 
@@ -648,7 +664,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.panel_count(), 200);
     QCOMPARE(house.framing_count(), 0);
     QCOMPARE(house.row_count(), 10);
-    QVERIFY(qAbs(house.step() - 397.75) < 1e-9);
+    QVERIFY(qAbs(house.step() - 398.0) < 1e-9);
     QVERIFY(house.geometry_ready());
     QCOMPARE(house.active_wall(), 0);
     QCOMPARE(house.active_wall_name(), QStringLiteral("Передняя"));

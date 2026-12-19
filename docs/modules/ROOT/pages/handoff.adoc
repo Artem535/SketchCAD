@@ -55,6 +55,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   теперь показывает крышу, плиту и окно: `build/house-concept-openings.png`.
   Полный CTest — 773/773 (`build/house-concept-openings-full-ctest.log`),
   Filament house 3/3 (`build/house-concept-openings-filament-tests.log`).
+* Седьмой срез: НФС-профиль. `FacadeParams.metal_profile` разрешает минимум
+  40×40 вместо 45×45; `HouseController` по умолчанию ставит НФС 40×40,
+  переключение на дерево — 45×45, обратно — 40×40 (пользовательские размеры
+  сбрасываются на типовые). 40×60 задаётся глубиной 60. Проверки:
+  `nfs_profile_defaults_to_40_and_wood_to_45`, шаги обновлены
+  (`397,33` для 6000×3000); полный CTest — 776/776
+  (`build/nfs-profile-full-ctest.log`), Filament house 3/3
+  (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
+  крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
 * Шестой срез: ИИ может строить план из отрезков. У элемента `floors`
   необязательный `walls` (`{x0,y0,x1,y1}`); наружные стены должны быть
   непрерывным прямоугольным контуром, перегородки и дверные разрывы
