@@ -1,0 +1,48 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "sketchcad/sketch.h"
+
+namespace sketchcad {
+
+// One storey of a house. The floor plan is an ordinary Sketch edited with the
+// Sketch workspace tools (house-plan.adoc). Elevation, height and wall
+// thickness are millimetres in the house coordinate system.
+struct HouseLevel {
+  std::string name;
+  double elevation = 0.0;
+  double height = 3000.0;
+  double wall_thickness = 200.0;
+  Sketch plan;
+};
+
+// A straight wall derived from one non-construction line of a floor plan.
+// start/end are the wall axis in plan coordinates; base_z/top_z are absolute
+// house elevations.
+struct PlanWall {
+  Position start{0, 0};
+  Position end{0, 0};
+  double thickness = 0.0;
+  double base_z = 0.0;
+  double top_z = 0.0;
+};
+
+struct HouseWalls {
+  std::vector<PlanWall> walls;
+  std::string error;
+
+  bool ok() const { return error.empty(); }
+};
+
+// Converts one floor plan to walls. Every non-construction line is one wall
+// axis; construction geometry is ignored. Other non-construction curve
+// entities are rejected instead of being silently dropped.
+HouseWalls build_level_walls(const HouseLevel& level);
+
+// Converts all storeys to walls on their own elevations. Stops and returns the
+// first level error (prefixed with its index) without a partial result.
+HouseWalls build_house_walls(const std::vector<HouseLevel>& levels);
+
+}  // namespace sketchcad
