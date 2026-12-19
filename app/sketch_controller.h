@@ -299,6 +299,9 @@ class SketchController : public QObject {
   void clear_support_reference();
   Q_INVOKABLE QPointF world_of(double x, double y) const;
   Q_INVOKABLE void prepare_file_operation();
+  // Replaces the active sketch with a stored house floor plan, resetting the
+  // sketch tool and undo history. Rejected while a part document is active.
+  bool load_plan_sketch(const sketchcad::Sketch& plan);
 
  signals:
   void changed();

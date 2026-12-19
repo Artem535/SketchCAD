@@ -1511,6 +1511,13 @@ void SketchController::prepare_file_operation() {
   emit changed();
   emit file_operation_prepared();
 }
+bool SketchController::load_plan_sketch(const Sketch& plan) {
+  if (document_.part_definition()) return false;
+  if (!document_.replace(plan, 0, false)) return false;
+  reset_after_open();
+  return true;
+}
+
 void SketchController::reset_after_open() {
   prepare_file_operation();
   fit();

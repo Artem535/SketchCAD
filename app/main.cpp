@@ -78,6 +78,9 @@ int main(int argc, char** argv) {
   HouseController house;
   house.set_ai_settings(&ai_settings);
   house.set_plan_provider([&controller] { return controller.document().sketch(); });
+  house.set_plan_loader([&controller](const sketchcad::Sketch& plan) {
+    return controller.load_plan_sketch(plan);
+  });
   QObject::connect(&controller, &SketchController::changed, &house,
                    [&house] { house.refresh_plan(); });
   register_house_plugin(*PluginRegistry::instance());

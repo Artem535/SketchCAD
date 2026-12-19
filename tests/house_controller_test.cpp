@@ -13,6 +13,39 @@
 class HouseControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void plan_levels_add_and_switch() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 3000, 0);
+    add_line(3000, 0, 3000, 2000);
+
+    HouseController house;
+    sketchcad::Sketch active = plan;
+    house.set_plan_provider([&active] { return active; });
+    house.set_plan_loader([&](const sketchcad::Sketch& next) {
+      active = next;
+      house.refresh_plan();
+      return true;
+    });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QCOMPARE(house.plan_level_count(), 1);
+    QCOMPARE(house.active_plan_level(), 0);
+    const int walls = house.plan_wall_count();
+
+    QVERIFY(house.add_plan_level());
+    QCOMPARE(house.plan_level_count(), 2);
+    QCOMPARE(house.active_plan_level(), 1);
+    QCOMPARE(house.plan_wall_count(), walls);
+    QVERIFY(house.set_active_plan_level(0));
+    QCOMPARE(house.active_plan_level(), 0);
+    QVERIFY(!house.set_active_plan_level(9));
+  }
+
   void plan_from_current_sketch_builds_walls() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {

@@ -57,6 +57,8 @@ class HouseController : public QObject {
   Q_PROPERTY(bool plan_mode READ plan_mode NOTIFY changed)
   Q_PROPERTY(int plan_wall_count READ plan_wall_count NOTIFY changed)
   Q_PROPERTY(bool plan_source_available READ plan_source_available NOTIFY changed)
+  Q_PROPERTY(int plan_level_count READ plan_level_count NOTIFY changed)
+  Q_PROPERTY(int active_plan_level READ active_plan_level NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -99,13 +101,19 @@ class HouseController : public QObject {
   // The app shell supplies the active Sketch document. The facade/sketch
   // bridge is optional so standalone HouseController tests still work.
   using PlanProvider = std::function<sketchcad::Sketch()>;
+  using PlanLoader = std::function<bool(const sketchcad::Sketch&)>;
   void set_plan_provider(PlanProvider provider);
+  void set_plan_loader(PlanLoader loader);
   bool plan_mode() const;
   int plan_wall_count() const;
+  int plan_level_count() const;
+  int active_plan_level() const;
   bool plan_source_available() const;
   // Uses the current Sketch as the single plan and shows its walls in the
   // Z-up view. Floors, facade attachment and persistence come later.
   Q_INVOKABLE bool use_current_sketch_as_plan();
+  Q_INVOKABLE bool add_plan_level();
+  Q_INVOKABLE bool set_active_plan_level(int index);
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
 
@@ -203,6 +211,7 @@ class HouseController : public QObject {
                                             true, true, true};
   QString batten_type_ = QStringLiteral("nfs");
   PlanProvider plan_provider_;
+  PlanLoader plan_loader_;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

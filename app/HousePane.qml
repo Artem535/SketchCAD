@@ -250,7 +250,8 @@ Rectangle {
                         FormButton {
                             objectName: "houseUseSketchPlan"
                             visible: house.plan_source_available
-                            text: qsTr("План из эскиза")
+                            text: house.plan_mode ? qsTr("Обновить план")
+                                                  : qsTr("План из эскиза")
                             Layout.fillWidth: true
                             onClicked: house.use_current_sketch_as_plan()
                         }
@@ -262,13 +263,43 @@ Rectangle {
                             onClicked: house.clear_plan()
                         }
                     }
+                    Flow {
+                        objectName: "housePlanLevels"
+                        visible: house.plan_mode
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 4
+                        Repeater {
+                            model: house.plan_level_count
+                            delegate: FormButton {
+                                objectName: "housePlanLevel_" + index
+                                text: qsTr("Этаж %1").arg(index + 1)
+                                highlighted: house.active_plan_level === index
+                                onClicked: house.set_active_plan_level(index)
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        FormButton {
+                            objectName: "houseAddPlanLevel"
+                            text: qsTr("Добавить этаж")
+                            Layout.fillWidth: true
+                            onClicked: house.add_plan_level()
+                        }
+                    }
                     Label {
                         objectName: "housePlanStatus"
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
                         visible: house.plan_mode
-                        text: qsTr("План этажа из текущего эскиза · стен: %1")
+                        text: qsTr("План: этажей %1 · стен %2")
+                              .arg(house.plan_level_count)
                               .arg(house.plan_wall_count)
                         wrapMode: Text.WordWrap
                         font.pixelSize: 12

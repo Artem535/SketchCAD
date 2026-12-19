@@ -51,9 +51,19 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   `house_qml_test` — кнопки/переключение/disabled render. Полный CTest —
   770/770 (`build/house-plan-mode-full-ctest.log`);
   Filament house-тесты — 3/3 (`build/house-plan-mode-filament-tests.log`).
-* Пока НЕ сделано: этажи и переключение уровней, сохранение планов в
-  проекте, признак плана в «Эскизе», 3D-стены в Filament/растре. Следующий
-  шаг — этажи + проект; фасадный конфигуратор не ломаем.
+* Этажи (в памяти сессии): `add_plan_level` (пустой этаж на отметке верха
+  предыдущего), `set_active_plan_level`, `plan_level_count`/`active_plan_level`;
+  активный план загружается в «Эскиз» через
+  `SketchController::load_plan_sketch`; 3D показывает все этажи. В «Доме» —
+  кнопки этажей и «Добавить этаж». Проверки: `house_controller_test` —
+  `plan_levels_add_and_switch` (сценарий с loader/refresh), `house_qml_test` —
+  добавление/переключение этажа. Полный CTest — 770/770
+  (`build/house-floors-full-ctest.log`), Filament house — 3/3
+  (`build/house-floors-filament-tests.log`), plan smoke —
+  `build/house-floors-plan-smoke.log`. Пока НЕ сделано: удаление/переименование
+  этажей, сохранение планов в проекте, признак плана в «Эскизе», 3D-стены в
+  Filament/растре. Следующий шаг — проект/этажи; фасадный конфигуратор не
+  ломаем.
 * Фасадный POC остаётся как есть; инженерная точность НФС (профили
   40×40/40×60, крепёж/болты/отверстия) — отдельная задача этапа 2/сверки.
 

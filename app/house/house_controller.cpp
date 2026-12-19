@@ -237,7 +237,8 @@ struct HouseController::Impl {
   bool geometry_ready = false;
   CadCameraState last_camera_state;
   bool plan_mode = false;
-  sketchcad::HouseLevel plan_level;
+  std::vector<sketchcad::HouseLevel> plan_levels;
+  int active_plan_level = 0;
   std::vector<sketchcad::PlanWall> plan_walls;
 };
 
@@ -344,8 +345,21 @@ bool HouseController::plan_source_available() const {
   return plan_provider_ != nullptr;
 }
 
+int HouseController::plan_level_count() const {
+  return impl_ ? static_cast<int>(impl_->plan_levels.size()) : 0;
+}
+
+int HouseController::active_plan_level() const {
+  return impl_ ? impl_->active_plan_level : 0;
+}
+
 void HouseController::set_plan_provider(PlanProvider provider) {
   plan_provider_ = std::move(provider);
+  emit changed();
+}
+
+void HouseController::set_plan_loader(PlanLoader loader) {
+  plan_loader_ = std::move(loader);
   emit changed();
 }
 
@@ -366,7 +380,13 @@ bool HouseController::use_current_sketch_as_plan() {
     emit changed();
     return false;
   }
-  impl_->plan_level = std::move(level);
+  if (impl_->plan_levels.empty()) {
+    impl_->plan_levels.push_back(std::move(level));
+    impl_->active_plan_level = 0;
+  } else {
+    if (impl_->plan_levels.size() == 1) level.name = "Этаж 1";
+    impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)] = std::move(level);
+  }
   impl_->plan_walls = walls.walls;
   impl_->plan_mode = true;
   error_.clear();
@@ -377,10 +397,91 @@ bool HouseController::use_current_sketch_as_plan() {
   return true;
 }
 
+bool HouseController::add_plan_level() {
+  if (!impl_->plan_mode && !use_current_sketch_as_plan()) return false;
+  if (!plan_provider_) {
+    error_ = QStringLiteral("plan_source_unavailable");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseLevel current = impl_->plan_levels[static_cast<std::size_t>(
+      impl_->active_plan_level)];
+  current.plan = plan_provider_();
+  const sketchcad::HouseWalls current_walls = sketchcad::build_level_walls(current);
+  if (!current_walls.ok()) {
+    error_ = QString::fromStdString(current_walls.error);
+    emit changed();
+    return false;
+  }
+  impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)] = current;
+
+  double next_elevation = 0.0;
+  for (const sketchcad::HouseLevel& level : impl_->plan_levels)
+    next_elevation = std::max(next_elevation, level.elevation + level.height);
+  sketchcad::HouseLevel next;
+  next.name = "Этаж " + std::to_string(impl_->plan_levels.size() + 1);
+  next.elevation = next_elevation;
+  next.height = params_.wall_height;
+  next.wall_thickness = params_.wall_thickness;
+  const int previous = impl_->active_plan_level;
+  impl_->plan_levels.push_back(std::move(next));
+  impl_->active_plan_level = static_cast<int>(impl_->plan_levels.size()) - 1;
+  if (plan_loader_ && !plan_loader_(sketchcad::Sketch{})) {
+    impl_->plan_levels.pop_back();
+    impl_->active_plan_level = previous;
+    error_ = QStringLiteral("plan_load_failed");
+    emit changed();
+    return false;
+  }
+  error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_active_plan_level(int index) {
+  if (!impl_->plan_mode || index < 0 ||
+      index >= static_cast<int>(impl_->plan_levels.size()))
+    return false;
+  if (index == impl_->active_plan_level) return true;
+  if (!plan_provider_) {
+    error_ = QStringLiteral("plan_source_unavailable");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseLevel current = impl_->plan_levels[static_cast<std::size_t>(
+      impl_->active_plan_level)];
+  current.plan = plan_provider_();
+  const sketchcad::HouseWalls current_walls = sketchcad::build_level_walls(current);
+  if (!current_walls.ok()) {
+    error_ = QString::fromStdString(current_walls.error);
+    emit changed();
+    return false;
+  }
+  impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)] = current;
+  const int previous = impl_->active_plan_level;
+  impl_->active_plan_level = index;
+  const sketchcad::Sketch& target =
+      impl_->plan_levels[static_cast<std::size_t>(index)].plan;
+  if (plan_loader_ && !plan_loader_(target)) {
+    impl_->active_plan_level = previous;
+    error_ = QStringLiteral("plan_load_failed");
+    emit changed();
+    return false;
+  }
+  error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
 bool HouseController::clear_plan() {
   if (!impl_->plan_mode) return true;
   impl_->plan_mode = false;
-  impl_->plan_level = sketchcad::HouseLevel{};
+  impl_->plan_levels.clear();
+  impl_->active_plan_level = 0;
   impl_->plan_walls.clear();
   error_.clear();
   preview_error_.clear();
@@ -392,17 +493,18 @@ bool HouseController::clear_plan() {
 
 void HouseController::refresh_plan() {
   if (!impl_->plan_mode || !plan_provider_) return;
-  sketchcad::HouseLevel candidate = impl_->plan_level;
+  if (impl_->plan_levels.empty()) return;
+  sketchcad::HouseLevel& candidate =
+      impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)];
   candidate.plan = plan_provider_();
   candidate.height = params_.wall_height;
   candidate.wall_thickness = params_.wall_thickness;
-  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(candidate);
+  const sketchcad::HouseWalls walls = sketchcad::build_house_walls(impl_->plan_levels);
   if (!walls.ok()) {
     error_ = QString::fromStdString(walls.error);
     emit changed();
     return;
   }
-  impl_->plan_level = std::move(candidate);
   impl_->plan_walls = walls.walls;
   error_.clear();
   rebuild_geometry();
@@ -577,8 +679,10 @@ bool HouseController::apply_state(
   layout_ = std::move(layout);
   error_.clear();
   if (impl_->plan_mode) {
-    impl_->plan_level.height = params_.wall_height;
-    impl_->plan_level.wall_thickness = params_.wall_thickness;
+    for (sketchcad::HouseLevel& level : impl_->plan_levels) {
+      level.height = params_.wall_height;
+      level.wall_thickness = params_.wall_thickness;
+    }
     rebuild_geometry();
     publish();
     emit changed();
@@ -648,7 +752,8 @@ void HouseController::build_plan_geometry() {
   impl_->geometry_ready = false;
   impl_->plan_walls.clear();
 
-  const sketchcad::HouseWalls plan = sketchcad::build_level_walls(impl_->plan_level);
+  const sketchcad::HouseWalls plan =
+      sketchcad::build_house_walls(impl_->plan_levels);
   if (!plan.ok()) {
     error_ = QString::fromStdString(plan.error);
     return;

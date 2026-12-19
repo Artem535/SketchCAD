@@ -29,6 +29,9 @@ class HouseQmlTest : public QObject {
     AiController ai(part);
     HouseController house;
     house.set_plan_provider([&sketch] { return sketch.document().sketch(); });
+    house.set_plan_loader([&sketch](const sketchcad::Sketch& plan) {
+      return sketch.load_plan_sketch(plan);
+    });
     ProjectSession project(sketch);
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -178,8 +181,14 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseUseSketchPlan"));
     click("houseUseSketchPlan");
     QTRY_VERIFY(house.plan_mode());
+    QTRY_COMPARE(house.plan_level_count(), 1);
     QVERIFY(item("housePlanStatus"));
     QVERIFY(!item("houseRender")->isEnabled());
+    click("houseAddPlanLevel");
+    QTRY_COMPARE(house.plan_level_count(), 2);
+    QTRY_COMPARE(house.active_plan_level(), 1);
+    click("housePlanLevel_0");
+    QTRY_COMPARE(house.active_plan_level(), 0);
     click("houseClearPlan");
     QTRY_VERIFY(!house.plan_mode());
     QVERIFY(item("houseRender")->isEnabled());
