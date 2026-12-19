@@ -246,6 +246,27 @@ class HouseQmlTest : public QObject {
     QTest::qWait(300);
 
     QVERIFY(window->property("houseMode").toBool());
+    if (house.filament_available()) {
+      QVERIFY(item("mode_render"));
+      click("mode_render");
+      QTRY_VERIFY(item("renderPane"));
+      QVERIFY(item("renderCad"));
+      QVERIFY(item("renderImage"));
+      window->setWidth(720);
+      window->setHeight(480);
+      QTest::qWait(250);
+      for (const char* name : {"renderSave", "renderRefresh", "renderLayers",
+                               "renderTitle"}) {
+        auto* target = item(name);
+        QVERIFY2(target, name);
+        const QPointF right =
+            target->mapToScene(QPointF(target->width(), 0));
+        QVERIFY2(right.x() <= window->width() + 1, name);
+      }
+      window->setWidth(1280);
+      window->setHeight(800);
+      QTest::qWait(250);
+    }
     click("mode_part");
     QTRY_VERIFY(window->property("partMode").toBool());
     QVERIFY(!window->property("houseMode").toBool());

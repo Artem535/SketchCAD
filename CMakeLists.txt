@@ -109,7 +109,7 @@ if(SKETCHCAD_BUILD_APP)
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
    app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml
-  app/SettingsDialog.qml app/HousePane.qml)
+  app/SettingsDialog.qml app/HousePane.qml app/RenderPane.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
   app/sketch_controller.h app/plugins/plugin_registry.cpp app/plugins/plugin_registry.h)
@@ -269,6 +269,7 @@ if(SKETCHCAD_BUILD_APP)
     sketchcad_house_filament sketchcad_core Qt6::Gui)
    target_link_libraries(sketchcad_house PUBLIC sketchcad_house_filament_image)
    target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_WITH_FILAMENT)
+   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_FILAMENT)
 
    add_executable(house_filament_test tests/house_filament_test.cpp)
    target_link_libraries(house_filament_test PRIVATE

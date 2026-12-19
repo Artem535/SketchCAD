@@ -46,6 +46,7 @@ ApplicationWindow {
         return ""
     }
     function enterHouseMode() { window.activateWorkspace("house") }
+    function enterRenderMode() { window.activateWorkspace("render") }
     function leavePluginWorkspace() {
         if (window.genericWorkspaceMode)
             PluginRegistry.active_workspace = "sketch"

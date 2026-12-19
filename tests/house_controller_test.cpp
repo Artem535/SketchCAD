@@ -298,6 +298,15 @@ class HouseControllerTest : public QObject {
     QCOMPARE(registry.tools(QStringLiteral("house")).at(0).toMap()
                  .value("id").toString(),
              QStringLiteral("facade"));
+    if (HouseController{}.filament_available()) {
+      const QVariantMap render = registry.workspace(QStringLiteral("render"));
+      QCOMPARE(render.value(QStringLiteral("title")).toString(),
+               QStringLiteral("Рендер"));
+      QCOMPARE(render.value(QStringLiteral("page")).toString(),
+               QStringLiteral("qrc:/RenderPane.qml"));
+      QCOMPARE(render.value(QStringLiteral("requires")).toString(),
+               QStringLiteral("modeling"));
+    }
   }
 };
 

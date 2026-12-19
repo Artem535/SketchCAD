@@ -31,7 +31,19 @@ void register_house_plugin(PluginRegistry& registry) {
                   QStringLiteral("Дом и навесной фасад ЯФАСАД"));
   manifest.insert(QStringLiteral("runtime"), QStringLiteral("builtin"));
   manifest.insert(QStringLiteral("order"), 40);
-  manifest.insert(QStringLiteral("workspaces"), QJsonArray{workspace});
+  QJsonArray workspaces{workspace};
+#ifdef SKETCHCAD_WITH_FILAMENT
+  QJsonObject render;
+  render.insert(QStringLiteral("id"), QStringLiteral("render"));
+  render.insert(QStringLiteral("title"), QStringLiteral("Рендер"));
+  render.insert(QStringLiteral("description"),
+                QStringLiteral("Filament-рендер фасада и дома"));
+  render.insert(QStringLiteral("requires"), QStringLiteral("modeling"));
+  render.insert(QStringLiteral("page"), QStringLiteral("qrc:/RenderPane.qml"));
+  render.insert(QStringLiteral("order"), 41);
+  workspaces.append(render);
+#endif
+  manifest.insert(QStringLiteral("workspaces"), workspaces);
   manifest.insert(QStringLiteral("tools"), QJsonArray{tool});
   registry.register_manifest(manifest);
 }
