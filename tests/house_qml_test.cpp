@@ -112,6 +112,30 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(!item("houseView")->property("perspective").toBool());
     click("houseProjection");
     QTRY_VERIFY(item("houseView")->property("perspective").toBool());
+    auto cubeSignature = [&]() {
+      QString signature;
+      for (const QVariant& face : item("houseViewCube")->property("faces").toList()) {
+        const QVariantMap map = face.toMap();
+        if (map.value("visible").toBool())
+          signature += map.value("view").toString() + ":" +
+                       map.value("path").toString() + ";";
+      }
+      return signature;
+    };
+    const QString beforeCamera = cubeSignature();
+    auto* houseView = qobject_cast<CadView*>(item("houseView"));
+    QVERIFY(houseView);
+    CadCameraState moved;
+    moved.valid = true;
+    moved.eye = {4200.0, -3000.0, 2600.0};
+    moved.center = {3000.0, 0.0, 1500.0};
+    moved.up = {0.0, 0.0, 1.0};
+    moved.orthographic = false;
+    // The offscreen Qt Quick tests do not render the FBO, so feed the same
+    // camera report the renderer sends after a real orbit. The X11 smoke
+    // covers the real gesture path.
+    houseView->report_camera_state(moved);
+    QTRY_VERIFY(cubeSignature() != beforeCamera);
     const QVariantList faces = item("houseViewCube")->property("faces").toList();
     QVERIFY(!faces.isEmpty());
     QVariantMap topFace;
@@ -224,6 +248,8 @@ class HouseQmlTest : public QObject {
     // One app-level chat: in House it routes to the house backend. Without
     // AI settings the send reports the missing key and keeps the facade.
     QVERIFY(item("openAi"));
+    QCOMPARE(item("openAi")->property("iconName").toString(),
+             QStringLiteral("chat"));
     click("openAi");
     QTRY_VERIFY(item("aiPanel") && item("aiPanel")->isVisible());
     QVERIFY(item("aiContext"));

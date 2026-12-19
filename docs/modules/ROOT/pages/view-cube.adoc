@@ -32,8 +32,10 @@
   true; существующие виды не ломаются.
 * `house_qml_test`: видны `houseViewCube`, `houseProjection`, `houseFitView`,
   `houseIsoView`; чекбокс переключает `houseView.perspective` (true→false→true);
-  куб использует реальный `cameraState` и содержит 6 граней; нажатие видимой
-  грани «Сверху» даёт `standardView == "top"`, кнопка «Изо» возвращает `iso`.
+  куб использует реальный `cameraState` и содержит 6 граней; при новом
+  `report_camera_state` подписи/пути видимых граней меняются (куб
+  динамический; X11 smoke проверяет реальную орбиту); нажатие видимой грани
+  «Сверху» даёт `standardView == "top"`, кнопка «Изо» возвращает `iso`.
 * X11-smoke/скриншот «Дома» содержит куб с гранями и переключатель.
 * Evidence — в issue.
 

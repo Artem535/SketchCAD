@@ -1049,8 +1049,9 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             IconButton {
                 objectName: "openAi"
-                iconName: "help"
+                iconName: "chat"
                 visible: typeof ai !== "undefined"
+                Accessible.name: qsTr("AI-чат")
                 onClicked: window.aiChatOpen = !window.aiChatOpen
                 ToolTip.visible: hovered
                 ToolTip.delay: 600
