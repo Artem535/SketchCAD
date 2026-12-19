@@ -77,9 +77,10 @@ std::string house_plan_system_prompt() {
          "expansion gaps 6-10 mm, framing battens 100-150 mm around openings. "
          "A 6000 x 3000 mm wall is the default when the photo gives no reliable "
          "scale. Read windows and doors from the photo as openings; if there "
-         "are none, pass an empty openings array. House openings are ignored in "
-         "the first house slice. Do not call any other tool and do not write "
-         "code. After the tool call, answer with one short sentence describing "
+         "are none, pass an empty openings array. For a single-storey house "
+         "openings describe the front wall; for a multi-storey house omit "
+         "openings. Do not call any other tool and do not write code. After the "
+         "tool call, answer with one short sentence describing "
          "the assumptions made from the photo.";
 }
 
