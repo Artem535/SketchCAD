@@ -55,6 +55,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   теперь показывает крышу, плиту и окно: `build/house-concept-openings.png`.
   Полный CTest — 773/773 (`build/house-concept-openings-full-ctest.log`),
   Filament house 3/3 (`build/house-concept-openings-filament-tests.log`).
+* Пятый срез: ИИ-дом интегрирован с концептом. Для одноэтажного ИИ-дома
+  `openings` становятся проёмами передней стены, автоматически включаются
+  крыша и плита; для многоэтажного ИИ-дома проёмы игнорируются, крыша/плита
+  выключены. Тест `house_controller_test::ai_single_storey_house_gets_roof_slab_and_front_openings`;
+  полный CTest — 775/775 (`build/house-ai-concept-full-ctest.log`),
+  Filament house 3/3 (`build/house-ai-concept-filament-tests.log`).
 * Четвёртый срез: сохранение концепта. `HouseProject` получил
   `settings` (крыша/плита/фасад/четыре набора проёмов); формат дома — v39,
   v38 без `settings` читается со значениями по умолчанию. `house_project`/

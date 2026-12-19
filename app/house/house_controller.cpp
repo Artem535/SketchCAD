@@ -1705,6 +1705,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       return false;
     }
     const double thickness = next.wall_thickness;
+    const bool single_floor = parsed.floors.size() == 1;
+    std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings;
+    if (single_floor) ai_openings[0] = next.openings;
     std::vector<sketchcad::HouseLevel> levels;
     levels.reserve(parsed.floors.size());
     double elevation = 0.0;
@@ -1730,6 +1733,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       house.wall_thickness = thickness;
       house.facade = next;
       house.facade.openings.clear();
+      house.openings = ai_openings;
       const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);
       if (!layout.error.empty()) {
         ai_error_ = QString::fromStdString(layout.error);
@@ -1781,10 +1785,12 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     shape_ = QStringLiteral("house");
     house_width_ = first_width;
     house_depth_ = first_depth;
-    house_openings_ = {};
+    house_openings_ = ai_openings;
     active_wall_ = 0;
     layout_ = first_layout;
     const int floors = static_cast<int>(levels.size());
+    plan_roof_enabled_ = single_floor;
+    plan_slab_enabled_ = single_floor;
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -1809,6 +1815,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       return false;
     }
     const int floors = parsed.floor_count > 0 ? parsed.floor_count : 1;
+    const bool single_floor = floors == 1;
+    std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings;
+    if (single_floor) ai_openings[0] = next.openings;
     const double width = next.wall_width;
     const double depth = parsed.house_depth;
     const double height = next.wall_height;
@@ -1829,6 +1838,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     house.wall_thickness = thickness;
     house.facade = next;
     house.facade.openings.clear();
+    house.openings = ai_openings;
     const sketchcad::FacadeLayout layout = sketchcad::layout_house(house);
     if (!layout.error.empty()) {
       ai_error_ = QString::fromStdString(layout.error);
@@ -1876,9 +1886,11 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     shape_ = QStringLiteral("house");
     house_width_ = width;
     house_depth_ = depth;
-    house_openings_ = {};
+    house_openings_ = ai_openings;
     active_wall_ = 0;
     layout_ = layout;
+    plan_roof_enabled_ = single_floor;
+    plan_slab_enabled_ = single_floor;
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;

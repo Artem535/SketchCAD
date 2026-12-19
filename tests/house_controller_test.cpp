@@ -520,6 +520,32 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.ai_error().isEmpty());
   }
 
+  void ai_single_storey_house_gets_roof_slab_and_front_openings() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"openings":[)"
+        R"({"x":1000,"y":900,"width":1200,"height":1200}]})",
+        QStringLiteral("single storey from the photo")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_facade_enabled());
+    QVERIFY(house.plan_roof_enabled());
+    QVERIFY(house.plan_slab_enabled());
+    QCOMPARE(house.plan_level_count(), 1);
+    QCOMPARE(house.openings().size(), 1);
+    QVERIFY(house.error().isEmpty());
+
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":2,"openings":[)"
+        R"({"x":1000,"y":900,"width":1200,"height":1200}]})",
+        QStringLiteral("two storeys from the photo")));
+    QCOMPARE(house.plan_level_count(), 2);
+    QVERIFY(!house.plan_roof_enabled());
+    QVERIFY(!house.plan_slab_enabled());
+    QCOMPARE(house.openings().size(), 0);
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(
