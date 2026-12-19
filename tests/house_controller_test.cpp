@@ -238,6 +238,37 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.geometry_ready());
   }
 
+  void facade_settings_survive_house_project_roundtrip() {
+    sketchcad::Sketch rectangle;
+    const auto add_line = [&rectangle](double x0, double y0, double x1,
+                                       double y1) {
+      const auto a = rectangle.create_point(sketchcad::Position{x0, y0});
+      const auto b = rectangle.create_point(sketchcad::Position{x1, y1});
+      if (!a || !b) return false;
+      return rectangle.create_line(*a, *b).has_value();
+    };
+    QVERIFY(add_line(0, 0, 8000, 0));
+    QVERIFY(add_line(8000, 0, 8000, 6000));
+    QVERIFY(add_line(8000, 6000, 0, 6000));
+    QVERIFY(add_line(0, 6000, 0, 0));
+    HouseController house;
+    house.set_plan_provider([&rectangle] { return rectangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_batten_type(QStringLiteral("wood")));
+    QVERIFY(house.set_parameter(QStringLiteral("panel_length"), 1200.0));
+    const auto saved = house.house_project();
+    QVERIFY(saved.has_value());
+    QCOMPARE(saved->facade.batten_type, std::string("wood"));
+    QCOMPARE(saved->facade.params.metal_profile, false);
+    house.clear_plan();
+    house.set_house_project(saved);
+    QCOMPARE(house.batten_type(), QStringLiteral("wood"));
+    QCOMPARE(house.parameters().value(QStringLiteral("batten_width")).toDouble(),
+             45.0);
+    QCOMPARE(house.parameters().value(QStringLiteral("panel_length")).toDouble(),
+             1200.0);
+  }
+
   void concept_settings_survive_house_project_roundtrip() {
     sketchcad::Sketch rectangle;
     const auto add_line = [&rectangle](double x0, double y0, double x1,

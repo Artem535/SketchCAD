@@ -930,6 +930,8 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.slab_thickness = plan_slab_thickness_;
   project.settings.facade_enabled = plan_facade_enabled_;
   project.settings.openings = house_openings_;
+  project.facade.params = params_;
+  project.facade.batten_type = batten_type_.toStdString();
   return project;
 }
 
@@ -960,6 +962,13 @@ void HouseController::set_house_project(
   plan_slab_thickness_ = candidate.settings.slab_thickness;
   plan_facade_enabled_ = candidate.settings.facade_enabled;
   house_openings_ = candidate.settings.openings;
+  params_ = candidate.facade.params;
+  batten_type_ = QString::fromStdString(candidate.facade.batten_type);
+  if (batten_type_ != QStringLiteral("nfs") &&
+      batten_type_ != QStringLiteral("wood"))
+    batten_type_ = QStringLiteral("nfs");
+  params_.metal_profile = batten_type_ == QStringLiteral("nfs");
+  layout_ = sketchcad::layout_facade(params_);
   error_.clear();
   preview_error_.clear();
   rebuild_geometry();

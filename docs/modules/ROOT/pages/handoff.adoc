@@ -55,6 +55,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   теперь показывает крышу, плиту и окно: `build/house-concept-openings.png`.
   Полный CTest — 773/773 (`build/house-concept-openings-full-ctest.log`),
   Filament house 3/3 (`build/house-concept-openings-filament-tests.log`).
+* Девятый срез: сохранение параметров фасада. `HouseProject` получил
+  `facade` (`FacadeParams` + `batten_type`), формат дома — v40; v38/v39 без
+  `facade` читаются с НФС 40×40 defaults. `house_project`/`set_house_project`
+  сохраняют/восстанавливают параметры и тип, пересобирают layout. `shape` и
+  активная стена пока не сохраняются. Проверки:
+  `HouseProjectIo.RoundTripsFacadeSettings`,
+  `house_controller_test::facade_settings_survive_house_project_roundtrip`,
+  полный CTest 778/778 (`build/facade-persist-full-ctest.log`), Filament
+  house 3/3 (`build/facade-persist-filament-tests.log`).
 * Восьмой срез: проёмы ИИ на все стороны. Добавлены
   `openings_right`/`openings_back`/`openings_left` (локальные координаты
   стен); `HousePlanParse.house_openings` содержит 4 набора, а одноэтажный

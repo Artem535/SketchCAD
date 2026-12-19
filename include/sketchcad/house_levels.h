@@ -32,8 +32,8 @@ struct PlanWall {
 };
 
 // Concept settings of the house (stage 4). They are display/design state, not
-// a construction project; the facade parameters themselves are still a POC
-// and are not stored here.
+// a construction project. The project stores facade parameters separately
+// (HouseProject::facade), also as a visual POC.
 struct HouseConceptSettings {
   bool roof_enabled = false;
   double roof_height = 2500.0;
@@ -44,10 +44,21 @@ struct HouseConceptSettings {
   std::array<std::vector<FacadeOpening>, 4> openings;
 };
 
+struct HouseFacadeSettings {
+  FacadeParams params;
+  std::string batten_type = "nfs";
+  HouseFacadeSettings() {
+    params.metal_profile = true;
+    params.batten_width = 40.0;
+    params.batten_depth = 40.0;
+  }
+};
+
 struct HouseProject {
   std::vector<HouseLevel> levels;
   std::size_t active_level = 0;
   HouseConceptSettings settings;
+  HouseFacadeSettings facade;
 };
 
 struct HouseWalls {

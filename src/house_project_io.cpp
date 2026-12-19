@@ -36,10 +36,41 @@ struct WireHouseConcept {
   bool facade_enabled;
   std::vector<std::vector<WireHouseOpening>> openings;
 };
+struct WireFacadeOpening {
+  double x;
+  double y;
+  double width;
+  double height;
+};
+struct WireFacade {
+  std::string type;
+  double wall_width;
+  double wall_height;
+  double wall_thickness;
+  double batten_width;
+  double batten_depth;
+  double max_batten_step;
+  double bottom_gap;
+  double vent_gap;
+  double panel_length;
+  double panel_height;
+  double panel_thickness;
+  double row_offset;
+  double corner_width;
+  double corner_thickness;
+  double expansion_gap;
+  double j_profile_size;
+  double j_profile_thickness;
+  double drip_cap_depth;
+  double drip_cap_height;
+  double framing_width;
+  std::vector<WireFacadeOpening> openings;
+};
 struct WireHouse {
   int active;
   std::vector<WireHouseLevel> levels;
   std::optional<WireHouseConcept> settings;
+  std::optional<WireFacade> facade;
 };
 struct WireHouseProject {
   std::string format;
@@ -68,7 +99,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 39;
+  wire.version = 40;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -113,6 +144,41 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     }
   }
   wire.house.settings = std::move(concept_settings);
+  if (house.facade.batten_type != "nfs" &&
+      house.facade.batten_type != "wood")
+    return std::nullopt;
+  {
+    sketchcad::FacadeParams p = house.facade.params;
+    p.metal_profile = house.facade.batten_type == "nfs";
+    const sketchcad::FacadeLayout layout = sketchcad::layout_facade(p);
+    if (!layout.error.empty()) return std::nullopt;
+    WireFacade facade;
+    facade.type = house.facade.batten_type;
+    facade.wall_width = p.wall_width;
+    facade.wall_height = p.wall_height;
+    facade.wall_thickness = p.wall_thickness;
+    facade.batten_width = p.batten_width;
+    facade.batten_depth = p.batten_depth;
+    facade.max_batten_step = p.max_batten_step;
+    facade.bottom_gap = p.bottom_gap;
+    facade.vent_gap = p.vent_gap;
+    facade.panel_length = p.panel_length;
+    facade.panel_height = p.panel_height;
+    facade.panel_thickness = p.panel_thickness;
+    facade.row_offset = p.row_offset;
+    facade.corner_width = p.corner_width;
+    facade.corner_thickness = p.corner_thickness;
+    facade.expansion_gap = p.expansion_gap;
+    facade.j_profile_size = p.j_profile_size;
+    facade.j_profile_thickness = p.j_profile_thickness;
+    facade.drip_cap_depth = p.drip_cap_depth;
+    facade.drip_cap_height = p.drip_cap_height;
+    facade.framing_width = p.framing_width;
+    for (const FacadeOpening& opening : p.openings)
+      facade.openings.push_back(
+          WireFacadeOpening{opening.x, opening.y, opening.width, opening.height});
+    wire.house.facade = std::move(facade);
+  }
   auto bytes = rfl::json::write(wire);
   if (bytes.size() > kProjectMaxBytes) return std::nullopt;
   return bytes;
@@ -125,7 +191,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   if (!parsed) return invalid;
   WireHouseProject wire = std::move(*parsed);
   if (wire.format != "SketchCAD" ||
-      (wire.version != 38 && wire.version != 39))
+      (wire.version != 38 && wire.version != 39 && wire.version != 40))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -158,6 +224,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     house.levels.push_back(std::move(level));
   }
   if (wire.version >= 39 && !wire.house.settings) return invalid;
+  if (wire.version >= 40 && !wire.house.facade) return invalid;
   if (wire.house.settings) {
     const WireHouseConcept& concept_settings = *wire.house.settings;
     if (!std::isfinite(concept_settings.roof_height) ||
@@ -189,6 +256,48 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
         house.settings.openings[i].push_back(out);
       }
     }
+  }
+  if (wire.house.facade) {
+    const WireFacade& source = *wire.house.facade;
+    if (source.type != "nfs" && source.type != "wood") return invalid;
+    sketchcad::FacadeParams p;
+    p.wall_width = source.wall_width;
+    p.wall_height = source.wall_height;
+    p.wall_thickness = source.wall_thickness;
+    p.batten_width = source.batten_width;
+    p.batten_depth = source.batten_depth;
+    p.max_batten_step = source.max_batten_step;
+    p.bottom_gap = source.bottom_gap;
+    p.vent_gap = source.vent_gap;
+    p.panel_length = source.panel_length;
+    p.panel_height = source.panel_height;
+    p.panel_thickness = source.panel_thickness;
+    p.row_offset = source.row_offset;
+    p.corner_width = source.corner_width;
+    p.corner_thickness = source.corner_thickness;
+    p.expansion_gap = source.expansion_gap;
+    p.j_profile_size = source.j_profile_size;
+    p.j_profile_thickness = source.j_profile_thickness;
+    p.drip_cap_depth = source.drip_cap_depth;
+    p.drip_cap_height = source.drip_cap_height;
+    p.framing_width = source.framing_width;
+    p.metal_profile = source.type == "nfs";
+    for (const WireFacadeOpening& opening : source.openings) {
+      if (!std::isfinite(opening.x) || !std::isfinite(opening.y) ||
+          !std::isfinite(opening.width) || !std::isfinite(opening.height) ||
+          opening.width <= 0.0 || opening.height <= 0.0)
+        return invalid;
+      FacadeOpening out;
+      out.x = opening.x;
+      out.y = opening.y;
+      out.width = opening.width;
+      out.height = opening.height;
+      p.openings.push_back(out);
+    }
+    const sketchcad::FacadeLayout layout = sketchcad::layout_facade(p);
+    if (!layout.error.empty()) return invalid;
+    house.facade.batten_type = source.type;
+    house.facade.params = p;
   }
   ProjectData project;
   project.sketch = house.levels[house.active_level].plan;

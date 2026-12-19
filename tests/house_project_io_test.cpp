@@ -139,6 +139,35 @@ TEST(HouseProjectIo, ReadsLegacyVersion38WithoutConceptSettings) {
     EXPECT_TRUE(side.empty());
 }
 
+TEST(HouseProjectIo, RoundTripsFacadeSettings) {
+  HouseProject house;
+  HouseLevel level;
+  level.plan = plan_with_line();
+  house.levels.push_back(level);
+  house.facade.batten_type = "wood";
+  house.facade.params.batten_width = 45.0;
+  house.facade.params.batten_depth = 45.0;
+  house.facade.params.panel_length = 1200.0;
+  house.facade.params.row_offset = 200.0;
+  house.facade.params.wall_width = 7000.0;
+  ProjectData project;
+  project.sketch = level.plan;
+  project.house = house;
+  const auto encoded = sketchcad::encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  const auto decoded = sketchcad::decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& result = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(result.house.has_value());
+  EXPECT_EQ(result.house->facade.batten_type, "wood");
+  EXPECT_DOUBLE_EQ(result.house->facade.params.batten_width, 45.0);
+  EXPECT_DOUBLE_EQ(result.house->facade.params.batten_depth, 45.0);
+  EXPECT_DOUBLE_EQ(result.house->facade.params.panel_length, 1200.0);
+  EXPECT_DOUBLE_EQ(result.house->facade.params.row_offset, 200.0);
+  EXPECT_DOUBLE_EQ(result.house->facade.params.wall_width, 7000.0);
+  EXPECT_FALSE(result.house->facade.params.metal_profile);
+}
+
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {
   HouseProject house;
   HouseLevel level;
