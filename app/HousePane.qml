@@ -115,17 +115,26 @@ Rectangle {
     }
 
     component ParamLabel: Label {
-        Layout.preferredWidth: 150
+        Layout.preferredWidth: 120
+        Layout.maximumWidth: 120
         font.pixelSize: 12
         color: pane.mutedC
         wrapMode: Text.WordWrap
     }
     component ParamField: TextField {
         Layout.fillWidth: true
+        Layout.minimumWidth: 60
+        Layout.preferredWidth: 160
         implicitHeight: 34
         font.pixelSize: 12
         inputMethodHints: Qt.ImhFormattedNumbersOnly
         onAccepted: pane.applyFields()
+    }
+    component FormButton: Button {
+        Layout.minimumWidth: 0
+        font.pixelSize: 12
+        leftPadding: 8
+        rightPadding: 8
     }
     component SectionLabel: Label {
         Layout.columnSpan: 2
@@ -194,21 +203,21 @@ Rectangle {
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
                         spacing: 8
-                        Button {
+                        FormButton {
                             objectName: "houseApply"
                             text: qsTr("Пересобрать")
                             highlighted: true
                             Layout.fillWidth: true
                             onClicked: pane.applyFields()
                         }
-                        Button {
+                        FormButton {
                             objectName: "houseRender"
                             text: qsTr("Рендер PNG…")
                             Layout.fillWidth: true
                             onClicked: renderDialog.open()
                         }
                     }
-                    Button {
+                    FormButton {
                         objectName: "houseRender3D"
                         text: qsTr("Рендер 3D PNG…")
                         Layout.fillWidth: true
@@ -225,16 +234,16 @@ Rectangle {
                             text: qsTr("Форма")
                             font.pixelSize: 12
                             color: pane.mutedC
-                            Layout.preferredWidth: 150
+                            Layout.preferredWidth: 60
                         }
-                        Button {
+                        FormButton {
                             objectName: "houseShapeWall"
                             text: qsTr("Стена")
                             highlighted: house.shape !== "house"
                             Layout.fillWidth: true
                             onClicked: house.set_shape("wall")
                         }
-                        Button {
+                        FormButton {
                             objectName: "houseShapeHouse"
                             text: qsTr("Дом")
                             highlighted: house.shape === "house"
@@ -247,7 +256,7 @@ Rectangle {
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
                         spacing: 8
-                        Button {
+                        FormButton {
                             objectName: "houseAiPhoto"
                             text: qsTr("Фото…")
                             onClicked: aiImageDialog.open()
@@ -271,10 +280,11 @@ Rectangle {
                             id: aiGoal
                             objectName: "houseAiGoal"
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 60
                             text: qsTr("Проанализируй фото фасада и предложи параметры")
                             font.pixelSize: 12
                         }
-                        Button {
+                        FormButton {
                             objectName: "houseAiPlan"
                             text: qsTr("AI по фото")
                             enabled: !house.ai_running
@@ -377,56 +387,68 @@ Rectangle {
                         ParamField { id: dripHeight; objectName: "houseDripHeight" }
 
                         SectionLabel { text: qsTr("Проёмы") }
+                        GridLayout {
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 8
+                            rowSpacing: 4
+                            visible: house.shape === "house"
+                            Label {
+                                Layout.columnSpan: 2
+                                text: qsTr("Стена для проёмов")
+                                font.pixelSize: 12
+                                color: pane.mutedC
+                            }
+                            FormButton {
+                                objectName: "houseWall0"
+                                text: qsTr("Передняя")
+                                highlighted: house.active_wall === 0
+                                Layout.fillWidth: true
+                                onClicked: house.set_active_wall(0)
+                            }
+                            FormButton {
+                                objectName: "houseWall1"
+                                text: qsTr("Правая")
+                                highlighted: house.active_wall === 1
+                                Layout.fillWidth: true
+                                onClicked: house.set_active_wall(1)
+                            }
+                            FormButton {
+                                objectName: "houseWall2"
+                                text: qsTr("Задняя")
+                                highlighted: house.active_wall === 2
+                                Layout.fillWidth: true
+                                onClicked: house.set_active_wall(2)
+                            }
+                            FormButton {
+                                objectName: "houseWall3"
+                                text: qsTr("Левая")
+                                highlighted: house.active_wall === 3
+                                Layout.fillWidth: true
+                                onClicked: house.set_active_wall(3)
+                            }
+                        }
+                        GridLayout {
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 8
+                            rowSpacing: 4
+                            ParamLabel { text: qsTr("X, мм") }
+                            ParamField { id: openX; objectName: "houseOpenX"; text: "2000" }
+                            ParamLabel { text: qsTr("Y, мм") }
+                            ParamField { id: openY; objectName: "houseOpenY"; text: "900" }
+                            ParamLabel { text: qsTr("Ширина, мм") }
+                            ParamField { id: openW; objectName: "houseOpenW"; text: "1200" }
+                            ParamLabel { text: qsTr("Высота, мм") }
+                            ParamField { id: openH; objectName: "houseOpenH"; text: "1200" }
+                        }
                         RowLayout {
                             Layout.columnSpan: 2
                             Layout.fillWidth: true
                             spacing: 4
-                            visible: house.shape === "house"
-                            Label {
-                                text: qsTr("Стена:")
-                                font.pixelSize: 12
-                                color: pane.mutedC
-                                Layout.preferredWidth: 60
-                            }
-                            Button {
-                                objectName: "houseWall0"
-                                text: qsTr("Передняя")
-                                highlighted: house.active_wall === 0
-                                onClicked: house.set_active_wall(0)
-                            }
-                            Button {
-                                objectName: "houseWall1"
-                                text: qsTr("Правая")
-                                highlighted: house.active_wall === 1
-                                onClicked: house.set_active_wall(1)
-                            }
-                            Button {
-                                objectName: "houseWall2"
-                                text: qsTr("Задняя")
-                                highlighted: house.active_wall === 2
-                                onClicked: house.set_active_wall(2)
-                            }
-                            Button {
-                                objectName: "houseWall3"
-                                text: qsTr("Левая")
-                                highlighted: house.active_wall === 3
-                                onClicked: house.set_active_wall(3)
-                            }
-                        }
-                        ParamLabel { text: qsTr("X, Y, ширина, высота") }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            ParamField { id: openX; objectName: "houseOpenX"; text: "2000"; Layout.preferredWidth: 48 }
-                            ParamField { id: openY; objectName: "houseOpenY"; text: "900"; Layout.preferredWidth: 48 }
-                            ParamField { id: openW; objectName: "houseOpenW"; text: "1200"; Layout.preferredWidth: 48 }
-                            ParamField { id: openH; objectName: "houseOpenH"; text: "1200"; Layout.preferredWidth: 48 }
-                        }
-                        Item { Layout.preferredWidth: 150 }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Button {
+                            FormButton {
                                 objectName: "houseAddOpening"
                                 text: qsTr("Добавить проём")
                                 Layout.fillWidth: true
@@ -435,15 +457,15 @@ Rectangle {
                                                              pane.numberText(openW),
                                                              pane.numberText(openH))
                             }
-                            Button {
+                            FormButton {
                                 objectName: "houseClearOpenings"
                                 text: qsTr("Очистить")
                                 onClicked: house.clear_openings()
                             }
                         }
-                        Item { Layout.preferredWidth: 150 }
                         Label {
                             objectName: "houseOpenings"
+                            Layout.columnSpan: 2
                             Layout.fillWidth: true
                             text: qsTr("Проёмы: %1 · рама: %2").arg(house.openings.length)
                                                                 .arg(house.framing_count)

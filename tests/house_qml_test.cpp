@@ -108,6 +108,23 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseAiError"));
     QVERIFY(item("houseAiImage"));
 
+    // The form must not overflow its pane horizontally at the default width.
+    auto fits = [&](const char* name) {
+      auto* scroll = item("houseScroll");
+      QVERIFY2(scroll, "house form scroller");
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      const QPointF right =
+          target->mapToItem(scroll, QPointF(target->width(), 0));
+      QVERIFY2(right.x() <= scroll->width() + 1.0, name);
+    };
+    for (const char* name : {"houseSummary", "houseApply", "houseRender",
+                             "houseRender3D", "houseShapeWall",
+                             "houseShapeHouse", "houseAiPhoto", "houseAiImage",
+                             "houseAiGoal", "houseAiPlan", "houseWallWidth",
+                             "houseBattenWidth", "houseOpenX", "houseOpenW"})
+      fits(name);
+
     // A plain wall: 16 battens, 10 rows, 40 panels.
     QCOMPARE(house.batten_count(), 16);
     QCOMPARE(house.panel_count(), 40);
@@ -151,6 +168,11 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseWall1"));
     QVERIFY(item("houseWall2"));
     QVERIFY(item("houseWall3"));
+    for (const char* name : {"houseFootprintWidth", "houseFootprintDepth",
+                             "houseWall0", "houseWall1", "houseWall2",
+                             "houseWall3", "houseAddOpening",
+                             "houseClearOpenings", "houseOpenings"})
+      fits(name);
     click("houseWall2");
     QTRY_COMPARE(house.active_wall(), 2);
     QCOMPARE(house.openings().size(), 0);
@@ -170,6 +192,21 @@ class HouseQmlTest : public QObject {
     click("houseWall1");
     QTRY_COMPARE(house.active_wall(), 1);
     QCOMPARE(house.openings().size(), 0);
+
+    // The brand-new workspace must still fit at the minimum tablet width.
+    window->setWidth(720);
+    window->setHeight(480);
+    QTest::qWait(300);
+    for (const char* name : {"houseSummary", "houseApply", "houseRender3D",
+                             "houseShapeWall", "houseShapeHouse",
+                             "houseFootprintWidth", "houseFootprintDepth",
+                             "houseWall0", "houseWall3", "houseAiGoal",
+                             "houseAiPlan", "houseOpenX", "houseOpenW",
+                             "houseBattenWidth"})
+      fits(name);
+    window->setWidth(1280);
+    window->setHeight(800);
+    QTest::qWait(300);
 
     QVERIFY(window->property("houseMode").toBool());
     click("mode_part");
