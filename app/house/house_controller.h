@@ -59,6 +59,8 @@ class HouseController : public QObject {
   Q_PROPERTY(bool plan_source_available READ plan_source_available NOTIFY changed)
   Q_PROPERTY(int plan_level_count READ plan_level_count NOTIFY changed)
   Q_PROPERTY(int active_plan_level READ active_plan_level NOTIFY changed)
+  Q_PROPERTY(QVariantList plan_level_names READ plan_level_names NOTIFY changed)
+  Q_PROPERTY(QString active_plan_name READ active_plan_name NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -108,12 +110,16 @@ class HouseController : public QObject {
   int plan_wall_count() const;
   int plan_level_count() const;
   int active_plan_level() const;
+  QVariantList plan_level_names() const;
+  QString active_plan_name() const;
   bool plan_source_available() const;
   // Uses the current Sketch as the single plan and shows its walls in the
   // Z-up view. Floors, facade attachment and persistence come later.
   Q_INVOKABLE bool use_current_sketch_as_plan();
   Q_INVOKABLE bool add_plan_level();
   Q_INVOKABLE bool set_active_plan_level(int index);
+  Q_INVOKABLE bool rename_active_plan_level(const QString& name);
+  Q_INVOKABLE bool remove_active_plan_level();
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).

@@ -1306,6 +1306,32 @@ ApplicationWindow {
         onPreviewDimensionClicked: if (sketch.input_field !== "") editor.input(sketch.input_field)
     }
 
+    // The active Sketch can be a house floor plan; this is the visible badge
+    // promised by house-plan.adoc when editing it in the Sketch workspace.
+    Rectangle {
+        objectName: "sketchPlanBadge"
+        visible: window.sketchMode && typeof house !== "undefined" && house.plan_mode
+        anchors.left: parent.left
+        anchors.leftMargin: 96
+        anchors.top: parent.top
+        anchors.topMargin: 12
+        radius: 10
+        color: theme.primaryContainer
+        border.color: theme.primary
+        implicitWidth: planBadgeText.implicitWidth + 24
+        implicitHeight: 32
+        Label {
+            id: planBadgeText
+            objectName: "sketchPlanBadgeText"
+            anchors.centerIn: parent
+            text: typeof house !== "undefined" && house.plan_mode
+                  ? qsTr("План: %1").arg(house.active_plan_name) : ""
+            color: theme.primary
+            font.pixelSize: 12
+            font.weight: Font.Medium
+        }
+    }
+
     // Part mode swaps the sketch canvas for the OCCT body (part-workflow.adoc).
     // Loaded only in OCCT builds; the pane registers itself with `part`.
     Loader {

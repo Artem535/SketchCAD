@@ -71,10 +71,17 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   `house_controller_test::plan_project_roundtrip`. Полный CTest — 772/772
   (`build/house-project-full-ctest.log`), Filament house+session — 4/4
   (`build/house-project-filament-tests.log`).
-* Пока НЕ сделано: удаление/переименование этажей, признак плана в
-  «Эскизе», 3D-стены в Filament/растре, фасад на плане. Следующий шаг —
-  UI-доделки этажей/признак плана и Filament-стены; фасадный конфигуратор
-  не ломаем.
+* Этажи: `rename_active_plan_level`, `remove_active_plan_level` (последний
+  запрещён), `plan_level_names`/`active_plan_name`; в QML появились поле
+  имени, кнопки «Переименовать»/«Удалить»; во вкладке «Эскиз» — бейдж
+  `sketchPlanBadge`. Проверки: `house_controller_test::plan_levels_add_and_switch`
+  (rename/remove), `house_qml_test` (rename/remove и badge в Sketch). Полный
+  CTest — 772/772 (`build/house-rename-full-ctest.log`), Filament house —
+  3/3 (`build/house-rename-filament-tests.log`), 2D `qml_test` —
+  `build/house-rename-2d-qml.log` (бейдж безопасен без `house`).
+* Пока НЕ сделано: 3D-стены в Filament/растре, фасад на плане. Следующий
+  шаг — Filament-стены и переход к этапу 2 (фасад на стенах из плана);
+  фасадный конфигуратор не ломаем.
 * Фасадный POC остаётся как есть; инженерная точность НФС (профили
   40×40/40×60, крепёж/болты/отверстия) — отдельная задача этапа 2/сверки.
 

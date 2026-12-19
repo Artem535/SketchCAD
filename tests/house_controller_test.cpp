@@ -43,6 +43,12 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_wall_count(), walls);
     QVERIFY(house.set_active_plan_level(0));
     QCOMPARE(house.active_plan_level(), 0);
+    QVERIFY(house.rename_active_plan_level(QStringLiteral("Первый")));
+    QCOMPARE(house.active_plan_name(), QStringLiteral("Первый"));
+    QVERIFY(house.remove_active_plan_level());
+    QCOMPARE(house.plan_level_count(), 1);
+    QVERIFY(!house.remove_active_plan_level());
+    QCOMPARE(house.error(), QStringLiteral("plan_last_level"));
     QVERIFY(!house.set_active_plan_level(9));
   }
 

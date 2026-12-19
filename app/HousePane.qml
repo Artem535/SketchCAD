@@ -271,10 +271,10 @@ Rectangle {
                         Layout.rightMargin: 12
                         spacing: 4
                         Repeater {
-                            model: house.plan_level_count
+                            model: house.plan_level_names
                             delegate: FormButton {
                                 objectName: "housePlanLevel_" + index
-                                text: qsTr("Этаж %1").arg(index + 1)
+                                text: modelData
                                 highlighted: house.active_plan_level === index
                                 onClicked: house.set_active_plan_level(index)
                             }
@@ -290,6 +290,30 @@ Rectangle {
                             text: qsTr("Добавить этаж")
                             Layout.fillWidth: true
                             onClicked: house.add_plan_level()
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        TextField {
+                            id: housePlanName
+                            objectName: "housePlanName"
+                            Layout.fillWidth: true
+                            text: house.active_plan_name
+                            font.pixelSize: 12
+                            onAccepted: house.rename_active_plan_level(text)
+                        }
+                        FormButton {
+                            objectName: "houseRenamePlanLevel"
+                            text: qsTr("Переименовать")
+                            onClicked: house.rename_active_plan_level(housePlanName.text)
+                        }
+                        FormButton {
+                            objectName: "houseRemovePlanLevel"
+                            text: qsTr("Удалить")
+                            onClicked: house.remove_active_plan_level()
                         }
                     }
                     Label {

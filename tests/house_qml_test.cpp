@@ -189,6 +189,19 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.active_plan_level(), 1);
     click("housePlanLevel_0");
     QTRY_COMPARE(house.active_plan_level(), 0);
+    item("housePlanName")->setProperty("text", QStringLiteral("Первый"));
+    click("houseRenamePlanLevel");
+    QTRY_COMPARE(house.plan_level_names().at(0).toString(),
+                 QStringLiteral("Первый"));
+    click("houseRemovePlanLevel");
+    QTRY_COMPARE(house.plan_level_count(), 1);
+    click("mode_sketch");
+    QTRY_VERIFY(window->property("sketchMode").toBool());
+    QVERIFY(item("sketchPlanBadge"));
+    QVERIFY(item("sketchPlanBadge")->isVisible());
+    click("mode_house");
+    QTRY_VERIFY(window->property("houseMode").toBool());
+    QTRY_VERIFY(house.plan_mode());
     click("houseClearPlan");
     QTRY_VERIFY(!house.plan_mode());
     QVERIFY(item("houseRender")->isEnabled());
