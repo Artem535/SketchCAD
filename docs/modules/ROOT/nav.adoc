@@ -76,6 +76,8 @@
 ** xref:plane-selection-prototype.adoc[Plane/face selection prototype]
 ** xref:part-primitives.adoc[Solid primitives and booleans]
 ** xref:part-gear-generator.adoc[Генератор шестерни в Part-режиме]
+** xref:plugin-system.adoc[Плагинная система SketchCAD]
+** xref:house-facade.adoc[Плагин «Дом»: навесной фасад ЯФАСАД]
 ** xref:part-parameters.adoc[Named parameters and formulas]
 ** xref:part-feature-parameters.adoc[Редактирование параметров операций]
 ** xref:part-feature-reorder.adoc[Перемещение операций в дереве]

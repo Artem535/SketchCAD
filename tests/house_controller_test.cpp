@@ -1,0 +1,119 @@
+#include <QtTest>
+
+#include <QColor>
+#include <QImage>
+#include <QTemporaryDir>
+
+#include "plugins/plugin_registry.h"
+#include "house/house_controller.h"
+#include "house/house_plugin.h"
+
+class HouseControllerTest : public QObject {
+  Q_OBJECT
+ private slots:
+  void default_wall_builds_and_matches_layout() {
+    HouseController house;
+    QVERIFY(house.valid());
+    QCOMPARE(house.error(), QString());
+    QCOMPARE(house.batten_count(), 16);
+    QCOMPARE(house.framing_count(), 0);
+    QCOMPARE(house.panel_count(), 40);
+    QCOMPARE(house.row_count(), 10);
+    QVERIFY(qAbs(house.step() - 397.0) < 1e-9);
+    QVERIFY(house.geometry_ready());
+    QCOMPARE(house.component_count(), 6);
+  }
+
+  void invalid_parameter_keeps_last_valid_model() {
+    HouseController house;
+    QVERIFY(house.set_parameter(QStringLiteral("wall_width"), 4000));
+    QCOMPARE(house.batten_count(), 11);
+    QCOMPARE(house.panel_count(), 30);
+    QVERIFY(qAbs(house.step() - 395.5) < 1e-9);
+    const int components = house.component_count();
+    QVERIFY(house.geometry_ready());
+
+    QVERIFY(!house.set_parameter(QStringLiteral("max_batten_step"), 500));
+    QCOMPARE(house.error(), QStringLiteral("step_too_large"));
+    QVERIFY(!house.valid());
+    // The last valid geometry and counters stay available.
+    QCOMPARE(house.batten_count(), 11);
+    QCOMPARE(house.panel_count(), 30);
+    QCOMPARE(house.component_count(), components);
+    QVERIFY(house.geometry_ready());
+
+    QVERIFY(!house.set_parameter(QStringLiteral("wall_width"), 0));
+    QCOMPARE(house.error(), QStringLiteral("wall_invalid"));
+
+    QVERIFY(house.set_parameter(QStringLiteral("max_batten_step"), 400));
+    QVERIFY(house.valid());
+    QCOMPARE(house.error(), QString());
+  }
+
+  void opening_changes_geometry_and_renders_hole() {
+    HouseController house;
+    QVERIFY(house.add_opening(2000, 900, 1200, 1200));
+    QCOMPARE(house.openings().size(), 1);
+    QCOMPARE(house.framing_count(), 4);
+    QCOMPARE(house.batten_count(), 12);
+    QCOMPARE(house.component_count(), 7);
+    QVERIFY(house.geometry_ready());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("facade.png"));
+    QVERIFY(house.render_elevation(path));
+    QImage image(path);
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.width(), 1200);
+    QCOMPARE(image.height(), 640);
+    // Center of the window: the cut-through hole shows the background.
+    const QColor background = QColor(QStringLiteral("#f0f2f5"));
+    QCOMPARE(image.pixelColor(600, 320), background);
+    // A closed panel area still has the panel color.
+    int panel_pixels = 0;
+    const QColor panel = QColor(QStringLiteral("#d9d0bd"));
+    for (int y = 0; y < image.height(); ++y)
+      for (int x = 0; x < image.width(); ++x)
+        if (image.pixelColor(x, y) == panel) ++panel_pixels;
+    QVERIFY(panel_pixels > 100000);
+
+    QVERIFY(house.remove_opening(0));
+    QCOMPARE(house.framing_count(), 0);
+    QCOMPARE(house.component_count(), 6);
+
+    QVERIFY(!house.add_opening(-10, 100, 500, 500));
+    QCOMPARE(house.error(), QStringLiteral("opening_invalid"));
+    QCOMPARE(house.openings().size(), 0);
+  }
+
+  void render_elevation_default_center_is_a_panel() {
+    HouseController house;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("default.png"));
+    QVERIFY(house.render_elevation(path));
+    const QImage image(path);
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.width(), 1200);
+    QCOMPARE(image.height(), 640);
+    QCOMPARE(image.pixelColor(600, 320), QColor(QStringLiteral("#d9d0bd")));
+  }
+
+  void house_plugin_contributes_workspace_and_tool() {
+    PluginRegistry registry;
+    register_house_plugin(registry);
+    const QVariantMap workspace = registry.workspace(QStringLiteral("house"));
+    QCOMPARE(workspace.value("title").toString(), QStringLiteral("Дом"));
+    QCOMPARE(workspace.value("page").toString(), QStringLiteral("qrc:/HousePane.qml"));
+    QCOMPARE(workspace.value("requires").toString(), QStringLiteral("modeling"));
+    QCOMPARE(workspace.value("available").toBool(), true);
+    QCOMPARE(registry.tools(QStringLiteral("house")).size(), 1);
+    QCOMPARE(registry.tools(QStringLiteral("house")).at(0).toMap()
+                 .value("id").toString(),
+             QStringLiteral("facade"));
+  }
+};
+
+QTEST_MAIN(HouseControllerTest)
+#include "house_controller_test.moc"

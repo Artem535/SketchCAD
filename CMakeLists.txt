@@ -10,7 +10,7 @@ add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model
             src/constraint_diagnostics.cpp src/drag.cpp
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
             src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp src/sketch_fill.cpp src/gear_generator.cpp
-            src/assembly_solver.cpp)
+            src/assembly_solver.cpp src/facade_layout.cpp)
 target_include_directories(sketchcad_core PUBLIC include)
 target_link_libraries(sketchcad_core PRIVATE Ceres::ceres reflectcpp::reflectcpp)
 enable_testing()
@@ -24,7 +24,7 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})
@@ -105,12 +105,15 @@ if(SKETCHCAD_BUILD_APP)
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
    app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml
-  app/SettingsDialog.qml)
+  app/SettingsDialog.qml app/HousePane.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
-  app/sketch_controller.h)
+  app/sketch_controller.h app/plugins/plugin_registry.cpp app/plugins/plugin_registry.h)
  target_include_directories(sketchcad_controller PUBLIC app)
- target_link_libraries(sketchcad_controller PUBLIC sketchcad_core Qt6::Core)
+ target_link_libraries(sketchcad_controller PUBLIC sketchcad_core Qt6::Core Qt6::Qml)
+ add_executable(plugin_registry_test tests/plugin_registry_test.cpp)
+ target_link_libraries(plugin_registry_test PRIVATE sketchcad_controller Qt6::Test)
+ add_test(NAME plugin_registry_test COMMAND plugin_registry_test)
  add_executable(project_session_test tests/project_session_test.cpp)
  target_link_libraries(project_session_test PRIVATE sketchcad_controller Qt6::Test)
  add_test(NAME project_session_test COMMAND project_session_test)
@@ -143,6 +146,26 @@ if(SKETCHCAD_BUILD_APP)
  if(TARGET sketchcad_part)
   target_link_libraries(sketchcad PRIVATE sketchcad_part)
   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_MODELING)
+  add_library(sketchcad_house app/house/house_controller.cpp app/house/house_controller.h
+    app/house/house_plugin.cpp app/house/house_plugin.h)
+  target_include_directories(sketchcad_house PUBLIC app)
+  target_link_libraries(sketchcad_house PUBLIC sketchcad_part sketchcad_viewer3d
+    sketchcad_modeling sketchcad_core Qt6::Gui Qt6::Quick)
+  target_link_libraries(sketchcad PRIVATE sketchcad_house)
+  target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_HOUSE)
+  add_executable(house_controller_test tests/house_controller_test.cpp)
+  target_link_libraries(house_controller_test PRIVATE sketchcad_house Qt6::Test)
+  add_test(NAME house_controller_test COMMAND house_controller_test)
+  set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
+  add_executable(house_qml_test tests/house_qml_test.cpp)
+  target_link_libraries(house_qml_test PRIVATE sketchcad_house sketchcad_part
+    sketchcad_controller sketchcad_viewer3d Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+  qt_add_resources(house_qml_test "house_test_qml" PREFIX "/" BASE app
+    FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+  add_test(NAME house_qml_test COMMAND house_qml_test)
+  set_tests_properties(house_qml_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
  endif()
  add_library(sketchcad_ai_http app/ai/qt_http_transport.cpp app/ai/qt_http_transport.h)
  target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
