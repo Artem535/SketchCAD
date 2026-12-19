@@ -1,0 +1,139 @@
+#pragma once
+
+#include <QImage>
+#include <QObject>
+#include <QString>
+#include <QThread>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <array>
+#include <memory>
+#include <vector>
+
+#include "sketchcad/facade_layout.h"
+
+class AiSettings;
+class HouseAiWorker;
+
+// House-design plugin controller. Owns the facade parameters, validates them
+// against the Yafasad instruction rules, builds the OCCT compound shown by the
+// normal 3D viewport and renders a flat elevation PNG without OpenGL.
+class HouseController : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(QVariantMap parameters READ parameters NOTIFY changed)
+  Q_PROPERTY(QVariantList openings READ openings NOTIFY changed)
+  Q_PROPERTY(QString error READ error NOTIFY changed)
+  Q_PROPERTY(bool valid READ valid NOTIFY changed)
+  Q_PROPERTY(bool geometry_ready READ geometry_ready NOTIFY changed)
+  Q_PROPERTY(int batten_count READ batten_count NOTIFY changed)
+  Q_PROPERTY(int framing_count READ framing_count NOTIFY changed)
+  Q_PROPERTY(int panel_count READ panel_count NOTIFY changed)
+  Q_PROPERTY(int row_count READ row_count NOTIFY changed)
+  Q_PROPERTY(double step READ step NOTIFY changed)
+  Q_PROPERTY(int component_count READ component_count NOTIFY changed)
+  Q_PROPERTY(QString summary READ summary NOTIFY changed)
+  Q_PROPERTY(bool ai_running READ ai_running NOTIFY changed)
+  Q_PROPERTY(QString ai_status READ ai_status NOTIFY changed)
+  Q_PROPERTY(QString ai_error READ ai_error NOTIFY changed)
+  Q_PROPERTY(QString ai_text READ ai_text NOTIFY changed)
+  Q_PROPERTY(QString shape READ shape NOTIFY changed)
+  Q_PROPERTY(double house_width READ house_width NOTIFY changed)
+  Q_PROPERTY(double house_depth READ house_depth NOTIFY changed)
+  Q_PROPERTY(int active_wall READ active_wall NOTIFY changed)
+  Q_PROPERTY(QString active_wall_name READ active_wall_name NOTIFY changed)
+ public:
+  explicit HouseController(QObject* parent = nullptr);
+  ~HouseController() override;
+
+  QVariantMap parameters() const;
+  QVariantList openings() const;
+  QString error() const { return error_; }
+  bool valid() const { return error_.isEmpty(); }
+  bool geometry_ready() const;
+  int batten_count() const { return layout_.batten_count; }
+  int framing_count() const { return layout_.framing_count; }
+  int panel_count() const { return layout_.panel_count; }
+  int row_count() const { return layout_.row_count; }
+  double step() const { return layout_.step; }
+  int component_count() const;
+  QString summary() const;
+  bool ai_running() const { return ai_running_; }
+  QString ai_status() const { return ai_status_; }
+  QString ai_error() const { return ai_error_; }
+  QString ai_text() const { return ai_text_; }
+  // "wall" (single flat wall) or "house" (rectangular plan of four walls).
+  QString shape() const { return shape_; }
+  double house_width() const { return house_width_; }
+  double house_depth() const { return house_depth_; }
+  int active_wall() const { return active_wall_; }
+  QString active_wall_name() const;
+
+  // The AI connection settings are owned by the app shell (main.cpp) and may
+  // be absent in tests; without them plan_ai reports a missing key.
+  void set_ai_settings(AiSettings* settings) { ai_settings_ = settings; }
+
+  // Applies all values atomically: on a rule violation the error key is shown
+  // and the last valid parameters, layout and geometry stay untouched.
+  Q_INVOKABLE bool set_parameters(const QVariantMap& values);
+  Q_INVOKABLE bool set_parameter(const QString& name, double value);
+  Q_INVOKABLE bool set_shape(const QString& shape);
+  Q_INVOKABLE bool set_active_wall(int wall);
+  Q_INVOKABLE bool add_opening(double x, double y, double width, double height);
+  Q_INVOKABLE bool remove_opening(int index);
+  Q_INVOKABLE void clear_openings();
+  Q_INVOKABLE void attach_view(QObject* view);
+  Q_INVOKABLE bool render_elevation(const QString& path) const;
+  Q_INVOKABLE bool render_axonometric(const QString& path) const;
+  // Sends a photo/text plan request to the configured OpenAI-compatible
+  // provider on a worker thread. The result is validated by layout_facade
+  // before it replaces the current facade.
+  Q_INVOKABLE void plan_ai(const QString& goal, const QString& image_path);
+  Q_INVOKABLE void cancel_ai();
+  // Applies set_facade_parameters arguments directly; also the slot used by
+  // the worker result and by tests.
+  bool apply_ai_plan(const QString& arguments_json,
+                     const QString& text = QString());
+
+  // Deterministic front elevation without OpenGL (used by the PNG render and
+  // by tests). Returns a null image when no valid layout exists.
+  QImage render_elevation_image() const;
+  // Deterministic 1600x900 orthographic axonometric render of the same boxes
+  // with a gradient sky, ground plane, directional light and outlines. No
+  // OpenGL; a null image means there is no valid layout.
+  QImage render_axonometric_image() const;
+
+ signals:
+  void changed();
+  void ai_applied();
+
+ private:
+  bool apply_state(
+      const sketchcad::FacadeParams& facade, const QString& shape,
+      double house_width, double house_depth,
+      const std::array<std::vector<sketchcad::FacadeOpening>, 4>& house_openings,
+      int active_wall);
+  void rebuild_geometry();
+  void publish();
+  void ai_finished(quint64 generation, bool ok, const QString& error,
+                   const QString& arguments_json, const QString& text);
+
+  sketchcad::FacadeParams params_;
+  sketchcad::FacadeLayout layout_;
+  QString shape_ = QStringLiteral("wall");
+  double house_width_ = 6000;
+  double house_depth_ = 8000;
+  std::array<std::vector<sketchcad::FacadeOpening>, 4> house_openings_;
+  int active_wall_ = 0;
+  QString error_;
+  AiSettings* ai_settings_ = nullptr;
+  QThread ai_thread_;
+  HouseAiWorker* ai_worker_ = nullptr;
+  quint64 ai_generation_ = 0;
+  bool ai_running_ = false;
+  QString ai_status_;
+  QString ai_error_;
+  QString ai_text_;
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};

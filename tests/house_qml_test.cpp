@@ -1,0 +1,184 @@
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <functional>
+#include <memory>
+
+#include "cad_view.h"
+#include "house/house_controller.h"
+#include "house/house_plugin.h"
+#include "part_controller.h"
+#include "plugins/plugin_registry.h"
+#include "project_session.h"
+#include "recovery_coordinator.h"
+#include "sketch_controller.h"
+
+class HouseQmlTest : public QObject {
+  Q_OBJECT
+ private slots:
+  void house_mode_opens_page_and_edits_parameters() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    HouseController house;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    register_house_plugin(*PluginRegistry::instance());
+
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("house", &house);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto click = [&](const char* name) {
+      auto* target = item(name);
+      QVERIFY2(target, name);
+      // The form is scrollable; bring a deep control into view first.
+      if (auto* scroll = item("houseScroll")) {
+        auto* content = scroll->property("contentItem").value<QQuickItem*>();
+        bool inside = false;
+        for (auto* parent = target->parentItem(); parent;
+             parent = parent->parentItem())
+          if (parent == content || parent == scroll) {
+            inside = true;
+            break;
+          }
+        if (inside && content) {
+          const QPointF local = target->mapToItem(content, QPointF(0, 0));
+          double offset = scroll->property("contentY").toDouble();
+          if (local.y() < offset)
+            offset = local.y();
+          else if (local.y() + target->height() > offset + scroll->height())
+            offset = local.y() + target->height() - scroll->height();
+          scroll->setProperty("contentY", offset);
+          QTest::qWait(80);
+        }
+      }
+      QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                        target->mapToScene(QPointF(target->width() / 2,
+                                                  target->height() / 2))
+                            .toPoint());
+      QTest::qWait(80);
+    };
+
+    auto* mode = item("mode_house");
+    QVERIFY2(mode, "plugin workspace button must be built from the registry");
+    QVERIFY2(mode->isEnabled(), "house is available in a modeling build");
+    click("mode_house");
+    QTRY_VERIFY(window->property("houseMode").toBool());
+    QTRY_VERIFY(item("housePane"));
+    QTRY_VERIFY(item("houseView"));
+    QVERIFY(item("houseWallWidth"));
+    QVERIFY(item("houseApply"));
+    QVERIFY(item("houseRender"));
+    QVERIFY(item("houseRender3D"));
+    QVERIFY(house.geometry_ready());
+    QVERIFY(item("houseAiPhoto"));
+    QVERIFY(item("houseAiGoal"));
+    QVERIFY(item("houseAiPlan"));
+    QVERIFY(item("houseAiStatus"));
+    QVERIFY(item("houseAiError"));
+    QVERIFY(item("houseAiImage"));
+
+    // A plain wall: 16 battens, 10 rows, 40 panels.
+    QCOMPARE(house.batten_count(), 16);
+    QCOMPARE(house.panel_count(), 40);
+
+    auto* width = item("houseWallWidth");
+    QVERIFY(width);
+    width->setProperty("text", QStringLiteral("4000"));
+    click("houseApply");
+    QTRY_COMPARE(house.batten_count(), 11);
+    QTRY_COMPARE(house.panel_count(), 30);
+    QTRY_VERIFY(item("houseSummary")->property("text").toString().contains("11"));
+    QTRY_VERIFY(qAbs(house.step() - 395.5) < 1e-9);
+
+    // Invalid input shows the error but keeps the last valid model.
+    width->setProperty("text", QStringLiteral("0"));
+    click("houseApply");
+    QTRY_VERIFY(!house.valid());
+    QTRY_VERIFY(item("houseError")->property("text")
+                    .toString().contains(QStringLiteral("wall_invalid")));
+    QCOMPARE(house.batten_count(), 11);
+    width->setProperty("text", QStringLiteral("4000"));
+    click("houseApply");
+    QTRY_VERIFY(house.valid());
+
+    // Without AI settings the plan button reports the missing key instead of
+    // sending a request; the last valid facade stays on screen.
+    click("houseAiPlan");
+    QTRY_VERIFY(house.ai_error().contains(QStringLiteral("AI key is not configured")));
+    QTRY_VERIFY(item("houseAiError")->property("text")
+                    .toString().contains(QStringLiteral("AI key is not configured")));
+    QCOMPARE(house.batten_count(), 11);
+
+    // Rectangular house: four walls, per-wall openings and plan dimensions.
+    click("houseShapeHouse");
+    QTRY_COMPARE(house.shape(), QStringLiteral("house"));
+    QTRY_COMPARE(house.batten_count(), 74);
+    QTRY_COMPARE(house.panel_count(), 200);
+    QVERIFY(item("houseFootprintWidth"));
+    QVERIFY(item("houseFootprintDepth"));
+    QVERIFY(item("houseWall0"));
+    QVERIFY(item("houseWall1"));
+    QVERIFY(item("houseWall2"));
+    QVERIFY(item("houseWall3"));
+    click("houseWall2");
+    QTRY_COMPARE(house.active_wall(), 2);
+    QCOMPARE(house.openings().size(), 0);
+    click("houseAddOpening");
+    QTRY_COMPARE(house.framing_count(), 4);
+    QTRY_COMPARE(house.batten_count(), 70);
+    QTRY_VERIFY(item("houseOpenings")->property("text").toString().contains("1"));
+
+    auto* depth = item("houseFootprintDepth");
+    QVERIFY(depth);
+    depth->setProperty("text", QStringLiteral("6000"));
+    click("houseApply");
+    QTRY_COMPARE(house.batten_count(), 60);
+    QTRY_VERIFY(house.panel_count() > 160);
+    QTRY_VERIFY(item("houseSummary")->property("text").toString().contains(QStringLiteral("Дом")));
+
+    click("houseWall1");
+    QTRY_COMPARE(house.active_wall(), 1);
+    QCOMPARE(house.openings().size(), 0);
+
+    QVERIFY(window->property("houseMode").toBool());
+    click("mode_part");
+    QTRY_VERIFY(window->property("partMode").toBool());
+    QVERIFY(!window->property("houseMode").toBool());
+    QVERIFY(window->grabWindow().save(QCoreApplication::applicationDirPath() +
+                                      "/house_mode.png"));
+  }
+};
+
+QTEST_MAIN(HouseQmlTest)
+#include "house_qml_test.moc"

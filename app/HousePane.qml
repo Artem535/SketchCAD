@@ -1,0 +1,507 @@
+import QtQuick
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import QtQuick.Dialogs
+import SketchCAD.Spike 1.0
+
+// Дом: генератор навесного фасада ЯФАСАД (house-facade.adoc). Loaded only in
+// the 3D build where the `house` controller and CadView are registered.
+Rectangle {
+    id: pane
+    objectName: "housePane"
+    property var theme: null
+    property string aiImagePath: ""
+    readonly property bool dark: theme ? theme.dark : false
+    readonly property color inkC: theme ? theme.ink : "#1c2b3a"
+    readonly property color mutedC: theme ? theme.muted : "#5d7083"
+    readonly property color surfaceC: theme ? theme.surface : "#ffffff"
+    readonly property color lineC: theme ? theme.line : "#d6dfe8"
+    readonly property color errC: theme ? theme.err : "#b3261e"
+    readonly property color primaryC: theme ? theme.primary : "#1668c0"
+    readonly property color onPrimaryC: theme ? theme.onPrimary : "#ffffff"
+    color: dark ? "#0e131a" : "#dfe7ee"
+    Material.theme: dark ? Material.Dark : Material.Light
+
+    function numberText(field) {
+        return Number(String(field.text).replace(",", "."))
+    }
+
+    // Every field is applied atomically; a rule violation keeps the previous
+    // valid facade visible and shows the error key.
+    function applyFields() {
+        house.set_parameters({
+            "wall_width": numberText(wallWidth),
+            "wall_height": numberText(wallHeight),
+            "wall_thickness": numberText(wallThickness),
+            "batten_width": numberText(battenWidth),
+            "batten_depth": numberText(battenDepth),
+            "max_batten_step": numberText(maxStep),
+            "bottom_gap": numberText(bottomGap),
+            "vent_gap": numberText(ventGap),
+            "panel_length": numberText(panelLength),
+            "panel_height": numberText(panelHeight),
+            "panel_thickness": numberText(panelThickness),
+            "row_offset": numberText(rowOffset),
+            "corner_width": numberText(cornerWidth),
+            "corner_thickness": numberText(cornerThickness),
+            "expansion_gap": numberText(expansionGap),
+            "j_profile_size": numberText(jProfileSize),
+            "j_profile_thickness": numberText(jProfileThickness),
+            "drip_cap_depth": numberText(dripDepth),
+            "drip_cap_height": numberText(dripHeight),
+            "framing_width": numberText(framingWidth),
+            "house_width": numberText(houseWidth),
+            "house_depth": numberText(houseDepth)
+        })
+    }
+
+    function loadFields() {
+        const p = house.parameters
+        wallWidth.text = String(p.wall_width)
+        wallHeight.text = String(p.wall_height)
+        wallThickness.text = String(p.wall_thickness)
+        battenWidth.text = String(p.batten_width)
+        battenDepth.text = String(p.batten_depth)
+        maxStep.text = String(p.max_batten_step)
+        bottomGap.text = String(p.bottom_gap)
+        ventGap.text = String(p.vent_gap)
+        panelLength.text = String(p.panel_length)
+        panelHeight.text = String(p.panel_height)
+        panelThickness.text = String(p.panel_thickness)
+        rowOffset.text = String(p.row_offset)
+        cornerWidth.text = String(p.corner_width)
+        cornerThickness.text = String(p.corner_thickness)
+        expansionGap.text = String(p.expansion_gap)
+        jProfileSize.text = String(p.j_profile_size)
+        jProfileThickness.text = String(p.j_profile_thickness)
+        dripDepth.text = String(p.drip_cap_depth)
+        dripHeight.text = String(p.drip_cap_height)
+        framingWidth.text = String(p.framing_width)
+        houseWidth.text = String(p.house_width)
+        houseDepth.text = String(p.house_depth)
+    }
+
+    Component.onCompleted: loadFields()
+
+    FileDialog {
+        id: renderDialog
+        objectName: "houseRenderDialog"
+        title: qsTr("Рендер фасада PNG")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: [qsTr("PNG (*.png)")]
+        onAccepted: house.render_elevation(selectedFile.toString())
+    }
+    FileDialog {
+        id: render3DDialog
+        objectName: "houseRender3DDialog"
+        title: qsTr("Рендер 3D фасада PNG")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: [qsTr("PNG (*.png)")]
+        onAccepted: house.render_axonometric(selectedFile.toString())
+    }
+    FileDialog {
+        id: aiImageDialog
+        objectName: "houseAiImageDialog"
+        title: qsTr("Фото фасада")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)")]
+        onAccepted: pane.aiImagePath = selectedFile.toLocalFile()
+    }
+    Connections {
+        target: house
+        function onAi_applied() { pane.loadFields() }
+    }
+
+    component ParamLabel: Label {
+        Layout.preferredWidth: 150
+        font.pixelSize: 12
+        color: pane.mutedC
+        wrapMode: Text.WordWrap
+    }
+    component ParamField: TextField {
+        Layout.fillWidth: true
+        implicitHeight: 34
+        font.pixelSize: 12
+        inputMethodHints: Qt.ImhFormattedNumbersOnly
+        onAccepted: pane.applyFields()
+    }
+    component SectionLabel: Label {
+        Layout.columnSpan: 2
+        Layout.topMargin: 8
+        text: ""
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        color: pane.inkC
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+        Rectangle {
+            Layout.preferredWidth: Math.min(380, pane.width * 0.4)
+            Layout.fillHeight: true
+            color: pane.surfaceC
+            border.color: pane.lineC
+            Flickable {
+                id: houseScroll
+                objectName: "houseScroll"
+                anchors.fill: parent
+                clip: true
+                contentWidth: width
+                contentHeight: formColumn.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollIndicator.vertical: ScrollIndicator {
+                    active: houseScroll.contentHeight > houseScroll.height
+                }
+                ColumnLayout {
+                    id: formColumn
+                    width: houseScroll.width
+                    spacing: 4
+                    anchors.margins: 12
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.margins: 12
+                        text: qsTr("Дом · навесной фасад ЯФАСАД")
+                        font.pixelSize: 16
+                        font.weight: Font.Medium
+                        color: pane.inkC
+                    }
+                    Label {
+                        objectName: "houseSummary"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        text: house.summary
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.mutedC
+                    }
+                    Label {
+                        objectName: "houseError"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.error
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.errC
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        Button {
+                            objectName: "houseApply"
+                            text: qsTr("Пересобрать")
+                            highlighted: true
+                            Layout.fillWidth: true
+                            onClicked: pane.applyFields()
+                        }
+                        Button {
+                            objectName: "houseRender"
+                            text: qsTr("Рендер PNG…")
+                            Layout.fillWidth: true
+                            onClicked: renderDialog.open()
+                        }
+                    }
+                    Button {
+                        objectName: "houseRender3D"
+                        text: qsTr("Рендер 3D PNG…")
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        onClicked: render3DDialog.open()
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        Label {
+                            text: qsTr("Форма")
+                            font.pixelSize: 12
+                            color: pane.mutedC
+                            Layout.preferredWidth: 150
+                        }
+                        Button {
+                            objectName: "houseShapeWall"
+                            text: qsTr("Стена")
+                            highlighted: house.shape !== "house"
+                            Layout.fillWidth: true
+                            onClicked: house.set_shape("wall")
+                        }
+                        Button {
+                            objectName: "houseShapeHouse"
+                            text: qsTr("Дом")
+                            highlighted: house.shape === "house"
+                            Layout.fillWidth: true
+                            onClicked: house.set_shape("house")
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        Button {
+                            objectName: "houseAiPhoto"
+                            text: qsTr("Фото…")
+                            onClicked: aiImageDialog.open()
+                        }
+                        Label {
+                            objectName: "houseAiImage"
+                            Layout.fillWidth: true
+                            text: pane.aiImagePath.length > 0 ? pane.aiImagePath
+                                                              : qsTr("Фото не выбрано")
+                            elide: Text.ElideMiddle
+                            font.pixelSize: 11
+                            color: pane.mutedC
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 8
+                        TextField {
+                            id: aiGoal
+                            objectName: "houseAiGoal"
+                            Layout.fillWidth: true
+                            text: qsTr("Проанализируй фото фасада и предложи параметры")
+                            font.pixelSize: 12
+                        }
+                        Button {
+                            objectName: "houseAiPlan"
+                            text: qsTr("AI по фото")
+                            enabled: !house.ai_running
+                            onClicked: house.plan_ai(aiGoal.text, pane.aiImagePath)
+                        }
+                    }
+                    Label {
+                        objectName: "houseAiStatus"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.ai_status
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.mutedC
+                    }
+                    Label {
+                        objectName: "houseAiError"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.ai_error
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: pane.errC
+                    }
+                    Label {
+                        objectName: "houseAiText"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: text.length > 0
+                        text: house.ai_text
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                        color: pane.mutedC
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        Layout.bottomMargin: 12
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 4
+
+                        SectionLabel { text: qsTr("Стена") }
+                        SectionLabel { text: qsTr("Дом в плане"); visible: house.shape === "house" }
+                        ParamLabel { text: qsTr("Ширина плана, мм"); visible: house.shape === "house" }
+                        ParamField { id: houseWidth; objectName: "houseFootprintWidth"; visible: house.shape === "house" }
+                        ParamLabel { text: qsTr("Глубина плана, мм"); visible: house.shape === "house" }
+                        ParamField { id: houseDepth; objectName: "houseFootprintDepth"; visible: house.shape === "house" }
+                        ParamLabel { text: qsTr("Ширина стены, мм"); visible: house.shape !== "house" }
+                        ParamField { id: wallWidth; objectName: "houseWallWidth"; visible: house.shape !== "house" }
+                        ParamLabel { text: qsTr("Высота, мм") }
+                        ParamField { id: wallHeight; objectName: "houseWallHeight" }
+                        ParamLabel { text: qsTr("Толщина, мм") }
+                        ParamField { id: wallThickness; objectName: "houseWallThickness" }
+
+                        SectionLabel { text: qsTr("Обрешётка (9.3–9.9)") }
+                        ParamLabel { text: qsTr("Ширина бруса, мм") }
+                        ParamField { id: battenWidth; objectName: "houseBattenWidth" }
+                        ParamLabel { text: qsTr("Глубина бруса, мм") }
+                        ParamField { id: battenDepth; objectName: "houseBattenDepth" }
+                        ParamLabel { text: qsTr("Макс. шаг, мм") }
+                        ParamField { id: maxStep; objectName: "houseMaxStep" }
+                        ParamLabel { text: qsTr("Нижний зазор, мм") }
+                        ParamField { id: bottomGap; objectName: "houseBottomGap" }
+                        ParamLabel { text: qsTr("Вентзазор, мм") }
+                        ParamField { id: ventGap; objectName: "houseVentGap" }
+                        ParamLabel { text: qsTr("Рама у проёма, мм") }
+                        ParamField { id: framingWidth; objectName: "houseFramingWidth" }
+
+                        SectionLabel { text: qsTr("Панели (6.1, 6.10)") }
+                        ParamLabel { text: qsTr("Длина панели, мм") }
+                        ParamField { id: panelLength; objectName: "housePanelLength" }
+                        ParamLabel { text: qsTr("Высота ряда, мм") }
+                        ParamField { id: panelHeight; objectName: "housePanelHeight" }
+                        ParamLabel { text: qsTr("Толщина, мм") }
+                        ParamField { id: panelThickness; objectName: "housePanelThickness" }
+                        ParamLabel { text: qsTr("Смещение рядов, мм") }
+                        ParamField { id: rowOffset; objectName: "houseRowOffset" }
+
+                        SectionLabel { text: qsTr("Углы, J-профиль, отлив") }
+                        ParamLabel { text: qsTr("Ширина угла, мм") }
+                        ParamField { id: cornerWidth; objectName: "houseCornerWidth" }
+                        ParamLabel { text: qsTr("Толщина отделки, мм") }
+                        ParamField { id: cornerThickness; objectName: "houseCornerThickness" }
+                        ParamLabel { text: qsTr("Зазор расширения, мм") }
+                        ParamField { id: expansionGap; objectName: "houseExpansionGap" }
+                        ParamLabel { text: qsTr("J-профиль, мм") }
+                        ParamField { id: jProfileSize; objectName: "houseJProfileSize" }
+                        ParamLabel { text: qsTr("Толщина J, мм") }
+                        ParamField { id: jProfileThickness; objectName: "houseJProfileThickness" }
+                        ParamLabel { text: qsTr("Вынос отлива, мм") }
+                        ParamField { id: dripDepth; objectName: "houseDripDepth" }
+                        ParamLabel { text: qsTr("Высота отлива, мм") }
+                        ParamField { id: dripHeight; objectName: "houseDripHeight" }
+
+                        SectionLabel { text: qsTr("Проёмы") }
+                        RowLayout {
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            spacing: 4
+                            visible: house.shape === "house"
+                            Label {
+                                text: qsTr("Стена:")
+                                font.pixelSize: 12
+                                color: pane.mutedC
+                                Layout.preferredWidth: 60
+                            }
+                            Button {
+                                objectName: "houseWall0"
+                                text: qsTr("Передняя")
+                                highlighted: house.active_wall === 0
+                                onClicked: house.set_active_wall(0)
+                            }
+                            Button {
+                                objectName: "houseWall1"
+                                text: qsTr("Правая")
+                                highlighted: house.active_wall === 1
+                                onClicked: house.set_active_wall(1)
+                            }
+                            Button {
+                                objectName: "houseWall2"
+                                text: qsTr("Задняя")
+                                highlighted: house.active_wall === 2
+                                onClicked: house.set_active_wall(2)
+                            }
+                            Button {
+                                objectName: "houseWall3"
+                                text: qsTr("Левая")
+                                highlighted: house.active_wall === 3
+                                onClicked: house.set_active_wall(3)
+                            }
+                        }
+                        ParamLabel { text: qsTr("X, Y, ширина, высота") }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            ParamField { id: openX; objectName: "houseOpenX"; text: "2000"; Layout.preferredWidth: 48 }
+                            ParamField { id: openY; objectName: "houseOpenY"; text: "900"; Layout.preferredWidth: 48 }
+                            ParamField { id: openW; objectName: "houseOpenW"; text: "1200"; Layout.preferredWidth: 48 }
+                            ParamField { id: openH; objectName: "houseOpenH"; text: "1200"; Layout.preferredWidth: 48 }
+                        }
+                        Item { Layout.preferredWidth: 150 }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Button {
+                                objectName: "houseAddOpening"
+                                text: qsTr("Добавить проём")
+                                Layout.fillWidth: true
+                                onClicked: house.add_opening(pane.numberText(openX),
+                                                             pane.numberText(openY),
+                                                             pane.numberText(openW),
+                                                             pane.numberText(openH))
+                            }
+                            Button {
+                                objectName: "houseClearOpenings"
+                                text: qsTr("Очистить")
+                                onClicked: house.clear_openings()
+                            }
+                        }
+                        Item { Layout.preferredWidth: 150 }
+                        Label {
+                            objectName: "houseOpenings"
+                            Layout.fillWidth: true
+                            text: qsTr("Проёмы: %1 · рама: %2").arg(house.openings.length)
+                                                                .arg(house.framing_count)
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 11
+                            color: pane.mutedC
+                        }
+                    }
+                }
+            }
+        }
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            CadView {
+                id: cad
+                objectName: "houseView"
+                anchors.fill: parent
+                darkTheme: pane.dark
+                gridStep: 100
+                Component.onCompleted: house.attach_view(cad)
+                Component.onDestruction: house.attach_view(null)
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                    property point previous
+                    onPressed: (mouse) => {
+                        previous = Qt.point(mouse.x, mouse.y)
+                        cad.start_orbit(mouse.x, mouse.y)
+                    }
+                    onPositionChanged: (mouse) => {
+                        if (pressedButtons & Qt.LeftButton) {
+                            cad.orbit(mouse.x, mouse.y)
+                        } else if (pressedButtons) {
+                            cad.pan(mouse.x - previous.x, mouse.y - previous.y)
+                        }
+                        previous = Qt.point(mouse.x, mouse.y)
+                    }
+                    onWheel: (wheel) => {
+                        cad.zoom(Math.max(.1, Math.min(10, Math.pow(1.0015, wheel.angleDelta.y))))
+                        wheel.accepted = true
+                    }
+                }
+            }
+            Rectangle {
+                objectName: "houseCadError"
+                visible: cad.error.length > 0
+                anchors.fill: parent
+                color: pane.dark ? "#cc0e131a" : "#ccffffff"
+                Label {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 32, 480)
+                    text: cad.error
+                    wrapMode: Text.WordWrap
+                    color: pane.errC
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+        }
+    }
+}

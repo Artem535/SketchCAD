@@ -1,5 +1,11 @@
 #include "sketch_controller.h"
 
+#include <QCoreApplication>
+
+#include "plugins/plugin_registry.h"
+
+Q_COREAPP_STARTUP_FUNCTION(register_plugin_qml_types)
+
 #include "sketchcad/sketch_import.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/sketch_text.h"

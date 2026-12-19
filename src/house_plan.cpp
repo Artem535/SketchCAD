@@ -1,0 +1,138 @@
+#include "sketchcad/house_plan.h"
+
+#include <rfl/json.hpp>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace sketchcad {
+namespace house_plan_detail {
+
+struct OpeningWire {
+  rfl::Field<"x", std::optional<double>> x;
+  rfl::Field<"y", std::optional<double>> y;
+  rfl::Field<"width", std::optional<double>> width;
+  rfl::Field<"height", std::optional<double>> height;
+};
+
+struct ArgsWire {
+  rfl::Field<"wall_width", std::optional<double>> wall_width;
+  rfl::Field<"wall_height", std::optional<double>> wall_height;
+  rfl::Field<"wall_thickness", std::optional<double>> wall_thickness;
+  rfl::Field<"batten_width", std::optional<double>> batten_width;
+  rfl::Field<"batten_depth", std::optional<double>> batten_depth;
+  rfl::Field<"max_batten_step", std::optional<double>> max_batten_step;
+  rfl::Field<"bottom_gap", std::optional<double>> bottom_gap;
+  rfl::Field<"vent_gap", std::optional<double>> vent_gap;
+  rfl::Field<"panel_length", std::optional<double>> panel_length;
+  rfl::Field<"panel_height", std::optional<double>> panel_height;
+  rfl::Field<"panel_thickness", std::optional<double>> panel_thickness;
+  rfl::Field<"row_offset", std::optional<double>> row_offset;
+  rfl::Field<"corner_width", std::optional<double>> corner_width;
+  rfl::Field<"corner_thickness", std::optional<double>> corner_thickness;
+  rfl::Field<"expansion_gap", std::optional<double>> expansion_gap;
+  rfl::Field<"j_profile_size", std::optional<double>> j_profile_size;
+  rfl::Field<"j_profile_thickness", std::optional<double>> j_profile_thickness;
+  rfl::Field<"drip_cap_depth", std::optional<double>> drip_cap_depth;
+  rfl::Field<"drip_cap_height", std::optional<double>> drip_cap_height;
+  rfl::Field<"framing_width", std::optional<double>> framing_width;
+  rfl::Field<"openings", std::optional<std::vector<OpeningWire>>> openings;
+};
+
+void assign_field(const std::optional<double>& value, double& target) {
+  if (value) target = *value;
+}
+
+}  // namespace house_plan_detail
+
+std::string house_plan_schema_json() {
+  return R"({"tools":[{"name":"set_facade_parameters","parameters":{"type":"object","properties":{)"
+         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
+}
+
+std::string house_plan_system_prompt() {
+  return "You are SketchCAD's facade planner. You receive a photo and/or a text "
+         "request for a hinged facade on a flat wall, and you call the "
+         "set_facade_parameters tool exactly once with the best plan. All "
+         "dimensions are millimetres, X runs along the wall from the left edge, "
+         "Y runs up from the ground and openings are rectangular holes in that "
+         "wall plane. The wall is flat: do not invent corners of a building or "
+         "multiple walls. Use the mounting instruction limits: batten axis step "
+         "at most 400 mm, bottom gap at least 30 mm, ventilated gap at least "
+         "50 mm, wooden battens at least 45x45 mm, expansion gaps 6-10 mm, "
+         "framing battens 100-150 mm around openings. A 6000 x 3000 mm wall is "
+         "the default when the photo gives no reliable scale. Read windows and "
+         "doors from the photo as openings; if there are none, pass an empty "
+         "openings array. Do not call any other tool and do not write code. "
+         "After the tool call, answer with one short sentence describing the "
+         "assumptions made from the photo.";
+}
+
+ProviderRequest build_house_plan_request(const std::string& goal,
+                                         const std::vector<std::string>& images) {
+  ProviderRequest request{goal, "{}", house_plan_schema_json(), {}, {}, images};
+  request.system_prompt = house_plan_system_prompt();
+  return request;
+}
+
+HousePlanParse parse_house_plan(const std::string& arguments_json) {
+  HousePlanParse result;
+  const auto parsed = rfl::json::read<house_plan_detail::ArgsWire>(arguments_json);
+  if (!parsed) {
+    result.error = "ai_invalid_parameters";
+    return result;
+  }
+  FacadeParams& params = result.params;
+  house_plan_detail::assign_field(parsed->wall_width.get(), params.wall_width);
+  house_plan_detail::assign_field(parsed->wall_height.get(), params.wall_height);
+  house_plan_detail::assign_field(parsed->wall_thickness.get(),
+                                  params.wall_thickness);
+  house_plan_detail::assign_field(parsed->batten_width.get(), params.batten_width);
+  house_plan_detail::assign_field(parsed->batten_depth.get(), params.batten_depth);
+  house_plan_detail::assign_field(parsed->max_batten_step.get(),
+                                  params.max_batten_step);
+  house_plan_detail::assign_field(parsed->bottom_gap.get(), params.bottom_gap);
+  house_plan_detail::assign_field(parsed->vent_gap.get(), params.vent_gap);
+  house_plan_detail::assign_field(parsed->panel_length.get(), params.panel_length);
+  house_plan_detail::assign_field(parsed->panel_height.get(), params.panel_height);
+  house_plan_detail::assign_field(parsed->panel_thickness.get(),
+                                  params.panel_thickness);
+  house_plan_detail::assign_field(parsed->row_offset.get(), params.row_offset);
+  house_plan_detail::assign_field(parsed->corner_width.get(), params.corner_width);
+  house_plan_detail::assign_field(parsed->corner_thickness.get(),
+                                  params.corner_thickness);
+  house_plan_detail::assign_field(parsed->expansion_gap.get(),
+                                  params.expansion_gap);
+  house_plan_detail::assign_field(parsed->j_profile_size.get(),
+                                  params.j_profile_size);
+  house_plan_detail::assign_field(parsed->j_profile_thickness.get(),
+                                  params.j_profile_thickness);
+  house_plan_detail::assign_field(parsed->drip_cap_depth.get(),
+                                  params.drip_cap_depth);
+  house_plan_detail::assign_field(parsed->drip_cap_height.get(),
+                                  params.drip_cap_height);
+  house_plan_detail::assign_field(parsed->framing_width.get(),
+                                  params.framing_width);
+  if (parsed->openings.get()) {
+    params.openings.clear();
+    for (const house_plan_detail::OpeningWire& wire : *parsed->openings.get()) {
+      if (!wire.x.get() || !wire.y.get() || !wire.width.get() ||
+          !wire.height.get()) {
+        result.ok = false;
+        result.error = "ai_invalid_opening";
+        return result;
+      }
+      FacadeOpening opening;
+      opening.x = *wire.x.get();
+      opening.y = *wire.y.get();
+      opening.width = *wire.width.get();
+      opening.height = *wire.height.get();
+      params.openings.push_back(opening);
+    }
+  }
+  result.ok = true;
+  return result;
+}
+
+}  // namespace sketchcad

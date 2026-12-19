@@ -16,6 +16,11 @@
 #include "project_session.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
+#ifdef SKETCHCAD_WITH_HOUSE
+#include "house/house_controller.h"
+#include "house/house_plugin.h"
+#include "plugins/plugin_registry.h"
+#endif
 #ifdef SKETCHCAD_WITH_MODELING
 #include <QDebug>
 #include <QImageWriter>
@@ -67,6 +72,11 @@ int main(int argc, char** argv) {
   PartController part(controller);
   AiController ai(part, &ai_settings);
   ScriptController script;
+#ifdef SKETCHCAD_WITH_HOUSE
+  HouseController house;
+  house.set_ai_settings(&ai_settings);
+  register_house_plugin(*PluginRegistry::instance());
+#endif
   const auto sync_project_directory = [&project, &part] {
     const QUrl url = project.file_url();
     const QString directory =
@@ -89,6 +99,9 @@ int main(int argc, char** argv) {
   engine.rootContext()->setContextProperty("part", &part);
   engine.rootContext()->setContextProperty("ai", &ai);
   engine.rootContext()->setContextProperty("script", &script);
+#ifdef SKETCHCAD_WITH_HOUSE
+  engine.rootContext()->setContextProperty("house", &house);
+#endif
 #endif
   engine.load(QUrl("qrc:/Main.qml"));
   if (engine.rootObjects().isEmpty()) return 1;
@@ -106,6 +119,70 @@ int main(int argc, char** argv) {
   // edge of the 50x20x20 box, so projection, OCCT picking, selection, preview
   // and commit all run against the real renderer. Offscreen tests do not
   // replace this run.
+#ifdef SKETCHCAD_WITH_HOUSE
+  // Real-GL harness for the house plugin: opens the workspace, waits for the
+  // OCCT view, then saves the deterministic elevation render and the window.
+  const int house_smoke_at = app.arguments().indexOf("--house-smoke");
+  if (house_smoke_at >= 0 && house_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_smoke_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      const bool entered = QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+                           main_window->property("houseMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, entered] {
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item")) : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        const bool geometry = house.geometry_ready() && house.batten_count() > 0;
+        const bool rendered = house.render_elevation(shot);
+        const bool rendered3d =
+            house.render_axonometric(shot + QStringLiteral(".3d.png"));
+        HouseController house_preview;
+        const bool house_shape = house_preview.set_shape(QStringLiteral("house"));
+        const bool rendered_house =
+            house_shape &&
+            house_preview.render_axonometric(shot + QStringLiteral(".house.3d.png"));
+        const auto frame = main_window->grabWindow();
+        const bool saved = !frame.isNull() &&
+                           frame.save(shot + QStringLiteral(".window.png"));
+        const bool frames = view && view->rendered_frames() >= 1 &&
+                            view->error().isEmpty();
+        const bool ok = entered && pane && view && geometry && rendered &&
+                        rendered3d && rendered_house && saved && frames;
+        std::fprintf(stderr,
+                     "house smoke: enter=%d pane=%d view=%d geometry=%d render=%d "
+                     "render3d=%d house=%d frames=%d saved=%d\n",
+                     entered, pane != nullptr, view != nullptr, geometry, rendered,
+                     rendered3d, rendered_house, frames, saved);
+        if (!ok) {
+          app.exit(15);
+          return;
+        }
+        // Switch the live workspace to the four-wall house and verify the
+        // real OCCT view and the 3D render of the same state.
+        if (!house.set_shape(QStringLiteral("house"))) {
+          std::fprintf(stderr, "house smoke live: shape switch failed\n");
+          app.exit(15);
+          return;
+        }
+        QTimer::singleShot(1000, &app, [&, shot] {
+          const auto house_frame = main_window->grabWindow();
+          const bool saved_house =
+              !house_frame.isNull() &&
+              house_frame.save(shot + QStringLiteral(".house.window.png"));
+          const bool house_rendered = house.render_axonometric(
+              shot + QStringLiteral(".house.live.3d.png"));
+          const bool house_counts =
+              house.batten_count() == 74 && house.panel_count() == 200;
+          std::fprintf(stderr,
+                       "house smoke live: battens=%d panels=%d render=%d saved=%d\n",
+                       house.batten_count(), house.panel_count(), house_rendered,
+                       saved_house);
+          app.exit(saved_house && house_rendered && house_counts ? 0 : 15);
+        });
+      });
+    });
+  }
+#endif
   const int edge_smoke_at = app.arguments().indexOf("--edge-fillet-smoke");
   if (edge_smoke_at >= 0 && edge_smoke_at + 1 < app.arguments().size()) {
     const QString shot = app.arguments()[edge_smoke_at + 1];
