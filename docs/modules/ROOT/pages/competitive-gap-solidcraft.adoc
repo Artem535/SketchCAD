@@ -33,7 +33,7 @@ CAD на Rust с собственным B-rep-ядром, desktop/web-верси
 |Код |около 1.2 млн строк Rust, 28.5k коммитов |около 32k строк C++/QML, 164 коммита
 |Функции |sketching, features, parameters, assemblies, sheet metal, drawings, render, exchange |sketch, extrude/cut/fillet, AI builder
 |AI |agent chat + MCP |встроенный text/image builder
-|Лицензия |MIT/Apache-2.0; бренд и иконки отдельно |публичный репозиторий, лицензия не выбрана
+|Лицензия |MIT/Apache-2.0; бренд и иконки отдельно |PolyForm Internal Use 1.0.0 (source-available, не open source)
 |===
 
 Вывод по масштабу: полный функциональный паритет — это отдельный многолетний

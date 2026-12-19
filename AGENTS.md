@@ -18,4 +18,4 @@ C++20, CMake/Ninja, Qt Quick/QML, Ceres and Eigen. OCCT is planned for a later m
 Google C++ Style with snake_case functions and variables. Prefer small focused modules. No owning raw pointers. Tests: GoogleTest for core; Qt Test for UI. Canonical documentation lives in docs/modules/ROOT/pages/*.adoc, including architecture, ADRs, build instructions and plans. README is a short entry point; AGENTS.md is the agent entry point.
 
 ## Product
-Android tablet-first parametric CAD, distributed using pay what you want. Public repository visibility does not select a software license. Do not add payment integrations or choose a license without a recorded project decision.
+Android tablet-first parametric CAD, distributed using pay what you want. The project license is PolyForm Internal Use 1.0.0 (see `LICENSE`), source-available and not open source: use and modification are allowed, including internal business use, but recipients may not distribute copies. Public repository visibility does not select a license. Do not add payment integrations or change the license without a recorded project decision.

@@ -17,20 +17,21 @@ Qt-free core, stable IDs/mm, Ceres/Eigen и vcpkg; no OCCT/Python/3D в 0.1.
 
 * Requirements: V-04.
 * Dependencies: нет внутренних зависимостей.
-* Initial status: review.
-* Suggested files: `LICENSE.draft.md; docs/modules/ROOT/pages/licensing.adoc`.
+* Initial status: review; владелец 2026-12-19 выбрал PolyForm Internal Use 1.0.0
+  (issue #222), юридический review остаётся открытым.
+* Suggested files: `LICENSE; docs/modules/ROOT/pages/licensing.adoc`.
 
 === Deliverable
-Проверенный текст software license, docs notices, dependency obligations и contribution agreement.
+Проверенный текст PolyForm Internal Use 1.0.0, notices, dependency obligations и contribution agreement.
 
 === Scope
-Проверить границы paid access/bundles, private macros и users output; проверить конкретные Qt modules/linking, Ceres/Eigen/OCCT и транзитивные лицензии; назвать праводержателей/контакт, patent policy и применимое право; подготовить соглашение вкладов.
+Проверить Qt modules/linking и LGPLv3 obligations, Ceres/Eigen/OCCT и транзитивные лицензии, private macros и users output, границы internal business use/paid access, docs/assets notices, праводержателя/контакт и соглашение вкладов. Собственный черновик Source-Available 1.0 больше не используется.
 
 === Acceptance
-Юридический reviewer и владелец продукта утверждают текст; LICENSE получает действующий текст только после ревью; notices для docs/third-party и разрешённые каналы дистрибуции записаны.
+Владелец утвердил PolyForm Internal Use 1.0.0; `LICENSE` содержит официальный текст и Required Notice; юридический reviewer подтверждает выбранный текст, notices, договорные ограничения и каналы дистрибуции; соглашение вкладов готово.
 
 === Verification
-Матрица сценариев: коммерческая работа/закрытая модель разрешены; paid fork/hosted access запрещены; free fork предоставляет source; Qt obligations не перекрыты.
+Матрица сценариев: использование и внутреннее коммерческое применение разрешены; распространение копий, форков и сторонних сборок запрещено; официальные сборки соблюдают LGPLv3 obligations; Qt obligations не перекрыты.
 
 [[p01]]
 == P01: Validate Android ARM64 Qt/vcpkg build and tablet input
