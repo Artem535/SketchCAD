@@ -17,6 +17,63 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
+== Срез 19 декабря 2026: камера, слои, вкладка «Рендер», единый AI-чат (#227–#230)
+
+Поставлена цель довести рендер-сценарий и AI-чат до согласованного
+состояния; работа идёт в ветке `feat/plugin-house-facade` (PR #215).
+
+* #227 — Filament-рендер использует камеру 3D-вида «Дом». `CadRenderer`
+  после кадра отдаёт `CadCameraState` (eye/center/up, проекция, FOVy/scale,
+  near/far, фон) в `CadView::cameraState`; `HouseController` переводит
+  Z-up камеру в Y-up сцену и передаёт `SketchcadFilamentCamera` через C ABI.
+  Для ортографической камеры вьюпорта рендер ортографический, фон — цвет
+  вьюпорта (HDRI остаётся светом, skybox не используется); для перспективной
+  — HDRI-skybox. Без вида/камеры — прежний fixed fallback. Коммит `e8f6181`.
+  Проверки: `build/camera-default-tests.log` (3/3),
+  `build/camera-filament-tests.log` (3/3),
+  `build/camera-filament-run.log` (HouseFilamentTest 8/8),
+  `build/camera-house-smoke-filament.log` (`camera=1 camera_render=1`).
+* #228 — скрытие слоёв фасада: `facade_layers`, `set_facade_layer_visible`,
+  `set_facade_visible`; скрытые коробки исключаются из OCCT-вида (без
+  `fit_all`) и PNG/Filament-рендеров; счётчики/раскладка не меняются. QML:
+  `houseLayer_<id>` и `houseToggleFacade`. Коммит `fbd72a3`.
+  RED `build/visibility-red-controller.log`; зелёные
+  `build/visibility-tests.log` (2/2), `build/visibility-filament-tests.log`
+  (3/3).
+* #229 — отдельная вкладка «Рендер» (`workspace render`, только
+  Filament-сборка): `RenderPane.qml` — CadView с камерой вьюпорта под
+  полнооконным Image, ЛКМ/Shift+ЛКМ/колесо двигают камеру, после кадра
+  вызывается `render_preview("filament")`, есть «Обновить рендер»,
+  «Сохранить…», «Слои». Коммит `dc2010f`. RED
+  `build/render-tab-red-tests.log`; зелёные `build/render-tab-tests.log`,
+  `build/render-tab-qml-test2.log`, `build/render-tab-default-tests.log`,
+  smoke `build/render-smoke2.log`: `enter=1 pane=1 view=1 image=1 camera=1
+  frames=1 preview=1 saved=1 moved=1 rerender=1 saved_orbit=1
+  image_visible=1`; PNG `build/render-smoke.render.png`,
+  `build/render-smoke.render.orbit.png`. `Sketchcad`-exe теперь получает
+  `SKETCHCAD_WITH_FILAMENT`, чтобы smoke реально вызывал Filament.
+* #230 — единый AI-чат: `AiChatPanel.qml` (`aiPanel`, кнопка `openAi` в
+  шапке) вместо локальных AI-блоков `PartPane`/`HousePane`. Один
+  `ListModel` истории; house/render → `house.plan_ai`, остальные workspace →
+  `AiController`; для Part история передаётся `set_conversation` и
+  синхронизируется из `ai.conversation`. `aiApply` только в Part-контексте;
+  House применяет сразу. Коммит `4fc232a`. RED
+  `build/unified-chat-red-qml2.log`; зелёные
+  `build/unified-chat-tests-default.log` (house/ai/part 3/3),
+  `build/unified-chat-tests-filament.log` (house/part; AI-тест
+  `build/unified-chat-filament-ai-test.log`), `build/render-smoke-chat.log`.
+
+Ограничения текущего среза: программный 3D-PNG и плоская фронтальная
+визуализация всё ещё с фиксированной камерой; камера вкладки «Рендер» не
+переносится в 3D-вид «Дом» и не сохраняется между запусками; Filament
+обновляет превью после жеста/кадра, а не на каждый пиксель; House AI
+по-прежнему одноходовый (общая история видна, но в запрос house_plan не
+попадает); история чата не пишется в `.sketchcad`; панель чата
+перекрывает правую часть workspace, а не сжимает вьюпорт. Вкладка «Рендер»
+и глобальная кнопка чата доступны только в desktop-сборке с `ai`;
+обычная 2D-сборка не получает `ai`/`house` и должна компилироваться с
+guard-ами.
+
 == Срез 19 декабря 2026: экспериментальный Filament-рендер фасада (#221)
 
 Ветка `feat/plugin-house-facade` (PR #215), новый issue #221. Пользователь
