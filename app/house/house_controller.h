@@ -236,8 +236,8 @@ class HouseController : public QObject {
   QString preview_path_;
   QImage preview_image_;
   quint64 preview_generation_ = 0;
-  std::array<bool, 7> facade_layer_visible_{true, true, true, true,
-                                            true, true, true};
+  std::array<bool, 8> facade_layer_visible_{true, true, true, true,
+                                            true, true, true, true};
   QString batten_type_ = QStringLiteral("nfs");
   PlanProvider plan_provider_;
   PlanLoader plan_loader_;

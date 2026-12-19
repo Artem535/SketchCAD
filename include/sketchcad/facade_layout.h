@@ -23,6 +23,8 @@ enum class FacadeBoxKind {
   // House-concept elements; not part of the Yafasad facade layout.
   kRoof,
   kSlab,
+  // Presentation-only NFS fastener (rivet heads) from the instruction.
+  kFastener,
 };
 
 struct FacadeBox {

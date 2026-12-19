@@ -52,9 +52,9 @@ using utils::Entity;
 
 namespace {
 
-constexpr int kKindCount = 9;
-constexpr int kGroundMesh = 9;
-constexpr int kMeshCount = 10;
+constexpr int kKindCount = 12;
+constexpr int kGroundMesh = 12;
+constexpr int kMeshCount = 13;
 constexpr int kMaxDimension = 8192;
 constexpr float kEnvironmentIntensity = 30000.0f;
 constexpr float kSunIntensity = 80000.0f;
@@ -70,11 +70,15 @@ const uint32_t kColors[kKindCount] = {
     0x59606b,  // drip cap
     0xb9c3ce,  // NFS metal profile
     0xe7edf3,  // NFS bracket
+    0x8f3d36,  // roof
+    0x9a9a9a,  // slab
+    0x45515e,  // NFS fastener
 };
 const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
-                                      0.60f, 0.35f, 0.55f, 0.35f, 0.45f};
+                                      0.60f, 0.35f, 0.55f, 0.35f, 0.45f,
+                                      0.60f, 0.70f, 0.45f};
 const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                     0.20f, 0.85f, 0.55f};
+                                     0.20f, 0.85f, 0.55f, 0.0f, 0.0f, 0.80f};
 constexpr uint32_t kGroundColor = 0x7f8c63;
 
 struct Vertex {

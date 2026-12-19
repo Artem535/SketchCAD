@@ -343,7 +343,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.row_count(), 10);
     QVERIFY(qAbs(house.step() - 331.1111111111111) < 1e-9);
     QVERIFY(house.geometry_ready());
-    QCOMPARE(house.component_count(), 7);
+    QCOMPARE(house.component_count(), 8);
   }
 
   void nfs_profile_defaults_to_40_and_wood_to_45() {
@@ -400,7 +400,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.openings().size(), 1);
     QCOMPARE(house.framing_count(), 4);
     QCOMPARE(house.batten_count(), 14);
-    QCOMPARE(house.component_count(), 8);
+    QCOMPARE(house.component_count(), 9);
     QVERIFY(house.geometry_ready());
 
     QTemporaryDir dir;
@@ -424,7 +424,7 @@ class HouseControllerTest : public QObject {
 
     QVERIFY(house.remove_opening(0));
     QCOMPARE(house.framing_count(), 0);
-    QCOMPARE(house.component_count(), 7);
+    QCOMPARE(house.component_count(), 8);
 
     QVERIFY(!house.add_opening(-10, 100, 500, 500));
     QCOMPARE(house.error(), QStringLiteral("opening_invalid"));
@@ -441,7 +441,7 @@ class HouseControllerTest : public QObject {
 
   void facade_layers_can_be_hidden() {
     HouseController house;
-    QCOMPARE(house.facade_layers().size(), 7);
+    QCOMPARE(house.facade_layers().size(), 8);
     QVERIFY(house.facade_visible());
     const QImage before = house.render_axonometric_image();
     QVERIFY(!before.isNull());
@@ -465,8 +465,22 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.render_axonometric_image().isNull());
     QCOMPARE(house.batten_count(), 19);
     QCOMPARE(house.panel_count(), 40);
-    QCOMPARE(house.component_count(), 7);
+    QCOMPARE(house.component_count(), 8);
     QVERIFY(!house.set_facade_layer_visible(QStringLiteral("unknown"), false));
+  }
+
+  void nfs_fasteners_have_a_layer() {
+    HouseController house;
+    QCOMPARE(house.facade_layers().size(), 8);
+    bool fastener = false;
+    for (const QVariant& entry : house.facade_layers()) {
+      const QVariantMap layer = entry.toMap();
+      if (layer.value(QStringLiteral("id")).toString() ==
+          QStringLiteral("fastener"))
+        fastener = true;
+    }
+    QVERIFY(fastener);
+    QCOMPARE(house.component_count(), 8);
   }
 
   void batten_type_switches_between_nfs_and_wood() {

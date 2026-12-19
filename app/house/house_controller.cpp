@@ -56,6 +56,7 @@ constexpr const char* kProfileColor = "#b9c3ce";
 constexpr const char* kRoofColor = "#8f3d36";
 constexpr const char* kSlabColor = "#9a9a9a";
 constexpr const char* kBracketColor = "#e7edf3";
+constexpr const char* kFastenerColor = "#45515e";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
 struct FacadeLayerDef {
@@ -64,7 +65,7 @@ struct FacadeLayerDef {
   sketchcad::FacadeBoxKind kind;
 };
 
-constexpr std::array<FacadeLayerDef, 7> kFacadeLayerDefs{{
+constexpr std::array<FacadeLayerDef, 8> kFacadeLayerDefs{{
     {"wall", "Стена", sketchcad::FacadeBoxKind::kWall},
     {"batten", "Обрешётка", sketchcad::FacadeBoxKind::kBatten},
     {"framing", "Рама", sketchcad::FacadeBoxKind::kFraming},
@@ -72,6 +73,7 @@ constexpr std::array<FacadeLayerDef, 7> kFacadeLayerDefs{{
     {"corner", "Углы", sketchcad::FacadeBoxKind::kCorner},
     {"jprofile", "J-профиль", sketchcad::FacadeBoxKind::kJProfile},
     {"dripcap", "Отлив", sketchcad::FacadeBoxKind::kDripCap},
+    {"fastener", "Крепёж", sketchcad::FacadeBoxKind::kFastener},
 }};
 
 int layer_index(sketchcad::FacadeBoxKind kind) {
@@ -201,6 +203,8 @@ QColor material_color(sketchcad::FacadeBoxKind kind) {
       return QColor(QString::fromLatin1(kRoofColor));
     case sketchcad::FacadeBoxKind::kSlab:
       return QColor(QString::fromLatin1(kSlabColor));
+    case sketchcad::FacadeBoxKind::kFastener:
+      return QColor(QString::fromLatin1(kFastenerColor));
   }
   return Qt::gray;
 }
@@ -290,6 +294,8 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
       return 4;
     case sketchcad::FacadeBoxKind::kRoof:
       return 5;
+    case sketchcad::FacadeBoxKind::kFastener:
+      return 4;
     case sketchcad::FacadeBoxKind::kSlab:
       return 0;
   }
@@ -1176,7 +1182,7 @@ void HouseController::rebuild_geometry() {
   builder.MakeCompound(overall);
   bool has_box = false;
   const sketchcad::FacadeLayout presentation = presentation_layout(layout_);
-  const std::array<sketchcad::FacadeBoxKind, 9> kinds{
+  const std::array<sketchcad::FacadeBoxKind, 10> kinds{
       sketchcad::FacadeBoxKind::kWall,
       sketchcad::FacadeBoxKind::kBatten,
       sketchcad::FacadeBoxKind::kFraming,
@@ -1186,6 +1192,7 @@ void HouseController::rebuild_geometry() {
       sketchcad::FacadeBoxKind::kCorner,
       sketchcad::FacadeBoxKind::kJProfile,
       sketchcad::FacadeBoxKind::kDripCap,
+      sketchcad::FacadeBoxKind::kFastener,
   };
   for (const sketchcad::FacadeBoxKind kind : kinds) {
     std::vector<const sketchcad::FacadeBox*> boxes;
@@ -1334,11 +1341,12 @@ void HouseController::build_plan_geometry() {
       error_ = QString::fromStdString(facade.error);
       return;
     }
-    const std::array<sketchcad::FacadeBoxKind, 8> facade_kinds{
+    const std::array<sketchcad::FacadeBoxKind, 9> facade_kinds{
         sketchcad::FacadeBoxKind::kBatten, sketchcad::FacadeBoxKind::kFraming,
         sketchcad::FacadeBoxKind::kPanel, sketchcad::FacadeBoxKind::kCorner,
         sketchcad::FacadeBoxKind::kJProfile, sketchcad::FacadeBoxKind::kDripCap,
-        sketchcad::FacadeBoxKind::kProfile, sketchcad::FacadeBoxKind::kBracket};
+        sketchcad::FacadeBoxKind::kProfile, sketchcad::FacadeBoxKind::kBracket,
+        sketchcad::FacadeBoxKind::kFastener};
     for (const sketchcad::FacadeBoxKind kind : facade_kinds) {
       TopoDS_Compound facade_component;
       builder.MakeCompound(facade_component);
@@ -2087,7 +2095,7 @@ sketchcad::FacadeLayout HouseController::presentation_layout(
         box.x0 + kSheet, box.y1, box.z1);
     add(sketchcad::FacadeBoxKind::kProfile, box.x1 - kSheet, box.y0, box.z0,
         box.x1, box.y1, box.z1);
-    // POC bracket spacing (the NFS manual leaves step to the project).
+    // Table 3 vertical NFS system with YAFASAD panels: 800 mm vertical step.
     for (double center = box.y0 + 100.0;
          center + kBracketHeight / 2.0 <= box.y1;
          center += kBracketStep) {
@@ -2100,6 +2108,15 @@ sketchcad::FacadeLayout HouseController::presentation_layout(
           box.z1 - kSheet);
       add(sketchcad::FacadeBoxKind::kBracket, box.x1, y0, 2.0, right, y1,
           box.z1 - kSheet);
+      // POC rivets from the NFS figure: two 4 mm heads per bracket on the
+      // profile face. The wall anchors are still not modeled separately.
+      const double rivet_x = (box.x0 + box.x1) / 2.0;
+      const double rivet_y0 = y0 + kBracketHeight / 4.0;
+      const double rivet_y1 = y0 + kBracketHeight * 3.0 / 4.0;
+      for (const double rivet_y : {rivet_y0, rivet_y1})
+        add(sketchcad::FacadeBoxKind::kFastener, rivet_x - 2.0,
+            rivet_y - 2.0, box.z1, rivet_x + 2.0, rivet_y + 2.0,
+            box.z1 + 2.0);
     }
   }
   return result;
