@@ -68,7 +68,7 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   `openings_right`/`openings_back`/`openings_left` (локальные координаты
   стен); `HousePlanParse.house_openings` содержит 4 набора, а одноэтажный
   ИИ-дом переносит их в `house_openings_` (стены/фасад/проёмы). Многоэтажный
-  по-прежнему игнорирует проёмы. Проверки: `HousePlan` 7/7,
+  тогда игнорировал проёмы (исправлено в четырнадцатом срезе). Проверки: `HousePlan` 7/7,
   `house_controller_test::ai_single_storey_house_gets_roof_slab_and_front_openings`
   (правая стена), полный CTest — 777/777
   (`build/ai-side-openings-full-ctest2.log`; первый прогон дал флейк
@@ -90,6 +90,19 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Четырнадцатый срез: проёмы многоэтажного плана. Один и тот же
+  `house_openings_` применяется к каждому прямоугольному этажу: резы стен в
+  `build_plan_geometry` подбирают этаж по `base_z`/`top_z`, а
+  `plan_facade_layout` уже передавал проёмы на каждый этаж. ИИ для
+  многоэтажного дома больше не игнорирует проёмы; разные наборы по этажам
+  не поддерживаются. Для диагностики добавлен
+  `plan_opening_cut_count()`: одно окно в двухэтажном доме даёт 2 реза.
+  Проверки: `ai_multi_storey_house_applies_global_openings` (2 реза),
+  `ai_single_storey_house_gets_roof_slab_and_front_openings` (2 реза для
+  переднего/правого), полный CTest 778/778
+  (`build/multifloor-open-full-ctest.log`), Filament house 3/3
+  (`build/multifloor-open-filament-tests2.log`). Filament по-прежнему не
+  показывает отверстия в плане (это отдельная задача).
 * Тринадцатый срез: слой «Крепёж» НФС. На каждом кронштейне на лицевой
   плоскости профиля добавлены две заклёпки POC (4×4×2) по рисунку
   инструкции; слой `fastener` скрывается вместе с фасадом, дерево его не
@@ -132,7 +145,8 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/ai-walls-filament-tests.log`).
 * Пятый срез: ИИ-дом интегрирован с концептом. Для одноэтажного ИИ-дома
   `openings` становятся проёмами передней стены, автоматически включаются
-  крыша и плита; для многоэтажного ИИ-дома проёмы игнорируются, крыша/плита
+  крыша и плита; для многоэтажного ИИ-дома проёмы тогда игнорировались
+  (исправлено в четырнадцатом срезе), крыша/плита
   выключены. Тест `house_controller_test::ai_single_storey_house_gets_roof_slab_and_front_openings`;
   полный CTest — 775/775 (`build/house-ai-concept-full-ctest.log`),
   Filament house 3/3 (`build/house-ai-concept-filament-tests.log`).

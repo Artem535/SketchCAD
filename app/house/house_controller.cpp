@@ -1226,6 +1226,7 @@ void HouseController::build_plan_geometry() {
   impl_->component_kinds.clear();
   impl_->geometry_ready = false;
   impl_->plan_walls.clear();
+  plan_opening_cut_count_ = 0;
 
   const sketchcad::HouseWalls plan =
       sketchcad::build_house_walls(impl_->plan_levels);
@@ -1234,6 +1235,7 @@ void HouseController::build_plan_geometry() {
     return;
   }
   impl_->plan_walls = plan.walls;
+  plan_opening_cut_count_ = 0;
   if (impl_->plan_walls.empty()) {
     error_.clear();
     return;
@@ -1244,13 +1246,27 @@ void HouseController::build_plan_geometry() {
   builder.MakeCompound(overall);
   TopoDS_Compound component;
   builder.MakeCompound(component);
-  PlanRectangle opening_envelope;
-  const bool cut_openings =
-      impl_->plan_levels.size() == 1 &&
-      rectangular_envelope(impl_->plan_levels.front(), &opening_envelope);
-  const sketchcad::HouseLevel* opening_level =
-      cut_openings ? &impl_->plan_levels.front() : nullptr;
+  std::vector<std::optional<PlanRectangle>> level_envelopes(
+      impl_->plan_levels.size());
+  for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
+    PlanRectangle envelope;
+    if (rectangular_envelope(impl_->plan_levels[i], &envelope))
+      level_envelopes[i] = envelope;
+  }
+  constexpr double kEps = 1e-6;
   for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+    const sketchcad::HouseLevel* opening_level = nullptr;
+    PlanRectangle opening_envelope;
+    for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
+      const sketchcad::HouseLevel& level = impl_->plan_levels[i];
+      if (std::fabs(wall.base_z - level.elevation) <= kEps &&
+          std::fabs(wall.top_z - (level.elevation + level.height)) <= kEps &&
+          level_envelopes[i]) {
+        opening_level = &level;
+        opening_envelope = *level_envelopes[i];
+        break;
+      }
+    }
     const double dx = wall.end.x - wall.start.x;
     const double dy = wall.end.y - wall.start.y;
     const double length = std::hypot(dx, dy);
@@ -1269,8 +1285,7 @@ void HouseController::build_plan_geometry() {
                (wall.start.y + wall.end.y) / 2.0, wall.base_z));
     BRepBuilderAPI_Transform moved(primitive.Shape(), transform, true);
     TopoDS_Shape wall_shape = moved.Shape();
-    if (cut_openings && opening_level) {
-      constexpr double kEps = 1e-6;
+    if (opening_level) {
       int side = -1;
       if (std::fabs(dy) <= kEps) {
         if (std::fabs(wall.start.y - opening_envelope.y0) <= kEps)
@@ -1323,7 +1338,10 @@ void HouseController::build_plan_geometry() {
           BRepPrimAPI_MakeBox cutter(gp_Pnt(x0, y0, z0), x1 - x0, y1 - y0,
                                      opening.height);
           BRepAlgoAPI_Cut cut(wall_shape, cutter.Shape());
-          if (cut.IsDone()) wall_shape = cut.Shape();
+          if (cut.IsDone()) {
+            wall_shape = cut.Shape();
+            ++plan_opening_cut_count_;
+          }
         }
       }
     }
@@ -1744,8 +1762,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     }
     const double thickness = next.wall_thickness;
     const bool single_floor = parsed.floors.size() == 1;
-    std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings;
-    if (single_floor) ai_openings = parsed.house_openings;
+    std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings =
+        parsed.house_openings;
     std::vector<sketchcad::HouseLevel> levels;
     levels.reserve(parsed.floors.size());
     double elevation = 0.0;
@@ -1923,8 +1941,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     }
     const int floors = parsed.floor_count > 0 ? parsed.floor_count : 1;
     const bool single_floor = floors == 1;
-    std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings;
-    if (single_floor) ai_openings = parsed.house_openings;
+    std::array<std::vector<sketchcad::FacadeOpening>, 4> ai_openings =
+        parsed.house_openings;
     const double width = next.wall_width;
     const double depth = parsed.house_depth;
     const double height = next.wall_height;

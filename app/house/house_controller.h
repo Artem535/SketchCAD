@@ -114,6 +114,7 @@ class HouseController : public QObject {
   void set_plan_loader(PlanLoader loader);
   bool plan_mode() const;
   int plan_wall_count() const;
+  int plan_opening_cut_count() const { return plan_opening_cut_count_; }
   int plan_level_count() const;
   int active_plan_level() const;
   QVariantList plan_level_names() const;
@@ -238,6 +239,7 @@ class HouseController : public QObject {
   quint64 preview_generation_ = 0;
   std::array<bool, 8> facade_layer_visible_{true, true, true, true,
                                             true, true, true, true};
+  int plan_opening_cut_count_ = 0;
   QString batten_type_ = QStringLiteral("nfs");
   PlanProvider plan_provider_;
   PlanLoader plan_loader_;

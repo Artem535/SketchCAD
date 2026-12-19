@@ -564,6 +564,23 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.batten_count(), 8);
   }
 
+  void ai_multi_storey_house_applies_global_openings() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":2,"openings":[)"
+        R"({"x":1000,"y":900,"width":1200,"height":1200}]})",
+        QStringLiteral("two floors with windows")));
+    QCOMPARE(house.plan_level_count(), 2);
+    QCOMPARE(house.openings().size(), 1);
+    QCOMPARE(house.plan_opening_cut_count(), 2);
+    QVERIFY(house.plan_facade_enabled());
+    QVERIFY(!house.plan_roof_enabled());
+    QVERIFY(!house.plan_slab_enabled());
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.geometry_ready());
+  }
+
   void ai_house_plan_builds_different_floor_footprints() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(
@@ -652,6 +669,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_slab_enabled());
     QCOMPARE(house.plan_level_count(), 1);
     QCOMPARE(house.openings().size(), 1);
+    QCOMPARE(house.plan_opening_cut_count(), 2);
     QVERIFY(house.set_active_wall(1));
     QCOMPARE(house.openings().size(), 1);
     QVERIFY(house.set_active_wall(0));
@@ -665,7 +683,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_level_count(), 2);
     QVERIFY(!house.plan_roof_enabled());
     QVERIFY(!house.plan_slab_enabled());
-    QCOMPARE(house.openings().size(), 0);
+    QCOMPARE(house.openings().size(), 1);
   }
 
   void ai_house_plan_builds_rectangular_levels() {
