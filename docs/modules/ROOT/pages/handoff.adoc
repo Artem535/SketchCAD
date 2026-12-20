@@ -90,6 +90,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Тридцать первый срез: перила и ступени террасы. `terrace.railing` и
+  `terrace.steps` (0..3) в AI/проекте v50/UI; поручни/стойки по трём сторонам
+  (вид `kWindowFrame`), ступени у наружного края (вид `kSlab`). Проверки:
+  `HousePlan` 17/17, `ai_house_terrace_railing_and_steps_applies`,
+  `house_filament_test::controller_renders_terrace_details_through_filament`
+  (`ai-house-terrace-details.png`), `house_qml_test`, `HouseProjectIo`
+  round-trip v50, полный CTest см. issue #255. Материал навеса/колонн и
+  профили перил не моделируются.
 * Тридцатый срез: наличники/подоконники. Вставки проёмов дополнены наружными
   белыми планками 80 мм вокруг окна/двери, подоконником окна (вынос 120 мм,
   высота 80 мм) и порогом двери (180 мм); используется `kWindowFrame`,

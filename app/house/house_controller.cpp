@@ -1018,6 +1018,33 @@ bool HouseController::set_plan_chimney(bool enabled, double x, double y,
   return true;
 }
 
+bool HouseController::set_plan_terrace_railing(bool enabled) {
+  if (plan_terrace_railing_ == enabled) return true;
+  plan_terrace_railing_ = enabled;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_plan_terrace_steps(int steps) {
+  if (steps < 0 || steps > 3) {
+    error_ = QStringLiteral("plan_terrace_invalid");
+    emit changed();
+    return false;
+  }
+  if (plan_terrace_steps_ == steps) return true;
+  plan_terrace_steps_ = steps;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_terrace(bool enabled, const QString& side,
                                         double offset, double width,
                                         double depth, double height,
@@ -1271,6 +1298,8 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.terrace_depth = plan_terrace_depth_;
   project.settings.terrace_height = plan_terrace_height_;
   project.settings.terrace_columns = plan_terrace_columns_;
+  project.settings.terrace_railing = plan_terrace_railing_;
+  project.settings.terrace_steps = plan_terrace_steps_;
   project.settings.wall_color = plan_wall_color_.toStdString();
   project.settings.roof_color = plan_roof_color_.toStdString();
   project.settings.panel_color = plan_panel_color_.toStdString();
@@ -1333,6 +1362,8 @@ void HouseController::set_house_project(
   plan_terrace_depth_ = candidate.settings.terrace_depth;
   plan_terrace_height_ = candidate.settings.terrace_height;
   plan_terrace_columns_ = candidate.settings.terrace_columns;
+  plan_terrace_railing_ = candidate.settings.terrace_railing;
+  plan_terrace_steps_ = candidate.settings.terrace_steps;
   plan_wall_color_ = QString::fromStdString(candidate.settings.wall_color);
   plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
@@ -1905,6 +1936,32 @@ void HouseController::build_plan_geometry() {
   builder.Add(overall, component);
   impl_->overall = overall;
   impl_->geometry_ready = true;
+  const std::vector<sketchcad::FacadeBox> terrace_details =
+      plan_terrace_detail_boxes();
+  for (const sketchcad::FacadeBoxKind kind :
+       {sketchcad::FacadeBoxKind::kWindowFrame, sketchcad::FacadeBoxKind::kSlab}) {
+    TopoDS_Compound detail;
+    builder.MakeCompound(detail);
+    bool has_detail = false;
+    for (const sketchcad::FacadeBox& box : terrace_details) {
+      if (box.kind != kind) continue;
+      const DisplayBox display = to_z_up(box);
+      if (!(display.x1 - display.x0 > 1e-6) ||
+          !(display.y1 - display.y0 > 1e-6) ||
+          !(display.z1 - display.z0 > 1e-6))
+        continue;
+      BRepPrimAPI_MakeBox primitive(
+          gp_Pnt(display.x0, display.y0, display.z0),
+          display.x1 - display.x0, display.y1 - display.y0,
+          display.z1 - display.z0);
+      builder.Add(detail, primitive.Shape());
+      has_detail = true;
+    }
+    if (!has_detail) continue;
+    impl_->components.push_back(CadColoredShape{detail, material_color(kind)});
+    impl_->component_kinds.push_back(kind);
+    builder.Add(overall, detail);
+  }
   const std::vector<sketchcad::FacadeBox> opening_boxes = plan_opening_boxes();
   for (const sketchcad::FacadeBoxKind kind :
        {sketchcad::FacadeBoxKind::kWindowFrame, sketchcad::FacadeBoxKind::kGlass,
@@ -2212,6 +2269,110 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
     if (exterior_walls == 0) {
       result.error = "plan_facade_requires_closed_plan";
       return result;
+    }
+  }
+  return result;
+}
+
+std::vector<sketchcad::FacadeBox> HouseController::plan_terrace_detail_boxes() const {
+  std::vector<sketchcad::FacadeBox> result;
+  if (!plan_terrace_enabled_ || impl_->plan_levels.size() != 1) return result;
+  const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return result;
+  const double half = level.wall_thickness / 2.0;
+  double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
+  if (plan_terrace_side_ == QStringLiteral("front")) {
+    x0 = envelope.x0 + plan_terrace_offset_;
+    x1 = x0 + plan_terrace_width_;
+    y1 = envelope.y0 - half;
+    y0 = y1 - plan_terrace_depth_;
+  } else if (plan_terrace_side_ == QStringLiteral("right")) {
+    y0 = envelope.y0 + plan_terrace_offset_;
+    y1 = y0 + plan_terrace_width_;
+    x0 = envelope.x1 + half;
+    x1 = x0 + plan_terrace_depth_;
+  } else if (plan_terrace_side_ == QStringLiteral("back")) {
+    x1 = envelope.x1 - plan_terrace_offset_;
+    x0 = x1 - plan_terrace_width_;
+    y0 = envelope.y1 + half;
+    y1 = y0 + plan_terrace_depth_;
+  } else if (plan_terrace_side_ == QStringLiteral("left")) {
+    y1 = envelope.y1 - plan_terrace_offset_;
+    y0 = y1 - plan_terrace_width_;
+    x1 = envelope.x0 - half;
+    x0 = x1 - plan_terrace_depth_;
+  } else {
+    return result;
+  }
+  const double floor = level.elevation;
+  auto add = [&result](sketchcad::FacadeBoxKind kind, double xa, double xb,
+                       double ya, double yb, double za, double zb) {
+    if (!(xb > xa) || !(yb > ya) || !(zb > za)) return;
+    sketchcad::FacadeBox box;
+    box.kind = kind;
+    box.x0 = xa;
+    box.x1 = xb;
+    box.y0 = za;
+    box.y1 = zb;
+    box.z0 = -yb;
+    box.z1 = -ya;
+    result.push_back(box);
+  };
+  if (plan_terrace_railing_) {
+    const double top = floor + 1000.0;
+    const double t = 80.0;
+    const bool horizontal = plan_terrace_side_ == QStringLiteral("front") ||
+                            plan_terrace_side_ == QStringLiteral("back");
+    if (horizontal) {
+      const double outer = plan_terrace_side_ == QStringLiteral("front") ? y0 : y1;
+      const double r0 = plan_terrace_side_ == QStringLiteral("front") ? outer : outer - t;
+      const double r1 = plan_terrace_side_ == QStringLiteral("front") ? outer + t : outer;
+      add(sketchcad::FacadeBoxKind::kWindowFrame, x0, x1, r0, r1, top - 60.0, top);
+      add(sketchcad::FacadeBoxKind::kWindowFrame, x0, x0 + t, y0, y1, top - 60.0, top);
+      add(sketchcad::FacadeBoxKind::kWindowFrame, x1 - t, x1, y0, y1, top - 60.0, top);
+    } else {
+      const double outer = plan_terrace_side_ == QStringLiteral("right") ? x1 : x0;
+      const double r0 = plan_terrace_side_ == QStringLiteral("right") ? outer - t : outer;
+      const double r1 = plan_terrace_side_ == QStringLiteral("right") ? outer : outer + t;
+      add(sketchcad::FacadeBoxKind::kWindowFrame, r0, r1, y0, y1, top - 60.0, top);
+      add(sketchcad::FacadeBoxKind::kWindowFrame, x0, x1, y0, y0 + t, top - 60.0, top);
+      add(sketchcad::FacadeBoxKind::kWindowFrame, x0, x1, y1 - t, y1, top - 60.0, top);
+    }
+    for (double px : {x0, x1 - t}) {
+      for (double py : {y0, y1 - t}) {
+        add(sketchcad::FacadeBoxKind::kWindowFrame, px, px + t, py, py + t,
+            floor, top);
+      }
+    }
+  }
+  if (plan_terrace_steps_ > 0) {
+    const double width = std::min(plan_terrace_width_, 1200.0);
+    const double center_u = plan_terrace_width_ / 2.0;
+    const double u0 = center_u - width / 2.0;
+    const double u1 = center_u + width / 2.0;
+    const bool horizontal = plan_terrace_side_ == QStringLiteral("front") ||
+                            plan_terrace_side_ == QStringLiteral("back");
+    for (int i = 0; i < plan_terrace_steps_; ++i) {
+      const double top = floor - (i + 1) * 150.0;
+      const double bottom = top - 150.0;
+      if (horizontal) {
+        const double a = plan_terrace_side_ == QStringLiteral("front")
+                             ? y0 - (i + 1) * 300.0
+                             : y1 + i * 300.0;
+        const double b = plan_terrace_side_ == QStringLiteral("front")
+                             ? y0 - i * 300.0
+                             : y1 + (i + 1) * 300.0;
+        add(sketchcad::FacadeBoxKind::kSlab, x0 + u0, x0 + u1, a, b, bottom, top);
+      } else {
+        const double a = plan_terrace_side_ == QStringLiteral("left")
+                             ? x0 - (i + 1) * 300.0
+                             : x1 + i * 300.0;
+        const double b = plan_terrace_side_ == QStringLiteral("left")
+                             ? x0 - i * 300.0
+                             : x1 + (i + 1) * 300.0;
+        add(sketchcad::FacadeBoxKind::kSlab, a, b, y0 + u0, y0 + u1, bottom, top);
+      }
     }
   }
   return result;
@@ -2968,6 +3129,8 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
                       py + 75.0);
     }
   }
+  for (const sketchcad::FacadeBox& box : plan_terrace_detail_boxes())
+    layout.boxes.push_back(box);
   if (plan_gutter_enabled_) {
     if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {
       layout.error = "plan_gutter_requires_roof";
@@ -3164,7 +3327,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         !std::isfinite(terrace.depth) || !std::isfinite(terrace.height) ||
         terrace.offset < 0.0 || !(terrace.width > 0.0) ||
         !(terrace.depth > 0.0) || !(terrace.height > 0.0) ||
-        terrace.columns < 2 || terrace.columns > 4) {
+        terrace.columns < 2 || terrace.columns > 4 || terrace.steps < 0 ||
+        terrace.steps > 3) {
       ai_error_ = QStringLiteral("ai_terrace_invalid");
       ai_status_ = QStringLiteral("AI вернул некорректную террасу");
       emit changed();
@@ -3494,6 +3658,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_terrace_depth_ = parsed.terrace->depth;
       plan_terrace_height_ = parsed.terrace->height;
       plan_terrace_columns_ = parsed.terrace->columns;
+      plan_terrace_railing_ = parsed.terrace->railing;
+      plan_terrace_steps_ = parsed.terrace->steps;
     }
     if (parsed.has_wall_color)
       plan_wall_color_ = QString::fromStdString(parsed.wall_color);
@@ -3721,6 +3887,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_terrace_depth_ = parsed.terrace->depth;
       plan_terrace_height_ = parsed.terrace->height;
       plan_terrace_columns_ = parsed.terrace->columns;
+      plan_terrace_railing_ = parsed.terrace->railing;
+      plan_terrace_steps_ = parsed.terrace->steps;
     }
     if (parsed.has_wall_color)
       plan_wall_color_ = QString::fromStdString(parsed.wall_color);

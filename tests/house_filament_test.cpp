@@ -479,6 +479,32 @@ class HouseFilamentTest : public QObject {
     QVERIFY(with_gutter.save(output_dir() + QStringLiteral("/ai-house-gutter.png")));
   }
 
+  void controller_renders_terrace_details_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":12000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"terrace":{"side":"front",)"
+        R"("offset":1000,"width":5000,"depth":3000,"height":2800,)"
+        R"("columns":4,"railing":true,"steps":2}})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_terrace_railing());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage details(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!details.isNull());
+    QVERIFY(house.set_plan_terrace_railing(false));
+    QVERIFY(house.set_plan_terrace_steps(0));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage plain(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!plain.isNull());
+    QVERIFY(details != plain);
+    QVERIFY(details.save(output_dir() + QStringLiteral("/ai-house-terrace-details.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

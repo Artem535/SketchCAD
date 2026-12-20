@@ -180,6 +180,17 @@ TEST(HousePlan, ReadsGutter) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsTerraceRailingAndSteps) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"terrace":{"side":"front","offset":1000,)"
+      R"("width":5000,"depth":3000,"height":2800,"columns":4,)"
+      R"("railing":true,"steps":2}})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.terrace.has_value());
+  EXPECT_TRUE(parsed.terrace->railing);
+  EXPECT_EQ(parsed.terrace->steps, 2);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

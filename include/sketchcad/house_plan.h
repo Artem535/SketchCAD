@@ -51,6 +51,8 @@ struct HouseTerraceSpec {
   double depth = 3000.0;
   double height = 2800.0;
   int columns = 4;
+  bool railing = false;
+  int steps = 0;
 };
 
 struct HouseFloorSpec {

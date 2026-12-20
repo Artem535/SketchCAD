@@ -334,7 +334,7 @@ UI latency are unverified. No autosave/crash recovery (F02) is implemented. A de
 revision may reach UINT64_MAX on the final permitted edit and then fail save/further editing; ordinary revisions
 cannot approach this boundary in practice. No legacy format migration is claimed before a previous schema exists.
 
-== House projects (version 49)
+== House projects (version 50)
 
 A project that owns a house floor-plan set uses the root shape below. The
 previous sketch and part versions remain readable; files without `house` keep
@@ -342,13 +342,13 @@ their existing versions. Version 38 (without `settings`), version 39 (concept
 settings), version 40 (facade settings), version 41 (shape/active-wall state),
 version 42 (chimney), version 43 (terrace), version 44 (finish colours) and
 version 45 (wall finish), version 46 (photo assumptions) and version 47 (roof
-type), version 48 (plinth) and version 49 (gutters) remain readable.
+type), version 48 (plinth) and version 49 (gutters) and version 50 (terrace railing/steps) remain readable.
 
 [source,json]
 ----
 {
   "format": "SketchCAD",
-  "version": 49,
+  "version": 50,
   "revision": "0",
   "house": {
     "active": 0,
@@ -375,7 +375,8 @@ type), version 48 (plinth) and version 49 (gutters) remain readable.
       "chimney": {"x": 7500.0, "y": 4600.0, "width": 600.0,
                    "depth": 600.0, "height": 500.0},
       "terrace": {"side": "front", "offset": 1000.0, "width": 5000.0,
-                   "depth": 3000.0, "height": 2800.0, "columns": 4},
+                   "depth": 3000.0, "height": 2800.0, "columns": 4,
+                   "railing": true, "steps": 2},
       "wall_color": "#b9ad99",
       "roof_color": "#a34d3d",
       "panel_color": "#d9d0bd",
@@ -431,8 +432,10 @@ type), version 48 (plinth) and version 49 (gutters) remain readable.
   (up to 16 strings, each at most 500 chars) for hidden sides and other
   assumptions; version 47 adds `roof_type` (`hip`/`gable`); version 48 adds
   `plinth` (height, thickness, colour); version 49 adds `gutter` (boolean,
-  default false). Older versions use the default palette, `panels`, the default
-  assumption line, `hip`, no plinth and no gutter.
+  default false); version 50 adds terrace `railing` (boolean, default false)
+  and `steps` (0..3, default 0). Older versions use the default palette,
+  `panels`, the default assumption line, `hip`, no plinth, no gutter and no
+  terrace railings/steps.
 * `house.facade` (v40) stores `type` (`nfs`/`wood`) and all
   `FacadeParams` dimensions including wall-plane openings; v41 adds
   `shape` (`wall`/`house`), `house_width`, `house_depth` and `active_wall`.

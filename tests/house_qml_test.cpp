@@ -260,6 +260,12 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_terrace_width(), 5000.0);
     QTRY_COMPARE(house.plan_terrace_depth(), 3000.0);
     QTRY_COMPARE(house.plan_terrace_columns(), 4);
+    QVERIFY(item("housePlanTerraceRailing"));
+    QVERIFY(item("housePlanTerraceSteps"));
+    item("housePlanTerraceSteps")->setProperty("text", QStringLiteral("2"));
+    click("housePlanTerraceRailing");
+    QTRY_VERIFY(house.plan_terrace_railing());
+    QTRY_COMPARE(house.plan_terrace_steps(), 2);
     QVERIFY(item("housePlanWallColor"));
     QVERIFY(item("housePlanRoofColor"));
     QVERIFY(item("housePlanPanelColor"));

@@ -58,6 +58,8 @@ struct HouseConceptSettings {
   double terrace_depth = 3000.0;
   double terrace_height = 2800.0;
   int terrace_columns = 4;
+  bool terrace_railing = false;
+  int terrace_steps = 0;
   // Finish colours (#RRGGBB), applied as base colours in OCCT and Filament.
   std::string wall_color = "#b9ad99";
   std::string roof_color = "#a34d3d";

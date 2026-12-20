@@ -75,6 +75,8 @@ Rectangle {
                                numberText(housePlanTerraceDepth),
                                numberText(housePlanTerraceHeight),
                                Number(housePlanTerraceColumns.text))
+        house.set_plan_terrace_railing(housePlanTerraceRailing.checked)
+        house.set_plan_terrace_steps(Number(housePlanTerraceSteps.text))
         house.set_plan_colors(housePlanWallColor.text,
                               housePlanRoofColor.text,
                               housePlanPanelColor.text)
@@ -127,6 +129,7 @@ Rectangle {
         housePlanTerraceDepth.text = String(house.plan_terrace_depth)
         housePlanTerraceHeight.text = String(house.plan_terrace_height)
         housePlanTerraceColumns.text = String(house.plan_terrace_columns)
+        housePlanTerraceSteps.text = String(house.plan_terrace_steps)
         housePlanWallColor.text = house.plan_wall_color
         housePlanRoofColor.text = house.plan_roof_color
         housePlanPanelColor.text = house.plan_panel_color
@@ -512,6 +515,21 @@ Rectangle {
                             width: 50
                             font.pixelSize: 11
                             placeholderText: qsTr("Ст")
+                        }
+                        CheckBox {
+                            id: housePlanTerraceRailing
+                            objectName: "housePlanTerraceRailing"
+                            text: qsTr("Перила")
+                            checked: house.plan_terrace_railing
+                            font.pixelSize: 11
+                            onToggled: pane.applyPlanFields()
+                        }
+                        TextField {
+                            id: housePlanTerraceSteps
+                            objectName: "housePlanTerraceSteps"
+                            width: 50
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Ступ")
                         }
                         FormButton {
                             objectName: "housePlanTerraceApply"

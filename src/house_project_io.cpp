@@ -48,6 +48,8 @@ struct WireTerrace {
   double depth;
   double height;
   int columns;
+  std::optional<bool> railing;
+  std::optional<int> steps;
 };
 struct WireHouseConcept {
   bool roof_enabled;
@@ -135,7 +137,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 49;
+  wire.version = 50;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -218,10 +220,13 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         !(settings.terrace_height > 200.0) || settings.terrace_columns < 2 ||
         settings.terrace_columns > 4)
       return std::nullopt;
+    if (settings.terrace_steps < 0 || settings.terrace_steps > 3)
+      return std::nullopt;
     concept_settings.terrace = WireTerrace{
         settings.terrace_side, settings.terrace_offset, settings.terrace_width,
         settings.terrace_depth, settings.terrace_height,
-        settings.terrace_columns};
+        settings.terrace_columns, settings.terrace_railing,
+        settings.terrace_steps};
   }
   if (!sketchcad::is_valid_hex_color(settings.wall_color) ||
       !sketchcad::is_valid_hex_color(settings.roof_color) ||
@@ -308,7 +313,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
-       wire.version != 47 && wire.version != 48 && wire.version != 49))
+       wire.version != 47 && wire.version != 48 && wire.version != 49 &&
+       wire.version != 50))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -416,6 +422,11 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       house.settings.terrace_depth = source.depth;
       house.settings.terrace_height = source.height;
       house.settings.terrace_columns = source.columns;
+      if (source.railing) house.settings.terrace_railing = *source.railing;
+      if (source.steps) {
+        if (*source.steps < 0 || *source.steps > 3) return invalid;
+        house.settings.terrace_steps = *source.steps;
+      }
     }
     if (concept_settings.wall_color) {
       if (!sketchcad::is_valid_hex_color(*concept_settings.wall_color))

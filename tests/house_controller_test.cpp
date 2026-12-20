@@ -1015,6 +1015,30 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_gutter_enabled());
   }
 
+  void ai_house_terrace_railing_and_steps_applies() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"terrace":{"side":"front",)"
+        R"("offset":1000,"width":5000,"depth":3000,"height":2800,)"
+        R"("columns":4,"railing":true,"steps":2}})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_terrace_enabled());
+    QVERIFY(house.plan_terrace_railing());
+    QCOMPARE(house.plan_terrace_steps(), 2);
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(!house.set_plan_terrace_steps(4));
+    QCOMPARE(house.error(), QStringLiteral("plan_terrace_invalid"));
+    QVERIFY(house.plan_terrace_railing());
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"terrace":{"side":"front",)"
+        R"("offset":1000,"width":5000,"depth":3000,"height":2800,)"
+        R"("columns":4,"steps":9}})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_terrace_invalid")));
+    QVERIFY(house.plan_terrace_railing());
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(
