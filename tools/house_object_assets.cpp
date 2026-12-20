@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -488,13 +489,58 @@ int main(int argc, char** argv) {
         "facade_wood"}) {
     objects.push_back({finish, rectangle(1200.0, 1200.0), 20.0});
   }
+  struct ScriptBox {
+    const char* id;
+    double width;
+    double depth;
+    double height;
+    bool wall_axes;
+  };
+  const std::vector<ScriptBox> script_boxes = {
+      {"column", 250.0, 250.0, 3000.0, false},
+      {"chimney", 500.0, 500.0, 800.0, false},
+      {"chimney_cap", 700.0, 700.0, 200.0, false},
+      {"plinth", 12000.0, 8000.0, 500.0, false},
+      {"porch", 4500.0, 2500.0, 300.0, false},
+      {"step", 4500.0, 300.0, 150.0, false},
+      {"gutter", 5000.0, 140.0, 100.0, false},
+      {"gutter_y", 5000.0, 140.0, 100.0, false},
+      {"window_sill", 1600.0, 150.0, 100.0, true},
+      {"facade_panels", 1200.0, 1200.0, 20.0, false},
+      {"facade_plaster", 1200.0, 1200.0, 20.0, false},
+      {"facade_brick", 1200.0, 1200.0, 20.0, false},
+      {"facade_stone", 1200.0, 1200.0, 20.0, false},
+      {"facade_wood", 1200.0, 1200.0, 20.0, false}};
   for (const Object& object : objects) {
-    if (object.id == "window") {
+    const auto box = std::find_if(
+        script_boxes.begin(), script_boxes.end(),
+        [&object](const ScriptBox& item) { return object.id == item.id; });
+    if (box != script_boxes.end()) {
+      const std::string script = box->wall_axes
+          ? "cube([width,height,depth]);"
+          : "cube([width,depth,height]);";
+      const std::vector<std::pair<std::string, double>> defaults =
+          box->wall_axes
+              ? std::vector<std::pair<std::string, double>>{
+                    {"width", box->width}, {"height", box->height},
+                    {"depth", box->depth}}
+              : std::vector<std::pair<std::string, double>>{
+                    {"width", box->width}, {"depth", box->depth},
+                    {"height", box->height}};
+      if (!write_parametric_script_object(root, object.id, script, defaults))
+        return 1;
+    } else if (object.id == "window") {
       if (!write_parametric_window(root)) return 1;
     } else if (object.id == "glazing") {
       if (!write_parametric_glazing(root)) return 1;
     } else if (object.id == "railing") {
       if (!write_parametric_railing(root)) return 1;
+    } else if (object.id == "downspout") {
+      const std::string script = "cylinder(h=height,d=diameter);";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"diameter", 90.0}, {"height", 3000.0}}))
+        return 1;
     } else if (object.id == "gutter_funnel") {
       if (!write_part_object(root, object.id, object.sketch, object.extrusion,
                              0.5)) {
