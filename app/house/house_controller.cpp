@@ -2007,15 +2007,19 @@ void HouseController::build_plan_geometry() {
   for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
     const sketchcad::HouseLevel* opening_level = nullptr;
     PlanRectangle opening_envelope;
+    bool has_opening_envelope = false;
     for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
       const sketchcad::HouseLevel& level = impl_->plan_levels[i];
-      if (std::fabs(wall.base_z - level.elevation) <= kEps &&
-          std::fabs(wall.top_z - (level.elevation + level.height)) <= kEps &&
-          level_envelopes[i]) {
-        opening_level = &level;
+      if (std::fabs(wall.base_z - level.elevation) > kEps ||
+          std::fabs(wall.top_z - (level.elevation + level.height)) > kEps ||
+          level_wall_index(level, wall) < 0)
+        continue;
+      opening_level = &level;
+      if (level_envelopes[i]) {
         opening_envelope = *level_envelopes[i];
-        break;
+        has_opening_envelope = true;
       }
+      break;
     }
     const double dx = wall.end.x - wall.start.x;
     const double dy = wall.end.y - wall.start.y;
@@ -2035,7 +2039,7 @@ void HouseController::build_plan_geometry() {
                (wall.start.y + wall.end.y) / 2.0, wall.base_z));
     BRepBuilderAPI_Transform moved(primitive.Shape(), transform, true);
     TopoDS_Shape wall_shape = moved.Shape();
-    if (opening_level) {
+    if (opening_level && has_opening_envelope) {
       int side = -1;
       if (std::fabs(dy) <= kEps) {
         if (std::fabs(wall.start.y - opening_envelope.y0) <= kEps)
@@ -2385,7 +2389,7 @@ void HouseController::build_plan_geometry() {
       return;
     }
     PlanRectangle gutter_envelope;
-    if (!rectangular_envelope(impl_->plan_levels.front(), &gutter_envelope)) {
+    if (!plan_bounds_envelope(impl_->plan_levels.front(), &gutter_envelope)) {
       error_ = QStringLiteral("plan_gutter_requires_roof");
       return;
     }
@@ -3715,7 +3719,7 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       return layout;
     }
     PlanRectangle gutter_envelope;
-    if (!rectangular_envelope(impl_->plan_levels.front(), &gutter_envelope)) {
+    if (!plan_bounds_envelope(impl_->plan_levels.front(), &gutter_envelope)) {
       layout.error = "plan_gutter_requires_roof";
       return layout;
     }

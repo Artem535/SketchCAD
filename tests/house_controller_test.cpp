@@ -1,5 +1,7 @@
 #include <QtTest>
 
+#include <cmath>
+
 #include <QColor>
 #include <QDir>
 #include <QFile>
@@ -1258,6 +1260,102 @@ class HouseControllerTest : public QObject {
     QCOMPARE(reloaded.plan_trim_color(), QStringLiteral("#f0ede6"));
   }
 
+  void reference_l_shaped_house_project_example() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(4500, 0, 12000, 0);
+    add_line(12000, 0, 12000, 8000);
+    add_line(12000, 8000, 0, 8000);
+    add_line(0, 8000, 0, 2500);
+    add_line(0, 2500, 4500, 2500);
+    add_line(4500, 2500, 4500, 0);
+    sketchcad::HouseLevel level;
+    level.plan = plan;
+    const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+    QVERIFY(walls.ok());
+    QCOMPARE(walls.walls.size(), 6u);
+    const auto wall_index = [&walls](double x0, double y0, double x1, double y1) {
+      for (std::size_t i = 0; i < walls.walls.size(); ++i) {
+        const auto& wall = walls.walls[i];
+        const bool forward =
+            std::fabs(wall.start.x - x0) < 1e-6 &&
+            std::fabs(wall.start.y - y0) < 1e-6 &&
+            std::fabs(wall.end.x - x1) < 1e-6 &&
+            std::fabs(wall.end.y - y1) < 1e-6;
+        const bool reverse =
+            std::fabs(wall.start.x - x1) < 1e-6 &&
+            std::fabs(wall.start.y - y1) < 1e-6 &&
+            std::fabs(wall.end.x - x0) < 1e-6 &&
+            std::fabs(wall.end.y - y0) < 1e-6;
+        if (forward || reverse) return static_cast<int>(i);
+      }
+      return -1;
+    };
+    const int front = wall_index(4500, 0, 12000, 0);
+    const int left = wall_index(0, 8000, 0, 2500);
+    const int porch_back = wall_index(0, 2500, 4500, 2500);
+    QVERIFY(front >= 0 && left >= 0 && porch_back >= 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_roof_enabled(true));
+    QVERIFY(house.set_plan_roof_height(2800.0));
+    QVERIFY(house.set_plan_roof_overhang(700.0));
+    QVERIFY(house.set_plan_roof_type(QStringLiteral("hip")));
+    QVERIFY(house.set_plan_colors(QStringLiteral("#efe2c9"),
+                                   QStringLiteral("#6b4b34"),
+                                   QStringLiteral("#d9d0bd")));
+    QVERIFY(house.set_plan_trim_color(QStringLiteral("#f0ede6")));
+    QVERIFY(house.set_plan_wall_finish(QStringLiteral("plaster")));
+    QVERIFY(house.set_plan_gutter(true));
+    QVERIFY(house.set_view_preset(QStringLiteral("iso_left")));
+    QVERIFY(house.set_plan_assumptions(
+        QStringLiteral("Г-образный план и размеры — оценка по фото")));
+    QVERIFY(house.add_plan_object(QStringLiteral("window"), front, 1600.0,
+                                   1500.0, 1200.0, 900.0));
+    QVERIFY(house.add_plan_object(QStringLiteral("window"), front, 4300.0,
+                                   1500.0, 1200.0, 900.0));
+    QVERIFY(house.add_plan_object(QStringLiteral("window"), left, 800.0,
+                                   1400.0, 1200.0, 900.0));
+    QVERIFY(house.add_plan_object(QStringLiteral("window"), left, 3200.0,
+                                   1400.0, 1200.0, 900.0));
+    QVERIFY(house.add_plan_object(QStringLiteral("door"), porch_back, 900.0,
+                                   2600.0, 2200.0, 0.0));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QCOMPARE(house.plan_objects().size(), 5);
+    QCOMPARE(house.plan_opening_cut_count(), 5);
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    sketchcad::ProjectData data;
+    data.house = *project;
+    if (!project->levels.empty()) data.sketch = project->levels.front().plan;
+    const auto encoded = sketchcad::encode_project(data);
+    QVERIFY(encoded.has_value());
+    const QString output =
+        QDir::current().filePath(QStringLiteral("photo-house-l-plan.sketchcad"));
+    QFile file(output);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.write(QByteArray::fromStdString(*encoded)) > 0);
+    file.close();
+    const auto decoded = sketchcad::decode_project(*encoded);
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& result = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(result.house.has_value());
+    HouseController reloaded;
+    reloaded.set_house_project(result.house);
+    QVERIFY(reloaded.error().isEmpty());
+    QVERIFY(reloaded.plan_mode());
+    QCOMPARE(reloaded.plan_wall_count(), 6);
+    QCOMPARE(reloaded.plan_objects().size(), 5);
+    QCOMPARE(reloaded.plan_opening_cut_count(), 5);
+    QVERIFY(reloaded.geometry_ready());
+  }
+
   void reference_comparison_requires_preview() {
     QTemporaryDir dir;
     const QString referencePath = dir.filePath(QStringLiteral("ref.png"));
@@ -1295,6 +1393,28 @@ class HouseControllerTest : public QObject {
     QVERIFY(result.house->settings.gutter_enabled);
     QCOMPARE(result.house->settings.trim_color, "#f0ede6");
     QCOMPARE(result.house->settings.view_preset, "iso_left");
+  }
+
+  void reference_l_shaped_house_project_file_decodes() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/photo-house-l-plan.sketchcad"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray bytes = file.readAll();
+    const auto decoded = sketchcad::decode_project(
+        std::string_view(bytes.constData(), bytes.size()));
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& result = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(result.house.has_value());
+    QCOMPARE(result.house->levels.size(), 1u);
+    QCOMPARE(result.house->levels[0].objects.size(), 5u);
+    QVERIFY(result.house->settings.roof_enabled);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY(house.error().isEmpty());
+    QCOMPARE(house.plan_wall_count(), 6);
+    QCOMPARE(house.plan_objects().size(), 5);
+    QCOMPARE(house.plan_opening_cut_count(), 5);
+    QVERIFY(house.geometry_ready());
   }
 
   void reference_photo_house_fixture_applies() {
