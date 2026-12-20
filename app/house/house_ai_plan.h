@@ -1,0 +1,20 @@
+#pragma once
+
+#include <QImage>
+#include <QJsonObject>
+#include <QString>
+
+namespace sketchcad::house_ai {
+
+// Keeps only plan geometry/roof fields. Details are requested in later steps.
+QJsonObject plan_only_json(const QJsonObject& arguments);
+
+// Adds detail fields that are not part of the authoritative plan geometry.
+QJsonObject merge_detail_json(const QJsonObject& plan,
+                              const QJsonObject& details);
+
+// Schematic top-down plan, used as the image sent back to the model.
+QImage render_plan_image(const QJsonObject& plan, int size = 768);
+QString plan_image_data_url(const QJsonObject& plan, int size = 768);
+
+}  // namespace sketchcad::house_ai

@@ -3,11 +3,15 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QUrl>
 
 #include <string>
 #include <vector>
 
+#include "house/house_ai_plan.h"
 #include "qt_http_transport.h"
 #include "sketchcad/house_plan.h"
 #include "sketchcad/openai_provider.h"
@@ -67,27 +71,157 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
                       bytes.toBase64().toStdString()));
   }
 
+  constexpr const char* kPlanStagePrompt =
+      "You are in stage 1 of a plan-first house workflow. Build only the "
+      "house plan: storey dimensions, wall layout, and roof form. Use "
+      "floors[].walls for a non-rectangular outer outline when needed. Do "
+      "not include openings, terrace, plinth, accent, colours, finishes, "
+      "gutters, chimney, or assumptions yet; they will be requested after "
+      "the plan image is shown to you. Call set_facade_parameters exactly "
+      "once with the plan fields only.";
+  constexpr const char* kDetailsStagePrompt =
+      "You are in stage 2 of a plan-first house workflow. The plan geometry "
+      "is fixed and was rendered as the attached top-down plan image. Add "
+      "the missing details step by step: openings, doors/windows, terrace, "
+      "plinth, accent, colours, finishes, gutters, chimney, and explicit "
+      "assumptions. Call set_facade_parameters with only detail fields; do "
+      "not change the wall plan, dimensions, or roof geometry. After each "
+      "call the app applies the details and sends an updated plan image. "
+      "When the house is complete, answer DONE without calling a tool.";
+
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
       api_key.toStdString(), model.toStdString(), base_url.toStdString(),
       reasoning_effort.toStdString(), false};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
-  const sketchcad::ProviderRequest request = sketchcad::build_house_plan_request(
-      goal.toStdString(), images);
-  const sketchcad::ProviderResponse response = provider.complete(request);
-  const QString text = QString::fromStdString(response.text);
-  if (!response.error.empty()) {
-    emit finished(generation, false, QString::fromStdString(response.error),
-                  QString(), text);
+  sketchcad::ProviderRequest plan_request =
+      sketchcad::build_house_plan_request(goal.toStdString(), images);
+  plan_request.system_prompt = kPlanStagePrompt;
+  const sketchcad::ProviderResponse plan_response =
+      provider.complete(plan_request);
+  if (!plan_response.error.empty()) {
+    emit finished(generation, false,
+                  QString::fromStdString(plan_response.error), QString(),
+                  QString::fromStdString(plan_response.text));
     return;
   }
-  for (const sketchcad::ProviderToolCall& call : response.calls) {
+  const sketchcad::ProviderToolCall* plan_call = nullptr;
+  for (const sketchcad::ProviderToolCall& call : plan_response.calls) {
     if (call.name == sketchcad::kHousePlanTool) {
-      emit finished(generation, true, QString(),
-                    QString::fromStdString(call.arguments_json), text);
-      return;
+      plan_call = &call;
+      break;
     }
   }
-  emit finished(generation, false, QStringLiteral("ai_no_tool_call"),
-                QString(), text);
+  if (!plan_call) {
+    emit finished(generation, false, QStringLiteral("ai_no_tool_call"),
+                  QString(), QString::fromStdString(plan_response.text));
+    return;
+  }
+  QJsonParseError plan_error;
+  const QJsonDocument plan_doc = QJsonDocument::fromJson(
+      QByteArray::fromStdString(plan_call->arguments_json), &plan_error);
+  if (plan_error.error != QJsonParseError::NoError || !plan_doc.isObject()) {
+    emit finished(generation, false, QStringLiteral("ai_invalid_plan"),
+                  QString(), QString::fromStdString(plan_response.text));
+    return;
+  }
+  const QJsonObject plan =
+      sketchcad::house_ai::plan_only_json(plan_doc.object());
+  if (!plan.contains(QStringLiteral("house_depth")) &&
+      !plan.contains(QStringLiteral("floors"))) {
+    emit finished(generation, false, QStringLiteral("ai_plan_missing"),
+                  QString(), QString::fromStdString(plan_response.text));
+    return;
+  }
+
+  sketchcad::ProviderToolCall first_call = *plan_call;
+  if (first_call.id.empty()) first_call.id = "call_plan_0";
+  std::vector<sketchcad::ProviderMessage> history;
+  sketchcad::ProviderMessage plan_assistant;
+  plan_assistant.role = "assistant";
+  plan_assistant.content = plan_response.text;
+  plan_assistant.tool_calls = {first_call};
+  plan_assistant.reasoning = plan_response.reasoning;
+  history.push_back(std::move(plan_assistant));
+  sketchcad::ProviderMessage plan_tool;
+  plan_tool.role = "tool";
+  plan_tool.tool_call_id = first_call.id;
+  plan_tool.content = R"({"ok":true})";
+  history.push_back(std::move(plan_tool));
+
+  QJsonObject merged = plan;
+  QString last_text = QString::fromStdString(plan_response.text);
+  for (int step = 0; step < 6; ++step) {
+    const QJsonDocument merged_doc(merged);
+    const std::string plan_json =
+        merged_doc.toJson(QJsonDocument::Compact).toStdString();
+    const QString plan_image =
+        sketchcad::house_ai::plan_image_data_url(merged, 768);
+    if (plan_image.isEmpty()) {
+      emit finished(generation, false, QStringLiteral("ai_plan_render_failed"),
+                    QString(), last_text);
+      return;
+    }
+    std::vector<std::string> request_images = images;
+    request_images.push_back(plan_image.toStdString());
+    std::vector<std::string> feedback{
+        "Current plan JSON: " + plan_json,
+        "Add missing details for the house. The plan image is authoritative."};
+    sketchcad::ProviderRequest details_request{
+        goal.toStdString(), "{}", sketchcad::house_plan_schema_json(),
+        feedback, history, request_images};
+    details_request.system_prompt = kDetailsStagePrompt;
+    const sketchcad::ProviderResponse response =
+        provider.complete(details_request);
+    if (!response.error.empty()) {
+      emit finished(generation, false,
+                    QString::fromStdString(response.error), QString(),
+                    last_text);
+      return;
+    }
+    if (!response.text.empty()) last_text = QString::fromStdString(response.text);
+    if (response.calls.empty()) break;
+
+    sketchcad::ProviderMessage assistant;
+    assistant.role = "assistant";
+    assistant.content = response.text;
+    assistant.reasoning = response.reasoning;
+    assistant.tool_calls = response.calls;
+    for (std::size_t i = 0; i < assistant.tool_calls.size(); ++i) {
+      if (assistant.tool_calls[i].id.empty())
+        assistant.tool_calls[i].id =
+            "call_step_" + std::to_string(step) + "_" + std::to_string(i);
+    }
+    history.push_back(assistant);
+    bool applied = false;
+    for (const sketchcad::ProviderToolCall& call : response.calls) {
+      sketchcad::ProviderMessage tool;
+      tool.role = "tool";
+      tool.tool_call_id = call.id;
+      if (call.name != sketchcad::kHousePlanTool) {
+        tool.content = R"({"ok":false,"error":"unknown_tool"})";
+      } else {
+        QJsonParseError detail_error;
+        const QJsonDocument detail_doc = QJsonDocument::fromJson(
+            QByteArray::fromStdString(call.arguments_json), &detail_error);
+        if (detail_error.error != QJsonParseError::NoError ||
+            !detail_doc.isObject()) {
+          tool.content = R"({"ok":false,"error":"invalid_detail_json"})";
+        } else {
+          merged = sketchcad::house_ai::merge_detail_json(
+              merged, detail_doc.object());
+          tool.content = R"({"ok":true})";
+          applied = true;
+        }
+      }
+      history.push_back(std::move(tool));
+    }
+    if (!applied && step + 1 == 6) break;
+  }
+
+  const QJsonDocument final_doc(merged);
+  emit finished(generation, true, QString(),
+                QString::fromUtf8(final_doc.toJson(QJsonDocument::Compact)),
+                last_text);
+
 }
