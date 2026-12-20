@@ -17,42 +17,30 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
-== Срез 20 декабря 2026: печатные платы Galaxy и сварка вершин 3MF (#240)
+== Срез 20 декабря 2026: сварка вершин и общий экспорт 3MF (#240)
 
 * `write_3mf_styles` пишет цвет валидными ресурсами Materials Extension:
   `<m:colorgroup>` с одним `<m:color>` на уникальный цвет, объект ссылается
   через `pid` и `pindex="0"`, его треугольники — через `p1="0"`.
-  `<m:basematerials>`/`<m:base>` удалены; id групп начинаются после id
-  объектов.
 * `mesh_shape` сваривает совпадающие вершины с допуском 1e-5 мм. Раньше
   вершины писались отдельно на каждую грань: OrcaSlicer/Bambu Studio видели
-  открытые рёбра и `manifold = no`. Сварка исправляет геометрию всех 3MF,
-  включая `galaxy_models.3mf`.
-* Новый `write_3mf_print_project` пишет проект Bambu Studio/OrcaSlicer:
-  3MF production extension, один wrapper-объект на плату, части объекта —
-  отдельные meshes в `3D/Objects`, `Metadata/model_settings.config` с
-  частями/экструдерами, `Metadata/project_settings.config` с профилем.
-  Проверяет границы стола и опускает каждую плату до Z=0.
-* `galaxy_speaker_builder` пишет `galaxy_print.3mf`: 10 плат в порядке
-  Section1 L, Section1 R, Section2 ×2, Baffle ×2, Port ×2, Grille ×2.
-  Вставки галактики и звёзд — части объекта своей секции, а не отдельные
-  объекты; корпус — экструдер 1 (`#E9E7E2`), вставки — 2 (`#18181B`).
-  Профиль — `assets/galaxy_speakers/bambu_p1s_print_profile.json`
-  (P1S, PLA, 256×256×250, prime tower отключён).
-* Старый `galaxy_assembly.3mf` и `write_3mf_instances` удалены: собранная
-  пара в мировых координатах не печатная, а артефакт из STL был к тому же
-  с неверной разметкой вершин.
+  открытые рёбра и `manifold = no`.
+* Новый общий `write_3mf_print_project` пишет проект Bambu Studio/OrcaSlicer
+  (3MF production extension, объекты/части в `3D/Objects`,
+  `model_settings.config`, `project_settings.config`). Раскладка плат,
+  привязка деталей к платам/частям и профиль принтера — аргументы
+  вызывающего; встроенных профилей и проектов в коде нет.
+* Проектные данные Galaxy (профиль печати, раскладка плат, группировка
+  вставок) из кода SketchCAD убраны. `galaxy_speaker_builder` снова пишет
+  только `.sketchcad`-модели, `galaxy_models.3mf` (19 уникальных моделей),
+  STL и манифест; `galaxy_print.3mf` им не создаётся. Профиль печати удалён
+  из `assets/galaxy_speakers` и хранится в папке проекта.
 * Проверки: `script_build_test` 22/22, 3MF-тесты `part_controller_test` 4/4.
-  OrcaSlicer 2.5.4 Linux: `--info` — 10 объектов, все `manifold = yes`;
-  `--slice 0` — `return_code 0`, 10 плат (у плат Port 7/8 предупреждение
-  о консоли/свесе, нужны поддержки или ориентация). В Bambu Studio GUI не
-  проверялось. Артефакты в `/home/a.durynin/Documents/galaxy_speakers/`
-  обновлены 20 декабря: `galaxy_print.3mf`, `galaxy_models.3mf`; старый
-  `galaxy_models.3mf` сохранён как `galaxy_models.3mf.bak-before-240`,
-  старый `galaxy_assembly.3mf` удалён. Полный `galaxy_speaker_builder` в
-  Debug не дожидались (OCCT Debug очень медленный); финальный
-  `galaxy_print.3mf` собран из существующих STL и сборки тем же контрактом
-  плат и профилем. Код генератора собран и слинкован.
+  Проектный `galaxy_print.3mf` проверен в OrcaSlicer 2.5.4 Linux; в Bambu
+  Studio GUI не проверялось. Проектные артефакты лежат в
+  `/home/a.durynin/Documents/galaxy_speakers/`.
+* Старый `galaxy_assembly.3mf` (собранная пара в мировых координатах) удалён:
+  он не был печатной раскладкой. `write_3mf_instances` также удалён.
 
 == Срез 15 декабря 2026: Galaxy как набор моделей (#174–#178)
 

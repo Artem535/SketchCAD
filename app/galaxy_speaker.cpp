@@ -10,7 +10,6 @@
 #include <array>
 #include <cmath>
 #include <map>
-#include <limits>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -1525,192 +1524,6 @@ bool write_part_artifacts(const PartDefinition& definition,
   return true;
 }
 
-constexpr double kPrintBedWidth = 256.0;
-constexpr double kPrintBedDepth = 256.0;
-constexpr double kPrintBedHeight = 250.0;
-
-std::array<double, 3> rotate_xyz(
-    const std::array<double, 3>& point,
-    const std::array<double, 3>& rotation) {
-  const double radians = std::numbers::pi_v<double> / 180.0;
-  const double rx = rotation[0] * radians;
-  const double ry = rotation[1] * radians;
-  const double rz = rotation[2] * radians;
-  const double x1 = point[0];
-  const double y1 = point[1] * std::cos(rx) - point[2] * std::sin(rx);
-  const double z1 = point[1] * std::sin(rx) + point[2] * std::cos(rx);
-  const double x2 = x1 * std::cos(ry) + z1 * std::sin(ry);
-  const double z2 = -x1 * std::sin(ry) + z1 * std::cos(ry);
-  const double x3 = x2 * std::cos(rz) - y1 * std::sin(rz);
-  const double y3 = x2 * std::sin(rz) + y1 * std::cos(rz);
-  return {x3, y3, z2};
-}
-
-std::array<double, 3> bounds_center(const std::array<double, 6>& bounds) {
-  return {(bounds[0] + bounds[3]) / 2.0, (bounds[1] + bounds[4]) / 2.0,
-          (bounds[2] + bounds[5]) / 2.0};
-}
-
-std::array<double, 6> placed_bounds(
-    const std::array<double, 6>& bounds,
-    const std::array<double, 3>& translation,
-    const std::array<double, 3>& rotation) {
-  const std::array<double, 3> center = bounds_center(bounds);
-  std::array<double, 6> result{std::numeric_limits<double>::infinity(),
-                               std::numeric_limits<double>::infinity(),
-                               std::numeric_limits<double>::infinity(),
-                               -std::numeric_limits<double>::infinity(),
-                               -std::numeric_limits<double>::infinity(),
-                               -std::numeric_limits<double>::infinity()};
-  for (const double x : {bounds[0], bounds[3]}) {
-    for (const double y : {bounds[1], bounds[4]}) {
-      for (const double z : {bounds[2], bounds[5]}) {
-        const auto rotated = rotate_xyz(
-            {x - center[0], y - center[1], z - center[2]}, rotation);
-        const std::array<double, 3> placed{rotated[0] + center[0] + translation[0],
-                                          rotated[1] + center[1] + translation[1],
-                                          rotated[2] + center[2] + translation[2]};
-        result[0] = std::min(result[0], placed[0]);
-        result[1] = std::min(result[1], placed[1]);
-        result[2] = std::min(result[2], placed[2]);
-        result[3] = std::max(result[3], placed[0]);
-        result[4] = std::max(result[4], placed[1]);
-        result[5] = std::max(result[5], placed[2]);
-      }
-    }
-  }
-  return result;
-}
-
-int print_filament_for(const GalaxyModel& model) {
-  if (!model.bodies.empty() &&
-      model.bodies.front().layer == QStringLiteral("decor"))
-    return 2;
-  return 1;
-}
-
-int print_rank_for(const GalaxyModel& model) {
-  if (model.key.startsWith(QStringLiteral("Section1"))) return 0;
-  if (model.key.startsWith(QStringLiteral("Section2"))) return 1;
-  if (model.key.startsWith(QStringLiteral("Baffle"))) return 2;
-  if (model.key.startsWith(QStringLiteral("Port"))) return 3;
-  if (model.key.startsWith(QStringLiteral("Grille"))) return 4;
-  return 5;
-}
-
-bool print_is_section(const GalaxyModel& model) {
-  return model.key.startsWith(QStringLiteral("Section1")) ||
-         model.key.startsWith(QStringLiteral("Section2"));
-}
-
-bool print_is_inlay(const GalaxyModel& model) {
-  return model.key.startsWith(QStringLiteral("GalaxyInlay")) ||
-         model.key.startsWith(QStringLiteral("StarInlay"));
-}
-
-struct PrintUnit {
-  int rank = 0;
-  std::size_t base = 0;
-  std::vector<std::size_t> members;
-};
-
-std::vector<ThreeMfPrintPlate> galaxy_print_plates(
-    const GalaxyAssembly& assembly) {
-  const auto& components = assembly.components;
-  std::vector<std::array<double, 6>> bounds(components.size());
-  for (std::size_t index = 0; index < components.size(); ++index) {
-    const auto& component = components[index];
-    const auto& model = assembly.models[component.model_index];
-    bounds[index] = placed_bounds(model.build.body.bounds,
-                                 component.translation,
-                                 component.rotation);
-  }
-
-  std::vector<PrintUnit> units;
-  std::vector<std::size_t> section_units;
-  for (std::size_t index = 0; index < components.size(); ++index) {
-    const auto& model = assembly.models[components[index].model_index];
-    if (!print_is_section(model)) continue;
-    PrintUnit unit;
-    unit.rank = print_rank_for(model);
-    unit.base = index;
-    unit.members.push_back(index);
-    section_units.push_back(index);
-    units.push_back(std::move(unit));
-  }
-  const std::size_t section_count = units.size();
-  for (std::size_t index = 0; index < components.size(); ++index) {
-    const auto& component = components[index];
-    const auto& model = assembly.models[component.model_index];
-    if (print_is_section(model)) continue;
-    bool attached = false;
-    if (print_is_inlay(model)) {
-      const std::array<double, 6>& inlay = bounds[index];
-      const std::array<double, 3> center{(inlay[0] + inlay[3]) / 2.0,
-                                         (inlay[1] + inlay[4]) / 2.0,
-                                         (inlay[2] + inlay[5]) / 2.0};
-      for (std::size_t unit_index = 0; unit_index < section_count;
-           ++unit_index) {
-        const std::array<double, 6>& section = bounds[units[unit_index].base];
-        if (center[0] >= section[0] - 1e-6 && center[0] <= section[3] + 1e-6 &&
-            center[1] >= section[1] - 1e-6 && center[1] <= section[4] + 1e-6 &&
-            center[2] >= section[2] - 1e-6 && center[2] <= section[5] + 1e-6) {
-          units[unit_index].members.push_back(index);
-          attached = true;
-          break;
-        }
-      }
-    }
-    if (attached) continue;
-    PrintUnit unit;
-    unit.rank = print_rank_for(model);
-    unit.base = index;
-    unit.members.push_back(index);
-    units.push_back(std::move(unit));
-  }
-  std::sort(units.begin(), units.end(),
-            [](const PrintUnit& a, const PrintUnit& b) {
-              if (a.rank != b.rank) return a.rank < b.rank;
-              return a.base < b.base;
-            });
-
-  std::vector<ThreeMfPrintPlate> plates;
-  plates.reserve(units.size());
-  for (const PrintUnit& unit : units) {
-    std::array<double, 6> total = bounds[unit.base];
-    for (const std::size_t member : unit.members) {
-      for (int side = 0; side < 3; ++side) {
-        total[side] = std::min(total[side], bounds[member][side]);
-        total[side + 3] = std::max(total[side + 3], bounds[member][side + 3]);
-      }
-    }
-    const std::array<double, 3> delta{
-        kPrintBedWidth / 2.0 - (total[0] + total[3]) / 2.0,
-        kPrintBedDepth / 2.0 - (total[1] + total[4]) / 2.0, -total[2]};
-    ThreeMfPrintPlate plate;
-    const auto& base_component = components[unit.base];
-    const auto& base_model = assembly.models[base_component.model_index];
-    plate.name = base_component.name.toStdString();
-    plate.filament = print_filament_for(base_model);
-    plate.parts.reserve(unit.members.size());
-    for (const std::size_t member : unit.members) {
-      const auto& component = components[member];
-      const auto& model = assembly.models[component.model_index];
-      ThreeMfPrintPart part;
-      part.shape = component.model_index;
-      part.translation = {component.translation[0] + delta[0],
-                          component.translation[1] + delta[1],
-                          component.translation[2] + delta[2]};
-      part.rotation = component.rotation;
-      part.name = component.name.toStdString();
-      part.filament = print_filament_for(model);
-      plate.parts.push_back(std::move(part));
-    }
-    plates.push_back(std::move(plate));
-  }
-  return plates;
-}
-
 }  // namespace
 
 bool write_speaker_pair_artifacts(const SpeakerPair& pair,
@@ -1729,9 +1542,7 @@ bool write_grille_artifacts(const GrillePart& part, const QString& output_dir,
 
 
 bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
-                                     const QString& output_dir,
-                                     const QString& print_profile_path,
-                                     QString* error) {
+                                     const QString& output_dir, QString* error) {
   const auto fail = [&](const QString& message) {
     if (error) *error = message;
     return false;
@@ -1803,20 +1614,6 @@ bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
           QDir(output_dir).filePath(QStringLiteral("galaxy_models.3mf")).toStdString()))
     return fail(QStringLiteral("Не удалось записать 3MF уникальных моделей."));
 
-  QFile profile_file(print_profile_path);
-  if (!profile_file.open(QIODevice::ReadOnly))
-    return fail(QStringLiteral("Не удалось открыть профиль печати %1.")
-                    .arg(print_profile_path));
-  const QByteArray profile = profile_file.readAll();
-  const std::vector<ThreeMfPrintPlate> plates = galaxy_print_plates(assembly);
-  QFile::remove(QDir(output_dir).filePath(QStringLiteral("galaxy_assembly.3mf")));
-  if (!write_3mf_print_project(
-          shapes, plates, 2, kPrintBedWidth, kPrintBedDepth, kPrintBedHeight,
-          std::string_view(profile.constData(), profile.size()),
-          QDir(output_dir)
-              .filePath(QStringLiteral("galaxy_print.3mf"))
-              .toStdString()))
-    return fail(QStringLiteral("Не удалось записать печатный 3MF."));
 
   const QString stl_dir =
       QDir(output_dir).filePath(QStringLiteral("galaxy_models_stl"));

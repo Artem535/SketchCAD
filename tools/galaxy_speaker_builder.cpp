@@ -64,8 +64,6 @@ int main(int argc, char** argv) {
       QDir(asset_dir).filePath(QStringLiteral("star.png"));
   options.font_path =
       QDir(asset_dir).filePath(QStringLiteral("Audiowide-Regular.ttf"));
-  const QString print_profile_path =
-      QDir(asset_dir).filePath(QStringLiteral("bambu_p1s_print_profile.json"));
 
   auto built = galaxy::build_galaxy_assembly(options);
   if (const auto* error = std::get_if<QString>(&built)) {
@@ -80,8 +78,7 @@ int main(int argc, char** argv) {
       << " grille_instances=" << assembly.grille_instances
       << " honeycomb_cells=" << assembly.honeycomb_cells << '\n';
   QString error;
-  if (!galaxy::write_galaxy_assembly_artifacts(
-          assembly, output_dir, print_profile_path, &error)) {
+  if (!galaxy::write_galaxy_assembly_artifacts(assembly, output_dir, &error)) {
     err << "assembly write failed: " << error << '\n';
     return 1;
   }

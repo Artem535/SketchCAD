@@ -1,8 +1,8 @@
 = Экспорт детали в 3MF
 
 Tracked by https://github.com/Artem535/SketchCAD/issues/118[#118].
-Связано с xref:part-export.adoc[], xref:multi-body.adoc[] и
-xref:body-materials.adoc[].
+Связано с xref:part-export.adoc[], xref:multi-body.adoc[],
+xref:body-materials.adoc[] и xref:print-project-3mf.adoc[].
 
 == Назначение
 
