@@ -261,6 +261,29 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.geometry_ready());
   }
 
+  void plan_roof_covers_l_shaped_plan() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(4500, 0, 12000, 0);
+    add_line(12000, 0, 12000, 8000);
+    add_line(12000, 8000, 0, 8000);
+    add_line(0, 8000, 0, 2500);
+    add_line(0, 2500, 4500, 2500);
+    add_line(4500, 2500, 4500, 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_roof_enabled(true));
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.component_count() > 1);
+  }
+
   void plan_openings_are_applied_to_walls_and_facade() {
     sketchcad::Sketch rectangle;
     const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,

@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Пятьдесят четвёртый срез: прямоугольная крыша над Г-образным планом.
+  Крыша/конёк/карниз/желоба и границы вида используют
+  `plan_bounds_envelope` вместо требования ровно четырёх стен; Г-план
+  остаётся Г-образным. Остальные элементы с прямоугольным конвертом не
+  расширены. Проверка: `plan_roof_covers_l_shaped_plan`, полный CTest/Antora
+  см. issue #280.
 * Пятьдесят третий срез: API плановых объектов. `plan_objects` +
   `add_plan_object`/`remove_plan_object` в `HouseController`; проверка
   типа/стены/offset+width/sill+height; пересборка 3D и проекта v55.

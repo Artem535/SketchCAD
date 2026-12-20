@@ -420,6 +420,25 @@ bool rectangular_envelope(const sketchcad::HouseLevel& level,
   return true;
 }
 
+bool plan_bounds_envelope(const sketchcad::HouseLevel& level,
+                          PlanRectangle* rectangle) {
+  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+  if (!walls.ok() || walls.walls.empty()) return false;
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (const sketchcad::PlanWall& wall : walls.walls) {
+    x0 = std::min({x0, wall.start.x, wall.end.x});
+    x1 = std::max({x1, wall.start.x, wall.end.x});
+    y0 = std::min({y0, wall.start.y, wall.end.y});
+    y1 = std::max({y1, wall.start.y, wall.end.y});
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return false;
+  rectangle->x0 = x0;
+  rectangle->y0 = y0;
+  rectangle->x1 = x1;
+  rectangle->y1 = y1;
+  return true;
+}
+
 TopoDS_Compound hip_roof_shape(const PlanRectangle& rectangle, double thickness,
                                double eave_z, double rise, double overhang) {
   BRep_Builder builder;
@@ -2148,7 +2167,7 @@ void HouseController::build_plan_geometry() {
       impl_->plan_levels.size() == 1) {
     PlanRectangle gable_envelope;
     const sketchcad::HouseLevel& level = impl_->plan_levels.front();
-    if (rectangular_envelope(level, &gable_envelope)) {
+    if (plan_bounds_envelope(level, &gable_envelope)) {
       const double half = level.wall_thickness / 2.0;
       const double wx0 = gable_envelope.x0 - half;
       const double wx1 = gable_envelope.x1 + half;
@@ -2435,7 +2454,7 @@ void HouseController::build_plan_geometry() {
     }
     PlanRectangle envelope;
     const sketchcad::HouseLevel& level = impl_->plan_levels.front();
-    if (!rectangular_envelope(level, &envelope)) {
+    if (!plan_bounds_envelope(level, &envelope)) {
       error_ = QStringLiteral("plan_roof_requires_rectangular_plan");
       return;
     }
@@ -2886,7 +2905,7 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_roof_fascia_boxes() cons
   if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) return result;
   const sketchcad::HouseLevel& level = impl_->plan_levels.front();
   PlanRectangle envelope;
-  if (!rectangular_envelope(level, &envelope)) return result;
+  if (!plan_bounds_envelope(level, &envelope)) return result;
   envelope = plan_roof_rectangle(envelope);
   const double half = level.wall_thickness / 2.0;
   const double ex0 = envelope.x0 - half - plan_roof_overhang_;
@@ -2921,7 +2940,7 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_gutter_boxes() const {
   if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) return result;
   const sketchcad::HouseLevel& level = impl_->plan_levels.front();
   PlanRectangle envelope;
-  if (!rectangular_envelope(level, &envelope)) return result;
+  if (!plan_bounds_envelope(level, &envelope)) return result;
   envelope = plan_roof_rectangle(envelope);
   const double half = level.wall_thickness / 2.0;
   const double ex0 = envelope.x0 - half - plan_roof_overhang_;
@@ -3304,7 +3323,7 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     }
     PlanRectangle envelope;
     const sketchcad::HouseLevel& level = impl_->plan_levels.front();
-    if (!rectangular_envelope(level, &envelope)) {
+    if (!plan_bounds_envelope(level, &envelope)) {
       layout.error = "plan_roof_requires_rectangular_plan";
       return layout;
     }
@@ -3445,7 +3464,7 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     }
     PlanRectangle envelope;
     const sketchcad::HouseLevel& level = impl_->plan_levels.front();
-    if (!rectangular_envelope(level, &envelope)) {
+    if (!plan_bounds_envelope(level, &envelope)) {
       layout.error = "plan_roof_requires_rectangular_plan";
       return layout;
     }
@@ -4981,6 +5000,19 @@ QVariantMap HouseController::viewer_bounds() const {
           max_y = std::max(max_y, ty1);
           max_z = std::max(max_z, level.elevation + plan_terrace_height_);
         }
+      }
+    }
+    if (plan_roof_enabled_ && impl_->plan_levels.size() == 1) {
+      const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+      PlanRectangle roof_bounds;
+      if (plan_bounds_envelope(level, &roof_bounds)) {
+        roof_bounds = plan_roof_rectangle(roof_bounds);
+        const double half = level.wall_thickness / 2.0 + plan_roof_overhang_;
+        min_x = std::min(min_x, roof_bounds.x0 - half);
+        max_x = std::max(max_x, roof_bounds.x1 + half);
+        min_y = std::min(min_y, roof_bounds.y0 - half);
+        max_y = std::max(max_y, roof_bounds.y1 + half);
+        max_z = std::max(max_z, level.elevation + level.height + plan_roof_height_);
       }
     }
     bounds.insert(QStringLiteral("min_z"), min_z);
