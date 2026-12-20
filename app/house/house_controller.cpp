@@ -2356,6 +2356,25 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_opening_boxes() const {
                  z1 - kFrame, z1);
         add_plan(sketchcad::FacadeBoxKind::kWindowFrame, u0, u1, -half, half,
                  z0, z0 + kFrame);
+        const double outward = (side == 0 || side == 3) ? -1.0 : 1.0;
+        auto add_outer = [&add_plan, outward, half](
+                             double du0, double du1, double depth, double dz0,
+                             double dz1) {
+          double dn0 = outward * half;
+          double dn1 = outward * (half + depth);
+          if (dn1 < dn0) std::swap(dn0, dn1);
+          add_plan(sketchcad::FacadeBoxKind::kWindowFrame, du0, du1, dn0, dn1,
+                   dz0, dz1);
+        };
+        // Exterior casing around the opening.
+        add_outer(u0 - 80.0, u0, 60.0, z0, z1 + 80.0);
+        add_outer(u1, u1 + 80.0, 60.0, z0, z1 + 80.0);
+        add_outer(u0 - 80.0, u1 + 80.0, 60.0, z1, z1 + 80.0);
+        // Window sill or door threshold.
+        if (opening.y > 1e-6)
+          add_outer(u0 - 100.0, u1 + 100.0, 120.0, z0 - 80.0, z0);
+        else
+          add_outer(u0 - 80.0, u1 + 80.0, 180.0, z0 - 80.0, z0);
         if (opening.width > 2.0 * kFrame &&
             opening.height > 2.0 * kFrame) {
           const bool door = opening.y <= 1e-6;
