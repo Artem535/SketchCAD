@@ -1231,6 +1231,33 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_plinth_enabled());
   }
 
+  void ai_plan_fills_gutter_objects() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600,"gutter":true})"));
+    QVERIFY(house.plan_gutter_enabled());
+    std::array<int, 4> counts{};
+    for (const QVariant& object : house.plan_objects()) {
+      const QString type = object.toMap().value(QStringLiteral("type_id")).toString();
+      if (type == "gutter") ++counts[0];
+      if (type == "downspout") ++counts[1];
+      if (type == "gutter_funnel") ++counts[2];
+      if (type == "downspout_elbow") ++counts[3];
+    }
+    QCOMPARE(counts, (std::array<int, 4>{4, 4, 4, 4}));
+    QVERIFY(house.set_plan_gutter(false));
+    int after = 0;
+    for (const QVariant& object : house.plan_objects()) {
+      const QString type = object.toMap().value(QStringLiteral("type_id")).toString();
+      if (type == "gutter" || type == "downspout" ||
+          type == "gutter_funnel" || type == "downspout_elbow")
+        ++after;
+    }
+    QCOMPARE(after, 0);
+  }
+
   void ai_house_gutter_applies_and_requires_roof() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

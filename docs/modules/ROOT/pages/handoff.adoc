@@ -90,6 +90,11 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Семьдесят шестой срез: AI-водостоки из файлов. При `gutter:true`
+  одноэтажный AI-план получает 4 желоба, 4 трубы, 4 воронки и 4 отвода;
+  процедурный gutter для него пропускается, `set_plan_gutter(false)`
+  удаляет эти объекты. Проверка `ai_plan_fills_gutter_objects`, все 64
+  controller-теста, Filament gutter; полный CTest/Antora см. issue #302.
 * Семьдесят четвёртый срез: AI-окна получают наличники и подоконники
   (`window_trim`, `window_sill`), если низ проёма ≥100 мм.
 * Семьдесят пятый срез: AI-цоколь из файла `plinth` (sill=-height);

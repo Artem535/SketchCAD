@@ -1586,6 +1586,19 @@ bool HouseController::set_plan_gutter(bool enabled) {
   }
   if (plan_gutter_enabled_ == enabled) return true;
   plan_gutter_enabled_ = enabled;
+  if (!enabled) {
+    for (sketchcad::HouseLevel& level : impl_->plan_levels) {
+      level.objects.erase(
+          std::remove_if(level.objects.begin(), level.objects.end(),
+                         [](const sketchcad::HousePlanObject& object) {
+                           return object.type_id == "gutter" ||
+                                  object.type_id == "downspout" ||
+                                  object.type_id == "gutter_funnel" ||
+                                  object.type_id == "downspout_elbow";
+                         }),
+          level.objects.end());
+    }
+  }
   if (impl_->plan_mode) {
     rebuild_geometry();
     publish();
@@ -2591,6 +2604,15 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_gutter_requires_roof");
       return;
     }
+    bool has_file_gutter = false;
+    for (const sketchcad::HousePlanObject& object :
+         impl_->plan_levels.front().objects) {
+      if (object.type_id == "gutter") {
+        has_file_gutter = true;
+        break;
+      }
+    }
+    if (!has_file_gutter) {
     PlanRectangle gutter_envelope;
     if (!plan_bounds_envelope(impl_->plan_levels.front(), &gutter_envelope)) {
       error_ = QStringLiteral("plan_gutter_requires_roof");
@@ -2614,6 +2636,7 @@ void HouseController::build_plan_geometry() {
         CadColoredShape{gutter, material_color(sketchcad::FacadeBoxKind::kGutter)});
     impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kGutter);
     builder.Add(overall, gutter);
+    }
   }
   if (plan_accent_side_ != QStringLiteral("none")) {
     if (impl_->plan_levels.size() != 1) {
@@ -4128,6 +4151,56 @@ void append_ai_plinth_object(std::vector<sketchcad::HouseLevel>& levels,
   level.objects.push_back(plinth);
 }
 
+void append_ai_gutter_objects(std::vector<sketchcad::HouseLevel>& levels,
+                              bool enabled, double roof_overhang) {
+  if (!enabled || levels.size() != 1 || roof_overhang < 0.0) return;
+  sketchcad::HouseLevel& level = levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return;
+  for (const sketchcad::HousePlanObject& object : level.objects) {
+    if (object.type_id == "gutter") return;
+  }
+  const double thickness = level.wall_thickness;
+  const double ex0 = envelope.x0 - thickness / 2.0 - roof_overhang;
+  const double ex1 = envelope.x1 + thickness / 2.0 + roof_overhang;
+  const double ey0 = envelope.y0 - thickness / 2.0 - roof_overhang;
+  const double ey1 = envelope.y1 + thickness / 2.0 + roof_overhang;
+  const double cx = (ex0 + ex1) / 2.0;
+  const double cy = (ey0 + ey1) / 2.0;
+  const double eave = level.elevation + level.height;
+  auto add = [&level](const char* type, double x, double y, double width,
+                      double depth, double height, double sill,
+                      const char* label) {
+    sketchcad::HousePlanObject object;
+    object.type_id = type;
+    object.wall = -1;
+    object.x = x;
+    object.y = y;
+    object.width = width;
+    object.depth = depth;
+    object.height = height;
+    object.sill = sill;
+    object.label = label;
+    level.objects.push_back(object);
+  };
+  add("gutter", cx, ey0 + 70.0, ex1 - ex0, 140.0, 100.0, eave,
+      "Жёлоб фронт");
+  add("gutter", cx, ey1 - 70.0, ex1 - ex0, 140.0, 100.0, eave,
+      "Жёлоб тыл");
+  add("gutter", ex0 + 70.0, cy, 140.0, ey1 - ey0, 100.0, eave,
+      "Жёлоб слева");
+  add("gutter", ex1 - 70.0, cy, 140.0, ey1 - ey0, 100.0, eave,
+      "Жёлоб справа");
+  for (const double x : {ex0 + 300.0, ex1 - 300.0}) {
+    for (const double y : {ey0 + 300.0, ey1 - 300.0}) {
+      add("downspout", x, y, 90.0, 90.0, eave, 0.0, "Труба");
+      add("gutter_funnel", x, y, 300.0, 300.0, 200.0, eave - 200.0,
+          "Воронка");
+      add("downspout_elbow", x, y, 300.0, 300.0, 300.0, 0.0, "Отвод");
+    }
+  }
+}
+
 void append_ai_roof_object(std::vector<sketchcad::HouseLevel>& levels,
                            bool enabled, const std::string& roof_type,
                            double rise, double overhang) {
@@ -4630,6 +4703,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
                           plan_roof_overhang_);
     append_ai_plinth_object(impl_->plan_levels, plan_plinth_enabled_,
                             plan_plinth_height_);
+    append_ai_gutter_objects(impl_->plan_levels,
+                             plan_gutter_enabled_ && plan_roof_enabled_,
+                             plan_roof_overhang_);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -4901,6 +4977,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
                           plan_roof_overhang_);
     append_ai_plinth_object(impl_->plan_levels, plan_plinth_enabled_,
                             plan_plinth_height_);
+    append_ai_gutter_objects(impl_->plan_levels,
+                             plan_gutter_enabled_ && plan_roof_enabled_,
+                             plan_roof_overhang_);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
