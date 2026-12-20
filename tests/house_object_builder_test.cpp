@@ -229,6 +229,34 @@ TEST(HouseObjectBuilder, GlazingLayersRecomputeThickness) {
   EXPECT_GT(std::get<sketchcad::PartBuild>(three).body.volume, two_volume * 1.5);
 }
 
+TEST(HouseObjectBuilder, RailingPostCountRecomputesFromSpacing) {
+  std::ifstream file(kRoot + "/house-objects/railing.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = sketchcad::decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  ASSERT_TRUE(data.part.has_value());
+  sketchcad::PartDefinition part = *data.part;
+  bool has_count = false;
+  for (const auto& spec : part.parameter_specs)
+    if (spec.name == "post_count" &&
+        spec.role == sketchcad::PartParameterRole::kDerived)
+      has_count = true;
+  EXPECT_TRUE(has_count);
+  const auto wide = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(wide));
+  const double wide_volume = std::get<sketchcad::PartBuild>(wide).body.volume;
+  for (auto& parameter : part.parameters)
+    if (parameter.name == "max_spacing") parameter.expression = "450";
+  const auto dense = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(dense));
+  EXPECT_GT(std::get<sketchcad::PartBuild>(dense).body.volume,
+            wide_volume * 1.1);
+}
+
 TEST(HouseObjectBuilder, DoorFileIsAnOpenFrame) {
   const auto* door = sketchcad::find_house_object_type("door");
   ASSERT_NE(door, nullptr);

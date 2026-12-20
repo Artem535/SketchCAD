@@ -94,6 +94,13 @@ box-примитивами и паттернами. Глубина — advanced.
 `glazing_layers`, `glass_thickness`, `cavity`. Вычисляется `glass_stack`
 и `half_depth`; favorites — ширина, высота, число стёкол.
 
+== Параметрические перила
+
+`railing.sketchcad` — многотельный объект: верхняя/нижняя перекладины и
+паттерн стоек. Входные favorites: `length`, `height`, `post_width`,
+`max_spacing`. Вычисляются `post_count = ceil(length/max_spacing)+1`,
+`post_step`, `post_start_x`, позиции перекладин.
+
 == Многотельные примитивы
 
 Box-примитив с `body=0` и `cut=false` может начинать независимое тело,

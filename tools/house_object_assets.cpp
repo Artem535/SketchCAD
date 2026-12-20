@@ -137,6 +137,107 @@ bool write_parametric_glazing(const std::filesystem::path& root) {
   return static_cast<bool>(file);
 }
 
+bool write_parametric_railing(const std::filesystem::path& root) {
+  using namespace sketchcad;
+  PartDefinition part;
+  part.features.push_back(
+      {1, PartBoxPrimitive{0, {0, 940, 0}, {2250, 60, 60}}});
+  part.features.push_back(
+      {2, PartBoxPrimitive{0, {0, 60, 0}, {2250, 60, 60}}});
+  part.features.push_back(
+      {3, PartBoxPrimitive{0, {-2250, 500, 0}, {40, 500, 40}}});
+  part.features.push_back({4, PartPattern{3, 6, 1, 900, 0}});
+  part.parameters = {
+      {"length", "4500"}, {"height", "1000"}, {"post_width", "80"},
+      {"post_depth", "80"}, {"rail_height", "120"}, {"rail_depth", "120"},
+      {"max_spacing", "900"}, {"half_length", "length/2"},
+      {"half_height", "height/2"}, {"half_post_width", "post_width/2"},
+      {"half_post_depth", "post_depth/2"},
+      {"half_rail_height", "rail_height/2"},
+      {"half_rail_depth", "rail_depth/2"},
+      {"post_count", "ceil(length/max_spacing)+1"},
+      {"post_step", "length/(post_count-1)"},
+      {"post_start_x", "-half_length"},
+      {"post_center_y", "half_height"},
+      {"top_rail_center_y", "height-rail_height/2"},
+      {"bottom_rail_center_y", "rail_height/2"}};
+  const auto spec = [&part](const char* name, const char* label,
+                            PartParameterType type, PartParameterRole role,
+                            const char* unit, bool favorite,
+                            std::optional<double> minimum = std::nullopt,
+                            std::optional<double> maximum = std::nullopt) {
+    PartParameterSpec value;
+    value.name = name;
+    value.label = label;
+    value.type = type;
+    value.role = role;
+    value.unit = unit;
+    value.favorite = favorite;
+    value.group = "Перила";
+    value.order = static_cast<int>(part.parameter_specs.size());
+    value.minimum = minimum;
+    value.maximum = maximum;
+    part.parameter_specs.push_back(std::move(value));
+  };
+  spec("length", "Длина", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", true, 1000, 6000);
+  spec("height", "Высота", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", true, 400, 2000);
+  spec("post_width", "Ширина стойки", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", true, 20, 200);
+  spec("post_depth", "Глубина стойки", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", false, 20, 200);
+  spec("rail_height", "Высота поручня", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", false, 20, 300);
+  spec("rail_depth", "Глубина поручня", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", false, 20, 300);
+  spec("max_spacing", "Максимальный шаг", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", true, 200, 2000);
+  const auto derived = [&](const char* name, PartParameterType type,
+                           const char* unit) {
+    spec(name, name, type, PartParameterRole::kDerived, unit, false);
+  };
+  derived("half_length", PartParameterType::kLength, "mm");
+  derived("half_height", PartParameterType::kLength, "mm");
+  derived("half_post_width", PartParameterType::kLength, "mm");
+  derived("half_post_depth", PartParameterType::kLength, "mm");
+  derived("half_rail_height", PartParameterType::kLength, "mm");
+  derived("half_rail_depth", PartParameterType::kLength, "mm");
+  derived("post_count", PartParameterType::kInteger, "count");
+  derived("post_step", PartParameterType::kLength, "mm");
+  derived("post_start_x", PartParameterType::kLength, "mm");
+  derived("post_center_y", PartParameterType::kLength, "mm");
+  derived("top_rail_center_y", PartParameterType::kLength, "mm");
+  derived("bottom_rail_center_y", PartParameterType::kLength, "mm");
+  part.parameter_bindings = {
+      {"half_length", "feature.1.box.half_x"},
+      {"half_rail_height", "feature.1.box.half_y"},
+      {"half_rail_depth", "feature.1.box.half_z"},
+      {"top_rail_center_y", "feature.1.box.center_y"},
+      {"half_length", "feature.2.box.half_x"},
+      {"half_rail_height", "feature.2.box.half_y"},
+      {"half_rail_depth", "feature.2.box.half_z"},
+      {"bottom_rail_center_y", "feature.2.box.center_y"},
+      {"half_post_width", "feature.3.box.half_x"},
+      {"half_height", "feature.3.box.half_y"},
+      {"half_post_depth", "feature.3.box.half_z"},
+      {"post_start_x", "feature.3.box.center_x"},
+      {"post_center_y", "feature.3.box.center_y"},
+      {"post_count", "feature.4.pattern.count_x"},
+      {"post_step", "feature.4.pattern.step_x"}};
+  ProjectData project;
+  project.part = std::move(part);
+  project.next_feature_id = 5;
+  const auto bytes = encode_project(project);
+  if (!bytes) {
+    std::cerr << "cannot encode parametric railing\n";
+    return false;
+  }
+  std::ofstream file(root / "railing.sketchcad", std::ios::binary);
+  file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  return static_cast<bool>(file);
+}
+
 bool write_parametric_window(const std::filesystem::path& root) {
   using namespace sketchcad;
   PartDefinition part;
@@ -357,6 +458,8 @@ int main(int argc, char** argv) {
       if (!write_parametric_window(root)) return 1;
     } else if (object.id == "glazing") {
       if (!write_parametric_glazing(root)) return 1;
+    } else if (object.id == "railing") {
+      if (!write_parametric_railing(root)) return 1;
     } else if (object.id == "gutter_funnel") {
       if (!write_part_object(root, object.id, object.sketch, object.extrusion,
                              0.5)) {
