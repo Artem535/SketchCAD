@@ -1841,14 +1841,20 @@ void HouseController::build_plan_geometry() {
     }
     const double eave = level.elevation + level.height;
     const double top = eave + plan_roof_height_ + plan_chimney_height_;
+    TopoDS_Compound chimney;
+    builder.MakeCompound(chimney);
     BRepPrimAPI_MakeBox body(gp_Pnt(x0, y0, eave),
                              plan_chimney_width_, plan_chimney_depth_,
                              top - eave);
-    builder.Add(component, body.Shape());
+    builder.Add(chimney, body.Shape());
     BRepPrimAPI_MakeBox cap(gp_Pnt(x0 - 40.0, y0 - 40.0, top),
                             plan_chimney_width_ + 80.0,
                             plan_chimney_depth_ + 80.0, 80.0);
-    builder.Add(component, cap.Shape());
+    builder.Add(chimney, cap.Shape());
+    impl_->components.push_back(
+        CadColoredShape{chimney, material_color(sketchcad::FacadeBoxKind::kRoof)});
+    impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kRoof);
+    builder.Add(overall, chimney);
   }
   if (plan_terrace_enabled_) {
     if (impl_->plan_levels.size() != 1) {
@@ -3260,7 +3266,7 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     auto add_chimney_box = [&layout](double xa, double ya, double za,
                                      double xb, double yb, double zb) {
       sketchcad::FacadeBox box;
-      box.kind = sketchcad::FacadeBoxKind::kWall;
+      box.kind = sketchcad::FacadeBoxKind::kRoof;
       box.x0 = xa;
       box.x1 = xb;
       box.y0 = ya;
