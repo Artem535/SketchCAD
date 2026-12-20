@@ -80,6 +80,22 @@ TEST(HousePlan, ReadsChimneyFromThePhoto) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsTerraceFromThePhoto) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"terrace":{"side":"front","offset":1000,)"
+      R"("width":5000,"depth":3000,"height":2800,"columns":4}})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.terrace.has_value());
+  EXPECT_EQ(parsed.terrace->side, "front");
+  EXPECT_DOUBLE_EQ(parsed.terrace->offset, 1000.0);
+  EXPECT_DOUBLE_EQ(parsed.terrace->width, 5000.0);
+  EXPECT_EQ(parsed.terrace->columns, 4);
+  const std::string schema = sketchcad::house_plan_schema_json();
+  EXPECT_NE(schema.find("\"terrace\""), std::string::npos);
+  EXPECT_NE(sketchcad::house_plan_system_prompt().find("terrace"),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

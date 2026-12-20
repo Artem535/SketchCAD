@@ -76,6 +76,13 @@ class HouseController : public QObject {
   Q_PROPERTY(double plan_chimney_width READ plan_chimney_width NOTIFY changed)
   Q_PROPERTY(double plan_chimney_depth READ plan_chimney_depth NOTIFY changed)
   Q_PROPERTY(double plan_chimney_height READ plan_chimney_height NOTIFY changed)
+  Q_PROPERTY(bool plan_terrace_enabled READ plan_terrace_enabled NOTIFY changed)
+  Q_PROPERTY(QString plan_terrace_side READ plan_terrace_side NOTIFY changed)
+  Q_PROPERTY(double plan_terrace_offset READ plan_terrace_offset NOTIFY changed)
+  Q_PROPERTY(double plan_terrace_width READ plan_terrace_width NOTIFY changed)
+  Q_PROPERTY(double plan_terrace_depth READ plan_terrace_depth NOTIFY changed)
+  Q_PROPERTY(double plan_terrace_height READ plan_terrace_height NOTIFY changed)
+  Q_PROPERTY(int plan_terrace_columns READ plan_terrace_columns NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -148,6 +155,9 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_plan_slab_thickness(double thickness);
   Q_INVOKABLE bool set_plan_chimney(bool enabled, double x, double y,
                                     double width, double depth, double height);
+  Q_INVOKABLE bool set_plan_terrace(bool enabled, const QString& side,
+                                    double offset, double width, double depth,
+                                    double height, int columns);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
@@ -159,6 +169,13 @@ class HouseController : public QObject {
   double plan_chimney_width() const { return plan_chimney_width_; }
   double plan_chimney_depth() const { return plan_chimney_depth_; }
   double plan_chimney_height() const { return plan_chimney_height_; }
+  bool plan_terrace_enabled() const { return plan_terrace_enabled_; }
+  QString plan_terrace_side() const { return plan_terrace_side_; }
+  double plan_terrace_offset() const { return plan_terrace_offset_; }
+  double plan_terrace_width() const { return plan_terrace_width_; }
+  double plan_terrace_depth() const { return plan_terrace_depth_; }
+  double plan_terrace_height() const { return plan_terrace_height_; }
+  int plan_terrace_columns() const { return plan_terrace_columns_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -280,6 +297,13 @@ class HouseController : public QObject {
   double plan_chimney_width_ = 500.0;
   double plan_chimney_depth_ = 500.0;
   double plan_chimney_height_ = 600.0;
+  bool plan_terrace_enabled_ = false;
+  QString plan_terrace_side_ = QStringLiteral("front");
+  double plan_terrace_offset_ = 0.0;
+  double plan_terrace_width_ = 4000.0;
+  double plan_terrace_depth_ = 3000.0;
+  double plan_terrace_height_ = 2800.0;
+  int plan_terrace_columns_ = 4;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

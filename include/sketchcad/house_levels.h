@@ -50,6 +50,14 @@ struct HouseConceptSettings {
   double chimney_width = 500.0;
   double chimney_depth = 500.0;
   double chimney_height = 600.0;
+  // POC covered terrace, only for a single rectangular plan.
+  bool terrace_enabled = false;
+  std::string terrace_side = "front";
+  double terrace_offset = 0.0;
+  double terrace_width = 4000.0;
+  double terrace_depth = 3000.0;
+  double terrace_height = 2800.0;
+  int terrace_columns = 4;
 };
 
 struct HouseFacadeSettings {

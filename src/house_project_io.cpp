@@ -34,6 +34,14 @@ struct WireChimney {
   double depth;
   double height;
 };
+struct WireTerrace {
+  std::string side;
+  double offset;
+  double width;
+  double depth;
+  double height;
+  int columns;
+};
 struct WireHouseConcept {
   bool roof_enabled;
   double roof_height;
@@ -43,6 +51,7 @@ struct WireHouseConcept {
   bool facade_enabled;
   std::vector<std::vector<WireHouseOpening>> openings;
   std::optional<WireChimney> chimney;
+  std::optional<WireTerrace> terrace;
 };
 struct WireFacadeOpening {
   double x;
@@ -111,7 +120,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 42;
+  wire.version = 43;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -170,6 +179,23 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
                                            settings.chimney_width,
                                            settings.chimney_depth,
                                            settings.chimney_height};
+  }
+  if (settings.terrace_enabled) {
+    if ((settings.terrace_side != "front" && settings.terrace_side != "right" &&
+         settings.terrace_side != "back" && settings.terrace_side != "left") ||
+        !std::isfinite(settings.terrace_offset) ||
+        !std::isfinite(settings.terrace_width) ||
+        !std::isfinite(settings.terrace_depth) ||
+        !std::isfinite(settings.terrace_height) ||
+        settings.terrace_offset < 0.0 || !(settings.terrace_width > 0.0) ||
+        !(settings.terrace_depth > 0.0) ||
+        !(settings.terrace_height > 200.0) || settings.terrace_columns < 2 ||
+        settings.terrace_columns > 4)
+      return std::nullopt;
+    concept_settings.terrace = WireTerrace{
+        settings.terrace_side, settings.terrace_offset, settings.terrace_width,
+        settings.terrace_depth, settings.terrace_height,
+        settings.terrace_columns};
   }
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
@@ -232,7 +258,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   WireHouseProject wire = std::move(*parsed);
   if (wire.format != "SketchCAD" ||
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
-       wire.version != 41 && wire.version != 42))
+       wire.version != 41 && wire.version != 42 && wire.version != 43))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -310,6 +336,24 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       house.settings.chimney_width = source.width;
       house.settings.chimney_depth = source.depth;
       house.settings.chimney_height = source.height;
+    }
+    if (concept_settings.terrace) {
+      const WireTerrace& source = *concept_settings.terrace;
+      if ((source.side != "front" && source.side != "right" &&
+           source.side != "back" && source.side != "left") ||
+          !std::isfinite(source.offset) || !std::isfinite(source.width) ||
+          !std::isfinite(source.depth) || !std::isfinite(source.height) ||
+          source.offset < 0.0 || !(source.width > 0.0) ||
+          !(source.depth > 0.0) || !(source.height > 200.0) ||
+          source.columns < 2 || source.columns > 4)
+        return invalid;
+      house.settings.terrace_enabled = true;
+      house.settings.terrace_side = source.side;
+      house.settings.terrace_offset = source.offset;
+      house.settings.terrace_width = source.width;
+      house.settings.terrace_depth = source.depth;
+      house.settings.terrace_height = source.height;
+      house.settings.terrace_columns = source.columns;
     }
   }
   if (wire.house.facade) {

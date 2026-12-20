@@ -160,6 +160,13 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.chimney_width = 600.0;
   house.settings.chimney_depth = 600.0;
   house.settings.chimney_height = 500.0;
+  house.settings.terrace_enabled = true;
+  house.settings.terrace_side = "front";
+  house.settings.terrace_offset = 1000.0;
+  house.settings.terrace_width = 5000.0;
+  house.settings.terrace_depth = 3000.0;
+  house.settings.terrace_height = 2800.0;
+  house.settings.terrace_columns = 4;
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -183,6 +190,9 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_TRUE(result.house->settings.chimney_enabled);
   EXPECT_DOUBLE_EQ(result.house->settings.chimney_x, 7500.0);
   EXPECT_DOUBLE_EQ(result.house->settings.chimney_height, 500.0);
+  EXPECT_TRUE(result.house->settings.terrace_enabled);
+  EXPECT_EQ(result.house->settings.terrace_side, "front");
+  EXPECT_DOUBLE_EQ(result.house->settings.terrace_width, 5000.0);
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {

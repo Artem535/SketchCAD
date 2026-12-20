@@ -90,15 +90,25 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
-* Двадцатый срез: труба из фото. \`chimney\` в AI-схеме/промпте;
-  \`HousePlanParse::chimney\`; контроллер проверяет размеры/контур и требует
-  одноэтажную прямоугольную крышу (иначе \`ai_chimney_invalid\` /
-  \`ai_chimney_requires_roof\`, состояние не меняется). Труба — бокс + колпак
-  в компоненте стены (OCCT), боксы в Filament-плане и \`viewer_bounds\`;
-  UI: чекбокс «Труба» и X/Y/Ш/Г/Выс; формат дома v42. Проверки: \`HousePlan\`
-  9/9, \`house_controller_test::ai_house_with_chimney_applies_and_validates\`,
-  \`HouseProjectIo\` round-trip v42, \`house_qml_test\` (туба),
-  \`house_filament_test::controller_renders_chimney_through_filament\`, полный
+* Двадцать первый срез: терраса/крыльцо. `terrace` в AI-схеме/промпте
+  (side/offset/width/depth/height/columns); контроллер проверяет сторону,
+  размеры и контур, только одноэтажный прямоугольный план
+  (`ai_terrace_invalid`/`ai_terrace_requires_floor`). Площадка, стойки и
+  плоский навес — в компоненте стены (OCCT), Filament-плане и
+  `viewer_bounds`; формат дома v43. Проверки: `HousePlan` 10/10,
+  `ai_house_with_terrace_applies_and_validates`, `HouseProjectIo` round-trip
+  v43, `house_filament_test::controller_renders_terrace_through_filament`,
+  полный CTest см. issue #244. UI-поля террасы — следующий срез; отдельный
+  материал навеса/перила/лестница не моделируются.
+* Двадцатый срез: труба из фото. `chimney` в AI-схеме/промпте;
+  `HousePlanParse::chimney`; контроллер проверяет размеры/контур и требует
+  одноэтажную прямоугольную крышу (иначе `ai_chimney_invalid` /
+  `ai_chimney_requires_roof`, состояние не меняется). Труба — бокс + колпак
+  в компоненте стены (OCCT), боксы в Filament-плане и `viewer_bounds`;
+  UI: чекбокс «Труба» и X/Y/Ш/Г/Выс; формат дома v42. Проверки: `HousePlan`
+  9/9, `house_controller_test::ai_house_with_chimney_applies_and_validates`,
+  `HouseProjectIo` round-trip v42, `house_qml_test` (туба),
+  `house_filament_test::controller_renders_chimney_through_filament`, полный
   CTest см. issue #243. Материал дымохода/флюгарка не моделируются.
 * Девятнадцатый срез: крыша из фото. ИИ-схема/промпт получили
   необязательные `roof_height` и `roof_overhang`; `HousePlanParse` хранит их

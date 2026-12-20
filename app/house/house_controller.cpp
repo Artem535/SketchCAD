@@ -932,6 +932,42 @@ bool HouseController::set_plan_chimney(bool enabled, double x, double y,
   return true;
 }
 
+bool HouseController::set_plan_terrace(bool enabled, const QString& side,
+                                        double offset, double width,
+                                        double depth, double height,
+                                        int columns) {
+  if (enabled) {
+    if ((side != QStringLiteral("front") && side != QStringLiteral("right") &&
+         side != QStringLiteral("back") && side != QStringLiteral("left")) ||
+        !std::isfinite(offset) || !std::isfinite(width) ||
+        !std::isfinite(depth) || !std::isfinite(height) || offset < 0.0 ||
+        !(width > 0.0) || !(depth > 0.0) || !(height > 0.0) ||
+        columns < 2 || columns > 4) {
+      error_ = QStringLiteral("plan_terrace_invalid");
+      emit changed();
+      return false;
+    }
+  }
+  if (plan_terrace_enabled_ == enabled && plan_terrace_side_ == side &&
+      plan_terrace_offset_ == offset && plan_terrace_width_ == width &&
+      plan_terrace_depth_ == depth && plan_terrace_height_ == height &&
+      plan_terrace_columns_ == columns)
+    return true;
+  plan_terrace_enabled_ = enabled;
+  plan_terrace_side_ = side;
+  plan_terrace_offset_ = offset;
+  plan_terrace_width_ = width;
+  plan_terrace_depth_ = depth;
+  plan_terrace_height_ = height;
+  plan_terrace_columns_ = columns;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_facade_enabled(bool enabled) {
   if (plan_facade_enabled_ == enabled) return true;
   plan_facade_enabled_ = enabled;
@@ -1011,6 +1047,13 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.chimney_width = plan_chimney_width_;
   project.settings.chimney_depth = plan_chimney_depth_;
   project.settings.chimney_height = plan_chimney_height_;
+  project.settings.terrace_enabled = plan_terrace_enabled_;
+  project.settings.terrace_side = plan_terrace_side_.toStdString();
+  project.settings.terrace_offset = plan_terrace_offset_;
+  project.settings.terrace_width = plan_terrace_width_;
+  project.settings.terrace_depth = plan_terrace_depth_;
+  project.settings.terrace_height = plan_terrace_height_;
+  project.settings.terrace_columns = plan_terrace_columns_;
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
   project.facade.shape = shape_.toStdString();
@@ -1053,6 +1096,13 @@ void HouseController::set_house_project(
   plan_chimney_width_ = candidate.settings.chimney_width;
   plan_chimney_depth_ = candidate.settings.chimney_depth;
   plan_chimney_height_ = candidate.settings.chimney_height;
+  plan_terrace_enabled_ = candidate.settings.terrace_enabled;
+  plan_terrace_side_ = QString::fromStdString(candidate.settings.terrace_side);
+  plan_terrace_offset_ = candidate.settings.terrace_offset;
+  plan_terrace_width_ = candidate.settings.terrace_width;
+  plan_terrace_depth_ = candidate.settings.terrace_depth;
+  plan_terrace_height_ = candidate.settings.terrace_height;
+  plan_terrace_columns_ = candidate.settings.terrace_columns;
   params_ = candidate.facade.params;
   batten_type_ = QString::fromStdString(candidate.facade.batten_type);
   if (batten_type_ != QStringLiteral("nfs") &&
@@ -1485,6 +1535,87 @@ void HouseController::build_plan_geometry() {
                             plan_chimney_width_ + 80.0,
                             plan_chimney_depth_ + 80.0, 80.0);
     builder.Add(component, cap.Shape());
+  }
+  if (plan_terrace_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      error_ = QStringLiteral("ai_terrace_requires_floor");
+      return;
+    }
+    PlanRectangle terrace_envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &terrace_envelope)) {
+      error_ = QStringLiteral("ai_terrace_requires_floor");
+      return;
+    }
+    const double half = level.wall_thickness / 2.0;
+    double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
+    if (plan_terrace_side_ == QStringLiteral("front")) {
+      x0 = terrace_envelope.x0 + plan_terrace_offset_;
+      x1 = x0 + plan_terrace_width_;
+      y1 = terrace_envelope.y0 - half;
+      y0 = y1 - plan_terrace_depth_;
+    } else if (plan_terrace_side_ == QStringLiteral("right")) {
+      y0 = terrace_envelope.y0 + plan_terrace_offset_;
+      y1 = y0 + plan_terrace_width_;
+      x0 = terrace_envelope.x1 + half;
+      x1 = x0 + plan_terrace_depth_;
+    } else if (plan_terrace_side_ == QStringLiteral("back")) {
+      x1 = terrace_envelope.x1 - plan_terrace_offset_;
+      x0 = x1 - plan_terrace_width_;
+      y0 = terrace_envelope.y1 + half;
+      y1 = y0 + plan_terrace_depth_;
+    } else if (plan_terrace_side_ == QStringLiteral("left")) {
+      y1 = terrace_envelope.y1 - plan_terrace_offset_;
+      y0 = y1 - plan_terrace_width_;
+      x1 = terrace_envelope.x0 - half;
+      x0 = x1 - plan_terrace_depth_;
+    } else {
+      error_ = QStringLiteral("plan_terrace_invalid");
+      return;
+    }
+    const double side_length =
+        (plan_terrace_side_ == QStringLiteral("front") ||
+         plan_terrace_side_ == QStringLiteral("back"))
+            ? (terrace_envelope.x1 - terrace_envelope.x0)
+            : (terrace_envelope.y1 - terrace_envelope.y0);
+    if (!(plan_terrace_width_ > 0.0) || !(plan_terrace_depth_ > 0.0) ||
+        !(plan_terrace_height_ > 200.0) || plan_terrace_offset_ < 0.0 ||
+        plan_terrace_offset_ + plan_terrace_width_ > side_length + 1e-6 ||
+        plan_terrace_columns_ < 2 || plan_terrace_columns_ > 4) {
+      error_ = QStringLiteral("plan_terrace_invalid");
+      return;
+    }
+    const double floor = level.elevation;
+    BRepPrimAPI_MakeBox platform(gp_Pnt(x0, y0, floor - 300.0), x1 - x0,
+                                 y1 - y0, 300.0);
+    builder.Add(component, platform.Shape());
+    const double top = floor + plan_terrace_height_;
+    const double bottom = top - 200.0;
+    BRepPrimAPI_MakeBox canopy(gp_Pnt(x0 - 300.0, y0 - 300.0, bottom),
+                               (x1 - x0) + 600.0, (y1 - y0) + 600.0, 200.0);
+    builder.Add(component, canopy.Shape());
+    const bool horizontal_side = plan_terrace_side_ == QStringLiteral("front") ||
+                                 plan_terrace_side_ == QStringLiteral("back");
+    const double span = plan_terrace_width_;
+    for (int i = 0; i < plan_terrace_columns_; ++i) {
+      const double t = plan_terrace_columns_ == 1
+                           ? 0.5
+                           : 0.1 + 0.8 * i / (plan_terrace_columns_ - 1);
+      const double px = horizontal_side ? x0 + t * span : 0.0;
+      const double py = horizontal_side ? 0.0 : y0 + t * span;
+      const double post_x =
+          horizontal_side
+              ? px
+              : (plan_terrace_side_ == QStringLiteral("right") ? x1 - 150.0
+                                                              : x0);
+      const double post_y =
+          horizontal_side
+              ? (plan_terrace_side_ == QStringLiteral("front") ? y0 : y1 - 150.0)
+              : py;
+      BRepPrimAPI_MakeBox post(gp_Pnt(post_x, post_y, floor), 150.0, 150.0,
+                               bottom - floor);
+      builder.Add(component, post.Shape());
+    }
   }
   impl_->components.push_back(
       CadColoredShape{component, material_color(sketchcad::FacadeBoxKind::kWall)});
@@ -2093,6 +2224,92 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     add_chimney_box(x0 - 40.0, top, -(y1 + 40.0), x1 + 40.0, top + 80.0,
                     -(y0 - 40.0));
   }
+  if (plan_terrace_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      layout.error = "ai_terrace_requires_floor";
+      return layout;
+    }
+    PlanRectangle terrace_envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &terrace_envelope)) {
+      layout.error = "ai_terrace_requires_floor";
+      return layout;
+    }
+    const double half = level.wall_thickness / 2.0;
+    double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
+    if (plan_terrace_side_ == QStringLiteral("front")) {
+      x0 = terrace_envelope.x0 + plan_terrace_offset_;
+      x1 = x0 + plan_terrace_width_;
+      y1 = terrace_envelope.y0 - half;
+      y0 = y1 - plan_terrace_depth_;
+    } else if (plan_terrace_side_ == QStringLiteral("right")) {
+      y0 = terrace_envelope.y0 + plan_terrace_offset_;
+      y1 = y0 + plan_terrace_width_;
+      x0 = terrace_envelope.x1 + half;
+      x1 = x0 + plan_terrace_depth_;
+    } else if (plan_terrace_side_ == QStringLiteral("back")) {
+      x1 = terrace_envelope.x1 - plan_terrace_offset_;
+      x0 = x1 - plan_terrace_width_;
+      y0 = terrace_envelope.y1 + half;
+      y1 = y0 + plan_terrace_depth_;
+    } else if (plan_terrace_side_ == QStringLiteral("left")) {
+      y1 = terrace_envelope.y1 - plan_terrace_offset_;
+      y0 = y1 - plan_terrace_width_;
+      x1 = terrace_envelope.x0 - half;
+      x0 = x1 - plan_terrace_depth_;
+    } else {
+      layout.error = "plan_terrace_invalid";
+      return layout;
+    }
+    const double side_length =
+        (plan_terrace_side_ == QStringLiteral("front") ||
+         plan_terrace_side_ == QStringLiteral("back"))
+            ? (terrace_envelope.x1 - terrace_envelope.x0)
+            : (terrace_envelope.y1 - terrace_envelope.y0);
+    if (!(plan_terrace_width_ > 0.0) || !(plan_terrace_depth_ > 0.0) ||
+        !(plan_terrace_height_ > 200.0) || plan_terrace_offset_ < 0.0 ||
+        plan_terrace_offset_ + plan_terrace_width_ > side_length + 1e-6 ||
+        plan_terrace_columns_ < 2 || plan_terrace_columns_ > 4) {
+      layout.error = "plan_terrace_invalid";
+      return layout;
+    }
+    auto add_terrace_box = [&layout](double xa, double bottom, double plan_ya,
+                                     double xb, double top, double plan_yb) {
+      if (!(xb > xa) || !(top > bottom) || !(plan_yb > plan_ya)) return;
+      sketchcad::FacadeBox box;
+      box.kind = sketchcad::FacadeBoxKind::kWall;
+      box.x0 = xa;
+      box.x1 = xb;
+      box.y0 = bottom;
+      box.y1 = top;
+      box.z0 = -plan_yb;
+      box.z1 = -plan_ya;
+      layout.boxes.push_back(box);
+    };
+    const double floor = level.elevation;
+    const double top = floor + plan_terrace_height_;
+    const double bottom = top - 200.0;
+    add_terrace_box(x0, floor - 300.0, y0, x1, floor, y1);
+    add_terrace_box(x0 - 300.0, bottom, y0 - 300.0, x1 + 300.0, top,
+                    y1 + 300.0);
+    const bool horizontal_side = plan_terrace_side_ == QStringLiteral("front") ||
+                                 plan_terrace_side_ == QStringLiteral("back");
+    for (int i = 0; i < plan_terrace_columns_; ++i) {
+      const double t = 0.1 + 0.8 * i / (plan_terrace_columns_ - 1);
+      double px = 0.0, py = 0.0;
+      if (horizontal_side) {
+        px = x0 + t * plan_terrace_width_;
+        py = plan_terrace_side_ == QStringLiteral("front") ? y0 + 75.0
+                                                            : y1 - 75.0;
+      } else {
+        px = plan_terrace_side_ == QStringLiteral("right") ? x1 - 75.0
+                                                            : x0 + 75.0;
+        py = y0 + t * plan_terrace_width_;
+      }
+      add_terrace_box(px - 75.0, floor, py - 75.0, px + 75.0, bottom,
+                      py + 75.0);
+    }
+  }
   return layout;
 }
 
@@ -2244,6 +2461,21 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         !(chimney.depth > 0.0) || !(chimney.height > 0.0)) {
       ai_error_ = QStringLiteral("ai_chimney_invalid");
       ai_status_ = QStringLiteral("AI вернул некорректную трубу");
+      emit changed();
+      return false;
+    }
+  }
+  if (parsed.terrace) {
+    const sketchcad::HouseTerraceSpec& terrace = *parsed.terrace;
+    if ((terrace.side != "front" && terrace.side != "right" &&
+         terrace.side != "back" && terrace.side != "left") ||
+        !std::isfinite(terrace.offset) || !std::isfinite(terrace.width) ||
+        !std::isfinite(terrace.depth) || !std::isfinite(terrace.height) ||
+        terrace.offset < 0.0 || !(terrace.width > 0.0) ||
+        !(terrace.depth > 0.0) || !(terrace.height > 0.0) ||
+        terrace.columns < 2 || terrace.columns > 4) {
+      ai_error_ = QStringLiteral("ai_terrace_invalid");
+      ai_status_ = QStringLiteral("AI вернул некорректную террасу");
       emit changed();
       return false;
     }
@@ -2440,6 +2672,32 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.terrace) {
+      if (!(single_floor && first_rectangular)) {
+        ai_error_ = QStringLiteral("ai_terrace_requires_floor");
+        ai_status_ = QStringLiteral("Терраса пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+      PlanRectangle terrace_envelope;
+      if (!rectangular_envelope(levels.front(), &terrace_envelope)) {
+        ai_error_ = QStringLiteral("ai_terrace_requires_floor");
+        ai_status_ = QStringLiteral("Терраса пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+      const sketchcad::HouseTerraceSpec& terrace = *parsed.terrace;
+      const double side_length =
+          (terrace.side == "front" || terrace.side == "back")
+              ? (terrace_envelope.x1 - terrace_envelope.x0)
+              : (terrace_envelope.y1 - terrace_envelope.y0);
+      if (terrace.offset + terrace.width > side_length + 1e-6) {
+        ai_error_ = QStringLiteral("ai_terrace_invalid");
+        ai_status_ = QStringLiteral("Терраса выходит за сторону дома");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor && first_rectangular) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
@@ -2451,6 +2709,15 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_chimney_width_ = parsed.chimney->width;
       plan_chimney_depth_ = parsed.chimney->depth;
       plan_chimney_height_ = parsed.chimney->height;
+    }
+    plan_terrace_enabled_ = parsed.terrace.has_value();
+    if (parsed.terrace) {
+      plan_terrace_side_ = QString::fromStdString(parsed.terrace->side);
+      plan_terrace_offset_ = parsed.terrace->offset;
+      plan_terrace_width_ = parsed.terrace->width;
+      plan_terrace_depth_ = parsed.terrace->depth;
+      plan_terrace_height_ = parsed.terrace->height;
+      plan_terrace_columns_ = parsed.terrace->columns;
     }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
@@ -2577,6 +2844,32 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.terrace) {
+      if (!single_floor) {
+        ai_error_ = QStringLiteral("ai_terrace_requires_floor");
+        ai_status_ = QStringLiteral("Терраса пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+      PlanRectangle terrace_envelope;
+      if (!rectangular_envelope(levels.front(), &terrace_envelope)) {
+        ai_error_ = QStringLiteral("ai_terrace_requires_floor");
+        ai_status_ = QStringLiteral("Терраса пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+      const sketchcad::HouseTerraceSpec& terrace = *parsed.terrace;
+      const double side_length =
+          (terrace.side == "front" || terrace.side == "back")
+              ? (terrace_envelope.x1 - terrace_envelope.x0)
+              : (terrace_envelope.y1 - terrace_envelope.y0);
+      if (terrace.offset + terrace.width > side_length + 1e-6) {
+        ai_error_ = QStringLiteral("ai_terrace_invalid");
+        ai_status_ = QStringLiteral("Терраса выходит за сторону дома");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
@@ -2588,6 +2881,15 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_chimney_width_ = parsed.chimney->width;
       plan_chimney_depth_ = parsed.chimney->depth;
       plan_chimney_height_ = parsed.chimney->height;
+    }
+    plan_terrace_enabled_ = parsed.terrace.has_value();
+    if (parsed.terrace) {
+      plan_terrace_side_ = QString::fromStdString(parsed.terrace->side);
+      plan_terrace_offset_ = parsed.terrace->offset;
+      plan_terrace_width_ = parsed.terrace->width;
+      plan_terrace_depth_ = parsed.terrace->depth;
+      plan_terrace_height_ = parsed.terrace->height;
+      plan_terrace_columns_ = parsed.terrace->columns;
     }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
@@ -2947,6 +3249,37 @@ QVariantMap HouseController::viewer_bounds() const {
           max_z = std::max(max_z, level.elevation + level.height +
                                       plan_roof_height_ +
                                       plan_chimney_height_ + 80.0);
+        if (plan_terrace_enabled_) {
+          const double half = level.wall_thickness / 2.0;
+          double tx0 = envelope.x0, tx1 = envelope.x1;
+          double ty0 = envelope.y0, ty1 = envelope.y1;
+          if (plan_terrace_side_ == QStringLiteral("front")) {
+            tx0 = envelope.x0 + plan_terrace_offset_ - 300.0;
+            tx1 = envelope.x0 + plan_terrace_offset_ + plan_terrace_width_ + 300.0;
+            ty1 = envelope.y0 - half;
+            ty0 = ty1 - plan_terrace_depth_ - 300.0;
+          } else if (plan_terrace_side_ == QStringLiteral("right")) {
+            ty0 = envelope.y0 + plan_terrace_offset_ - 300.0;
+            ty1 = envelope.y0 + plan_terrace_offset_ + plan_terrace_width_ + 300.0;
+            tx0 = envelope.x1 + half;
+            tx1 = tx0 + plan_terrace_depth_ + 300.0;
+          } else if (plan_terrace_side_ == QStringLiteral("back")) {
+            tx1 = envelope.x1 - plan_terrace_offset_ + 300.0;
+            tx0 = tx1 - plan_terrace_width_ - 600.0;
+            ty0 = envelope.y1 + half;
+            ty1 = ty0 + plan_terrace_depth_ + 300.0;
+          } else {
+            ty1 = envelope.y1 - plan_terrace_offset_ + 300.0;
+            ty0 = ty1 - plan_terrace_width_ - 600.0;
+            tx1 = envelope.x0 - half;
+            tx0 = tx1 - plan_terrace_depth_ - 300.0;
+          }
+          min_x = std::min(min_x, tx0);
+          max_x = std::max(max_x, tx1);
+          min_y = std::min(min_y, ty0);
+          max_y = std::max(max_y, ty1);
+          max_z = std::max(max_z, level.elevation + plan_terrace_height_);
+        }
       }
     }
     bounds.insert(QStringLiteral("min_z"), min_z);
