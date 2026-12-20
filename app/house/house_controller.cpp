@@ -2714,10 +2714,28 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_opening_boxes() const {
         if (opening.width > 2.0 * kFrame &&
             opening.height > 2.0 * kFrame) {
           const bool door = opening.y <= 1e-6;
-          add_plan(door ? sketchcad::FacadeBoxKind::kDoor
-                        : sketchcad::FacadeBoxKind::kGlass,
-                   u0 + kFrame, u1 - kFrame, -kGlassThickness / 2.0,
-                   kGlassThickness / 2.0, z0 + kFrame, z1 - kFrame);
+          const bool glazed_door = door && opening.width >= 1600.0;
+          const double iu0 = u0 + kFrame;
+          const double iu1 = u1 - kFrame;
+          const double iz0 = z0 + kFrame;
+          const double iz1 = z1 - kFrame;
+          add_plan(door && !glazed_door ? sketchcad::FacadeBoxKind::kDoor
+                                        : sketchcad::FacadeBoxKind::kGlass,
+                   iu0, iu1, -kGlassThickness / 2.0, kGlassThickness / 2.0,
+                   iz0, iz1);
+          if (!door || glazed_door) {
+            const int panes = std::max(
+                2, static_cast<int>(std::round(opening.width / 700.0)));
+            for (int i = 1; i < panes; ++i) {
+              const double mullion =
+                  iu0 + (iu1 - iu0) * static_cast<double>(i) / panes;
+              add_plan(sketchcad::FacadeBoxKind::kDoor, mullion - 20.0,
+                       mullion + 20.0, -20.0, 20.0, iz0, iz1);
+            }
+            const double rail = iz0 + (iz1 - iz0) * 0.72;
+            add_plan(sketchcad::FacadeBoxKind::kDoor, iu0, iu1, -20.0, 20.0,
+                     rail - 20.0, rail + 20.0);
+          }
         }
       }
     }

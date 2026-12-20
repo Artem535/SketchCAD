@@ -174,7 +174,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.add_opening(1000, 900, 1200, 1200));
     QTRY_COMPARE(house.openings().size(), 1);
     QVERIFY(house.error().isEmpty());
-    QCOMPARE(house.component_count(), before + 2);
+    QCOMPARE(house.component_count(), before + 3);
     QVERIFY(house.add_opening(4000, 0, 900, 2100));
     QTRY_COMPARE(house.openings().size(), 2);
     QVERIFY(house.error().isEmpty());
