@@ -210,6 +210,25 @@ TEST(PartRebuild, ParameterSpecsEnforceRangeAndIntegerConstraints) {
   EXPECT_FALSE(valid_part_definition(part));
 }
 
+TEST(PartRebuild, ParameterBindingTracksBoxDimensionsAndCenter) {
+  PartDefinition part{
+      {{1, PartBoxPrimitive{0, {0, 0, 0}, {10, 5, 2}}}}, {{"w", "10"}}};
+  part.parameter_bindings.push_back({"w", "feature.1.box.half_x"});
+  const auto before = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(before));
+  EXPECT_NEAR(std::get<PartBuild>(before).body.volume, 800.0, 1e-6);
+  part.parameters.front().expression = "20";
+  const auto after = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(after));
+  EXPECT_NEAR(std::get<PartBuild>(after).body.volume, 1600.0, 1e-6);
+  part.parameters.front().expression = "10";
+  part.parameter_bindings.back().target = "feature.1.box.center_z";
+  const auto moved = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(moved));
+  EXPECT_NEAR(std::get<PartBuild>(moved).body.bounds[2], 8.0, 1e-6);
+  EXPECT_NEAR(std::get<PartBuild>(moved).body.bounds[5], 12.0, 1e-6);
+}
+
 TEST(PartRebuild, ParameterBindingTracksChamferDistance) {
   PartDefinition part{
       {{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},

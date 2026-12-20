@@ -792,7 +792,29 @@ bool apply_parameter_bindings(PartDefinition& definition,
     const auto& operation = parts[2];
     const auto& field = parts[3];
     bool applied = false;
-    if (operation == "chamfer") {
+    if (operation == "box") {
+      if (auto* box = std::get_if<PartBoxPrimitive>(&feature->operation)) {
+        if (field == "center_x") {
+          box->center[0] = value;
+          applied = true;
+        } else if (field == "center_y") {
+          box->center[1] = value;
+          applied = true;
+        } else if (field == "center_z") {
+          box->center[2] = value;
+          applied = true;
+        } else if (field == "half_x") {
+          box->half_extents[0] = value;
+          applied = true;
+        } else if (field == "half_y") {
+          box->half_extents[1] = value;
+          applied = true;
+        } else if (field == "half_z") {
+          box->half_extents[2] = value;
+          applied = true;
+        }
+      }
+    } else if (operation == "chamfer") {
       if (auto* chamfer = std::get_if<PartChamferAllEdges>(&feature->operation)) {
         if (field == "distance") {
           chamfer->distance = value;
