@@ -27,6 +27,11 @@ enum class FacadeBoxKind {
   kFastener,
 };
 
+struct FacadeTriangle {
+  FacadeBoxKind kind = FacadeBoxKind::kRoof;
+  double v[3][3] = {};
+};
+
 struct FacadeBox {
   FacadeBoxKind kind = FacadeBoxKind::kWall;
   double x0 = 0;
@@ -91,6 +96,8 @@ struct FacadeLayout {
   // Empty on success; otherwise a stable key from house-facade.adoc.
   std::string error;
   std::vector<FacadeBox> boxes;
+  // Presentation-only triangles (hip roof in the Filament plan render).
+  std::vector<FacadeTriangle> triangles;
   int batten_count = 0;
   int framing_count = 0;
   int panel_count = 0;

@@ -53,7 +53,7 @@ constexpr const char* kCornerColor = "#ece7dd";
 constexpr const char* kJProfileColor = "#f4f4f4";
 constexpr const char* kDripCapColor = "#59606b";
 constexpr const char* kProfileColor = "#b9c3ce";
-constexpr const char* kRoofColor = "#8f3d36";
+constexpr const char* kRoofColor = "#a34d3d";
 constexpr const char* kSlabColor = "#9a9a9a";
 constexpr const char* kBracketColor = "#e7edf3";
 constexpr const char* kFastenerColor = "#45515e";
@@ -430,6 +430,43 @@ TopoDS_Compound hip_roof_shape(const PlanRectangle& rectangle, double thickness,
       add_face({gp_Pnt(ex0, ey1, eave_z), gp_Pnt(ex1, ey1, eave_z),
                 gp_Pnt(xmid, ymid, ridge_z)});
     }
+  }
+  auto add_trim_box = [&builder, &roof](double x0, double y0, double z0,
+                                         double dx, double dy, double dz) {
+    if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) return;
+    BRepPrimAPI_MakeBox primitive(gp_Pnt(x0, y0, z0), dx, dy, dz);
+    builder.Add(roof, primitive.Shape());
+  };
+  constexpr double kFascia = 220.0;
+  constexpr double kFasciaThickness = 80.0;
+  add_trim_box(ex0, ey0, eave_z - kFascia, ex1 - ex0, kFasciaThickness,
+               kFascia);
+  add_trim_box(ex0, ey1 - kFasciaThickness, eave_z - kFascia, ex1 - ex0,
+               kFasciaThickness, kFascia);
+  add_trim_box(ex0, ey0, eave_z - kFascia, kFasciaThickness, ey1 - ey0,
+               kFascia);
+  add_trim_box(ex1 - kFasciaThickness, ey0, eave_z - kFascia,
+               kFasciaThickness, ey1 - ey0, kFascia);
+  if (width >= depth) {
+    const double ymid = (ey0 + ey1) / 2.0;
+    const double x_left = ex0 + depth / 2.0;
+    const double x_right = ex1 - depth / 2.0;
+    if (x_right - x_left > 1e-6)
+      add_trim_box(x_left, ymid - 100.0, ridge_z - 50.0, x_right - x_left,
+                   200.0, 130.0);
+    else
+      add_trim_box((ex0 + ex1) / 2.0 - 100.0, ymid - 100.0, ridge_z - 50.0,
+                   200.0, 200.0, 130.0);
+  } else {
+    const double xmid = (ex0 + ex1) / 2.0;
+    const double y_left = ey0 + width / 2.0;
+    const double y_right = ey1 - width / 2.0;
+    if (y_right - y_left > 1e-6)
+      add_trim_box(xmid - 100.0, y_left, ridge_z - 50.0, 200.0,
+                   y_right - y_left, 130.0);
+    else
+      add_trim_box(xmid - 100.0, (ey0 + ey1) / 2.0 - 100.0, ridge_z - 50.0,
+                   200.0, 200.0, 130.0);
   }
   return roof;
 }
@@ -1762,6 +1799,179 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       if (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)])
         continue;
       layout.boxes.push_back(box);
+    }
+  }
+  if (plan_slab_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      layout.error = "plan_slab_requires_rectangular_plan";
+      return layout;
+    }
+    PlanRectangle envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &envelope)) {
+      layout.error = "plan_slab_requires_rectangular_plan";
+      return layout;
+    }
+    const double half = level.wall_thickness / 2.0;
+    sketchcad::FacadeBox slab;
+    slab.kind = sketchcad::FacadeBoxKind::kSlab;
+    slab.x0 = envelope.x0 - half;
+    slab.x1 = envelope.x1 + half;
+    slab.y0 = level.elevation - plan_slab_thickness_;
+    slab.y1 = level.elevation;
+    slab.z0 = -(envelope.y1 + half);
+    slab.z1 = -(envelope.y0 - half);
+    layout.boxes.push_back(slab);
+  }
+  if (plan_roof_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      layout.error = "plan_roof_requires_rectangular_plan";
+      return layout;
+    }
+    PlanRectangle envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &envelope)) {
+      layout.error = "plan_roof_requires_rectangular_plan";
+      return layout;
+    }
+    const double half = level.wall_thickness / 2.0;
+    const double ex0 = envelope.x0 - half - plan_roof_overhang_;
+    const double ex1 = envelope.x1 + half + plan_roof_overhang_;
+    const double ey0 = envelope.y0 - half - plan_roof_overhang_;
+    const double ey1 = envelope.y1 + half + plan_roof_overhang_;
+    const double width = ex1 - ex0;
+    const double depth = ey1 - ey0;
+    const double eave = level.elevation + level.height;
+    const double ridge = eave + plan_roof_height_;
+    const double mid_x = (ex0 + ex1) / 2.0;
+    const double mid_y = (ey0 + ey1) / 2.0;
+    const std::array<double, 3> center{mid_x, mid_y,
+                                       eave + plan_roof_height_ * 0.3};
+    auto add_triangle = [&layout, &center](std::array<double, 3> a,
+                                           std::array<double, 3> b,
+                                           std::array<double, 3> c) {
+      const std::array<double, 3> ab{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const std::array<double, 3> ac{c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      const std::array<double, 3> normal{
+          ab[1] * ac[2] - ab[2] * ac[1],
+          ab[2] * ac[0] - ab[0] * ac[2],
+          ab[0] * ac[1] - ab[1] * ac[0]};
+      const std::array<double, 3> centroid{(a[0] + b[0] + c[0]) / 3.0,
+                                           (a[1] + b[1] + c[1]) / 3.0,
+                                           (a[2] + b[2] + c[2]) / 3.0};
+      const std::array<double, 3> outward{centroid[0] - center[0],
+                                          centroid[1] - center[1],
+                                          centroid[2] - center[2]};
+      const double dot = normal[0] * outward[0] + normal[1] * outward[1] +
+                         normal[2] * outward[2];
+      if (dot < 0.0) std::swap(b, c);
+      sketchcad::FacadeTriangle triangle;
+      triangle.kind = sketchcad::FacadeBoxKind::kRoof;
+      const std::array<std::array<double, 3>, 3> points{a, b, c};
+      for (int i = 0; i < 3; ++i) {
+        triangle.v[i][0] = points[i][0];
+        triangle.v[i][1] = points[i][2];
+        triangle.v[i][2] = -points[i][1];
+      }
+      layout.triangles.push_back(triangle);
+    };
+    auto add_quad = [&add_triangle](std::array<double, 3> a,
+                                    std::array<double, 3> b,
+                                    std::array<double, 3> c,
+                                    std::array<double, 3> d) {
+      add_triangle(a, b, c);
+      add_triangle(a, c, d);
+    };
+    if (width >= depth) {
+      const double ymid = (ey0 + ey1) / 2.0;
+      const double x_left = ex0 + depth / 2.0;
+      const double x_right = ex1 - depth / 2.0;
+      if (x_right - x_left > 1e-6) {
+        add_quad({ex0, ey0, eave}, {ex1, ey0, eave},
+                 {x_right, ymid, ridge}, {x_left, ymid, ridge});
+        add_quad({ex0, ey1, eave}, {ex1, ey1, eave},
+                 {x_right, ymid, ridge}, {x_left, ymid, ridge});
+        add_triangle({ex0, ey0, eave}, {ex0, ey1, eave},
+                     {x_left, ymid, ridge});
+        add_triangle({ex1, ey0, eave}, {ex1, ey1, eave},
+                     {x_right, ymid, ridge});
+      } else {
+        add_triangle({ex0, ey0, eave}, {ex1, ey0, eave},
+                     {mid_x, mid_y, ridge});
+        add_triangle({ex0, ey1, eave}, {ex1, ey1, eave},
+                     {mid_x, mid_y, ridge});
+        add_triangle({ex0, ey0, eave}, {ex0, ey1, eave},
+                     {mid_x, mid_y, ridge});
+        add_triangle({ex1, ey0, eave}, {ex1, ey1, eave},
+                     {mid_x, mid_y, ridge});
+      }
+    } else {
+      const double y_left = ey0 + width / 2.0;
+      const double y_right = ey1 - width / 2.0;
+      if (y_right - y_left > 1e-6) {
+        add_quad({ex0, ey0, eave}, {ex0, ey1, eave},
+                 {mid_x, y_right, ridge}, {mid_x, y_left, ridge});
+        add_quad({ex1, ey0, eave}, {ex1, ey1, eave},
+                 {mid_x, y_right, ridge}, {mid_x, y_left, ridge});
+        add_triangle({ex0, ey0, eave}, {ex1, ey0, eave},
+                     {mid_x, y_left, ridge});
+        add_triangle({ex0, ey1, eave}, {ex1, ey1, eave},
+                     {mid_x, y_right, ridge});
+      } else {
+        add_triangle({ex0, ey0, eave}, {ex0, ey1, eave},
+                     {mid_x, mid_y, ridge});
+        add_triangle({ex1, ey0, eave}, {ex1, ey1, eave},
+                     {mid_x, mid_y, ridge});
+        add_triangle({ex0, ey0, eave}, {ex1, ey0, eave},
+                     {mid_x, mid_y, ridge});
+        add_triangle({ex0, ey1, eave}, {ex1, ey1, eave},
+                     {mid_x, mid_y, ridge});
+      }
+    }
+    auto add_roof_box = [&layout](double x0, double y0, double z0, double x1,
+                                  double y1, double z1) {
+      if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
+      sketchcad::FacadeBox box;
+      box.kind = sketchcad::FacadeBoxKind::kRoof;
+      box.x0 = x0;
+      box.x1 = x1;
+      box.y0 = y0;
+      box.y1 = y1;
+      box.z0 = z0;
+      box.z1 = z1;
+      layout.boxes.push_back(box);
+    };
+    // Fascia boards under the four eaves give the roof a visible thickness.
+    constexpr double kFascia = 220.0;
+    constexpr double kFasciaThickness = 80.0;
+    add_roof_box(ex0, eave - kFascia, -(ey0 + kFasciaThickness), ex1, eave,
+                 -ey0);
+    add_roof_box(ex0, eave - kFascia, -ey1, ex1, eave,
+                 -(ey1 - kFasciaThickness));
+    add_roof_box(ex0, eave - kFascia, -ey1, ex0 + kFasciaThickness, eave,
+                 -ey0);
+    add_roof_box(ex1 - kFasciaThickness, eave - kFascia, -ey1, ex1, eave,
+                 -ey0);
+    // Ridge cap along the actual ridge (or a small cap for a square plan).
+    if (width >= depth) {
+      const double ymid = (ey0 + ey1) / 2.0;
+      const double x_left = ex0 + depth / 2.0;
+      const double x_right = ex1 - depth / 2.0;
+      if (x_right - x_left > 1e-6)
+        add_roof_box(x_left, ridge - 50.0, -(ymid + 100.0), x_right,
+                     ridge + 80.0, -(ymid - 100.0));
+      else
+        add_roof_box(mid_x - 100.0, ridge - 50.0, -(mid_y + 100.0),
+                     mid_x + 100.0, ridge + 80.0, -(mid_y - 100.0));
+    } else {
+      const double y_left = ey0 + width / 2.0;
+      const double y_right = ey1 - width / 2.0;
+      if (y_right - y_left > 1e-6)
+        add_roof_box(mid_x - 100.0, ridge - 50.0, -y_right, mid_x + 100.0,
+                     ridge + 80.0, -y_left);
+      else
+        add_roof_box(mid_x - 100.0, ridge - 50.0, -(mid_y + 100.0),
+                     mid_x + 100.0, ridge + 80.0, -(mid_y - 100.0));
     }
   }
   return layout;

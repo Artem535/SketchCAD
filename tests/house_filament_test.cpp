@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QFile>
 #include <QImage>
 #include <QSize>
 #include <QString>
@@ -9,6 +10,7 @@
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #include "sketchcad/facade_layout.h"
+#include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
 
 namespace {
@@ -236,6 +238,54 @@ class HouseFilamentTest : public QObject {
     QVERIFY(!without_openings.isNull());
     QVERIFY(with_openings != without_openings);
     QVERIFY(with_openings.save(output_dir() + QStringLiteral("/plan-openings.png")));
+  }
+
+  void controller_renders_ai_house_roof_and_slab_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"openings":[)"
+        R"({"x":1000,"y":900,"width":1200,"height":1200}]})",
+        QStringLiteral("house from photo")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_roof_enabled());
+    QVERIFY(house.plan_slab_enabled());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage with_roof(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!with_roof.isNull());
+    QVERIFY(house.set_plan_roof_enabled(false));
+    QVERIFY(house.set_plan_slab_enabled(false));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage without_roof(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!without_roof.isNull());
+    QVERIFY(with_roof != without_roof);
+    QVERIFY(with_roof.save(output_dir() + QStringLiteral("/ai-house-roof.png")));
+  }
+
+  void controller_renders_s86_concept_with_roof() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/s86-concept.sketchcad"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto decoded =
+        sketchcad::decode_project(file.readAll().toStdString());
+    if (!std::holds_alternative<sketchcad::ProjectData>(decoded))
+      QFAIL("S86 concept does not decode");
+    const auto& project = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(project.house.has_value());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    house.set_house_project(project.house);
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_roof_enabled());
+    QVERIFY(house.plan_slab_enabled());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(output_dir() + QStringLiteral("/s86-roof.png")));
   }
 
   void controller_renders_ai_house_through_filament() {

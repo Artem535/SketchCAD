@@ -276,7 +276,8 @@ if(SKETCHCAD_BUILD_APP)
     sketchcad_house_filament_image sketchcad_house sketchcad_core
     Qt6::Test Qt6::Gui)
    target_compile_definitions(house_filament_test PRIVATE
-    SKETCHCAD_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/filament")
+    SKETCHCAD_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/filament"
+    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
    find_program(XVFB_RUN_EXECUTABLE xvfb-run)
    if(XVFB_RUN_EXECUTABLE)
     add_test(NAME house_filament_test COMMAND

@@ -8,6 +8,11 @@ extern "C" {
 
 // Camera in the renderer's Y-up scene coordinates. A null camera keeps the
 // fixed fallback perspective used by the POC tests.
+typedef struct SketchcadFilamentTriangle {
+  int kind;
+  double v[3][3];
+} SketchcadFilamentTriangle;
+
 typedef struct SketchcadFilamentCamera {
   int orthographic;
   double eye[3];
@@ -25,6 +30,16 @@ typedef struct SketchcadFilamentCamera {
 // Returns 1 on success, 0 on failure; error receives a NUL-terminated reason.
 int sketchcad_house_filament_render(
     const sketchcad::FacadeBox* boxes, int box_count,
+    int width, int height, const char* hdri_path,
+    const SketchcadFilamentCamera* camera,
+    unsigned char** out_rgba, int* out_width, int* out_height,
+    char* error, int error_capacity);
+
+// Same as above, plus optional triangle mesh (hip roof). box_count or
+// triangle_count may be zero, but not both.
+int sketchcad_house_filament_render_mesh(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    const SketchcadFilamentTriangle* triangles, int triangle_count,
     int width, int height, const char* hdri_path,
     const SketchcadFilamentCamera* camera,
     unsigned char** out_rgba, int* out_width, int* out_height,

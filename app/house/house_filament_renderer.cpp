@@ -70,7 +70,7 @@ const uint32_t kColors[kKindCount] = {
     0x59606b,  // drip cap
     0xb9c3ce,  // NFS metal profile
     0xe7edf3,  // NFS bracket
-    0x8f3d36,  // roof
+    0xa34d3d,  // roof
     0x9a9a9a,  // slab
     0x45515e,  // NFS fastener
 };
@@ -132,12 +132,17 @@ float4 hex_color(uint32_t rgb) {
 }
 
 float4 normal_quaternion(float3 normal) {
-  if (normal.x > 0.5f) return {0.0f, 0.7071068f, 0.0f, 0.7071068f};
-  if (normal.x < -0.5f) return {0.0f, -0.7071068f, 0.0f, 0.7071068f};
-  if (normal.y > 0.5f) return {-0.7071068f, 0.0f, 0.0f, 0.7071068f};
-  if (normal.y < -0.5f) return {0.7071068f, 0.0f, 0.0f, 0.7071068f};
-  if (normal.z < -0.5f) return {0.0f, 1.0f, 0.0f, 0.0f};
-  return {0.0f, 0.0f, 0.0f, 1.0f};
+  const float3 n = normalize(normal);
+  if (n.x > 0.5f) return {0.0f, 0.7071068f, 0.0f, 0.7071068f};
+  if (n.x < -0.5f) return {0.0f, -0.7071068f, 0.0f, 0.7071068f};
+  if (n.y > 0.5f) return {-0.7071068f, 0.0f, 0.0f, 0.7071068f};
+  if (n.y < -0.5f) return {0.7071068f, 0.0f, 0.0f, 0.7071068f};
+  if (n.z > 0.9999f) return {0.0f, 0.0f, 0.0f, 1.0f};
+  if (n.z < -0.9999f) return {0.0f, 1.0f, 0.0f, 0.0f};
+  // Quaternion rotating +Z onto an arbitrary sloped face normal.
+  const float w = 1.0f + n.z;
+  const float inv_length = 1.0f / std::sqrt(n.y * n.y + n.x * n.x + w * w);
+  return {-n.y * inv_length, n.x * inv_length, 0.0f, w * inv_length};
 }
 
 float2 face_uv(float3 p, float3 normal) {
@@ -182,6 +187,20 @@ void add_box(Mesh& mesh, const sketchcad::FacadeBox& box) {
            {0, 0, 1});
   add_quad(mesh, {x1, y0, z0}, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0},
            {0, 0, -1});
+}
+
+void add_triangle(Mesh& mesh, float3 a, float3 b, float3 c) {
+  const float3 edge1 = b - a;
+  const float3 edge2 = c - a;
+  const float3 normal = normalize(cross(edge1, edge2));
+  const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
+  const float4 tangent = normal_quaternion(normal);
+  mesh.vertices.push_back({a, tangent, face_uv(a, normal)});
+  mesh.vertices.push_back({b, tangent, face_uv(b, normal)});
+  mesh.vertices.push_back({c, tangent, face_uv(c, normal)});
+  mesh.indices.push_back(base + 0);
+  mesh.indices.push_back(base + 1);
+  mesh.indices.push_back(base + 2);
 }
 
 float hash01(uint32_t x, uint32_t y, uint32_t seed) {
@@ -247,6 +266,17 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size) {
         // Painted white profiles/corners.
         level = 0.94f + 0.04f * value_noise(u * 28.0f, v * 28.0f, 43) +
                 0.02f * value_noise(u * 80.0f, v * 80.0f, 47);
+      } else if (kind == 9) {
+        // Roof: rows of overlapping tiles with staggered vertical seams.
+        const float rows = v * 14.0f;
+        const int row = static_cast<int>(std::floor(rows));
+        const float fy = rows - std::floor(rows);
+        const float fx = std::fmod(u * 9.0f + (row & 1) * 0.5f, 1.0f);
+        const float seam = std::min(fx, 1.0f - fx) < 0.035f ? 0.58f : 1.0f;
+        const float overlap = fy < 0.08f ? 0.62f : 0.86f;
+        level = overlap * seam *
+                (0.90f + 0.08f * value_noise(u * 15.0f, v * 15.0f, 71) +
+                 0.04f * value_noise(u * 55.0f, v * 55.0f, 73));
       } else {
         // Brushed metal for NFS profiles, brackets and the drip cap.
         level = 0.82f + 0.10f * value_noise(u * 10.0f, v * 190.0f, 53) +
@@ -303,6 +333,7 @@ Texture* make_normal_texture(Engine* engine, int kind, bool ground) {
   else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
   else if (kind == 3) strength = 1.2f;       // panel grain
   else if (kind == 4 || kind == 5) strength = 0.4f;
+  else if (kind == 9) strength = 2.2f;       // roof tile seams
   else strength = 0.9f;                      // brushed metal
   auto height_at = [&](int x, int y) {
     const int xx = (x + kSize) % kSize;
@@ -425,18 +456,23 @@ bool box_is_valid(const sketchcad::FacadeBox& box) {
 
 }  // namespace
 
-extern "C" int sketchcad_house_filament_render(
-    const sketchcad::FacadeBox* boxes, int box_count, int width, int height,
-    const char* hdri_path, const SketchcadFilamentCamera* camera_params,
-    unsigned char** out_rgba, int* out_width, int* out_height,
-    char* error, int error_capacity) {
+static int render_impl(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    const SketchcadFilamentTriangle* triangles, int triangle_count,
+    int width, int height, const char* hdri_path,
+    const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
+    int* out_width, int* out_height, char* error, int error_capacity) {
   if (out_rgba) *out_rgba = nullptr;
   if (out_width) *out_width = 0;
   if (out_height) *out_height = 0;
   if (error && error_capacity > 0) error[0] = '\0';
 
-  if (!boxes || box_count <= 0) {
+  if ((!boxes || box_count <= 0) && (!triangles || triangle_count <= 0)) {
     set_error(error, error_capacity, "no facade boxes");
+    return 0;
+  }
+  if (box_count < 0 || triangle_count < 0) {
+    set_error(error, error_capacity, "negative primitive count");
     return 0;
   }
   if (!out_rgba || !out_width || !out_height) {
@@ -478,6 +514,34 @@ extern "C" int sketchcad_house_filament_render(
       maximum = max(maximum, float3{static_cast<float>(box.x1),
                                     static_cast<float>(box.y1),
                                     static_cast<float>(box.z1)});
+    }
+
+    for (int i = 0; i < triangle_count; ++i) {
+      const SketchcadFilamentTriangle& triangle = triangles[i];
+      if (triangle.kind < 0 || triangle.kind >= kKindCount) {
+        set_error(error, error_capacity, "unknown facade triangle kind");
+        return 0;
+      }
+      bool finite = true;
+      for (int vertex = 0; vertex < 3; ++vertex)
+        for (int axis = 0; axis < 3; ++axis)
+          finite = finite && std::isfinite(triangle.v[vertex][axis]);
+      if (!finite) {
+        set_error(error, error_capacity, "invalid facade triangle");
+        return 0;
+      }
+      const float3 a{static_cast<float>(triangle.v[0][0]),
+                     static_cast<float>(triangle.v[0][1]),
+                     static_cast<float>(triangle.v[0][2])};
+      const float3 b{static_cast<float>(triangle.v[1][0]),
+                     static_cast<float>(triangle.v[1][1]),
+                     static_cast<float>(triangle.v[1][2])};
+      const float3 c{static_cast<float>(triangle.v[2][0]),
+                     static_cast<float>(triangle.v[2][1]),
+                     static_cast<float>(triangle.v[2][2])};
+      add_triangle(meshes[static_cast<size_t>(triangle.kind)], a, b, c);
+      minimum = min(minimum, min(a, min(b, c)));
+      maximum = max(maximum, max(a, max(b, c)));
     }
 
     const float3 span = maximum - minimum;
@@ -876,6 +940,27 @@ extern "C" int sketchcad_house_filament_render(
     set_error(error, error_capacity, "Filament render failed");
     return 0;
   }
+}
+
+extern "C" int sketchcad_house_filament_render(
+    const sketchcad::FacadeBox* boxes, int box_count, int width, int height,
+    const char* hdri_path, const SketchcadFilamentCamera* camera_params,
+    unsigned char** out_rgba, int* out_width, int* out_height,
+    char* error, int error_capacity) {
+  return render_impl(boxes, box_count, nullptr, 0, width, height, hdri_path,
+                     camera_params, out_rgba, out_width, out_height, error,
+                     error_capacity);
+}
+
+extern "C" int sketchcad_house_filament_render_mesh(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    const SketchcadFilamentTriangle* triangles, int triangle_count,
+    int width, int height, const char* hdri_path,
+    const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
+    int* out_width, int* out_height, char* error, int error_capacity) {
+  return render_impl(boxes, box_count, triangles, triangle_count, width, height,
+                     hdri_path, camera_params, out_rgba, out_width, out_height,
+                     error, error_capacity);
 }
 
 extern "C" void sketchcad_house_filament_free(unsigned char* pixels) {

@@ -4,6 +4,7 @@
 #include <QString>
 
 #include <cstdlib>
+#include <vector>
 
 #include "house/house_filament_abi.h"
 
@@ -27,8 +28,19 @@ QImage render_house_filament_image(const sketchcad::FacadeLayout& layout,
   int out_height = 0;
   char message[512] = {};
   const QByteArray utf8 = path.toUtf8();
-  const int ok = sketchcad_house_filament_render(
-      layout.boxes.data(), static_cast<int>(layout.boxes.size()), width, height,
+  std::vector<SketchcadFilamentTriangle> triangles;
+  triangles.reserve(layout.triangles.size());
+  for (const sketchcad::FacadeTriangle& source : layout.triangles) {
+    SketchcadFilamentTriangle triangle{};
+    triangle.kind = static_cast<int>(source.kind);
+    for (int vertex = 0; vertex < 3; ++vertex)
+      for (int axis = 0; axis < 3; ++axis)
+        triangle.v[vertex][axis] = source.v[vertex][axis];
+    triangles.push_back(triangle);
+  }
+  const int ok = sketchcad_house_filament_render_mesh(
+      layout.boxes.data(), static_cast<int>(layout.boxes.size()),
+      triangles.data(), static_cast<int>(triangles.size()), width, height,
       utf8.constData(), camera, &pixels, &out_width, &out_height, message,
       static_cast<int>(sizeof(message)));
   if (!ok) {
