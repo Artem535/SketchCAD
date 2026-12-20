@@ -90,6 +90,13 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Сорок первый срез: эталонный проект. Собран
+  `examples/photo-house-reference.sketchcad` (формат v52, один этаж) из
+  эталонного JSON; его можно открыть в редакторе и наложить фото через
+  «Фото-эталон…». Проверки: `house_controller_test::reference_photo_house_project_file_decodes`
+  и `reference_photo_house_project_example`, `house_filament_test`
+  (эталонный рендер), полный CTest/Antora см. issue #265. Скрытые стороны и
+  глубина — допущения, не ИИ-разбор.
 * Сороковой срез: софит/карниз навеса террасы. Белые планки по четырём
   сторонам навеса и белый софит снизу (`kGutter`, trim_color) видны в
   OCCT/Filament; `photo-house-reference.png` обновлён. Навес остаётся

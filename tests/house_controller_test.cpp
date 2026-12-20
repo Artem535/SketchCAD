@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include <QColor>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -10,6 +11,7 @@
 #include "plugins/plugin_registry.h"
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
+#include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
 
 class HouseControllerTest : public QObject {
@@ -1061,6 +1063,60 @@ class HouseControllerTest : public QObject {
         R"("accent":{"side":"front","finish":"stone","color":"#7a6b5a"}})"));
     QVERIFY(house.ai_error().contains(QStringLiteral("ai_accent_requires_floor")));
     QVERIFY(house.plan_accent_side() == QStringLiteral("front"));
+  }
+
+  void reference_photo_house_project_example() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/photo-house-reference.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    HouseController house;
+    QVERIFY2(house.apply_ai_plan(QString::fromUtf8(file.readAll()),
+                                 QStringLiteral("эталонное фото")),
+             qPrintable(house.ai_error()));
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    sketchcad::ProjectData data;
+    data.house = *project;
+    if (!project->levels.empty()) data.sketch = project->levels.front().plan;
+    const auto encoded = sketchcad::encode_project(data);
+    QVERIFY(encoded.has_value());
+    const QString output =
+        QDir::current().filePath(QStringLiteral("photo-house-reference.sketchcad"));
+    QFile out(output);
+    QVERIFY(out.open(QIODevice::WriteOnly));
+    QVERIFY(out.write(QByteArray::fromStdString(*encoded)) > 0);
+    out.close();
+    const auto decoded = sketchcad::decode_project(*encoded);
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& result = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(result.house.has_value());
+    HouseController reloaded;
+    reloaded.set_house_project(result.house);
+    QCOMPARE(reloaded.plan_roof_type(), QStringLiteral("hip"));
+    QCOMPARE(reloaded.plan_wall_finish(), QStringLiteral("plaster"));
+    QVERIFY(reloaded.plan_terrace_enabled());
+    QVERIFY(reloaded.plan_plinth_enabled());
+    QVERIFY(reloaded.plan_gutter_enabled());
+    QCOMPARE(reloaded.plan_trim_color(), QStringLiteral("#f0ede6"));
+  }
+
+  void reference_photo_house_project_file_decodes() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/photo-house-reference.sketchcad"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray bytes = file.readAll();
+    const auto decoded = sketchcad::decode_project(
+        std::string_view(bytes.constData(), bytes.size()));
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& result = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(result.house.has_value());
+    QCOMPARE(result.house->levels.size(), 1u);
+    QCOMPARE(result.house->settings.roof_type, "hip");
+    QCOMPARE(result.house->settings.wall_finish, "plaster");
+    QVERIFY(result.house->settings.terrace_enabled);
+    QVERIFY(result.house->settings.plinth_enabled);
+    QVERIFY(result.house->settings.gutter_enabled);
+    QCOMPARE(result.house->settings.trim_color, "#f0ede6");
   }
 
   void reference_photo_house_fixture_applies() {
