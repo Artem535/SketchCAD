@@ -7,7 +7,9 @@
 #include "sketchcad/dimension_parameters.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <set>
@@ -223,6 +225,10 @@ bool valid_part_definition(const PartDefinition& definition) {
     }
   }
   const auto& parameter_values = std::get<ParameterValues>(evaluated);
+  {
+    PartDefinition bound = definition;
+    if (!apply_parameter_bindings(bound, parameter_values)) return false;
+  }
   const auto resolved = [&](const Length& value) {
     const auto result = value.resolve(parameter_values);
     if (const auto* number = std::get_if<double>(&result)) return *number;
@@ -740,5 +746,125 @@ std::optional<double> part_height(const PartDefinition& definition) {
     }
   }
   return std::nullopt;
+}
+
+
+bool apply_parameter_bindings(PartDefinition& definition,
+                              const ParameterValues& values) {
+  const auto split = [](std::string_view text) {
+    std::vector<std::string_view> parts;
+    while (true) {
+      const auto dot = text.find('.');
+      parts.push_back(text.substr(0, dot));
+      if (dot == std::string_view::npos) break;
+      text.remove_prefix(dot + 1);
+    }
+    return parts;
+  };
+  const auto integer = [](double value, int& out) {
+    if (!std::isfinite(value) || value != std::floor(value) ||
+        value < static_cast<double>(std::numeric_limits<int>::min()) ||
+        value > static_cast<double>(std::numeric_limits<int>::max()))
+      return false;
+    out = static_cast<int>(value);
+    return true;
+  };
+  for (const auto& binding : definition.parameter_bindings) {
+    const auto parameter = values.find(binding.parameter);
+    if (parameter == values.end() || !std::isfinite(parameter->second))
+      return false;
+    const double value = parameter->second;
+    const auto parts = split(binding.target);
+    if (parts.size() != 4 || parts[0] != "feature") return false;
+    FeatureId id = 0;
+    const auto id_begin = parts[1].data();
+    const auto id_end = id_begin + parts[1].size();
+    const auto [end, error] = std::from_chars(id_begin, id_end, id);
+    if (error != std::errc() || end != id_end || id == 0) return false;
+    auto feature = std::find_if(definition.features.begin(),
+                                definition.features.end(),
+                                [id](const PartFeature& item) {
+                                  return item.id == id;
+                                });
+    if (feature == definition.features.end()) return false;
+    const auto& operation = parts[2];
+    const auto& field = parts[3];
+    bool applied = false;
+    if (operation == "chamfer") {
+      if (auto* chamfer = std::get_if<PartChamferAllEdges>(&feature->operation)) {
+        if (field == "distance") {
+          chamfer->distance = value;
+          applied = true;
+        }
+      } else if (auto* chamfer =
+                     std::get_if<PartChamferEdges>(&feature->operation)) {
+        if (field == "distance") {
+          chamfer->distance = value;
+          applied = true;
+        }
+      }
+    } else if (operation == "fillet") {
+      if (auto* fillet = std::get_if<PartFilletAllEdges>(&feature->operation)) {
+        if (field == "radius") {
+          fillet->radius = value;
+          applied = true;
+        }
+      } else if (auto* fillet =
+                     std::get_if<PartFilletEdges>(&feature->operation)) {
+        if (field == "radius") {
+          fillet->radius = value;
+          applied = true;
+        }
+      }
+    } else if (operation == "pattern" || operation == "body_pattern") {
+      if (operation == "pattern") {
+        if (auto* pattern = std::get_if<PartPattern>(&feature->operation)) {
+          if (field == "step_x") {
+            pattern->step_x = value;
+            applied = true;
+          } else if (field == "step_y") {
+            pattern->step_y = value;
+            applied = true;
+          } else if (field == "count_x") {
+            applied = integer(value, pattern->count_x);
+          } else if (field == "count_y") {
+            applied = integer(value, pattern->count_y);
+          }
+        }
+      } else if (auto* pattern =
+                     std::get_if<PartBodyPattern>(&feature->operation)) {
+        if (field == "step_x") {
+          pattern->step_x = value;
+          applied = true;
+        } else if (field == "step_y") {
+          pattern->step_y = value;
+          applied = true;
+        } else if (field == "count_x") {
+          applied = integer(value, pattern->count_x);
+        } else if (field == "count_y") {
+          applied = integer(value, pattern->count_y);
+        }
+      }
+    } else if (operation == "sketch_pattern") {
+      if (auto* pattern = std::get_if<PartSketchPattern>(&feature->operation)) {
+        if (field == "count") {
+          applied = integer(value, pattern->count);
+        } else if (field == "count_y") {
+          applied = integer(value, pattern->count_y);
+        } else if (field == "step_x") {
+          pattern->step_x = value;
+          applied = true;
+        } else if (field == "step_y") {
+          pattern->step_y = value;
+          applied = true;
+        } else if (field == "step_degrees") {
+          pattern->step_degrees = value;
+          applied = true;
+        }
+      }
+    }
+    if (!applied) return false;
+  }
+  return true;
 }
 }  // namespace sketchcad

@@ -34,6 +34,12 @@ enum class PartParameterRole {
   kDerived,
 };
 
+struct PartParameterBinding {
+  std::string parameter;
+  std::string target;
+  bool operator==(const PartParameterBinding&) const = default;
+};
+
 struct PartParameterSpec {
   std::string name;
   std::string label;

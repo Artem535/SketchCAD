@@ -851,8 +851,11 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   if (const auto* failed = std::get_if<ParameterFailure>(&evaluated_parameters))
     return PartFailure{0, PartError::kInvalidParameter, std::nullopt, *failed};
   const auto& parameter_values = std::get<ParameterValues>(evaluated_parameters);
+  PartDefinition bound = definition;
+  if (!apply_parameter_bindings(bound, parameter_values))
+    return PartFailure{0, PartError::kInvalidParameter};
   std::set<FeatureId> ids;
-  for (const auto& feature : definition.features) {
+  for (const auto& feature : bound.features) {
     if (feature.id == 0 || !ids.insert(feature.id).second)
       return PartFailure{feature.id, PartError::kInvalidId};
   }
@@ -862,7 +865,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   std::map<FeatureId, SketchFrame> frames;
   std::map<std::string, ScriptBuild> script_models;
   std::vector<std::unique_ptr<PartSketch>> owned_sketches;
-  const PartDefinition ordered = coat_last_order(definition);
+  const PartDefinition ordered = coat_last_order(bound);
   for (const auto& feature : ordered.features) {
     const auto fail = [&](PartError reason,
                           std::optional<ExtrusionError> detail = std::nullopt) {
@@ -1341,7 +1344,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             !std::isfinite(extent) || depth >= extent - 1e-6)
           return fail(PartError::kInvalidDepth);
         const auto unit = extrude(
-            cleared_sketch(source->second->sketch, definition.clearance), 1,
+            cleared_sketch(source->second->sketch, bound.clearance), 1,
             true);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);

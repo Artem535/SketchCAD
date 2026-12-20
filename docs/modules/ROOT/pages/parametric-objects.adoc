@@ -73,6 +73,15 @@ Issue: https://github.com/Artem535/SketchCAD/issues/315[#315].
 порядок, min/max/step и enum-значения. Спека привязывается к уже
 существующей таблице `parameters` по имени.
 
+== Привязки параметров
+
+Версия v39 добавляет `parameter_bindings`: пары `parameter` → `target`.
+Цель — фича и её поле, например `feature.3.chamfer.distance`,
+`feature.4.fillet.radius`, `feature.5.pattern.count_x`,
+`feature.5.pattern.step_x`, `feature.6.body_pattern.count_y`.
+Привязки применяются при пересчёте к копии определения; несколько
+привязок могут управлять несколькими фасками/полями.
+
 == Обязательные примеры
 
 * Окно: width, height, glazing_layers (число стёкол), columns, rows,

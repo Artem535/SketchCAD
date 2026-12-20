@@ -472,6 +472,7 @@ struct PartDefinition {
   std::vector<PartFeature> features;
   std::vector<PartParameter> parameters;
   std::vector<PartParameterSpec> parameter_specs;
+  std::vector<PartParameterBinding> parameter_bindings;
   // Global radial clearance for circular cuts (mm); 0 disables it.
   double clearance = 0;
   std::vector<PartLayer> layers;
@@ -481,6 +482,12 @@ struct PartDefinition {
 
 // Structural checks only; the optional kernel validates exact solids.
 bool valid_part_definition(const PartDefinition& definition);
+
+// Applies parameter_bindings to a mutable definition using evaluated values.
+// Returns false for an unknown parameter, unknown feature/field or an invalid
+// integer value.
+bool apply_parameter_bindings(PartDefinition& definition,
+                              const ParameterValues& values);
 
 // Removes a feature and every feature that transitively references it
 // (sketch supports, extrusion sources, cut/fillet bodies, mirror/pattern

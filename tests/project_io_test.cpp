@@ -786,6 +786,25 @@ TEST(ProjectIo, ParameterSpecsValidateNamesRangesAndEnumValues) {
   EXPECT_FALSE(valid_part_definition(part));
 }
 
+TEST(ProjectIo, ParameterBindingsRoundTripAtVersionThirtyNine) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}, {3, PartChamferAllEdges{2, 2}}},
+      {{"c", "2"}}};
+  part.parameter_bindings.push_back({"c", "feature.3.chamfer.distance"});
+  part.parameter_bindings.push_back({"c", "feature.3.chamfer.distance"});
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":39"), std::string::npos);
+  EXPECT_NE(encoded->find("\"parameter_bindings\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
 TEST(ProjectIo, ParametersWithoutExpressionsStillUseVersionTwelve) {
   Sketch sketch;
   ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));

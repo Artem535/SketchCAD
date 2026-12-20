@@ -187,6 +187,60 @@ TEST(PartRebuild, AllEdgesChamferRebuildsAndRejectsInvalidDistance) {
   EXPECT_EQ(model.snapshot(), previous);
 }
 
+TEST(PartRebuild, ParameterBindingTracksChamferDistance) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}, {3, PartChamferAllEdges{2, 2}}},
+      {{"c", "2"}}};
+  part.parameter_bindings.push_back(
+      {"c", "feature.3.chamfer.distance"});
+  const auto before = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(before));
+  const double sharp = std::get<PartBuild>(before).body.volume;
+  part.parameters.front().expression = "4";
+  const auto after = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(after));
+  const double wider = std::get<PartBuild>(after).body.volume;
+  EXPECT_LT(wider, 8000);
+  EXPECT_GT(wider, 0);
+  EXPECT_NE(wider, sharp);
+}
+
+TEST(PartRebuild, ParameterBindingsRejectUnknownTargets) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}, {3, PartChamferAllEdges{2, 2}}},
+      {{"c", "2"}}};
+  part.parameter_bindings.push_back(
+      {"c", "feature.3.chamfer.distance"});
+  EXPECT_TRUE(valid_part_definition(part));
+  part.parameter_bindings.back().target = "feature.99.chamfer.distance";
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameter_bindings.back().target = "feature.3.chamfer.radius";
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameter_bindings.back().target = "feature.3.chamfer.distance";
+  part.parameter_bindings.back().parameter = "missing";
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
+TEST(PartRebuild, ParameterBindingTracksPatternCount) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}},
+       {3, PartBodyPattern{2, 1, 1, 30, 0}}},
+      {{"n", "1"}}};
+  part.parameter_bindings.push_back(
+      {"n", "feature.3.body_pattern.count_x"});
+  const auto one = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(one));
+  const double one_volume = std::get<PartBuild>(one).body.volume;
+  part.parameters.front().expression = "2";
+  const auto two = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(two));
+  const double two_volume = std::get<PartBuild>(two).body.volume;
+  EXPECT_GT(two_volume, one_volume * 1.5);
+}
+
 TEST(PartRebuild, SelectedEdgeChamferTracksResizeAndRejectsBadReferences) {
   PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
                        {2, PartExtrusion{1, 16}}}};
