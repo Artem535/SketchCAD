@@ -576,7 +576,7 @@ bool valid_part_definition(const PartDefinition& definition) {
       const int copies = pattern->count_x * pattern->count_y;
       if (!tips.contains(pattern->body) || !duplicable[pattern->body] ||
           pattern->count_x < 1 || pattern->count_y < 1 ||
-          pattern->count_x > 32 || pattern->count_y > 32 || copies < 2 ||
+          pattern->count_x > 32 || pattern->count_y > 32 || copies < 1 ||
           copies > 64 || !std::isfinite(pattern->step_x) ||
           !std::isfinite(pattern->step_y) ||
           std::abs(pattern->step_x) > 1000 ||

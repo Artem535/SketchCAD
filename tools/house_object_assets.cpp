@@ -73,6 +73,128 @@ sketchcad::Sketch circle(double radius) {
   return sketch;
 }
 
+bool write_parametric_window(const std::filesystem::path& root) {
+  using namespace sketchcad;
+  PartDefinition part;
+  part.features.push_back({1, PartBoxPrimitive{0, {0, 0, 0}, {700, 600, 50}}});
+  part.features.push_back(
+      {2, PartBoxPrimitive{1, {0, 0, 0}, {650, 550, 51}, true}});
+  part.features.push_back(
+      {3, PartBoxPrimitive{0, {0, 0, 0}, {25, 550, 50}}});
+  part.features.push_back({4, PartPattern{3, 1, 1, 650, 0}});
+  part.features.push_back(
+      {5, PartBoxPrimitive{0, {0, 0, 0}, {650, 25, 50}}});
+  part.features.push_back({6, PartPattern{5, 1, 1, 0, 550}});
+  const auto add = [&part](const char* name, const char* expression) {
+    part.parameters.push_back({name, expression});
+  };
+  add("width", "1400");
+  add("height", "1200");
+  add("depth", "100");
+  add("frame_width", "50");
+  add("bar_width", "50");
+  add("columns", "2");
+  add("rows", "2");
+  add("half_width", "width/2");
+  add("half_height", "height/2");
+  add("half_depth", "depth/2");
+  add("inner_half_x", "half_width-frame_width");
+  add("inner_half_y", "half_height-frame_width");
+  add("cut_half_z", "half_depth+1");
+  add("bar_half_x", "bar_width/2");
+  add("bar_half_y", "bar_width/2");
+  add("bars_vertical", "columns-1");
+  add("bars_horizontal", "rows-1");
+  add("bar_step_x", "(2*inner_half_x)/columns");
+  add("bar_step_y", "(2*inner_half_y)/rows");
+  add("bar_start_x", "-(bars_vertical-1)*bar_step_x/2");
+  add("bar_start_y", "-(bars_horizontal-1)*bar_step_y/2");
+  const auto spec = [&part](const char* name, const char* label,
+                            PartParameterType type, PartParameterRole role,
+                            const char* unit, bool favorite,
+                            std::optional<double> minimum = std::nullopt,
+                            std::optional<double> maximum = std::nullopt) {
+    PartParameterSpec value;
+    value.name = name;
+    value.label = label;
+    value.type = type;
+    value.role = role;
+    value.unit = unit;
+    value.favorite = favorite;
+    value.group = "Окно";
+    value.order = static_cast<int>(part.parameter_specs.size());
+    value.minimum = minimum;
+    value.maximum = maximum;
+    part.parameter_specs.push_back(std::move(value));
+  };
+  const auto input_length = [&](const char* name, const char* label,
+                                bool favorite, double minimum, double maximum) {
+    spec(name, label, PartParameterType::kLength, PartParameterRole::kInput,
+         "mm", favorite, minimum, maximum);
+  };
+  const auto input_count = [&](const char* name, const char* label) {
+    spec(name, label, PartParameterType::kInteger, PartParameterRole::kInput,
+         "count", true, 2, 8);
+  };
+  const auto derived = [&](const char* name, PartParameterType type,
+                           const char* unit) {
+    spec(name, name, type, PartParameterRole::kDerived, unit, false);
+  };
+  input_length("width", "Ширина", true, 400, 4000);
+  input_length("height", "Высота", true, 400, 4000);
+  input_length("depth", "Глубина", false, 40, 300);
+  input_length("frame_width", "Ширина рамы", true, 10, 200);
+  input_length("bar_width", "Ширина переплёта", true, 10, 200);
+  input_count("columns", "Колонки");
+  input_count("rows", "Ряды");
+  derived("half_width", PartParameterType::kLength, "mm");
+  derived("half_height", PartParameterType::kLength, "mm");
+  derived("half_depth", PartParameterType::kLength, "mm");
+  derived("inner_half_x", PartParameterType::kLength, "mm");
+  derived("inner_half_y", PartParameterType::kLength, "mm");
+  derived("cut_half_z", PartParameterType::kLength, "mm");
+  derived("bar_half_x", PartParameterType::kLength, "mm");
+  derived("bar_half_y", PartParameterType::kLength, "mm");
+  derived("bars_vertical", PartParameterType::kInteger, "count");
+  derived("bars_horizontal", PartParameterType::kInteger, "count");
+  derived("bar_step_x", PartParameterType::kLength, "mm");
+  derived("bar_step_y", PartParameterType::kLength, "mm");
+  derived("bar_start_x", PartParameterType::kLength, "mm");
+  derived("bar_start_y", PartParameterType::kLength, "mm");
+  const auto bind = [&part](const char* parameter, const char* target) {
+    part.parameter_bindings.push_back({parameter, target});
+  };
+  bind("half_width", "feature.1.box.half_x");
+  bind("half_height", "feature.1.box.half_y");
+  bind("half_depth", "feature.1.box.half_z");
+  bind("inner_half_x", "feature.2.box.half_x");
+  bind("inner_half_y", "feature.2.box.half_y");
+  bind("cut_half_z", "feature.2.box.half_z");
+  bind("bar_half_x", "feature.3.box.half_x");
+  bind("inner_half_y", "feature.3.box.half_y");
+  bind("half_depth", "feature.3.box.half_z");
+  bind("bar_start_x", "feature.3.box.center_x");
+  bind("bars_vertical", "feature.4.pattern.count_x");
+  bind("bar_step_x", "feature.4.pattern.step_x");
+  bind("inner_half_x", "feature.5.box.half_x");
+  bind("bar_half_y", "feature.5.box.half_y");
+  bind("half_depth", "feature.5.box.half_z");
+  bind("bar_start_y", "feature.5.box.center_y");
+  bind("bars_horizontal", "feature.6.pattern.count_y");
+  bind("bar_step_y", "feature.6.pattern.step_y");
+  ProjectData project;
+  project.part = std::move(part);
+  project.next_feature_id = 7;
+  const auto bytes = encode_project(project);
+  if (!bytes) {
+    std::cerr << "cannot encode parametric window\n";
+    return false;
+  }
+  std::ofstream file(root / "window.sketchcad", std::ios::binary);
+  file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  return static_cast<bool>(file);
+}
+
 bool write_part_object(const std::filesystem::path& root, const std::string& id,
                        sketchcad::Sketch sketch, double extrusion,
                        double top_scale = 1.0) {
@@ -167,7 +289,9 @@ int main(int argc, char** argv) {
     objects.push_back({finish, rectangle(1200.0, 1200.0), 20.0});
   }
   for (const Object& object : objects) {
-    if (object.id == "gutter_funnel") {
+    if (object.id == "window") {
+      if (!write_parametric_window(root)) return 1;
+    } else if (object.id == "gutter_funnel") {
       if (!write_part_object(root, object.id, object.sketch, object.extrusion,
                              0.5)) {
         return 1;

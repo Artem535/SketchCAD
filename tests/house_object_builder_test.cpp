@@ -5,11 +5,16 @@
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <variant>
 
 #include "house/house_object_builder.h"
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_levels.h"
+#include "sketchcad/part_rebuild.h"
+#include "sketchcad/project_io.h"
 
 namespace {
 
@@ -165,6 +170,38 @@ TEST(HouseObjectBuilder, WindowFileIsAnOpenFrame) {
   const double volume = std::abs(props.Mass());
   EXPECT_GT(volume, 1.0);
   EXPECT_LT(volume, 0.5 * 1400.0 * 1200.0 * 100.0);
+}
+
+TEST(HouseObjectBuilder, WindowFileIsParametricAndRecomputesMuntins) {
+  std::ifstream file(kRoot + "/house-objects/window.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = sketchcad::decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  ASSERT_TRUE(data.part.has_value());
+  sketchcad::PartDefinition part = *data.part;
+  const auto has_spec = [&part](const char* name, bool favorite) {
+    for (const auto& spec : part.parameter_specs)
+      if (spec.name == name) return spec.favorite == favorite;
+    return false;
+  };
+  EXPECT_TRUE(has_spec("width", true));
+  EXPECT_TRUE(has_spec("columns", true));
+  EXPECT_TRUE(has_spec("depth", false));
+  EXPECT_FALSE(part.parameter_bindings.empty());
+  const auto default_build = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(default_build));
+  const double default_volume =
+      std::get<sketchcad::PartBuild>(default_build).body.volume;
+  for (auto& parameter : part.parameters)
+    if (parameter.name == "columns") parameter.expression = "3";
+  const auto wider_build = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(wider_build));
+  EXPECT_GT(std::get<sketchcad::PartBuild>(wider_build).body.volume,
+            default_volume * 1.04);
 }
 
 TEST(HouseObjectBuilder, DoorFileIsAnOpenFrame) {

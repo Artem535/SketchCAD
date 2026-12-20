@@ -1280,7 +1280,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
                 gp_Vec(x * pattern->step_x, y * pattern->step_y, 0));
             BRepBuilderAPI_Transform moved(*source, transform, true);
             if (!moved.IsDone()) return fail(PartError::kKernelFailure);
-            auto next = boolean_body(result.body, moved.Shape(), false);
+            auto next = fuse_body_shape(result.body, moved.Shape());
             if (!next) return fail(PartError::kKernelFailure);
             result.body = std::move(*next);
           }

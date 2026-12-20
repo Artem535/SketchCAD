@@ -80,6 +80,14 @@ Issue: https://github.com/Artem535/SketchCAD/issues/315[#315].
 меняет последнее валидное состояние. Enum/string требуют типизированных
 значений и будут подключены вместе с ними.
 
+== Параметрическое окно
+
+`window.sketchcad` — многотельный параметрический объект: рамка, два
+переплёта. Входные favorites: `width`, `height`, `frame_width`,
+`bar_width`, `columns`, `rows`. Вычисляются `bars_vertical`,
+`bars_horizontal`, шаги и стартовые координаты. Bindings управляют
+box-примитивами и паттернами. Глубина — advanced.
+
 == Многотельные примитивы
 
 Box-примитив с `body=0` и `cut=false` может начинать независимое тело,
