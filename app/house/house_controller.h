@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QThread>
+#include <QUrl>
 
 #include <functional>
 #include <QVariantList>
@@ -53,6 +54,9 @@ class HouseController : public QObject {
   Q_PROPERTY(int render_quality READ render_quality NOTIFY changed)
   Q_PROPERTY(QString preview_url READ preview_url NOTIFY changed)
   Q_PROPERTY(QString preview_error READ preview_error NOTIFY changed)
+  Q_PROPERTY(QString reference_photo_path READ reference_photo_path NOTIFY changed)
+  Q_PROPERTY(QUrl reference_photo_url READ reference_photo_url NOTIFY changed)
+  Q_PROPERTY(bool reference_photo_available READ reference_photo_available NOTIFY changed)
   Q_PROPERTY(QVariantList facade_layers READ facade_layers NOTIFY changed)
   Q_PROPERTY(bool facade_visible READ facade_visible NOTIFY changed)
   Q_PROPERTY(bool render_camera_ready READ render_camera_ready NOTIFY changed)
@@ -128,6 +132,9 @@ class HouseController : public QObject {
   int render_quality() const { return render_quality_; }
   QString preview_url() const { return preview_url_; }
   QString preview_error() const { return preview_error_; }
+  QString reference_photo_path() const { return reference_photo_path_; }
+  QUrl reference_photo_url() const;
+  bool reference_photo_available() const { return !reference_photo_path_.isEmpty(); }
   QVariantList facade_layers() const;
   bool facade_visible() const;
   bool render_camera_ready() const;
@@ -245,6 +252,8 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_batten_type(const QString& type);
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
+  Q_INVOKABLE bool set_reference_photo(const QString& path);
+  Q_INVOKABLE void clear_reference_photo();
   Q_INVOKABLE void clear_preview();
   // Sends a photo/text plan request to the configured OpenAI-compatible
   // provider on a worker thread. The result is validated by layout_facade
@@ -312,6 +321,7 @@ class HouseController : public QObject {
   QString preview_error_;
   QString preview_path_;
   QImage preview_image_;
+  QString reference_photo_path_;
   quint64 preview_generation_ = 0;
   std::array<bool, 8> facade_layer_visible_{true, true, true, true,
                                             true, true, true, true};

@@ -4292,6 +4292,45 @@ bool HouseController::render_preview(const QString& kind) {
   return true;
 }
 
+QUrl HouseController::reference_photo_url() const {
+  if (reference_photo_path_.isEmpty()) return QUrl();
+  return QUrl::fromLocalFile(reference_photo_path_);
+}
+
+bool HouseController::set_reference_photo(const QString& path) {
+  if (path.trimmed().isEmpty()) {
+    clear_reference_photo();
+    return true;
+  }
+  QString local = path;
+  const QUrl url(path);
+  if (url.isLocalFile()) local = url.toLocalFile();
+  else if (!url.scheme().isEmpty() && url.scheme() != QStringLiteral("file"))
+    local = QString();
+  QImage image(local);
+  if (local.isEmpty() || image.isNull() || image.width() < 1 ||
+      image.height() < 1) {
+    error_ = QStringLiteral("reference_photo_invalid");
+    emit changed();
+    return false;
+  }
+  if (reference_photo_path_ == local) {
+    error_.clear();
+    emit changed();
+    return true;
+  }
+  reference_photo_path_ = local;
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+void HouseController::clear_reference_photo() {
+  if (reference_photo_path_.isEmpty()) return;
+  reference_photo_path_.clear();
+  emit changed();
+}
+
 bool HouseController::save_preview(const QString& path) {
   if (preview_image_.isNull()) {
     preview_error_ = QStringLiteral("no render preview");

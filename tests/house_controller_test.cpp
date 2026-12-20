@@ -1049,6 +1049,23 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.ai_status(), QStringLiteral("Ключ не настроен"));
   }
 
+  void reference_photo_loads_and_rejects_invalid() {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("reference.png"));
+    QImage image(64, 48, QImage::Format_RGB32);
+    image.fill(Qt::darkRed);
+    QVERIFY(image.save(path));
+    HouseController house;
+    QVERIFY(house.set_reference_photo(path));
+    QVERIFY(house.reference_photo_available());
+    QCOMPARE(house.reference_photo_path(), path);
+    QCOMPARE(house.reference_photo_url(), QUrl::fromLocalFile(path));
+    house.clear_reference_photo();
+    QVERIFY(!house.reference_photo_available());
+    QVERIFY(!house.set_reference_photo(dir.filePath(QStringLiteral("missing.png"))));
+    QCOMPARE(house.error(), QStringLiteral("reference_photo_invalid"));
+  }
+
   void axonometric_render_is_a_shaded_3d_png() {
     HouseController house;
     const QImage image = house.render_axonometric_image();

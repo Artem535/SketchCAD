@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -492,6 +493,20 @@ class HouseQmlTest : public QObject {
       QVERIFY(item("renderRefresh"));
       QVERIFY(item("renderSave"));
       QVERIFY(item("renderLayers"));
+      QVERIFY(item("renderReferenceOpenTop"));
+      QImage reference(64, 48, QImage::Format_RGB32);
+      reference.fill(Qt::darkBlue);
+      const QString referencePath = dir.filePath(QStringLiteral("reference.png"));
+      QVERIFY(reference.save(referencePath));
+      QVERIFY(house.set_reference_photo(referencePath));
+      QTRY_VERIFY(house.reference_photo_available());
+      QTRY_VERIFY(item("renderReferenceImage")->property("source").toUrl().isLocalFile());
+      QVERIFY(item("renderReferenceOpen"));
+      QVERIFY(item("renderReferenceToggle"));
+      QVERIFY(item("renderReferenceOpacity"));
+      click("renderReferenceToggle");
+      QTRY_VERIFY(!item("renderReferenceToggle")->property("checked").toBool());
+      click("renderReferenceToggle");
       window->setWidth(720);
       window->setHeight(480);
       QTest::qWait(250);

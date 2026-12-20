@@ -14,6 +14,8 @@ Rectangle {
     objectName: "renderPane"
     property var theme: null
     property bool rendering: false
+    property bool showReference: true
+    property real referenceOpacity: 0.45
     color: "#0b1117"
     Material.theme: Material.Dark
 
@@ -32,6 +34,17 @@ Rectangle {
         source: house.preview_url
         cache: false
         visible: house.preview_url.length > 0
+    }
+
+    Image {
+        id: renderReferenceImage
+        objectName: "renderReferenceImage"
+        anchors.fill: parent
+        fillMode: Image.PreserveAspectFit
+        source: house.reference_photo_url
+        cache: false
+        opacity: pane.referenceOpacity
+        visible: house.reference_photo_available && pane.showReference
     }
 
     Rectangle {
@@ -74,6 +87,12 @@ Rectangle {
                 elide: Text.ElideRight
             }
             Button {
+                objectName: "renderReferenceOpenTop"
+                text: qsTr("Фото-эталон…")
+                font.pixelSize: 12
+                onClicked: referenceDialog.open()
+            }
+            Button {
                 objectName: "renderCameraBack"
                 text: qsTr("К камере")
                 font.pixelSize: 12
@@ -99,6 +118,45 @@ Rectangle {
                 highlighted: true
                 enabled: house.preview_url.length > 0
                 onClicked: saveDialog.open()
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.topMargin: 64
+        anchors.leftMargin: 12
+        height: 40
+        radius: 8
+        color: "#cc0b1117"
+        visible: house.reference_photo_available
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            spacing: 6
+            Button {
+                objectName: "renderReferenceOpen"
+                text: qsTr("Фото-эталон…")
+                font.pixelSize: 12
+                onClicked: referenceDialog.open()
+            }
+            Button {
+                objectName: "renderReferenceToggle"
+                text: qsTr("Эталон")
+                font.pixelSize: 12
+                checkable: true
+                checked: pane.showReference
+                onToggled: pane.showReference = checked
+            }
+            Slider {
+                objectName: "renderReferenceOpacity"
+                Layout.preferredWidth: 100
+                from: 0.0
+                to: 1.0
+                value: pane.referenceOpacity
+                onMoved: pane.referenceOpacity = value
             }
         }
     }
@@ -175,6 +233,15 @@ Rectangle {
                 }
             }
         }
+    }
+
+    FileDialog {
+        id: referenceDialog
+        objectName: "renderReferenceDialog"
+        title: qsTr("Фото-эталон")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Изображения (*.png *.jpg *.jpeg *.webp *.bmp)")]
+        onAccepted: house.set_reference_photo(selectedFile.toLocalFile())
     }
 
     FileDialog {
