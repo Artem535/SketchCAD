@@ -21,6 +21,30 @@
 class HouseControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void plan_object_override_validates_and_clears() {
+    HouseController house;
+    sketchcad::Sketch plan;
+    QVERIFY(plan.create_rectangle({0, 0}, 6000, 4000));
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.add_plan_object(QStringLiteral("window"), 0, 1000.0,
+                                  1400.0, 1200.0, 900.0));
+    QVERIFY(house.set_plan_object_override(0, QStringLiteral("columns"),
+                                           QStringLiteral("3")));
+    QCOMPARE(house.plan_objects().front().toMap()
+                 .value(QStringLiteral("overrides")).toMap()
+                 .value(QStringLiteral("columns")).toString(),
+             QStringLiteral("3"));
+    QVERIFY(!house.set_plan_object_override(0, QStringLiteral("half_width"),
+                                            QStringLiteral("700")));
+    QVERIFY(!house.set_plan_object_override(0, QStringLiteral("missing"),
+                                            QStringLiteral("1")));
+    QVERIFY(house.set_plan_object_override(0, QStringLiteral("columns"),
+                                           QString()));
+    QVERIFY(house.plan_objects().front().toMap()
+                .value(QStringLiteral("overrides")).toMap().isEmpty());
+  }
+
   void object_library_loads_parameter_metadata_from_files() {
     HouseController house;
     const QVariantList library = house.object_library();

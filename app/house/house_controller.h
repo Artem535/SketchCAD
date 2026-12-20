@@ -189,6 +189,8 @@ class HouseController : public QObject {
                                          double height, double sill,
                                          const QString& label = QString());
   Q_INVOKABLE bool remove_plan_object(int index);
+  Q_INVOKABLE bool set_plan_object_override(int index, const QString& name,
+                                            const QString& expression);
   Q_INVOKABLE bool set_active_plan_level(int index);
   Q_INVOKABLE bool rename_active_plan_level(const QString& name);
   Q_INVOKABLE bool remove_active_plan_level();

@@ -1171,6 +1171,11 @@ QVariantList HouseController::plan_objects() const {
     item.insert(QStringLiteral("y"), object.y);
     item.insert(QStringLiteral("depth"), object.depth);
     item.insert(QStringLiteral("label"), QString::fromStdString(object.label));
+    QVariantMap overrides;
+    for (const auto& [name, expression] : object.parameter_overrides)
+      overrides.insert(QString::fromStdString(name),
+                       QString::fromStdString(expression));
+    item.insert(QStringLiteral("overrides"), overrides);
     result.append(item);
   }
   return result;
@@ -1302,6 +1307,79 @@ bool HouseController::remove_plan_object(int index) {
     return false;
   }
   level.objects.erase(level.objects.begin() + index);
+  error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_plan_object_override(int index, const QString& name,
+                                               const QString& expression) {
+  if (!impl_ || impl_->active_plan_level < 0 ||
+      impl_->active_plan_level >= static_cast<int>(impl_->plan_levels.size())) {
+    error_ = QStringLiteral("plan_not_loaded");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseLevel& level = impl_->plan_levels[
+      static_cast<std::size_t>(impl_->active_plan_level)];
+  if (index < 0 || index >= static_cast<int>(level.objects.size())) {
+    error_ = QStringLiteral("plan_object_index_invalid");
+    emit changed();
+    return false;
+  }
+  sketchcad::HousePlanObject& object = level.objects[static_cast<std::size_t>(index)];
+  const sketchcad::HouseObjectType* type =
+      sketchcad::find_house_object_type(object.type_id);
+  if (!type) {
+    error_ = QStringLiteral("plan_object_type_missing");
+    emit changed();
+    return false;
+  }
+  const std::string parameter_name = name.trimmed().toStdString();
+  if (parameter_name.empty()) {
+    error_ = QStringLiteral("plan_object_parameter_invalid");
+    emit changed();
+    return false;
+  }
+  const auto metadata = file_parameters(*type, house_object_root());
+  const auto metadata_it = std::find_if(
+      metadata.begin(), metadata.end(),
+      [&parameter_name](const sketchcad::HouseObjectParameter& parameter) {
+        return parameter.id == parameter_name;
+      });
+  bool known = metadata_it != metadata.end();
+  bool derived = known && metadata_it->role == "derived";
+  if (!known) {
+    const auto fallback = std::find_if(
+        type->parameters.begin(), type->parameters.end(),
+        [&parameter_name](const sketchcad::HouseObjectParameter& parameter) {
+          return parameter.id == parameter_name;
+        });
+    known = fallback != type->parameters.end();
+  }
+  if (!known || derived) {
+    error_ = QStringLiteral("plan_object_parameter_invalid");
+    emit changed();
+    return false;
+  }
+  const auto previous = object.parameter_overrides;
+  if (expression.trimmed().isEmpty())
+    object.parameter_overrides.erase(parameter_name);
+  else
+    object.parameter_overrides[parameter_name] = expression.trimmed().toStdString();
+  if (!object.parameter_overrides.empty()) {
+    const auto built = sketchcad::build_house_object_shape(
+        *type, house_object_root().toStdString(),
+        object.parameter_overrides);
+    if (!built.ok) {
+      object.parameter_overrides = previous;
+      error_ = QStringLiteral("plan_object_parameter_invalid");
+      emit changed();
+      return false;
+    }
+  }
   error_.clear();
   rebuild_geometry();
   publish();

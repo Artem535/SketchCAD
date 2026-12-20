@@ -80,6 +80,14 @@ Issue: https://github.com/Artem535/SketchCAD/issues/315[#315].
 меняет последнее валидное состояние. Enum/string требуют типизированных
 значений и будут подключены вместе с ними.
 
+== Ручная правка overrides
+
+`HouseController.set_plan_object_override(index, name, expression)` меняет
+override выбранного планового объекта; пустое выражение снимает override.
+Имя должно быть входным параметром файла (derived запрещён), результат
+проверяется сборкой объекта до изменения модели. `plan_objects()` отдаёт
+текущие overrides.
+
 == Overrides в плановом объекте
 
 Плановый объект хранит `parameter_overrides` (имя параметра → выражение).

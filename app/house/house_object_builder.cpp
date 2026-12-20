@@ -107,6 +107,12 @@ HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
 
 HouseObjectBuildResult build_house_object_shape(
     const HouseObjectType& type, const std::string& root,
+    const std::map<std::string, std::string>& overrides) {
+  return build_house_object_shape_with_overrides(type, root, overrides);
+}
+
+HouseObjectBuildResult build_house_object_shape(
+    const HouseObjectType& type, const std::string& root,
     const HousePlanObject& object, const PlanWall& wall,
     double floor_elevation) {
   HouseObjectBuildResult result;

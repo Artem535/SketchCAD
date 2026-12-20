@@ -2,6 +2,7 @@
 
 #include <TopoDS_Shape.hxx>
 
+#include <map>
 #include <string>
 
 #include "sketchcad/house_levels.h"
@@ -19,6 +20,11 @@ struct HouseObjectBuildResult {
 // geometry. The source file is authoritative; no procedural fallback exists.
 HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
                                                 const std::string& root);
+
+// Builds the source with plan parameter overrides applied (no placement).
+HouseObjectBuildResult build_house_object_shape(
+    const HouseObjectType& type, const std::string& root,
+    const std::map<std::string, std::string>& overrides);
 
 // Places the file geometry as a plan object on a wall: width/height scale,
 // offset along the wall, sill above the level elevation and centering through
