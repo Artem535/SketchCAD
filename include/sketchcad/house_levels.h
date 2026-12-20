@@ -64,6 +64,8 @@ struct HouseConceptSettings {
   std::string panel_color = "#d9d0bd";
   // panels/plaster/brick/stone/wood.
   std::string wall_finish = "panels";
+  // hip or gable.
+  std::string roof_type = "hip";
   // Explicit assumptions for hidden sides/dimensions from a single photo.
   std::vector<std::string> assumptions{
       "Скрытые стороны и недостающие размеры восстановлены по видимой части "

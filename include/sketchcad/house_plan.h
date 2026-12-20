@@ -85,6 +85,8 @@ struct HousePlanParse {
   std::string wall_finish;
   bool has_assumptions = false;
   std::vector<std::string> assumptions;
+  bool has_roof_type = false;
+  std::string roof_type;
 };
 
 // Parses the set_facade_parameters arguments. Every field is optional; missing

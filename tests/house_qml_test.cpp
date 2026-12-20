@@ -269,6 +269,13 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_wall_color(), QStringLiteral("#c8b89a"));
     QTRY_COMPARE(house.plan_roof_color(), QStringLiteral("#4a3b33"));
     QTRY_COMPARE(house.plan_panel_color(), QStringLiteral("#e1d2b5"));
+    QVERIFY(item("housePlanRoofType"));
+    QMetaObject::invokeMethod(item("housePlanRoofType"), "activated",
+                              Q_ARG(int, 1));
+    QTRY_COMPARE(house.plan_roof_type(), QStringLiteral("gable"));
+    QMetaObject::invokeMethod(item("housePlanRoofType"), "activated",
+                              Q_ARG(int, 0));
+    QTRY_COMPARE(house.plan_roof_type(), QStringLiteral("hip"));
     QVERIFY(item("housePlanFinish"));
     QMetaObject::invokeMethod(item("housePlanFinish"), "activated",
                               Q_ARG(int, 1));

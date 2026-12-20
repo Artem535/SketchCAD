@@ -88,6 +88,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QString plan_panel_color READ plan_panel_color NOTIFY changed)
   Q_PROPERTY(QString plan_wall_finish READ plan_wall_finish NOTIFY changed)
   Q_PROPERTY(QString plan_assumptions READ plan_assumptions NOTIFY changed)
+  Q_PROPERTY(QString plan_roof_type READ plan_roof_type NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -168,6 +169,7 @@ class HouseController : public QObject {
                                    const QString& panel_color);
   Q_INVOKABLE bool set_plan_wall_finish(const QString& finish);
   Q_INVOKABLE bool set_plan_assumptions(const QString& text);
+  Q_INVOKABLE bool set_plan_roof_type(const QString& type);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
@@ -193,6 +195,7 @@ class HouseController : public QObject {
   QString plan_assumptions() const {
     return plan_assumptions_.join(QStringLiteral("\n"));
   }
+  QString plan_roof_type() const { return plan_roof_type_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -327,6 +330,7 @@ class HouseController : public QObject {
   QString plan_roof_color_ = QStringLiteral("#a34d3d");
   QString plan_panel_color_ = QStringLiteral("#d9d0bd");
   QString plan_wall_finish_ = QStringLiteral("panels");
+  QString plan_roof_type_ = QStringLiteral("hip");
   QStringList plan_assumptions_{
       QStringLiteral("Скрытые стороны и недостающие размеры восстановлены по "
                      "видимой части фото и приняты условно.")};

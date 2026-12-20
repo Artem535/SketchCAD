@@ -551,6 +551,28 @@ Rectangle {
                         visible: house.plan_mode
                         spacing: 8
                         Label {
+                            text: qsTr("Форма крыши")
+                            font.pixelSize: 12
+                            color: pane.mutedC
+                        }
+                        ComboBox {
+                            id: housePlanRoofType
+                            objectName: "housePlanRoofType"
+                            Layout.fillWidth: true
+                            font.pixelSize: 12
+                            model: [qsTr("Вальмовая"), qsTr("Двускатная")]
+                            currentIndex: house.plan_roof_type === "gable" ? 1 : 0
+                            onActivated: (index) => house.set_plan_roof_type(
+                                index === 1 ? "gable" : "hip")
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 8
+                        Label {
                             text: qsTr("Отделка стен")
                             font.pixelSize: 12
                             color: pane.mutedC

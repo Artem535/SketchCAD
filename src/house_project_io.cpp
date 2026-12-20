@@ -59,6 +59,7 @@ struct WireHouseConcept {
   std::optional<std::string> panel_color;
   std::optional<std::string> wall_finish;
   std::optional<std::vector<std::string>> assumptions;
+  std::optional<std::string> roof_type;
 };
 struct WireFacadeOpening {
   double x;
@@ -127,7 +128,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 46;
+  wire.version = 47;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -222,6 +223,9 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     if (assumption.size() > 500) return std::nullopt;
   }
   concept_settings.assumptions = settings.assumptions;
+  if (settings.roof_type != "hip" && settings.roof_type != "gable")
+    return std::nullopt;
+  concept_settings.roof_type = settings.roof_type;
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
       house.facade.batten_type != "wood")
@@ -284,7 +288,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   if (wire.format != "SketchCAD" ||
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
-       wire.version != 44 && wire.version != 45 && wire.version != 46))
+       wire.version != 44 && wire.version != 45 && wire.version != 46 &&
+       wire.version != 47))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -409,6 +414,12 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
         if (assumption.size() > 500) return invalid;
       }
       house.settings.assumptions = *concept_settings.assumptions;
+    }
+    if (concept_settings.roof_type) {
+      if (*concept_settings.roof_type != "hip" &&
+          *concept_settings.roof_type != "gable")
+        return invalid;
+      house.settings.roof_type = *concept_settings.roof_type;
     }
   }
   if (wire.house.facade) {

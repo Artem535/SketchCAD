@@ -943,6 +943,28 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.ai_error().contains(QStringLiteral("ai_assumptions_invalid")));
   }
 
+  void ai_house_roof_type_applies_and_validates() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600,"roof_type":"gable"})",
+        QStringLiteral("house from the photo")));
+    QCOMPARE(house.plan_roof_type(), QStringLiteral("gable"));
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.viewer_bounds().value(QStringLiteral("max_z")).toDouble() >
+            6000.0);
+    QVERIFY(house.set_plan_roof_type(QStringLiteral("hip")));
+    QCOMPARE(house.plan_roof_type(), QStringLiteral("hip"));
+    QVERIFY(!house.set_plan_roof_type(QStringLiteral("shed")));
+    QCOMPARE(house.error(), QStringLiteral("plan_roof_type_invalid"));
+    QCOMPARE(house.plan_roof_type(), QStringLiteral("hip"));
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"roof_type":"shed"})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_roof_type_invalid")));
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

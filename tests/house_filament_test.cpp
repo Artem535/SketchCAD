@@ -407,6 +407,29 @@ class HouseFilamentTest : public QObject {
     QVERIFY(plaster.save(output_dir() + QStringLiteral("/ai-house-plaster.png")));
   }
 
+  void controller_renders_gable_roof_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600,"roof_type":"hip"})",
+        QStringLiteral("house from the photo")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage hip(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!hip.isNull());
+    QVERIFY(house.set_plan_roof_type(QStringLiteral("gable")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage gable(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!gable.isNull());
+    QVERIFY(hip != gable);
+    QVERIFY(gable.save(output_dir() + QStringLiteral("/ai-house-gable.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

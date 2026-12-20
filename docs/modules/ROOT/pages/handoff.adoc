@@ -90,6 +90,16 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Двадцать шестой срез: форма крыши. `roof_type` (`hip`/`gable`) в
+  AI-схеме/промпте, проекте v47 и ComboBox «Форма крыши». Двускатная: два
+  ската, фронтоны (стеновые треугольники), карнизы и коньковая планка в OCCT
+  и Filament; вальмовая сохранена. Ошибки
+  `ai_roof_type_invalid`/`plan_roof_type_invalid`; геометрия стен/проёмов не
+  меняется. Проверки: `HousePlan` 14/14,
+  `ai_house_roof_type_applies_and_validates`, `house_qml_test` (ComboBox),
+  `house_filament_test::controller_renders_gable_roof_through_filament`
+  (`ai-house-gable.png`), `HouseProjectIo` round-trip v47, полный CTest см.
+  issue #250. Сложные/несимметричные скаты и водостоки не моделируются.
 * Двадцать пятый срез: явные допущения. `assumptions` (до 16×500)
   в AI-схеме/промпте, парсере, проекте v46 и форме «Дом» (многострочное поле
   + подпись «цифровой концепт, не стройпроект»). При отсутствии допущений от

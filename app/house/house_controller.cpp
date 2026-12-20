@@ -489,6 +489,67 @@ TopoDS_Compound hip_roof_shape(const PlanRectangle& rectangle, double thickness,
   return roof;
 }
 
+TopoDS_Compound gable_roof_shape(const PlanRectangle& rectangle,
+                                 double thickness, double eave_z, double rise,
+                                 double overhang) {
+  BRep_Builder builder;
+  TopoDS_Compound roof;
+  builder.MakeCompound(roof);
+  const double ex0 = rectangle.x0 - thickness / 2.0 - overhang;
+  const double ex1 = rectangle.x1 + thickness / 2.0 + overhang;
+  const double ey0 = rectangle.y0 - thickness / 2.0 - overhang;
+  const double ey1 = rectangle.y1 + thickness / 2.0 + overhang;
+  const double width = ex1 - ex0;
+  const double depth = ey1 - ey0;
+  const double ridge_z = eave_z + rise;
+  auto add_face = [&builder, &roof](const std::vector<gp_Pnt>& points) {
+    BRepBuilderAPI_MakePolygon polygon;
+    for (const gp_Pnt& point : points) polygon.Add(point);
+    polygon.Close();
+    if (!polygon.IsDone()) return;
+    BRepBuilderAPI_MakeFace face(polygon.Wire());
+    if (!face.IsDone()) return;
+    builder.Add(roof, face.Face());
+  };
+  if (width >= depth) {
+    const double ymid = (ey0 + ey1) / 2.0;
+    add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex1, ey0, eave_z),
+              gp_Pnt(ex1, ymid, ridge_z), gp_Pnt(ex0, ymid, ridge_z)});
+    add_face({gp_Pnt(ex0, ey1, eave_z), gp_Pnt(ex1, ey1, eave_z),
+              gp_Pnt(ex1, ymid, ridge_z), gp_Pnt(ex0, ymid, ridge_z)});
+  } else {
+    const double xmid = (ex0 + ex1) / 2.0;
+    add_face({gp_Pnt(ex0, ey0, eave_z), gp_Pnt(ex0, ey1, eave_z),
+              gp_Pnt(xmid, ey1, ridge_z), gp_Pnt(xmid, ey0, ridge_z)});
+    add_face({gp_Pnt(ex1, ey0, eave_z), gp_Pnt(ex1, ey1, eave_z),
+              gp_Pnt(xmid, ey1, ridge_z), gp_Pnt(xmid, ey0, ridge_z)});
+  }
+  auto add_trim_box = [&builder, &roof](double x0, double y0, double z0,
+                                        double dx, double dy, double dz) {
+    if (dx <= 0.0 || dy <= 0.0 || dz <= 0.0) return;
+    BRepPrimAPI_MakeBox primitive(gp_Pnt(x0, y0, z0), dx, dy, dz);
+    builder.Add(roof, primitive.Shape());
+  };
+  constexpr double kFascia = 220.0;
+  constexpr double kFasciaThickness = 80.0;
+  add_trim_box(ex0, ey0, eave_z - kFascia, ex1 - ex0, kFasciaThickness,
+               kFascia);
+  add_trim_box(ex0, ey1 - kFasciaThickness, eave_z - kFascia, ex1 - ex0,
+               kFasciaThickness, kFascia);
+  add_trim_box(ex0, ey0, eave_z - kFascia, kFasciaThickness, ey1 - ey0,
+               kFascia);
+  add_trim_box(ex1 - kFasciaThickness, ey0, eave_z - kFascia,
+               kFasciaThickness, ey1 - ey0, kFascia);
+  if (width >= depth) {
+    const double ymid = (ey0 + ey1) / 2.0;
+    add_trim_box(ex0, ymid - 100.0, ridge_z - 50.0, ex1 - ex0, 200.0, 130.0);
+  } else {
+    const double xmid = (ex0 + ex1) / 2.0;
+    add_trim_box(xmid - 100.0, ey0, ridge_z - 50.0, 200.0, ey1 - ey0, 130.0);
+  }
+  return roof;
+}
+
 sketchcad::Sketch plan_from_wall_specs(
     const std::vector<sketchcad::HouseWallSpec>& walls) {
   sketchcad::Sketch plan;
@@ -1035,6 +1096,22 @@ bool HouseController::set_plan_assumptions(const QString& text) {
   return true;
 }
 
+bool HouseController::set_plan_roof_type(const QString& type) {
+  if (type != QStringLiteral("hip") && type != QStringLiteral("gable")) {
+    error_ = QStringLiteral("plan_roof_type_invalid");
+    emit changed();
+    return false;
+  }
+  if (plan_roof_type_ == type) return true;
+  plan_roof_type_ = type;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_wall_finish(const QString& finish) {
   if (finish != QStringLiteral("panels") &&
       finish != QStringLiteral("plaster") &&
@@ -1149,6 +1226,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.roof_color = plan_roof_color_.toStdString();
   project.settings.panel_color = plan_panel_color_.toStdString();
   project.settings.wall_finish = plan_wall_finish_.toStdString();
+  project.settings.roof_type = plan_roof_type_.toStdString();
   project.settings.assumptions.clear();
   for (const QString& line : plan_assumptions_)
     project.settings.assumptions.push_back(line.toStdString());
@@ -1205,6 +1283,7 @@ void HouseController::set_house_project(
   plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
   plan_wall_finish_ = QString::fromStdString(candidate.settings.wall_finish);
+  plan_roof_type_ = QString::fromStdString(candidate.settings.roof_type);
   plan_assumptions_.clear();
   for (const std::string& line : candidate.settings.assumptions)
     plan_assumptions_.append(QString::fromStdString(line));
@@ -1722,6 +1801,44 @@ void HouseController::build_plan_geometry() {
       builder.Add(component, post.Shape());
     }
   }
+  if (plan_roof_enabled_ && plan_roof_type_ == QStringLiteral("gable") &&
+      impl_->plan_levels.size() == 1) {
+    PlanRectangle gable_envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (rectangular_envelope(level, &gable_envelope)) {
+      const double half = level.wall_thickness / 2.0;
+      const double wx0 = gable_envelope.x0 - half;
+      const double wx1 = gable_envelope.x1 + half;
+      const double wy0 = gable_envelope.y0 - half;
+      const double wy1 = gable_envelope.y1 + half;
+      const double eave = level.elevation + level.height;
+      const double ridge = eave + plan_roof_height_;
+      const double xmid = (wx0 + wx1) / 2.0;
+      const double ymid = (wy0 + wy1) / 2.0;
+      auto add_gable_face = [&builder, &component](
+                                const std::vector<gp_Pnt>& points) {
+        BRepBuilderAPI_MakePolygon polygon;
+        for (const gp_Pnt& point : points) polygon.Add(point);
+        polygon.Close();
+        if (!polygon.IsDone()) return;
+        BRepBuilderAPI_MakeFace face(polygon.Wire());
+        if (!face.IsDone()) return;
+        builder.Add(component, face.Face());
+      };
+      if (gable_envelope.x1 - gable_envelope.x0 >=
+          gable_envelope.y1 - gable_envelope.y0) {
+        add_gable_face({gp_Pnt(wx0, wy0, eave), gp_Pnt(wx0, wy1, eave),
+                        gp_Pnt(wx0, ymid, ridge)});
+        add_gable_face({gp_Pnt(wx1, wy0, eave), gp_Pnt(wx1, wy1, eave),
+                        gp_Pnt(wx1, ymid, ridge)});
+      } else {
+        add_gable_face({gp_Pnt(wx0, wy0, eave), gp_Pnt(wx1, wy0, eave),
+                        gp_Pnt(xmid, wy0, ridge)});
+        add_gable_face({gp_Pnt(wx0, wy1, eave), gp_Pnt(wx1, wy1, eave),
+                        gp_Pnt(xmid, wy1, ridge)});
+      }
+    }
+  }
   impl_->components.push_back(
       CadColoredShape{component, material_color(sketchcad::FacadeBoxKind::kWall)});
   impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kWall);
@@ -1834,9 +1951,14 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_roof_requires_rectangular_plan");
       return;
     }
-    const TopoDS_Compound roof = hip_roof_shape(
-        envelope, level.wall_thickness, level.elevation + level.height,
-        plan_roof_height_, plan_roof_overhang_);
+    const TopoDS_Compound roof =
+        plan_roof_type_ == QStringLiteral("gable")
+            ? gable_roof_shape(envelope, level.wall_thickness,
+                               level.elevation + level.height,
+                               plan_roof_height_, plan_roof_overhang_)
+            : hip_roof_shape(envelope, level.wall_thickness,
+                             level.elevation + level.height,
+                             plan_roof_height_, plan_roof_overhang_);
     impl_->components.push_back(
         CadColoredShape{roof, material_color(sketchcad::FacadeBoxKind::kRoof)});
     impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kRoof);
@@ -2249,7 +2371,7 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     slab.z1 = -(envelope.y0 - half);
     layout.boxes.push_back(slab);
   }
-  if (plan_roof_enabled_) {
+  if (plan_roof_enabled_ && plan_roof_type_ != QStringLiteral("gable")) {
     if (impl_->plan_levels.size() != 1) {
       layout.error = "plan_roof_requires_rectangular_plan";
       return layout;
@@ -2398,6 +2520,120 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       else
         add_roof_box(mid_x - 100.0, ridge - 50.0, -(mid_y + 100.0),
                      mid_x + 100.0, ridge + 80.0, -(mid_y - 100.0));
+    }
+  }
+  if (plan_roof_enabled_ && plan_roof_type_ == QStringLiteral("gable")) {
+    if (impl_->plan_levels.size() != 1) {
+      layout.error = "plan_roof_requires_rectangular_plan";
+      return layout;
+    }
+    PlanRectangle envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &envelope)) {
+      layout.error = "plan_roof_requires_rectangular_plan";
+      return layout;
+    }
+    const double half = level.wall_thickness / 2.0;
+    const double ex0 = envelope.x0 - half - plan_roof_overhang_;
+    const double ex1 = envelope.x1 + half + plan_roof_overhang_;
+    const double ey0 = envelope.y0 - half - plan_roof_overhang_;
+    const double ey1 = envelope.y1 + half + plan_roof_overhang_;
+    const double width = ex1 - ex0;
+    const double depth = ey1 - ey0;
+    const double eave = level.elevation + level.height;
+    const double ridge = eave + plan_roof_height_;
+    const double mid_x = (ex0 + ex1) / 2.0;
+    const double mid_y = (ey0 + ey1) / 2.0;
+    const std::array<double, 3> center{mid_x, mid_y, eave + plan_roof_height_ * 0.3};
+    auto add_triangle = [&layout, &center](sketchcad::FacadeBoxKind kind,
+                                           std::array<double, 3> a,
+                                           std::array<double, 3> b,
+                                           std::array<double, 3> c) {
+      const std::array<double, 3> ab{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const std::array<double, 3> ac{c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      const std::array<double, 3> normal{
+          ab[1] * ac[2] - ab[2] * ac[1],
+          ab[2] * ac[0] - ab[0] * ac[2],
+          ab[0] * ac[1] - ab[1] * ac[0]};
+      const std::array<double, 3> centroid{(a[0] + b[0] + c[0]) / 3.0,
+                                           (a[1] + b[1] + c[1]) / 3.0,
+                                           (a[2] + b[2] + c[2]) / 3.0};
+      const std::array<double, 3> outward{centroid[0] - center[0],
+                                          centroid[1] - center[1],
+                                          centroid[2] - center[2]};
+      if (normal[0] * outward[0] + normal[1] * outward[1] +
+              normal[2] * outward[2] < 0.0)
+        std::swap(b, c);
+      sketchcad::FacadeTriangle triangle;
+      triangle.kind = kind;
+      const std::array<std::array<double, 3>, 3> points{a, b, c};
+      for (int i = 0; i < 3; ++i) {
+        triangle.v[i][0] = points[i][0];
+        triangle.v[i][1] = points[i][2];
+        triangle.v[i][2] = -points[i][1];
+      }
+      layout.triangles.push_back(triangle);
+    };
+    auto add_quad = [&add_triangle](sketchcad::FacadeBoxKind kind,
+                                    std::array<double, 3> a,
+                                    std::array<double, 3> b,
+                                    std::array<double, 3> c,
+                                    std::array<double, 3> d) {
+      add_triangle(kind, a, b, c);
+      add_triangle(kind, a, c, d);
+    };
+    if (width >= depth) {
+      add_quad(sketchcad::FacadeBoxKind::kRoof, {ex0, ey0, eave},
+               {ex1, ey0, eave}, {ex1, mid_y, ridge}, {ex0, mid_y, ridge});
+      add_quad(sketchcad::FacadeBoxKind::kRoof, {ex0, ey1, eave},
+               {ex1, ey1, eave}, {ex1, mid_y, ridge}, {ex0, mid_y, ridge});
+      add_triangle(sketchcad::FacadeBoxKind::kWall, {envelope.x0 - half, envelope.y0 - half, eave},
+                   {envelope.x0 - half, envelope.y1 + half, eave},
+                   {envelope.x0 - half, (envelope.y0 + envelope.y1) / 2.0, ridge});
+      add_triangle(sketchcad::FacadeBoxKind::kWall, {envelope.x1 + half, envelope.y0 - half, eave},
+                   {envelope.x1 + half, envelope.y1 + half, eave},
+                   {envelope.x1 + half, (envelope.y0 + envelope.y1) / 2.0, ridge});
+    } else {
+      add_quad(sketchcad::FacadeBoxKind::kRoof, {ex0, ey0, eave},
+               {ex0, ey1, eave}, {mid_x, ey1, ridge}, {mid_x, ey0, ridge});
+      add_quad(sketchcad::FacadeBoxKind::kRoof, {ex1, ey0, eave},
+               {ex1, ey1, eave}, {mid_x, ey1, ridge}, {mid_x, ey0, ridge});
+      add_triangle(sketchcad::FacadeBoxKind::kWall, {envelope.x0 - half, envelope.y0 - half, eave},
+                   {envelope.x1 + half, envelope.y0 - half, eave},
+                   {(envelope.x0 + envelope.x1) / 2.0, envelope.y0 - half, ridge});
+      add_triangle(sketchcad::FacadeBoxKind::kWall, {envelope.x0 - half, envelope.y1 + half, eave},
+                   {envelope.x1 + half, envelope.y1 + half, eave},
+                   {(envelope.x0 + envelope.x1) / 2.0, envelope.y1 + half, ridge});
+    }
+    auto add_roof_box = [&layout](double x0, double y0, double z0, double x1,
+                                  double y1, double z1) {
+      if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
+      sketchcad::FacadeBox box;
+      box.kind = sketchcad::FacadeBoxKind::kRoof;
+      box.x0 = x0;
+      box.x1 = x1;
+      box.y0 = y0;
+      box.y1 = y1;
+      box.z0 = z0;
+      box.z1 = z1;
+      layout.boxes.push_back(box);
+    };
+    constexpr double kFascia = 220.0;
+    constexpr double kFasciaThickness = 80.0;
+    add_roof_box(ex0, eave - kFascia, -(ey0 + kFasciaThickness), ex1, eave,
+                 -ey0);
+    add_roof_box(ex0, eave - kFascia, -ey1, ex1, eave,
+                 -(ey1 - kFasciaThickness));
+    add_roof_box(ex0, eave - kFascia, -ey1, ex0 + kFasciaThickness, eave,
+                 -ey0);
+    add_roof_box(ex1 - kFasciaThickness, eave - kFascia, -ey1, ex1, eave,
+                 -ey0);
+    if (width >= depth) {
+      add_roof_box(ex0, ridge - 50.0, -(mid_y + 100.0), ex1, ridge + 80.0,
+                   -(mid_y - 100.0));
+    } else {
+      add_roof_box(mid_x - 100.0, ridge - 50.0, -ey1, mid_x + 100.0,
+                   ridge + 80.0, -ey0);
     }
   }
   if (plan_chimney_enabled_) {
@@ -2735,6 +2971,13 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       }
     }
   }
+  if (parsed.has_roof_type && parsed.roof_type != "hip" &&
+      parsed.roof_type != "gable") {
+    ai_error_ = QStringLiteral("ai_roof_type_invalid");
+    ai_status_ = QStringLiteral("AI вернул неизвестную форму крыши");
+    emit changed();
+    return false;
+  }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
                                parsed.floor_count != 0 ||
@@ -3000,6 +3243,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
           QStringLiteral("Скрытые стороны и недостающие размеры восстановлены "
                          "по видимой части фото и приняты условно.")};
     }
+    if (parsed.has_roof_type)
+      plan_roof_type_ = QString::fromStdString(parsed.roof_type);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -3194,6 +3439,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
           QStringLiteral("Скрытые стороны и недостающие размеры восстановлены "
                          "по видимой части фото и приняты условно.")};
     }
+    if (parsed.has_roof_type)
+      plan_roof_type_ = QString::fromStdString(parsed.roof_type);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
