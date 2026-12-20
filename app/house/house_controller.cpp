@@ -1438,6 +1438,13 @@ void HouseController::build_plan_geometry() {
       for (const sketchcad::FacadeBox& box : facade.boxes) {
         if (box.kind != kind) continue;
         const DisplayBox display = to_z_up(box);
+        if (!(display.x1 - display.x0 > 1e-6) ||
+            !(display.y1 - display.y0 > 1e-6) ||
+            !(display.z1 - display.z0 > 1e-6) ||
+            !std::isfinite(display.x0) || !std::isfinite(display.y0) ||
+            !std::isfinite(display.z0) || !std::isfinite(display.x1) ||
+            !std::isfinite(display.y1) || !std::isfinite(display.z1))
+          continue;
         BRepPrimAPI_MakeBox primitive(
             gp_Pnt(display.x0, display.y0, display.z0),
             display.x1 - display.x0, display.y1 - display.y0,
@@ -2104,6 +2111,20 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
   ai_error_.clear();
   sketchcad::FacadeParams next = parsed.params;
   next.metal_profile = batten_type_ == QStringLiteral("nfs");
+  if (parsed.has_roof_height &&
+      (!std::isfinite(parsed.roof_height) || !(parsed.roof_height > 0.0))) {
+    ai_error_ = QStringLiteral("ai_roof_invalid");
+    ai_status_ = QStringLiteral("AI вернул некорректную высоту крыши");
+    emit changed();
+    return false;
+  }
+  if (parsed.has_roof_overhang &&
+      (!std::isfinite(parsed.roof_overhang) || parsed.roof_overhang < 0.0)) {
+    ai_error_ = QStringLiteral("ai_roof_invalid");
+    ai_status_ = QStringLiteral("AI вернул некорректный свес крыши");
+    emit changed();
+    return false;
+  }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
                                parsed.floor_count != 0 ||
@@ -2271,6 +2292,10 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     const int floors = static_cast<int>(levels.size());
     plan_roof_enabled_ = single_floor && first_rectangular;
     plan_slab_enabled_ = single_floor && first_rectangular;
+    if (single_floor && first_rectangular) {
+      if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
+      if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
+    }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -2371,6 +2396,10 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     layout_ = layout;
     plan_roof_enabled_ = single_floor;
     plan_slab_enabled_ = single_floor;
+    if (single_floor) {
+      if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
+      if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
+    }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -2506,7 +2535,7 @@ sketchcad::FacadeLayout HouseController::presentation_layout(
                                             double x0, double y0, double z0,
                                             double x1, double y1, double z1,
                                             int wall) {
-    if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
+    if (x1 - x0 <= 1e-6 || y1 - y0 <= 1e-6 || z1 - z0 <= 1e-6) return;
     sketchcad::FacadeBox box;
     box.kind = kind;
     box.wall = wall;

@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Девятнадцатый срез: крыша из фото. ИИ-схема/промпт получили
+  необязательные `roof_height` и `roof_overhang`; `HousePlanParse` хранит их
+  наличие, контроллер применяет к одноэтажному прямоугольному дому с крышей
+  (иначе поля проверяются, но крыша не создаётся). Ошибки `ai_roof_invalid`
+  состояние не меняют. Проверки: `HousePlan` 8/8 (schema/prompt/parse),
+  `house_controller_test::ai_house_with_roof_parameters_applies_and_validates`
+  (15000×9200, 3200/600), полный CTest см. issue #242. Также добавлен
+  фильтр вырожденных NFS-боксов (< 1e-6), чтобы большие дома не роняли
+  OCCT `MakeBox` на нулевых кронштейнах.
 * Восемнадцатый срез: настройки качества/разрешения Filament-рендера и
   сохранение. `render_quality` 0/1/2 управляет MSAA/AO/картой теней,
   `render_width`/`render_height` — размером (320…4096, по умолчанию

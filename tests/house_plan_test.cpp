@@ -50,6 +50,21 @@ TEST(HousePlan, ReadsOptionalHouseDimensionsAndFloors) {
   EXPECT_DOUBLE_EQ(per_floor.floors[1].height, 2800);
 }
 
+TEST(HousePlan, ReadsRoofHeightAndOverhang) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"roof_height":3200,"roof_overhang":600,"house_depth":9200})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.has_roof_height);
+  ASSERT_TRUE(parsed.has_roof_overhang);
+  EXPECT_DOUBLE_EQ(parsed.roof_height, 3200.0);
+  EXPECT_DOUBLE_EQ(parsed.roof_overhang, 600.0);
+  const std::string schema = sketchcad::house_plan_schema_json();
+  EXPECT_NE(schema.find("\"roof_height\""), std::string::npos);
+  EXPECT_NE(schema.find("\"roof_overhang\""), std::string::npos);
+  EXPECT_NE(sketchcad::house_plan_system_prompt().find("roof_height"),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

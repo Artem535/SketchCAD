@@ -742,6 +742,27 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.openings().size(), 1);
   }
 
+  void ai_house_with_roof_parameters_applies_and_validates() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_roof_enabled());
+    QCOMPARE(house.plan_roof_height(), 3200.0);
+    QCOMPARE(house.plan_roof_overhang(), 600.0);
+    QVERIFY(house.error().isEmpty());
+
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"roof_height":0})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_roof_invalid")));
+    QCOMPARE(house.plan_roof_height(), 3200.0);
+    QCOMPARE(house.plan_roof_overhang(), 600.0);
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

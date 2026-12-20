@@ -43,6 +43,12 @@ struct HousePlanParse {
   // Optional house request from the same tool call. Zero means absent.
   double house_depth = 0.0;
   int floor_count = 0;
+  // Optional roof estimate from the photo. Presence matters: absent fields
+  // must not overwrite the user's current roof dimensions.
+  bool has_roof_height = false;
+  double roof_height = 0.0;
+  bool has_roof_overhang = false;
+  double roof_overhang = 0.0;
   // Optional per-storey rectangular footprints; takes precedence over
   // house_depth/floor_count. Width/depth are outer dimensions in mm.
   std::vector<HouseFloorSpec> floors;
