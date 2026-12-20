@@ -1269,7 +1269,7 @@ class HouseControllerTest : public QObject {
     const auto encoded = sketchcad::encode_project(data);
     QVERIFY(encoded.has_value());
     const QString output =
-        QDir::current().filePath(QStringLiteral("photo-house-reference.sketchcad"));
+        QDir::current().filePath(QStringLiteral("photo-house-reference-ai.sketchcad"));
     QFile out(output);
     QVERIFY(out.open(QIODevice::WriteOnly));
     QVERIFY(out.write(QByteArray::fromStdString(*encoded)) > 0);
@@ -1425,10 +1425,10 @@ class HouseControllerTest : public QObject {
     const auto& result = std::get<sketchcad::ProjectData>(decoded);
     QVERIFY(result.house.has_value());
     QCOMPARE(result.house->levels.size(), 1u);
+    QCOMPARE(result.house->levels[0].objects.size(), 11u);
     QCOMPARE(result.house->settings.roof_type, "hip");
     QCOMPARE(result.house->settings.wall_finish, "plaster");
-    QVERIFY(result.house->settings.terrace_enabled);
-    QVERIFY(result.house->settings.plinth_enabled);
+    QVERIFY(result.house->settings.roof_enabled);
     QVERIFY(result.house->settings.gutter_enabled);
     QCOMPARE(result.house->settings.trim_color, "#f0ede6");
     QCOMPARE(result.house->settings.view_preset, "iso_left");
