@@ -785,7 +785,7 @@ static int render_impl(
     LightManager::Builder(LightManager::Type::DIRECTIONAL)
         .color({1.0f, 0.96f, 0.9f})
         .intensity(kSunIntensity)
-        .direction({0.5f, -0.7f, -0.5f})
+        .direction({-0.5f, -0.7f, -0.5f})
         .castShadows(true)
         .shadowOptions(shadow_options)
         .build(*state.engine, state.key_entity);
