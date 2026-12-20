@@ -87,6 +87,7 @@
 ** xref:house-ai-plan.adoc[Дом: ИИ по чертежу]
 ** xref:house-concept.adoc[Дом: цифровой концепт]
 ** xref:house-photo-model.adoc[Дом: фотография → модель]
+** xref:parametric-objects.adoc[Параметрические объекты и декларативный дом]
 ** xref:ai-chat.adoc[Единый AI-чат]
 ** xref:part-parameters.adoc[Named parameters and formulas]
 ** xref:part-feature-parameters.adoc[Редактирование параметров операций]

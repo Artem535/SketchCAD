@@ -51,6 +51,19 @@ TEST(Parameters, EvaluatesPrecedenceAndParentheses) {
   EXPECT_DOUBLE_EQ(expression("12 / 3 / 2"), 2);
 }
 
+TEST(Parameters, EvaluatesComputedParameterFunctions) {
+  EXPECT_DOUBLE_EQ(expression("ceil(2.1)"), 3);
+  EXPECT_DOUBLE_EQ(expression("floor(2.9)"), 2);
+  EXPECT_DOUBLE_EQ(expression("round(2.5)"), 3);
+  EXPECT_DOUBLE_EQ(expression("abs(-3)"), 3);
+  EXPECT_DOUBLE_EQ(expression("min(8, 3, 5)"), 3);
+  EXPECT_DOUBLE_EQ(expression("max(8, 3, 5)"), 8);
+  EXPECT_DOUBLE_EQ(expression("clamp(12, 0, 10)"), 10);
+  EXPECT_DOUBLE_EQ(expression("clamp(-2, 0, 10)"), 0);
+  EXPECT_DOUBLE_EQ(expression("ceil(width / 900) + 1", {{"width", 2700}}), 4);
+  EXPECT_EQ(evaluate_expression("unknown(2)", {}).index(), std::size_t(1));
+}
+
 TEST(Parameters, ResolvesForwardReferencesRegardlessOfRowOrder) {
   const auto forward = values(
       {parameter("a", "2"), parameter("b", "a*3"), parameter("c", "b/4")});
