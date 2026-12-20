@@ -123,7 +123,9 @@ HouseObjectBuildResult build_house_object_shape(
   HouseObjectBuildResult result;
   if (!valid_house_plan_object(object) || object.type_id != type.id ||
       (type.placement != HouseObjectPlacement::kFloorPlan &&
-       type.placement != HouseObjectPlacement::kRoof)) {
+       type.placement != HouseObjectPlacement::kRoof &&
+       type.placement != HouseObjectPlacement::kFacade &&
+       type.placement != HouseObjectPlacement::kHouse)) {
     result.error = "invalid floor plan object";
     return result;
   }

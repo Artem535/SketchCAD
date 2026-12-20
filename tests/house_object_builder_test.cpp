@@ -205,3 +205,57 @@ TEST(HouseObjectBuilder, PlacesChimneyFromFileAboveFloor) {
   EXPECT_NEAR(z0, 3000.0, 1.0);
   EXPECT_NEAR(z1, 6000.0, 1.0);
 }
+
+TEST(HouseObjectBuilder, PlacesGutterAtEave) {
+  const auto* gutter = sketchcad::find_house_object_type("gutter");
+  ASSERT_NE(gutter, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "gutter";
+  object.wall = -1;
+  object.x = 6000.0;
+  object.y = -755.0;
+  object.width = 13650.0;
+  object.depth = 140.0;
+  object.height = 100.0;
+  object.sill = 3000.0;
+  const auto result =
+      sketchcad::build_house_object_shape(*gutter, kRoot, object, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, -825.0, 1.0);
+  EXPECT_NEAR(x1, 12825.0, 1.0);
+  EXPECT_NEAR(y0, -825.0, 1.0);
+  EXPECT_NEAR(y1, -685.0, 1.0);
+  EXPECT_NEAR(z0, 3000.0, 1.0);
+  EXPECT_NEAR(z1, 3100.0, 1.0);
+}
+
+TEST(HouseObjectBuilder, PlacesDownspoutAtCorner) {
+  const auto* downspout = sketchcad::find_house_object_type("downspout");
+  ASSERT_NE(downspout, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "downspout";
+  object.wall = -1;
+  object.x = 11800.0;
+  object.y = 200.0;
+  object.width = 90.0;
+  object.depth = 90.0;
+  object.height = 3000.0;
+  object.sill = 0.0;
+  const auto result =
+      sketchcad::build_house_object_shape(*downspout, kRoot, object, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_LT(x0, 11800.0);
+  EXPECT_GT(x1, 11800.0);
+  EXPECT_LT(y0, 200.0);
+  EXPECT_GT(y1, 200.0);
+  EXPECT_NEAR(z0, 0.0, 1.0);
+  EXPECT_NEAR(z1, 3000.0, 1.0);
+}
