@@ -24,6 +24,9 @@ struct WireHouseLevelObject {
   double width;
   double height;
   double sill;
+  std::optional<double> x;
+  std::optional<double> y;
+  std::optional<double> depth;
   std::string label;
 };
 struct WireHouseLevel {
@@ -157,7 +160,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 55;
+  wire.version = 56;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -169,6 +172,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       out.objects->push_back(
           WireHouseLevelObject{object.type_id, object.wall, object.offset,
                                object.width, object.height, object.sill,
+                               object.x, object.y, object.depth,
                                object.label});
     }
     ProjectData plan;
@@ -361,7 +365,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
-       wire.version != 53 && wire.version != 54 && wire.version != 55))
+       wire.version != 53 && wire.version != 54 && wire.version != 55 &&
+       wire.version != 56))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -401,6 +406,9 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
         value.width = object.width;
         value.height = object.height;
         value.sill = object.sill;
+        if (object.x) value.x = *object.x;
+        if (object.y) value.y = *object.y;
+        if (object.depth) value.depth = *object.depth;
         value.label = object.label;
         if (!valid_house_plan_object(value)) return invalid;
         level.objects.push_back(std::move(value));

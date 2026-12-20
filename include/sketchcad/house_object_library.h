@@ -45,6 +45,10 @@ struct HousePlanObject {
   double width = 0.0;
   double height = 0.0;
   double sill = 0.0;
+  // Floor-plan objects use a footprint center and depth in plan millimetres.
+  double x = 0.0;
+  double y = 0.0;
+  double depth = 0.0;
   std::string label;
 };
 

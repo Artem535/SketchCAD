@@ -184,6 +184,10 @@ class HouseController : public QObject {
                                    double offset, double width, double height,
                                    double sill,
                                    const QString& label = QString());
+  Q_INVOKABLE bool add_floor_plan_object(const QString& type_id, double x,
+                                         double y, double width, double depth,
+                                         double height, double sill,
+                                         const QString& label = QString());
   Q_INVOKABLE bool remove_plan_object(int index);
   Q_INVOKABLE bool set_active_plan_level(int index);
   Q_INVOKABLE bool rename_active_plan_level(const QString& name);

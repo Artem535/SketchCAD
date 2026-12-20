@@ -90,6 +90,13 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Пятьдесят седьмой срез: floor-объекты плана. `HousePlanObject` получил
+  x/y/depth; `add_floor_plan_object`; файловый билдер ставит floor-объекты
+  по центру x/y, масштабирует width/depth/height, sill может быть
+  отрицательным; проект v56. Г-эталон теперь 11 объектов: 5 окон/двери,
+  4 колонны, площадка и ступень; 5 резов. Проверки:
+  `house_object_builder_test` 7/7, `plan_floor_object_api_adds_column`,
+  Г-эталон/перезагрузка, полный CTest/Antora см. issue #283.
 * Пятьдесят шестой срез: Г-образный эталонный проект. Добавлен
   `examples/photo-house-l-plan.sketchcad` (v55): Г-стены 12000×8000 с
   вырезом 4500×2500, прямоугольная вальмовая крыша 2800/700, 5 файловых

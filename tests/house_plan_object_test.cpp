@@ -21,6 +21,9 @@ TEST(HousePlanObject, WindowOnWallUsesKnownLibraryType) {
   column.wall = -1;
   column.offset = 0.0;
   column.width = 250.0;
+  column.depth = 250.0;
+  column.x = 1000.0;
+  column.y = 2000.0;
   column.height = 3000.0;
   column.sill = 0.0;
   EXPECT_TRUE(sketchcad::valid_house_plan_object(column));

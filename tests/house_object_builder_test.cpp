@@ -98,3 +98,57 @@ TEST(HouseObjectBuilder, PlacesWindowOnWallAlongY) {
   EXPECT_NEAR(z0, 900.0, 1.0);
   EXPECT_NEAR(z1, 2100.0, 1.0);
 }
+
+TEST(HouseObjectBuilder, PlacesColumnAtFloorPosition) {
+  const auto* column = sketchcad::find_house_object_type("column");
+  ASSERT_NE(column, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "column";
+  object.wall = -1;
+  object.x = 1000.0;
+  object.y = 2000.0;
+  object.width = 250.0;
+  object.depth = 250.0;
+  object.height = 3000.0;
+  object.sill = 0.0;
+  const auto result =
+      sketchcad::build_house_object_shape(*column, kRoot, object, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, 875.0, 1.0);
+  EXPECT_NEAR(x1, 1125.0, 1.0);
+  EXPECT_NEAR(y0, 1875.0, 1.0);
+  EXPECT_NEAR(y1, 2125.0, 1.0);
+  EXPECT_NEAR(z0, 0.0, 1.0);
+  EXPECT_NEAR(z1, 3000.0, 1.0);
+}
+
+TEST(HouseObjectBuilder, PlacesPorchPlatformBelowFloorLevel) {
+  const auto* porch = sketchcad::find_house_object_type("porch");
+  ASSERT_NE(porch, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "porch";
+  object.wall = -1;
+  object.x = 2250.0;
+  object.y = 1250.0;
+  object.width = 4500.0;
+  object.depth = 2500.0;
+  object.height = 300.0;
+  object.sill = -300.0;
+  const auto result =
+      sketchcad::build_house_object_shape(*porch, kRoot, object, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, 0.0, 1.0);
+  EXPECT_NEAR(x1, 4500.0, 1.0);
+  EXPECT_NEAR(y0, 0.0, 1.0);
+  EXPECT_NEAR(y1, 2500.0, 1.0);
+  EXPECT_NEAR(z0, -300.0, 1.0);
+  EXPECT_NEAR(z1, 0.0, 1.0);
+}

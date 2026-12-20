@@ -126,6 +126,34 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.component_count(), before);
   }
 
+  void plan_floor_object_api_adds_column() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 6000, 0);
+    add_line(6000, 0, 6000, 8000);
+    add_line(6000, 8000, 0, 8000);
+    add_line(0, 8000, 0, 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    const int before = house.component_count();
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("column"), 1000.0,
+                                        2000.0, 250.0, 250.0, 3000.0, 0.0,
+                                        QStringLiteral("Колонна")));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QCOMPARE(house.plan_objects().size(), 1);
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.component_count() > before);
+    QVERIFY(house.remove_plan_object(0));
+    QCOMPARE(house.plan_objects().size(), 0);
+    QCOMPARE(house.component_count(), before);
+  }
+
   void plan_object_api_rejects_invalid_placement() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
@@ -1326,8 +1354,19 @@ class HouseControllerTest : public QObject {
                                    1400.0, 1200.0, 900.0));
     QVERIFY(house.add_plan_object(QStringLiteral("door"), porch_back, 900.0,
                                    2600.0, 2200.0, 0.0));
+    for (double column_x : {400.0, 1500.0, 2700.0, 4100.0}) {
+      QVERIFY(house.add_floor_plan_object(QStringLiteral("column"), column_x,
+                                          300.0, 250.0, 250.0, 3000.0, 0.0,
+                                          QStringLiteral("Колонна")));
+    }
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("porch"), 2250.0,
+                                        1250.0, 4500.0, 2500.0, 300.0, -300.0,
+                                        QStringLiteral("Площадка крыльца")));
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("step"), 2250.0, -200.0,
+                                        1200.0, 300.0, 150.0, -300.0,
+                                        QStringLiteral("Ступень")));
     QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
-    QCOMPARE(house.plan_objects().size(), 5);
+    QCOMPARE(house.plan_objects().size(), 11);
     QCOMPARE(house.plan_opening_cut_count(), 5);
     const auto project = house.house_project();
     QVERIFY(project.has_value());
@@ -1351,7 +1390,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(reloaded.error().isEmpty());
     QVERIFY(reloaded.plan_mode());
     QCOMPARE(reloaded.plan_wall_count(), 6);
-    QCOMPARE(reloaded.plan_objects().size(), 5);
+    QCOMPARE(reloaded.plan_objects().size(), 11);
     QCOMPARE(reloaded.plan_opening_cut_count(), 5);
     QVERIFY(reloaded.geometry_ready());
   }
@@ -1406,13 +1445,13 @@ class HouseControllerTest : public QObject {
     const auto& result = std::get<sketchcad::ProjectData>(decoded);
     QVERIFY(result.house.has_value());
     QCOMPARE(result.house->levels.size(), 1u);
-    QCOMPARE(result.house->levels[0].objects.size(), 5u);
+    QCOMPARE(result.house->levels[0].objects.size(), 11u);
     QVERIFY(result.house->settings.roof_enabled);
     HouseController house;
     house.set_house_project(result.house);
     QVERIFY(house.error().isEmpty());
     QCOMPARE(house.plan_wall_count(), 6);
-    QCOMPARE(house.plan_objects().size(), 5);
+    QCOMPARE(house.plan_objects().size(), 11);
     QCOMPARE(house.plan_opening_cut_count(), 5);
     QVERIFY(house.geometry_ready());
   }

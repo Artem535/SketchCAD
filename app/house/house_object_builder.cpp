@@ -115,4 +115,44 @@ HouseObjectBuildResult build_house_object_shape(
   return result;
 }
 
+HouseObjectBuildResult build_house_object_shape(
+    const HouseObjectType& type, const std::string& root,
+    const HousePlanObject& object, double floor_elevation) {
+  HouseObjectBuildResult result;
+  if (!valid_house_plan_object(object) || object.type_id != type.id ||
+      type.placement != HouseObjectPlacement::kFloorPlan) {
+    result.error = "invalid floor plan object";
+    return result;
+  }
+  result = build_house_object_shape(type, root);
+  if (!result.ok) return result;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double min_x = 0, min_y = 0, min_z = 0, max_x = 0, max_y = 0, max_z = 0;
+  box.Get(min_x, min_y, min_z, max_x, max_y, max_z);
+  if (!(max_x > min_x) || !(max_y > min_y) || !(max_z > min_z) ||
+      !std::isfinite(floor_elevation) || !std::isfinite(object.sill)) {
+    result.error = "cannot place floor object: degenerate source geometry";
+    return result;
+  }
+  const double sx = object.width / (max_x - min_x);
+  const double sy = object.depth / (max_y - min_y);
+  const double sz = object.height / (max_z - min_z);
+  const double tx = object.x - sx * (min_x + max_x) / 2.0;
+  const double ty = object.y - sy * (min_y + max_y) / 2.0;
+  const double tz = floor_elevation + object.sill - sz * min_z;
+  gp_Trsf transform;
+  transform.SetValues(sx, 0.0, 0.0, tx,
+                      0.0, sy, 0.0, ty,
+                      0.0, 0.0, sz, tz);
+  BRepBuilderAPI_Transform placed(result.shape, transform, true);
+  if (!placed.IsDone()) {
+    result.ok = false;
+    result.error = "floor object placement failed";
+    return result;
+  }
+  result.shape = placed.Shape();
+  return result;
+}
+
 }  // namespace sketchcad

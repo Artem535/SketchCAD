@@ -29,4 +29,11 @@ HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
                                                 const PlanWall& wall,
                                                 double floor_elevation);
 
+// Floor-plan variant: the file is scaled to width/depth/height, centered on
+// object.x/object.y and its bottom is placed at floor_elevation + object.sill.
+HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
+                                                const std::string& root,
+                                                const HousePlanObject& object,
+                                                double floor_elevation);
+
 }  // namespace sketchcad

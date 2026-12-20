@@ -926,6 +926,9 @@ QVariantList HouseController::plan_objects() const {
     item.insert(QStringLiteral("width"), object.width);
     item.insert(QStringLiteral("height"), object.height);
     item.insert(QStringLiteral("sill"), object.sill);
+    item.insert(QStringLiteral("x"), object.x);
+    item.insert(QStringLiteral("y"), object.y);
+    item.insert(QStringLiteral("depth"), object.depth);
     item.insert(QStringLiteral("label"), QString::fromStdString(object.label));
     result.append(item);
   }
@@ -988,6 +991,54 @@ bool HouseController::add_plan_object(const QString& type_id, int wall,
     return false;
   }
   level.objects.push_back(std::move(object));
+  error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
+bool HouseController::add_floor_plan_object(const QString& type_id, double x,
+                                              double y, double width,
+                                              double depth, double height,
+                                              double sill,
+                                              const QString& label) {
+  if (!impl_ || !impl_->plan_mode || impl_->plan_levels.empty() ||
+      impl_->active_plan_level < 0 ||
+      impl_->active_plan_level >= static_cast<int>(impl_->plan_levels.size())) {
+    error_ = QStringLiteral("plan_not_loaded");
+    emit changed();
+    return false;
+  }
+  const sketchcad::HouseObjectType* type =
+      sketchcad::find_house_object_type(type_id.toStdString());
+  if (!type) {
+    error_ = QStringLiteral("plan_object_type_missing");
+    emit changed();
+    return false;
+  }
+  if (type->placement != sketchcad::HouseObjectPlacement::kFloorPlan) {
+    error_ = QStringLiteral("plan_object_requires_floor_placement");
+    emit changed();
+    return false;
+  }
+  sketchcad::HousePlanObject object;
+  object.type_id = type_id.toStdString();
+  object.wall = -1;
+  object.x = x;
+  object.y = y;
+  object.width = width;
+  object.depth = depth;
+  object.height = height;
+  object.sill = sill;
+  object.label = label.toStdString();
+  if (!sketchcad::valid_house_plan_object(object)) {
+    error_ = QStringLiteral("plan_object_invalid");
+    emit changed();
+    return false;
+  }
+  impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)]
+      .objects.push_back(std::move(object));
   error_.clear();
   rebuild_geometry();
   publish();
@@ -2268,20 +2319,25 @@ void HouseController::build_plan_geometry() {
         sketchcad::build_level_walls(level);
     if (!level_walls.ok()) continue;
     for (const sketchcad::HousePlanObject& object : level.objects) {
-      if (object.wall < 0 ||
-          static_cast<std::size_t>(object.wall) >= level_walls.walls.size())
-        continue;
       const sketchcad::HouseObjectType* type =
           sketchcad::find_house_object_type(object.type_id);
       if (!type) {
         error_ = QStringLiteral("plan_object_type_missing");
         return;
       }
-      const sketchcad::HouseObjectBuildResult built =
-          sketchcad::build_house_object_shape(
-              *type, house_object_root().toStdString(), object,
-              level_walls.walls[static_cast<std::size_t>(object.wall)],
-              level.elevation);
+      sketchcad::HouseObjectBuildResult built;
+      if (object.wall >= 0) {
+        if (static_cast<std::size_t>(object.wall) >= level_walls.walls.size())
+          continue;
+        built = sketchcad::build_house_object_shape(
+            *type, house_object_root().toStdString(), object,
+            level_walls.walls[static_cast<std::size_t>(object.wall)],
+            level.elevation);
+      } else {
+        built = sketchcad::build_house_object_shape(
+            *type, house_object_root().toStdString(), object,
+            level.elevation);
+      }
       if (!built.ok) {
         error_ = QString::fromStdString(built.error);
         return;
