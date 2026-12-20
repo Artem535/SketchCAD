@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "sketchcad/part_definition.h"
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
 
@@ -37,11 +38,41 @@ sketchcad::Sketch frame(double width, double height, double border) {
   return sketch;
 }
 
+sketchcad::Sketch window_with_muntins() {
+  sketchcad::Sketch sketch;
+  sketch.create_rectangle({0.0, 0.0}, 1400.0, 1200.0);
+  sketch.create_rectangle({50.0, 50.0}, 600.0, 500.0);
+  sketch.create_rectangle({750.0, 50.0}, 600.0, 500.0);
+  sketch.create_rectangle({50.0, 650.0}, 600.0, 500.0);
+  sketch.create_rectangle({750.0, 650.0}, 600.0, 500.0);
+  return sketch;
+}
+
 sketchcad::Sketch circle(double radius) {
   sketchcad::Sketch sketch;
   const auto center = sketch.create_point({0.0, 0.0});
   if (center) sketch.create_circle(*center, radius);
   return sketch;
+}
+
+bool write_part_object(const std::filesystem::path& root, const std::string& id,
+                       sketchcad::Sketch sketch, double extrusion) {
+  sketchcad::PartDefinition definition{{
+      {1, sketchcad::PartSketch{sketch,
+                                sketchcad::SketchSupport::plane(
+                                    sketchcad::SketchPlane::kXy)}},
+      {2, sketchcad::PartExtrusion{1, extrusion}}}};
+  sketchcad::ProjectData project;
+  project.sketch = sketch;
+  project.part = definition;
+  const auto bytes = sketchcad::encode_project(project);
+  if (!bytes) {
+    std::cerr << "cannot encode part " << id << '\n';
+    return false;
+  }
+  std::ofstream file(root / (id + ".sketchcad"), std::ios::binary);
+  file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  return static_cast<bool>(file);
 }
 
 bool write_object(const std::filesystem::path& root, const std::string& id,
@@ -75,7 +106,7 @@ int main(int argc, char** argv) {
     double extrusion;
   };
   std::vector<Object> objects;
-  objects.push_back({"window", frame(1400.0, 1200.0, 50.0), 100.0});
+  objects.push_back({"window", window_with_muntins(), 100.0});
   objects.push_back({"door", frame(2400.0, 2100.0, 50.0), 80.0});
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});

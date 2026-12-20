@@ -259,3 +259,15 @@ TEST(HouseObjectBuilder, PlacesDownspoutAtCorner) {
   EXPECT_NEAR(z0, 0.0, 1.0);
   EXPECT_NEAR(z1, 3000.0, 1.0);
 }
+
+TEST(HouseObjectBuilder, WindowFileHasMuntins) {
+  const auto* window = sketchcad::find_house_object_type("window");
+  ASSERT_NE(window, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*window, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(result.shape, props);
+  const double volume = std::abs(props.Mass());
+  EXPECT_GT(volume, 30.0e6);
+  EXPECT_LT(volume, 0.5 * 1400.0 * 1200.0 * 100.0);
+}

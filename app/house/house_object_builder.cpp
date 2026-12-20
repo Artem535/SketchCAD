@@ -42,7 +42,8 @@ HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
   }
   const ProjectData& project = std::get<ProjectData>(decoded);
   if (project.extrusion_height && *project.extrusion_height > 0.0) {
-    const auto extruded = extrude(project.sketch, *project.extrusion_height);
+    const auto extruded =
+        extrude(project.sketch, *project.extrusion_height, true);
     if (const auto* extrusion = std::get_if<Extrusion>(&extruded)) {
       result.ok = true;
       result.shape = extrusion->shape;
