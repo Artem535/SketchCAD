@@ -535,6 +535,44 @@ int main(int argc, char** argv) {
       if (!write_parametric_glazing(root)) return 1;
     } else if (object.id == "railing") {
       if (!write_parametric_railing(root)) return 1;
+    } else if (object.id == "window_trim") {
+      const std::string script =
+          "difference() { cube([width,height,thickness]);"
+          " translate([border,border,-1])"
+          " cube([width-2*border,height-2*border,thickness+2]); }";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 1600.0}, {"height", 1300.0},
+               {"thickness", 30.0}, {"border", 50.0}}))
+        return 1;
+    } else if (object.id == "door_trim") {
+      const std::string script =
+          "difference() { cube([width,height,thickness]);"
+          " translate([border_x,border_y,-1])"
+          " cube([width-2*border_x,height-2*border_y,thickness+2]); }";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 2800.0}, {"height", 2300.0},
+               {"thickness", 30.0}, {"border_x", 100.0},
+               {"border_y", 50.0}}))
+        return 1;
+    } else if (object.id == "door") {
+      std::string script = "difference() { cube([width,height,thickness]);";
+      const char* xs[] = {"50", "650", "1250", "1850"};
+      const char* ys[] = {"50", "1100"};
+      for (const char* x : xs) {
+        for (const char* y : ys) {
+          script += " translate([width*" + std::string(x) +
+                    "/2400,height*" + std::string(y) + "/2100,-1])"
+                    " cube([width*500/2400,height*950/2100,thickness+2]);";
+        }
+      }
+      script += " }";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 2400.0}, {"height", 2100.0},
+               {"thickness", 80.0}}))
+        return 1;
     } else if (object.id == "downspout") {
       const std::string script = "cylinder(h=height,d=diameter);";
       if (!write_parametric_script_object(
@@ -549,9 +587,14 @@ int main(int argc, char** argv) {
     } else if (object.id == "downspout_elbow") {
       const std::string script =
           "rotate([90,0,0]) rotate_extrude(angle=90) difference() {"
-          " translate([100,0]) square([120,120]);"
-          " translate([110,10]) square([100,100]); }";
-      if (!write_script_object(root, object.id, script)) return 1;
+          " translate([bend_radius,0]) square([width,width]);"
+          " translate([bend_radius+thickness,thickness])"
+          " square([width-2*thickness,width-2*thickness]); }";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"bend_radius", 100.0}, {"width", 120.0},
+               {"thickness", 10.0}}))
+        return 1;
     } else if (object.id == "roof_gable") {
       const std::string script =
           "rotate([-90,0,0]) linear_extrude(height=depth)"
@@ -587,17 +630,21 @@ int main(int argc, char** argv) {
     } else if (object.id == "roof") {
       const std::string script =
           "difference() {"
-          " cube([13650,9650,2800]);"
-          " rotate([0,0,90]) rotate([90,0,0]) linear_extrude(height=13650)"
-          " polygon([[0,0],[0,2800],[4825,2800]]);"
-          " rotate([0,0,90]) rotate([90,0,0]) linear_extrude(height=13650)"
-          " polygon([[4825,2800],[9650,0],[9650,2800]]);"
-          " rotate([-90,0,0]) linear_extrude(height=9650)"
-          " polygon([[0,0],[0,-2800],[4825,-2800]]);"
-          " rotate([-90,0,0]) linear_extrude(height=9650)"
-          " polygon([[8825,-2800],[13650,0],[13650,-2800]]);"
+          " cube([width,depth,height]);"
+          " rotate([0,0,90]) rotate([90,0,0]) linear_extrude(height=width)"
+          " polygon([[0,0],[0,height],[depth/2,height]]);"
+          " rotate([0,0,90]) rotate([90,0,0]) linear_extrude(height=width)"
+          " polygon([[depth/2,height],[depth,0],[depth,height]]);"
+          " rotate([-90,0,0]) linear_extrude(height=depth)"
+          " polygon([[0,0],[0,-height],[depth/2,-height]]);"
+          " rotate([-90,0,0]) linear_extrude(height=depth)"
+          " polygon([[width-depth/2,-height],[width,0],[width,-height]]);"
           " }";
-      if (!write_script_object(root, object.id, script)) return 1;
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 13650.0}, {"depth", 9650.0},
+               {"height", 2800.0}}))
+        return 1;
     } else if (!write_object(root, object.id, object.sketch,
                              object.extrusion)) {
       return 1;
