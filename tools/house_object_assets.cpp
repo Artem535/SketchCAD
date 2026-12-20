@@ -580,10 +580,13 @@ int main(int argc, char** argv) {
               {{"diameter", 90.0}, {"height", 3000.0}}))
         return 1;
     } else if (object.id == "gutter_funnel") {
-      if (!write_part_object(root, object.id, object.sketch, object.extrusion,
-                             0.5)) {
+      const std::string script =
+          "linear_extrude(height=height, scale=0.5)"
+          " square([width,depth]);";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 300.0}, {"depth", 300.0}, {"height", 200.0}}))
         return 1;
-      }
     } else if (object.id == "downspout_elbow") {
       const std::string script =
           "rotate([90,0,0]) rotate_extrude(angle=90) difference() {"

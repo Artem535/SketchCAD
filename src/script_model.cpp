@@ -617,6 +617,8 @@ class Parser {
       double height = 0;
       bool have_height = false;
       bool centered = false;
+      double scale = 1.0;
+      bool have_scale = false;
       for (const auto& argument : arguments) {
         if (!argument.name.empty() && argument.name.front() == '$') continue;
         if (argument.name.empty() || argument.name == "height") {
@@ -634,6 +636,13 @@ class Parser {
           centered = value != 0;
           continue;
         }
+        if (argument.name == "scale") {
+          if (have_scale || !as_scalar(argument.value, scale) ||
+              !positive(scale))
+            return fail_at(line, "linear_extrude scale must be positive");
+          have_scale = true;
+          continue;
+        }
         if (argument.name == "convexity") continue;
         return fail_at(line, "unknown linear_extrude argument '" +
                                  argument.name + "'");
@@ -646,6 +655,7 @@ class Parser {
       node.kind = ScriptNode::Kind::kLinearExtrude;
       node.height = height;
       node.centered = centered;
+      node.scale = scale;
       node.children = std::move(child);
       return append(out, std::move(node));
     }

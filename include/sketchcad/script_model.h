@@ -48,6 +48,8 @@ struct ScriptNode {
   // kBox/kSquare2D: full extents, corner at the origin for kBox; `centered`
   // centers kSquare2D.
   ScriptVector size;
+  // kLinearExtrude: uniform top scale; 1.0 keeps a straight prism.
+  double scale = 1.0;
   // kCylinder/kLinearExtrude: height; `centered` shifts the solid by -height/2
   // so its midpoint is the origin (OpenSCAD center=true).
   double height = 0;

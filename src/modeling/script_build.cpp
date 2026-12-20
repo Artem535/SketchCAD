@@ -19,6 +19,7 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Builder.hxx>
 #ifdef SKETCHCAD_HAS_STEP
@@ -28,6 +29,7 @@
 #include <STEPControl_Writer.hxx>
 #endif
 #include <BRep_Tool.hxx>
+#include <BRepTools.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -126,10 +128,42 @@ std::optional<TopoDS_Shape> circle_face(double radius) {
 }
 
 std::optional<TopoDS_Shape> extrude_profile(const TopoDS_Shape& profile,
-                                            double height, bool centered) {
-  BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, height));
-  if (!prism.IsDone() || prism.Shape().IsNull()) return std::nullopt;
-  TopoDS_Shape shape = prism.Shape();
+                                            double height, bool centered,
+                                            double top_scale = 1.0) {
+  if (!std::isfinite(top_scale) || top_scale <= 0.0 || top_scale > 100.0)
+    return std::nullopt;
+  TopoDS_Shape shape;
+  if (top_scale == 1.0) {
+    BRepPrimAPI_MakePrism prism(profile, gp_Vec(0, 0, height));
+    if (!prism.IsDone() || prism.Shape().IsNull()) return std::nullopt;
+    shape = prism.Shape();
+  } else {
+    TopExp_Explorer faces(profile, TopAbs_FACE);
+    if (!faces.More()) return std::nullopt;
+    const TopoDS_Face face = TopoDS::Face(faces.Current());
+    const TopoDS_Wire bottom = BRepTools::OuterWire(face);
+    if (bottom.IsNull()) return std::nullopt;
+    gp_Trsf scale;
+    scale.SetScale(gp_Pnt(0, 0, 0), top_scale);
+    BRepBuilderAPI_Transform scaled(bottom, scale, true);
+    if (!scaled.IsDone() || scaled.Shape().IsNull()) return std::nullopt;
+    gp_Trsf lift;
+    lift.SetTranslation(gp_Vec(0, 0, height));
+    BRepBuilderAPI_Transform lifted(scaled.Shape(), lift, true);
+    if (!lifted.IsDone() || lifted.Shape().IsNull()) return std::nullopt;
+    TopoDS_Wire top;
+    try {
+      top = TopoDS::Wire(lifted.Shape());
+    } catch (const Standard_Failure&) {
+      return std::nullopt;
+    }
+    BRepOffsetAPI_ThruSections loft(true, true, 1e-6);
+    loft.AddWire(bottom);
+    loft.AddWire(top);
+    loft.Build();
+    if (!loft.IsDone() || loft.Shape().IsNull()) return std::nullopt;
+    shape = loft.Shape();
+  }
   if (centered) {
     gp_Trsf transform;
     transform.SetTranslation(gp_Vec(0, 0, -height / 2.0));
@@ -143,14 +177,15 @@ std::optional<TopoDS_Shape> extrude_profile(const TopoDS_Shape& profile,
 std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
                                                       double height,
                                                       bool centered,
-                                                      int depth) {
+                                                      int depth,
+                                                      double top_scale) {
   if (depth > static_cast<int>(kScriptMaxNodes))
     return failure("script geometry is too deep");
   switch (node.kind) {
     case ScriptNode::Kind::kPolygon: {
       auto face = polygon_face(node.points);
       if (!face) return failure("polygon profile is invalid");
-      auto solid = extrude_profile(*face, height, centered);
+      auto solid = extrude_profile(*face, height, centered, top_scale);
       if (!solid) return failure("linear_extrude failed");
       return *solid;
     }
@@ -164,14 +199,14 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
           {x, y + node.size.y, 0.0}};
       auto face = polygon_face(points);
       if (!face) return failure("square profile is invalid");
-      auto solid = extrude_profile(*face, height, centered);
+      auto solid = extrude_profile(*face, height, centered, top_scale);
       if (!solid) return failure("linear_extrude failed");
       return *solid;
     }
     case ScriptNode::Kind::kCircle2D: {
       auto face = circle_face(node.radius);
       if (!face) return failure("circle profile is invalid");
-      auto solid = extrude_profile(*face, height, centered);
+      auto solid = extrude_profile(*face, height, centered, top_scale);
       if (!solid) return failure("linear_extrude failed");
       return *solid;
     }
@@ -179,7 +214,7 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
       if (node.children.empty()) return failure("union needs a 2D child");
       std::vector<TopoDS_Shape> shapes;
       for (const auto& child : node.children) {
-        auto shape = extrude_2d(child, height, centered, depth + 1);
+        auto shape = extrude_2d(child, height, centered, depth + 1, top_scale);
         if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
         shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
       }
@@ -191,12 +226,12 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
       if (node.children.size() < 2)
         return failure("difference needs at least two 2D children");
       auto source = extrude_2d(node.children.front(), height, centered,
-                               depth + 1);
+                               depth + 1, top_scale);
       if (auto* error = std::get_if<ScriptFailure>(&source)) return *error;
       std::vector<TopoDS_Shape> tools;
       for (std::size_t index = 1; index < node.children.size(); ++index) {
         auto tool = extrude_2d(node.children[index], height, centered,
-                               depth + 1);
+                               depth + 1, top_scale);
         if (auto* error = std::get_if<ScriptFailure>(&tool)) return *error;
         tools.push_back(std::get<TopoDS_Shape>(std::move(tool)));
       }
@@ -215,7 +250,7 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
         return failure("mirror normal must be non-zero");
       std::vector<TopoDS_Shape> shapes;
       for (const auto& child : node.children) {
-        auto shape = extrude_2d(child, height, centered, depth + 1);
+        auto shape = extrude_2d(child, height, centered, depth + 1, top_scale);
         if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
         shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
       }
@@ -235,7 +270,7 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
         return failure("2D translate must stay in the XY plane");
       std::vector<TopoDS_Shape> shapes;
       for (const auto& child : node.children) {
-        auto shape = extrude_2d(child, height, centered, depth + 1);
+        auto shape = extrude_2d(child, height, centered, depth + 1, top_scale);
         if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
         shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
       }
@@ -254,7 +289,7 @@ std::variant<TopoDS_Shape, ScriptFailure> extrude_2d(const ScriptNode& node,
         return failure("2D rotate must be around the Z axis");
       std::vector<TopoDS_Shape> shapes;
       for (const auto& child : node.children) {
-        auto shape = extrude_2d(child, height, centered, depth + 1);
+        auto shape = extrude_2d(child, height, centered, depth + 1, top_scale);
         if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
         shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
       }
@@ -496,7 +531,8 @@ std::variant<TopoDS_Shape, ScriptFailure> evaluate(const ScriptNode& node,
         return failure("linear_extrude needs a child");
       std::vector<TopoDS_Shape> shapes;
       for (const auto& child : node.children) {
-        auto shape = extrude_2d(child, node.height, node.centered, depth + 1);
+        auto shape = extrude_2d(child, node.height, node.centered, depth + 1,
+                               node.scale);
         if (auto* error = std::get_if<ScriptFailure>(&shape)) return *error;
         shapes.push_back(std::get<TopoDS_Shape>(std::move(shape)));
       }
