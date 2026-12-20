@@ -166,3 +166,15 @@ TEST(HouseObjectBuilder, WindowFileIsAnOpenFrame) {
   EXPECT_GT(volume, 1.0);
   EXPECT_LT(volume, 0.5 * 1400.0 * 1200.0 * 100.0);
 }
+
+TEST(HouseObjectBuilder, DoorFileIsAnOpenFrame) {
+  const auto* door = sketchcad::find_house_object_type("door");
+  ASSERT_NE(door, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*door, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(result.shape, props);
+  const double volume = std::abs(props.Mass());
+  EXPECT_GT(volume, 1.0);
+  EXPECT_LT(volume, 0.5 * 2400.0 * 2100.0 * 80.0);
+}

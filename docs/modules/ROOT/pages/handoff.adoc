@@ -90,6 +90,11 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Шестьдесят второй срез: дверь-объект как рама. `door.sketchcad`
+  перегенерирован из внешнего/внутреннего контура (рама 50 мм, extrusion
+  80 мм), поэтому стекло двери из `glazing` видно. Проверка
+  `DoorFileIsAnOpenFrame` (объём < половины панели), Filament-рендер L;
+  полный CTest/Antora см. issue #288.
 * Шестьдесят первый срез: остекление отдельным файловым объектом. Тип
   `glazing` + `glazing.sketchcad` (тонкая панель, не режет стену); окна и
   дверь L-эталона получили 5 стёкол; рендер/OCCT окрашивают их как стекло.
