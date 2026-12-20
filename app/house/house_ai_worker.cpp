@@ -1,5 +1,6 @@
 #include "house/house_ai_worker.h"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -92,6 +93,17 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
       api_key.toStdString(), model.toStdString(), base_url.toStdString(),
       reasoning_effort.toStdString(), true};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
+  QString pending_content;
+  QString pending_reasoning;
+  QElapsedTimer token_timer;
+  token_timer.start();
+  const auto flush_tokens = [&]() {
+    if (pending_content.isEmpty() && pending_reasoning.isEmpty()) return;
+    emit token(generation, pending_content, pending_reasoning);
+    pending_content.clear();
+    pending_reasoning.clear();
+    token_timer.restart();
+  };
   sketchcad::house_ai::HouseAiAgent agent(
       provider, goal.toStdString(), images,
       [this, generation](const sketchcad::AgentStep& step) {
@@ -102,12 +114,16 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
           line += QStringLiteral(" — ") + QString::fromStdString(step.error);
         emit progress(generation, line);
       },
-      [this, generation](std::string content, std::string reasoning) {
-        emit token(generation, QString::fromStdString(content),
-                   QString::fromStdString(reasoning));
+      [&](std::string content, std::string reasoning) {
+        pending_content += QString::fromStdString(content);
+        pending_reasoning += QString::fromStdString(reasoning);
+        if (token_timer.elapsed() >= 80 ||
+            pending_content.size() + pending_reasoning.size() >= 4096)
+          flush_tokens();
       });
   agent.set_snapshot_provider(snapshot_provider_);
   const auto result = agent.run(6);
+  flush_tokens();
   if (!result.ok) {
     const QString error = result.errors.empty()
                               ? QStringLiteral("ai_agent_failed")

@@ -183,6 +183,14 @@ Rectangle {
                     aiConversation.positionViewAtEnd()
                 }
             }
+            Connections {
+                target: typeof house !== "undefined" ? house : null
+                function onChanged() {
+                    if (pane.houseContext && pane.houseAvailable &&
+                            house.ai_running)
+                        Qt.callLater(aiConversation.positionViewAtEnd)
+                }
+            }
             ListView {
                 id: aiConversation
                 objectName: "aiConversation"

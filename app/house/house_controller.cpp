@@ -823,7 +823,16 @@ HouseController::HouseController(QObject* parent)
               if (!apply_ai_plan(QString::fromStdString(plan_json),
                                  ai_text_))
                 return;
-              if (!render_preview(QStringLiteral("filament"))) return;
+              const int old_width = render_width_;
+              const int old_height = render_height_;
+              const int old_quality = render_quality_;
+              set_render_size(960, 540);
+              set_render_quality(0);
+              const bool rendered =
+                  render_preview(QStringLiteral("filament"));
+              set_render_size(old_width, old_height);
+              set_render_quality(old_quality);
+              if (!rendered) return;
               QFile file(QUrl(preview_url_).toLocalFile());
               if (!file.open(QIODevice::ReadOnly)) return;
               const QByteArray bytes = file.readAll();
