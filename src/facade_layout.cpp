@@ -307,6 +307,7 @@ namespace {
 FacadeBox transform_house_box(const FacadeBox& box, HouseWall wall,
                               double width, double depth) {
   FacadeBox result = box;
+  result.wall = static_cast<int>(wall);
   switch (wall) {
     case HouseWall::kFront:
       result.z0 = depth + box.z0;
@@ -363,6 +364,8 @@ FacadeParams house_wall_params(const HouseParams& house, HouseWall wall) {
 
 FacadeLayout layout_house(const HouseParams& house) {
   FacadeLayout result;
+  result.house_width = house.width;
+  result.house_depth = house.depth;
   std::vector<FacadeBox> boxes;
   for (const HouseWall wall :
        {HouseWall::kFront, HouseWall::kRight, HouseWall::kBack,

@@ -40,6 +40,8 @@ struct FacadeBox {
   double x1 = 0;
   double y1 = 0;
   double z1 = 0;
+  // 0 front, 1 right, 2 back, 3 left for a house wall; -1 for a flat wall.
+  int wall = -1;
 };
 
 // Rectangular opening in the wall plane (window, door, ...).
@@ -98,6 +100,9 @@ struct FacadeLayout {
   std::vector<FacadeBox> boxes;
   // Presentation-only triangles (hip roof in the Filament plan render).
   std::vector<FacadeTriangle> triangles;
+  // Set by layout_house; zero for a single flat wall.
+  double house_width = 0.0;
+  double house_depth = 0.0;
   int batten_count = 0;
   int framing_count = 0;
   int panel_count = 0;

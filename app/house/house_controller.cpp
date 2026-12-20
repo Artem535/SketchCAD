@@ -2423,27 +2423,104 @@ sketchcad::FacadeLayout HouseController::presentation_layout(
     wall_min_x = std::min(wall_min_x, box.x0);
     wall_max_x = std::max(wall_max_x, box.x1);
   }
+  const bool house_layout =
+      source.house_width > 0.0 && source.house_depth > 0.0;
   constexpr double kSheet = 1.2;
   constexpr double kBracketStep = 800.0;
   constexpr double kBracketHeight = 40.0;
   constexpr double kArmExtension = 40.0;
-  auto add = [&result](sketchcad::FacadeBoxKind kind, double x0, double y0,
-                       double z0, double x1, double y1, double z1) {
+  auto inverse_wall = [&source, house_layout](sketchcad::FacadeBox box) {
+    if (!house_layout || box.wall < 0 || box.wall > 3) return box;
+    const double width = source.house_width;
+    const double depth = source.house_depth;
+    const double x0 = box.x0;
+    const double x1 = box.x1;
+    const double z0 = box.z0;
+    const double z1 = box.z1;
+    switch (box.wall) {
+      case 0:
+        box.z0 = z0 - depth;
+        box.z1 = z1 - depth;
+        break;
+      case 1:
+        box.x0 = depth - z1;
+        box.x1 = depth - z0;
+        box.z0 = x0 - width;
+        box.z1 = x1 - width;
+        break;
+      case 2:
+        box.x0 = width - x1;
+        box.x1 = width - x0;
+        box.z0 = -z1;
+        box.z1 = -z0;
+        break;
+      case 3:
+        box.x0 = z0;
+        box.x1 = z1;
+        box.z0 = -x1;
+        box.z1 = -x0;
+        break;
+      default:
+        break;
+    }
+    return box;
+  };
+  auto forward_wall = [&source, house_layout](sketchcad::FacadeBox box) {
+    if (!house_layout || box.wall < 0 || box.wall > 3) return box;
+    const double width = source.house_width;
+    const double depth = source.house_depth;
+    const double x0 = box.x0;
+    const double x1 = box.x1;
+    const double z0 = box.z0;
+    const double z1 = box.z1;
+    switch (box.wall) {
+      case 0:
+        box.z0 = depth + z0;
+        box.z1 = depth + z1;
+        break;
+      case 1:
+        box.x0 = width + z0;
+        box.x1 = width + z1;
+        box.z0 = depth - x1;
+        box.z1 = depth - x0;
+        break;
+      case 2:
+        box.x0 = width - x1;
+        box.x1 = width - x0;
+        box.z0 = -z1;
+        box.z1 = -z0;
+        break;
+      case 3:
+        box.x0 = -z1;
+        box.x1 = -z0;
+        box.z0 = x0;
+        box.z1 = x1;
+        break;
+      default:
+        break;
+    }
+    return box;
+  };
+  auto add_local = [&result, &forward_wall](sketchcad::FacadeBoxKind kind,
+                                            double x0, double y0, double z0,
+                                            double x1, double y1, double z1,
+                                            int wall) {
     if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
     sketchcad::FacadeBox box;
     box.kind = kind;
+    box.wall = wall;
     box.x0 = x0;
     box.y0 = y0;
     box.z0 = z0;
     box.x1 = x1;
     box.y1 = y1;
     box.z1 = z1;
-    result.boxes.push_back(box);
+    result.boxes.push_back(forward_wall(box));
   };
   constexpr double kPanelSeam = 4.0;
-  for (const sketchcad::FacadeBox& box : source.boxes) {
-    if (box.kind == sketchcad::FacadeBoxKind::kPanel) {
-      sketchcad::FacadeBox panel = box;
+  for (const sketchcad::FacadeBox& source_box : source.boxes) {
+    if (source_box.kind == sketchcad::FacadeBoxKind::kPanel) {
+      sketchcad::FacadeBox panel = source_box;
       if (panel.x1 - panel.x0 > 2.0 * kPanelSeam) {
         panel.x0 += kPanelSeam;
         panel.x1 -= kPanelSeam;
@@ -2455,40 +2532,52 @@ sketchcad::FacadeLayout HouseController::presentation_layout(
       result.boxes.push_back(panel);
       continue;
     }
-    if (box.kind != sketchcad::FacadeBoxKind::kBatten ||
+    if (source_box.kind != sketchcad::FacadeBoxKind::kBatten ||
         batten_type_ != QStringLiteral("nfs")) {
-      result.boxes.push_back(box);
+      result.boxes.push_back(source_box);
       continue;
     }
+    const bool wall_house =
+        house_layout && source_box.wall >= 0 && source_box.wall <= 3;
+    const int wall = wall_house ? source_box.wall : -1;
+    const sketchcad::FacadeBox local =
+        wall_house ? inverse_wall(source_box) : source_box;
+    const double local_min_x = wall_house ? 0.0 : wall_min_x;
+    const double local_max_x =
+        wall_house
+            ? ((wall == 0 || wall == 2) ? source.house_width
+                                        : source.house_depth)
+            : wall_max_x;
     // NFS G-profile: a thin front flange with two folded side webs.
-    add(sketchcad::FacadeBoxKind::kProfile, box.x0, box.y0, box.z1 - kSheet,
-        box.x1, box.y1, box.z1);
-    add(sketchcad::FacadeBoxKind::kProfile, box.x0, box.y0, box.z0,
-        box.x0 + kSheet, box.y1, box.z1);
-    add(sketchcad::FacadeBoxKind::kProfile, box.x1 - kSheet, box.y0, box.z0,
-        box.x1, box.y1, box.z1);
+    add_local(sketchcad::FacadeBoxKind::kProfile, local.x0, local.y0,
+              local.z1 - kSheet, local.x1, local.y1, local.z1, wall);
+    add_local(sketchcad::FacadeBoxKind::kProfile, local.x0, local.y0,
+              local.z0, local.x0 + kSheet, local.y1, local.z1, wall);
+    add_local(sketchcad::FacadeBoxKind::kProfile, local.x1 - kSheet, local.y0,
+              local.z0, local.x1, local.y1, local.z1, wall);
     // Table 3 vertical NFS system with YAFASAD panels: 800 mm vertical step.
-    for (double center = box.y0 + 100.0;
-         center + kBracketHeight / 2.0 <= box.y1;
+    for (double center = local.y0 + 100.0;
+         center + kBracketHeight / 2.0 <= local.y1;
          center += kBracketStep) {
       const double y0 = center - kBracketHeight / 2.0;
       const double y1 = center + kBracketHeight / 2.0;
-      const double left = std::max(wall_min_x, box.x0 - kArmExtension);
-      const double right = std::min(wall_max_x, box.x1 + kArmExtension);
-      add(sketchcad::FacadeBoxKind::kBracket, left, y0, 0.0, right, y1, 2.0);
-      add(sketchcad::FacadeBoxKind::kBracket, left, y0, 2.0, box.x0, y1,
-          box.z1 - kSheet);
-      add(sketchcad::FacadeBoxKind::kBracket, box.x1, y0, 2.0, right, y1,
-          box.z1 - kSheet);
+      const double left = std::max(local_min_x, local.x0 - kArmExtension);
+      const double right = std::min(local_max_x, local.x1 + kArmExtension);
+      add_local(sketchcad::FacadeBoxKind::kBracket, left, y0, 0.0, right, y1,
+                2.0, wall);
+      add_local(sketchcad::FacadeBoxKind::kBracket, left, y0, 2.0, local.x0,
+                y1, local.z1 - kSheet, wall);
+      add_local(sketchcad::FacadeBoxKind::kBracket, local.x1, y0, 2.0, right,
+                y1, local.z1 - kSheet, wall);
       // POC rivets from the NFS figure: two 4 mm heads per bracket on the
       // profile face. The wall anchors are still not modeled separately.
-      const double rivet_x = (box.x0 + box.x1) / 2.0;
+      const double rivet_x = (local.x0 + local.x1) / 2.0;
       const double rivet_y0 = y0 + kBracketHeight / 4.0;
       const double rivet_y1 = y0 + kBracketHeight * 3.0 / 4.0;
       for (const double rivet_y : {rivet_y0, rivet_y1})
-        add(sketchcad::FacadeBoxKind::kFastener, rivet_x - 2.0,
-            rivet_y - 2.0, box.z1, rivet_x + 2.0, rivet_y + 2.0,
-            box.z1 + 2.0);
+        add_local(sketchcad::FacadeBoxKind::kFastener, rivet_x - 2.0,
+                  rivet_y - 2.0, local.z1, rivet_x + 2.0, rivet_y + 2.0,
+                  local.z1 + 2.0, wall);
     }
   }
   return result;
