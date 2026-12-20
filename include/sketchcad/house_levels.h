@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "sketchcad/facade_layout.h"
+#include "sketchcad/house_object_library.h"
 #include "sketchcad/sketch.h"
 
 namespace sketchcad {
@@ -18,6 +19,7 @@ struct HouseLevel {
   double height = 3000.0;
   double wall_thickness = 200.0;
   Sketch plan;
+  std::vector<HousePlanObject> objects;
 };
 
 // A straight wall derived from one non-construction line of a floor plan.

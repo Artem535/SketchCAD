@@ -36,6 +36,18 @@ struct HouseObjectParameter {
   double min_value = 0.0;
 };
 
+// An instance placed in a floor plan. The library type defines the geometry
+// and parameters; the instance stores only the chosen type and placement.
+struct HousePlanObject {
+  std::string type_id;
+  int wall = -1;
+  double offset = 0.0;
+  double width = 0.0;
+  double height = 0.0;
+  double sill = 0.0;
+  std::string label;
+};
+
 struct HouseObjectType {
   std::string id;
   std::string title;
@@ -55,6 +67,10 @@ const std::vector<HouseObjectType>& house_object_library();
 const HouseObjectType* find_house_object_type(std::string_view id);
 
 bool valid_house_object_type(const HouseObjectType& type);
+
+// A plan object must use a known library type. Wall objects need a non-negative
+// wall index; floor-plan objects may use wall == -1.
+bool valid_house_plan_object(const HousePlanObject& object);
 
 }  // namespace sketchcad
 

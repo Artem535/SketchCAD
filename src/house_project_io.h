@@ -11,8 +11,8 @@ namespace sketchcad {
 // (v41), chimney (v42), terrace (v43), finish colours (v44), wall finish (v45),
 // photo assumptions (v46), roof type (v47), plinth (v48), gutters (v49) and
 // terrace railing/steps (v50), accent wall (v51), trim colour (v52) and
-// terrace under roof (v53) and view preset (v54). Each plan is embedded as a
-// serialized sketch project.
+// terrace under roof (v53), view preset (v54) and typed plan objects (v55).
+// Each plan is embedded as a serialized sketch project.
 ProjectDecodeResult decode_house_project(yyjson_val* root);
 std::optional<std::string> encode_house_project(const ProjectData& project);
 

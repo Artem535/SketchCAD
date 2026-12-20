@@ -1,5 +1,6 @@
 #include "house_project_io.h"
 
+#include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
 
 #include <charconv>
@@ -16,12 +17,22 @@
 namespace sketchcad {
 namespace house_project_detail {
 
+struct WireHouseLevelObject {
+  std::string type_id;
+  int wall;
+  double offset;
+  double width;
+  double height;
+  double sill;
+  std::string label;
+};
 struct WireHouseLevel {
   std::string name;
   double elevation;
   double height;
   double wall_thickness;
   std::string plan;
+  std::optional<std::vector<WireHouseLevelObject>> objects;
 };
 struct WireHouseOpening {
   double x;
@@ -146,13 +157,20 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 54;
+  wire.version = 55;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
     WireHouseLevel out{level.name, level.elevation, level.height,
-                       level.wall_thickness, {}};
+                       level.wall_thickness, {}, std::vector<WireHouseLevelObject>{}};
     if (!valid_level(out)) return std::nullopt;
+    for (const HousePlanObject& object : level.objects) {
+      if (!valid_house_plan_object(object)) return std::nullopt;
+      out.objects->push_back(
+          WireHouseLevelObject{object.type_id, object.wall, object.offset,
+                               object.width, object.height, object.sill,
+                               object.label});
+    }
     ProjectData plan;
     plan.sketch = level.plan;
     plan.revision = 0;
@@ -343,7 +361,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
-       wire.version != 53 && wire.version != 54))
+       wire.version != 53 && wire.version != 54 && wire.version != 55))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -373,6 +391,21 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     level.height = source.height;
     level.wall_thickness = source.wall_thickness;
     level.plan = std::move(plan.sketch);
+    if (wire.version >= 55 && !source.objects) return invalid;
+    if (source.objects) {
+      for (const WireHouseLevelObject& object : *source.objects) {
+        HousePlanObject value;
+        value.type_id = object.type_id;
+        value.wall = object.wall;
+        value.offset = object.offset;
+        value.width = object.width;
+        value.height = object.height;
+        value.sill = object.sill;
+        value.label = object.label;
+        if (!valid_house_plan_object(value)) return invalid;
+        level.objects.push_back(std::move(value));
+      }
+    }
     house.levels.push_back(std::move(level));
   }
   if (wire.version >= 39 && !wire.house.settings) return invalid;

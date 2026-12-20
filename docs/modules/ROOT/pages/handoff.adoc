@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Сорок восьмой срез: типизированные объекты плана. `HousePlanObject`
+  (type_id/wall/offset/width/height/sill/label) добавлен в `HouseLevel`;
+  .sketchcad v55 хранит список объектов уровня, старые версии читаются.
+  Проверки: `house_plan_object_test` (3), `HouseProjectIo` round-trip
+  объектов, полный CTest/Antora см. issue #274. 2D/3D/ИИ ещё не используют
+  объекты.
 * Сорок седьмой срез: каталог библиотеки объектов плагина. Добавлены
   `house_object_library` (окна/двери/колонны/кровля/крыльцо/ступень/перила/
   цоколь/желоб/труба/дымоход и фасадные системы) и

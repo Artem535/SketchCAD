@@ -334,7 +334,7 @@ UI latency are unverified. No autosave/crash recovery (F02) is implemented. A de
 revision may reach UINT64_MAX on the final permitted edit and then fail save/further editing; ordinary revisions
 cannot approach this boundary in practice. No legacy format migration is claimed before a previous schema exists.
 
-== House projects (version 54)
+== House projects (version 55)
 
 A project that owns a house floor-plan set uses the root shape below. The
 previous sketch and part versions remain readable; files without `house` keep
@@ -344,13 +344,14 @@ version 42 (chimney), version 43 (terrace), version 44 (finish colours) and
 version 45 (wall finish), version 46 (photo assumptions) and version 47 (roof
 type), version 48 (plinth) and version 49 (gutters), version 50 (terrace railing/steps) and version 51
 (accent wall), version 52 (trim colour), version 53 (terrace under roof) and
-version 54 (saved view preset) remain readable.
+version 54 (saved view preset) and version 55 (typed plan objects) remain
+readable.
 
 [source,json]
 ----
 {
   "format": "SketchCAD",
-  "version": 54,
+  "version": 55,
   "revision": "0",
   "house": {
     "active": 0,
@@ -360,7 +361,12 @@ version 54 (saved view preset) remain readable.
         "elevation": 0.0,
         "height": 3000.0,
         "wall_thickness": 200.0,
-        "plan": "{...serialized sketch project...}"
+        "plan": "{...serialized sketch project...}",
+        "objects": [
+          {"type_id": "window", "wall": 0, "offset": 1200.0,
+           "width": 1400.0, "height": 1200.0, "sill": 900.0,
+           "label": "Окно"}
+        ]
       }
     ],
     "settings": {
@@ -424,7 +430,10 @@ version 54 (saved view preset) remain readable.
 ----
 
 * `house.levels` is non-empty; each plan is a nested sketch project with
-  revision `"0"` and no part/extrusion/house content.
+  revision `"0"` and no part/extrusion/house content. Version 55 adds
+  `objects` per level: typed plan objects (`type_id` from the house object
+  library, `wall`, `offset`, `width`, `height`, `sill`, `label`). Older
+  versions without objects decode with an empty list.
 * `house.active` selects the level; the selected plan becomes the loaded base
   sketch in `ProjectData`. The same plan is present in the level list.
 * `house.settings` stores stage-4 concept settings: roof enable/height/overhang,
@@ -440,7 +449,8 @@ version 54 (saved view preset) remain readable.
   default false); version 50 adds terrace `railing` (boolean, default false)
   and `steps` (0..3, default 0); version 51 adds `accent` (side, finish,
   colour); version 52 adds `trim_color` for fascia and gutters; version 53 adds
-  terrace `under_roof`; version 54 adds `view_preset`. Older versions
+  terrace `under_roof`; version 54 adds `view_preset`; version 55 adds level
+  `objects`. Older versions
   use the default palette, `panels`, the default assumption line, `hip`, no
   plinth, no gutter, no terrace railings/steps, no accent and the default
   trim colour.

@@ -136,6 +136,22 @@ const HouseObjectType* find_house_object_type(std::string_view id) {
   return nullptr;
 }
 
+bool valid_house_plan_object(const HousePlanObject& object) {
+  if (object.type_id.empty()) return false;
+  const HouseObjectType* type = find_house_object_type(object.type_id);
+  if (!type) return false;
+  if (object.wall < -1) return false;
+  if (type->placement == HouseObjectPlacement::kWall && object.wall < 0)
+    return false;
+  if (!std::isfinite(object.offset) || !std::isfinite(object.width) ||
+      !std::isfinite(object.height) || !std::isfinite(object.sill) ||
+      object.offset < 0.0 || object.width <= 0.0 || object.height <= 0.0 ||
+      object.sill < 0.0)
+    return false;
+  if (object.label.size() > 200) return false;
+  return true;
+}
+
 bool valid_house_object_type(const HouseObjectType& type) {
   if (type.id.empty() || type.title.empty() || type.symbol.empty() ||
       type.builder.empty())

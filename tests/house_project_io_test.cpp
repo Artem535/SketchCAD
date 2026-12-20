@@ -33,6 +33,15 @@ TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
   ground.name = "1";
   ground.plan = plan_with_line();
   ground.height = 2800.0;
+  sketchcad::HousePlanObject window;
+  window.type_id = "window";
+  window.wall = 0;
+  window.offset = 1200.0;
+  window.width = 1400.0;
+  window.height = 1200.0;
+  window.sill = 900.0;
+  window.label = "Окно";
+  ground.objects.push_back(window);
   house.levels.push_back(ground);
   HouseLevel first;
   first.name = "2";
@@ -59,6 +68,14 @@ TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
   EXPECT_EQ(result.house->levels[0].name, "1");
   EXPECT_EQ(result.house->levels[1].elevation, 3000.0);
   EXPECT_EQ(result.house->levels[1].height, 2700.0);
+  ASSERT_EQ(result.house->levels[0].objects.size(), 1u);
+  EXPECT_EQ(result.house->levels[0].objects[0].type_id, "window");
+  EXPECT_EQ(result.house->levels[0].objects[0].wall, 0);
+  EXPECT_DOUBLE_EQ(result.house->levels[0].objects[0].offset, 1200.0);
+  EXPECT_DOUBLE_EQ(result.house->levels[0].objects[0].width, 1400.0);
+  EXPECT_DOUBLE_EQ(result.house->levels[0].objects[0].height, 1200.0);
+  EXPECT_DOUBLE_EQ(result.house->levels[0].objects[0].sill, 900.0);
+  EXPECT_EQ(result.house->levels[0].objects[0].label, "Окно");
   // The decoded base sketch is the active level's plan.
   EXPECT_EQ(result.sketch.snapshot().entities.size(), 3u);
   const auto result_walls =
