@@ -171,6 +171,7 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.roof_color = "#4a3b33";
   house.settings.panel_color = "#e1d2b5";
   house.settings.wall_finish = "plaster";
+  house.settings.assumptions = {"Скрытые стороны условны", "Глубина оценена"};
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -201,6 +202,8 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_EQ(result.house->settings.roof_color, "#4a3b33");
   EXPECT_EQ(result.house->settings.panel_color, "#e1d2b5");
   EXPECT_EQ(result.house->settings.wall_finish, "plaster");
+  ASSERT_EQ(result.house->settings.assumptions.size(), 2u);
+  EXPECT_EQ(result.house->settings.assumptions[0], "Скрытые стороны условны");
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {

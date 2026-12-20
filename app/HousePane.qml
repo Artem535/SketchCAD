@@ -78,6 +78,7 @@ Rectangle {
         house.set_plan_colors(housePlanWallColor.text,
                               housePlanRoofColor.text,
                               housePlanPanelColor.text)
+        house.set_plan_assumptions(housePlanAssumptions.text)
     }
 
     function loadFields() {
@@ -124,6 +125,7 @@ Rectangle {
         housePlanWallColor.text = house.plan_wall_color
         housePlanRoofColor.text = house.plan_roof_color
         housePlanPanelColor.text = house.plan_panel_color
+        housePlanAssumptions.text = house.plan_assumptions
     }
 
     Component.onCompleted: loadFields()
@@ -570,6 +572,46 @@ Rectangle {
                                 index === 3 ? "stone" :
                                 index === 4 ? "wood" : "panels")
                         }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 8
+                        Label {
+                            text: qsTr("Допущения по фото")
+                            font.pixelSize: 12
+                            color: pane.mutedC
+                            Layout.alignment: Qt.AlignTop
+                        }
+                        FormButton {
+                            objectName: "housePlanAssumptionsApply"
+                            text: qsTr("Применить")
+                            onClicked: pane.applyPlanFields()
+                        }
+                    }
+                    TextArea {
+                        id: housePlanAssumptions
+                        objectName: "housePlanAssumptions"
+                        visible: house.plan_mode
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        Layout.preferredHeight: 76
+                        font.pixelSize: 11
+                        wrapMode: TextArea.Wrap
+                        placeholderText: qsTr("Что принято для скрытых сторон и размеров")
+                    }
+                    Label {
+                        visible: house.plan_mode
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        text: qsTr("Цифровой концепт, не стройпроект.")
+                        font.pixelSize: 11
+                        color: pane.mutedC
+                        wrapMode: Text.WordWrap
                     }
                     RowLayout {
                         Layout.fillWidth: true

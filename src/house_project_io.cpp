@@ -58,6 +58,7 @@ struct WireHouseConcept {
   std::optional<std::string> roof_color;
   std::optional<std::string> panel_color;
   std::optional<std::string> wall_finish;
+  std::optional<std::vector<std::string>> assumptions;
 };
 struct WireFacadeOpening {
   double x;
@@ -126,7 +127,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 45;
+  wire.version = 46;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -216,6 +217,11 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       settings.wall_finish != "wood")
     return std::nullopt;
   concept_settings.wall_finish = settings.wall_finish;
+  if (settings.assumptions.size() > 16) return std::nullopt;
+  for (const std::string& assumption : settings.assumptions) {
+    if (assumption.size() > 500) return std::nullopt;
+  }
+  concept_settings.assumptions = settings.assumptions;
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
       house.facade.batten_type != "wood")
@@ -278,7 +284,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   if (wire.format != "SketchCAD" ||
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
-       wire.version != 44 && wire.version != 45))
+       wire.version != 44 && wire.version != 45 && wire.version != 46))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -396,6 +402,13 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
           finish != "stone" && finish != "wood")
         return invalid;
       house.settings.wall_finish = finish;
+    }
+    if (concept_settings.assumptions) {
+      if (concept_settings.assumptions->size() > 16) return invalid;
+      for (const std::string& assumption : *concept_settings.assumptions) {
+        if (assumption.size() > 500) return invalid;
+      }
+      house.settings.assumptions = *concept_settings.assumptions;
     }
   }
   if (wire.house.facade) {

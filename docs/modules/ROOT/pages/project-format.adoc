@@ -334,20 +334,20 @@ UI latency are unverified. No autosave/crash recovery (F02) is implemented. A de
 revision may reach UINT64_MAX on the final permitted edit and then fail save/further editing; ordinary revisions
 cannot approach this boundary in practice. No legacy format migration is claimed before a previous schema exists.
 
-== House projects (version 45)
+== House projects (version 46)
 
 A project that owns a house floor-plan set uses the root shape below. The
 previous sketch and part versions remain readable; files without `house` keep
 their existing versions. Version 38 (without `settings`), version 39 (concept
 settings), version 40 (facade settings), version 41 (shape/active-wall state),
 version 42 (chimney), version 43 (terrace), version 44 (finish colours) and
-version 45 (wall finish) remain readable.
+version 45 (wall finish) and version 46 (photo assumptions) remain readable.
 
 [source,json]
 ----
 {
   "format": "SketchCAD",
-  "version": 45,
+  "version": 46,
   "revision": "0",
   "house": {
     "active": 0,
@@ -378,7 +378,8 @@ version 45 (wall finish) remain readable.
       "wall_color": "#b9ad99",
       "roof_color": "#a34d3d",
       "panel_color": "#d9d0bd",
-      "wall_finish": "panels"
+      "wall_finish": "panels",
+      "assumptions": ["Скрытые стороны и размеры приняты условно"]
     },
     "facade": {
       "type": "nfs",
@@ -422,8 +423,10 @@ version 45 (wall finish) remain readable.
   and height above the ridge) and optional `terrace` (side, offset, size,
   canopy height, columns). Version 44 adds `wall_color`/`roof_color`/
   `panel_color` (#RRGGBB); version 45 adds `wall_finish`
-  (`panels`/`plaster`/`brick`/`stone`/`wood`). Older versions use the default
-  palette and `panels`.
+  (`panels`/`plaster`/`brick`/`stone`/`wood`); version 46 adds `assumptions`
+  (up to 16 strings, each at most 500 chars) for hidden sides and other
+  assumptions. Older versions use the default palette, `panels` and the default
+  assumption line.
 * `house.facade` (v40) stores `type` (`nfs`/`wood`) and all
   `FacadeParams` dimensions including wall-plane openings; v41 adds
   `shape` (`wall`/`house`), `house_width`, `house_depth` and `active_wall`.

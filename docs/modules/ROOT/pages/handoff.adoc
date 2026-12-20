@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Двадцать пятый срез: явные допущения. `assumptions` (до 16×500)
+  в AI-схеме/промпте, парсере, проекте v46 и форме «Дом» (многострочное поле
+  + подпись «цифровой концепт, не стройпроект»). При отсутствии допущений от
+  ИИ подставляется общая строка о скрытых сторонах/размерах; ошибки
+  `ai_assumptions_invalid`/`plan_assumptions_invalid` состояние не меняют;
+  текст не влияет на геометрию. Проверки: `HousePlan` 13/13,
+  `ai_house_assumptions_are_applied_and_defaulted`, `house_qml_test`
+  (поле/применение), `HouseProjectIo` round-trip v46, полный CTest см. issue
+  #249.
 * Двадцать четвёртый срез: окна и двери. Проёмы прямоугольных этажей
   получили вставки: рама 60 мм, стекло окна (`opening.y > 0`) или полотно
   двери (`opening.y == 0`). Новые виды `kWindowFrame`/`kGlass`/`kDoor` —

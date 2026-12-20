@@ -127,6 +127,20 @@ TEST(HousePlan, ReadsWallFinish) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsAssumptions) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"assumptions":["Скрытые стороны условны",)"
+      R"("Глубина оценена по пропорциям"]})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.has_assumptions);
+  ASSERT_EQ(parsed.assumptions.size(), 2u);
+  EXPECT_EQ(parsed.assumptions[0], "Скрытые стороны условны");
+  EXPECT_NE(sketchcad::house_plan_schema_json().find("\"assumptions\""),
+            std::string::npos);
+  EXPECT_NE(sketchcad::house_plan_system_prompt().find("assumptions"),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

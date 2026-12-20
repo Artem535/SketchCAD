@@ -1012,6 +1012,29 @@ bool HouseController::set_plan_colors(const QString& wall_color,
   return true;
 }
 
+bool HouseController::set_plan_assumptions(const QString& text) {
+  QStringList lines;
+  for (const QString& part : text.split(QLatin1Char('\n'))) {
+    const QString line = part.trimmed();
+    if (line.isEmpty()) continue;
+    if (line.size() > 500) {
+      error_ = QStringLiteral("plan_assumptions_invalid");
+      emit changed();
+      return false;
+    }
+    lines.append(line);
+  }
+  if (lines.size() > 16) {
+    error_ = QStringLiteral("plan_assumptions_invalid");
+    emit changed();
+    return false;
+  }
+  if (plan_assumptions_ == lines) return true;
+  plan_assumptions_ = lines;
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_wall_finish(const QString& finish) {
   if (finish != QStringLiteral("panels") &&
       finish != QStringLiteral("plaster") &&
@@ -1126,6 +1149,9 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.roof_color = plan_roof_color_.toStdString();
   project.settings.panel_color = plan_panel_color_.toStdString();
   project.settings.wall_finish = plan_wall_finish_.toStdString();
+  project.settings.assumptions.clear();
+  for (const QString& line : plan_assumptions_)
+    project.settings.assumptions.push_back(line.toStdString());
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
   project.facade.shape = shape_.toStdString();
@@ -1179,6 +1205,9 @@ void HouseController::set_house_project(
   plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
   plan_wall_finish_ = QString::fromStdString(candidate.settings.wall_finish);
+  plan_assumptions_.clear();
+  for (const std::string& line : candidate.settings.assumptions)
+    plan_assumptions_.append(QString::fromStdString(line));
   params_ = candidate.facade.params;
   batten_type_ = QString::fromStdString(candidate.facade.batten_type);
   if (batten_type_ != QStringLiteral("nfs") &&
@@ -2690,6 +2719,22 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     emit changed();
     return false;
   }
+  if (parsed.has_assumptions) {
+    if (parsed.assumptions.size() > 16) {
+      ai_error_ = QStringLiteral("ai_assumptions_invalid");
+      ai_status_ = QStringLiteral("AI вернул слишком много допущений");
+      emit changed();
+      return false;
+    }
+    for (const std::string& assumption : parsed.assumptions) {
+      if (assumption.size() > 500) {
+        ai_error_ = QStringLiteral("ai_assumptions_invalid");
+        ai_status_ = QStringLiteral("AI вернул слишком длинное допущение");
+        emit changed();
+        return false;
+      }
+    }
+  }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
                                parsed.floor_count != 0 ||
@@ -2943,6 +2988,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_wall_finish_ = QString::fromStdString(parsed.wall_finish);
       plan_facade_enabled_ = plan_wall_finish_ == QStringLiteral("panels");
     }
+    if (parsed.has_assumptions) {
+      plan_assumptions_.clear();
+      for (const std::string& assumption : parsed.assumptions) {
+        const QString line =
+            QString::fromStdString(assumption).trimmed();
+        if (!line.isEmpty()) plan_assumptions_.append(line);
+      }
+    } else {
+      plan_assumptions_ = QStringList{
+          QStringLiteral("Скрытые стороны и недостающие размеры восстановлены "
+                         "по видимой части фото и приняты условно.")};
+    }
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -3124,6 +3181,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     if (parsed.has_wall_finish) {
       plan_wall_finish_ = QString::fromStdString(parsed.wall_finish);
       plan_facade_enabled_ = plan_wall_finish_ == QStringLiteral("panels");
+    }
+    if (parsed.has_assumptions) {
+      plan_assumptions_.clear();
+      for (const std::string& assumption : parsed.assumptions) {
+        const QString line =
+            QString::fromStdString(assumption).trimmed();
+        if (!line.isEmpty()) plan_assumptions_.append(line);
+      }
+    } else {
+      plan_assumptions_ = QStringList{
+          QStringLiteral("Скрытые стороны и недостающие размеры восстановлены "
+                         "по видимой части фото и приняты условно.")};
     }
     preview_error_.clear();
     error_.clear();

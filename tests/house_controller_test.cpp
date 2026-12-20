@@ -910,6 +910,39 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.ai_error().contains(QStringLiteral("ai_finish_invalid")));
   }
 
+  void ai_house_assumptions_are_applied_and_defaulted() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,)"
+        R"("assumptions":["Скрытые стороны условны","Глубина оценена"]})",
+        QStringLiteral("house from the photo")));
+    QCOMPARE(house.plan_assumptions(),
+             QStringLiteral("Скрытые стороны условны\nГлубина оценена"));
+    QVERIFY(house.set_plan_assumptions(
+        QStringLiteral("Одно допущение\n\nВторое допущение")));
+    QCOMPARE(house.plan_assumptions(),
+             QStringLiteral("Одно допущение\nВторое допущение"));
+    QVERIFY(!house.set_plan_assumptions(QString(501, QLatin1Char('x'))));
+    QCOMPARE(house.error(), QStringLiteral("plan_assumptions_invalid"));
+
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_assumptions().contains(QStringLiteral("Скрытые стороны")));
+
+    QStringList many;
+    for (int i = 0; i < 17; ++i) many.append(QStringLiteral("assumption"));
+    const QString json =
+        QStringLiteral("{\"wall_width\":15000,\"wall_height\":3000,"
+                       "\"wall_thickness\":200,\"house_depth\":9200,"
+                       "\"floor_count\":1,\"assumptions\":[\"") +
+        many.join(QStringLiteral("\",\"")) + QStringLiteral("\"]}");
+    QVERIFY(!house.apply_ai_plan(json, QStringLiteral("too many")));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_assumptions_invalid")));
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

@@ -279,6 +279,12 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_wall_finish(), QStringLiteral("panels"));
     QTRY_VERIFY(house.plan_facade_enabled());
     house.set_plan_facade_enabled(false);
+    QVERIFY(item("housePlanAssumptions"));
+    item("housePlanAssumptions")->setProperty(
+        "text", QStringLiteral("Скрытые стороны приняты по видимой части.\nГлубина 9,2 м условна."));
+    click("housePlanAssumptionsApply");
+    QTRY_COMPARE(house.plan_assumptions(),
+                 QStringLiteral("Скрытые стороны приняты по видимой части.\nГлубина 9,2 м условна."));
     QVERIFY(item("housePlanFacade"));
     click("housePlanFacade");
     QTRY_VERIFY(house.plan_facade_enabled());
