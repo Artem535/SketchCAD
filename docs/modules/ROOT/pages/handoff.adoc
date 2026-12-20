@@ -90,6 +90,13 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Пятидесятый срез: 3D-билдер читает .sketchcad-файл объекта.
+  `build_house_object_shape(type, root)` загружает `source` через
+  `decode_project`, строит OCCT-форму из `extrusion_height` или `part`;
+  файл без геометрии/отсутствие файла — ошибка. Проверки:
+  `house_object_builder_test` (3), полный CTest/Antora см. issue #276.
+  Ещё нет размещения формы по плановому объекту/стене и 3D-визуализации
+  файлового объекта в доме.
 * Сорок девятый срез: файловые источники объектов. У
   `HouseObjectType` появился `source` вида
   `house-objects/<id>.sketchcad`; 16 стартовых файлов лежат в

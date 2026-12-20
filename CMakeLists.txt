@@ -156,7 +156,8 @@ if(SKETCHCAD_BUILD_APP)
   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_MODELING)
   add_library(sketchcad_house app/house/house_controller.cpp app/house/house_controller.h
     app/house/house_plugin.cpp app/house/house_plugin.h
-    app/house/house_ai_worker.cpp app/house/house_ai_worker.h)
+    app/house/house_ai_worker.cpp app/house/house_ai_worker.h
+    app/house/house_object_builder.cpp app/house/house_object_builder.h)
   target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
   target_link_libraries(sketchcad_house PUBLIC sketchcad_part sketchcad_viewer3d
     sketchcad_modeling sketchcad_core Qt6::Gui Qt6::Quick)
@@ -167,6 +168,11 @@ if(SKETCHCAD_BUILD_APP)
   target_compile_definitions(house_controller_test PRIVATE
    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_controller_test COMMAND house_controller_test)
+  add_executable(house_object_builder_test tests/house_object_builder_test.cpp)
+  target_link_libraries(house_object_builder_test PRIVATE sketchcad_house GTest::gtest_main)
+  target_compile_definitions(house_object_builder_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME house_object_builder_test COMMAND house_object_builder_test)
   set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
   add_executable(house_qml_test tests/house_qml_test.cpp)
