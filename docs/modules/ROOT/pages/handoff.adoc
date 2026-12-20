@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Пятьдесят второй срез: 3D дома включает файловые объекты плана.
+  `build_plan_geometry` обходит `HouseLevel::objects`, строит каждый объект
+  из его .sketchcad через `build_house_object_shape` и добавляет OCCT-форму
+  в overall/компоненты. Проверка: план + окно из файла даёт дополнительный
+  компонент; полный CTest/Antora см. issue #278. Фикстура/старые проёмы ещё
+  не переведены на плановые объекты.
 * Пятьдесят первый срез: размещение файлового объекта по плану.
   Перегрузка `build_house_object_shape(type, root, object, wall,
   floor_elevation)`: масштаб по width/height, offset вдоль стены,

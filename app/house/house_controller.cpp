@@ -37,6 +37,7 @@
 #include "cad_colored_shape.h"
 #include "cad_view.h"
 #include "house/house_ai_worker.h"
+#include "house/house_object_builder.h"
 #ifdef SKETCHCAD_WITH_FILAMENT
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
@@ -83,6 +84,40 @@ constexpr std::array<FacadeLayerDef, 8> kFacadeLayerDefs{{
     {"dripcap", "Отлив", sketchcad::FacadeBoxKind::kDripCap},
     {"fastener", "Крепёж", sketchcad::FacadeBoxKind::kFastener},
 }};
+
+QString house_object_root() {
+#ifdef SKETCHCAD_SOURCE_DIR
+  return QString::fromLatin1(SKETCHCAD_SOURCE_DIR) + QStringLiteral("/examples");
+#else
+  return QDir::current().absoluteFilePath(QStringLiteral("examples"));
+#endif
+}
+
+sketchcad::FacadeBoxKind house_object_kind(
+    const sketchcad::HouseObjectType& type) {
+  if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
+  switch (type.family) {
+    case sketchcad::HouseObjectFamily::kOpening:
+      return sketchcad::FacadeBoxKind::kWindowFrame;
+    case sketchcad::HouseObjectFamily::kColumn:
+      return sketchcad::FacadeBoxKind::kDoor;
+    case sketchcad::HouseObjectFamily::kRoof:
+      return sketchcad::FacadeBoxKind::kRoof;
+    case sketchcad::HouseObjectFamily::kPorch:
+      return sketchcad::FacadeBoxKind::kSlab;
+    case sketchcad::HouseObjectFamily::kStructure:
+      return sketchcad::FacadeBoxKind::kPlinth;
+    case sketchcad::HouseObjectFamily::kDrainage:
+      return sketchcad::FacadeBoxKind::kGutter;
+    case sketchcad::HouseObjectFamily::kChimney:
+      return sketchcad::FacadeBoxKind::kRoof;
+    case sketchcad::HouseObjectFamily::kFinish:
+      return sketchcad::FacadeBoxKind::kPanel;
+    case sketchcad::HouseObjectFamily::kOther:
+      return sketchcad::FacadeBoxKind::kWall;
+  }
+  return sketchcad::FacadeBoxKind::kWall;
+}
 
 int layer_index(sketchcad::FacadeBoxKind kind) {
   if (kind == sketchcad::FacadeBoxKind::kProfile ||
@@ -2039,6 +2074,36 @@ void HouseController::build_plan_geometry() {
         add_gable_face({gp_Pnt(wx0, wy1, eave), gp_Pnt(wx1, wy1, eave),
                         gp_Pnt(xmid, wy1, ridge)});
       }
+    }
+  }
+  for (const sketchcad::HouseLevel& level : impl_->plan_levels) {
+    const sketchcad::HouseWalls level_walls =
+        sketchcad::build_level_walls(level);
+    if (!level_walls.ok()) continue;
+    for (const sketchcad::HousePlanObject& object : level.objects) {
+      if (object.wall < 0 ||
+          static_cast<std::size_t>(object.wall) >= level_walls.walls.size())
+        continue;
+      const sketchcad::HouseObjectType* type =
+          sketchcad::find_house_object_type(object.type_id);
+      if (!type) {
+        error_ = QStringLiteral("plan_object_type_missing");
+        return;
+      }
+      const sketchcad::HouseObjectBuildResult built =
+          sketchcad::build_house_object_shape(
+              *type, house_object_root().toStdString(), object,
+              level_walls.walls[static_cast<std::size_t>(object.wall)],
+              level.elevation);
+      if (!built.ok) {
+        error_ = QString::fromStdString(built.error);
+        return;
+      }
+      const sketchcad::FacadeBoxKind kind = house_object_kind(*type);
+      impl_->components.push_back(
+          CadColoredShape{built.shape, material_color(kind)});
+      impl_->component_kinds.push_back(kind);
+      builder.Add(overall, built.shape);
     }
   }
   impl_->components.push_back(

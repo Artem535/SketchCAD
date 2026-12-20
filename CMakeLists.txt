@@ -159,6 +159,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_ai_worker.cpp app/house/house_ai_worker.h
     app/house/house_object_builder.cpp app/house/house_object_builder.h)
   target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
+  target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(sketchcad_house PUBLIC sketchcad_part sketchcad_viewer3d
     sketchcad_modeling sketchcad_core Qt6::Gui Qt6::Quick)
   target_link_libraries(sketchcad PRIVATE sketchcad_house)

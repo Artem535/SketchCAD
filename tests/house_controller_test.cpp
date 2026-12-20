@@ -88,6 +88,45 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.set_active_plan_level(9));
   }
 
+  void plan_file_object_adds_geometry_component() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 4000, 0);
+    add_line(4000, 0, 4000, 3000);
+    add_line(4000, 3000, 0, 3000);
+    add_line(0, 3000, 0, 0);
+    sketchcad::HouseProject project;
+    sketchcad::HouseLevel level;
+    level.plan = plan;
+    project.levels.push_back(level);
+    project.active_level = 0;
+    HouseController baseline;
+    baseline.set_house_project(project);
+    QVERIFY(baseline.plan_mode());
+    QVERIFY(baseline.geometry_ready());
+    const int before = baseline.component_count();
+
+    sketchcad::HousePlanObject window;
+    window.type_id = "window";
+    window.wall = 0;
+    window.offset = 500.0;
+    window.width = 1400.0;
+    window.height = 1200.0;
+    window.sill = 900.0;
+    project.levels[0].objects.push_back(window);
+    HouseController with_object;
+    with_object.set_house_project(project);
+    QVERIFY(with_object.plan_mode());
+    QVERIFY(with_object.error().isEmpty());
+    QVERIFY(with_object.geometry_ready());
+    QVERIFY(with_object.component_count() > before);
+  }
+
   void plan_from_current_sketch_builds_walls() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
