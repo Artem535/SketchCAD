@@ -1,6 +1,7 @@
 # Declarative target house, derived from the second reference photo.
 house "gable-carport"
 units mm
+view iso_left
 footprint 9000 10000
 walls height 3000 thickness 250 finish plaster
 roof gable ridge y rise 2200 overhang 700

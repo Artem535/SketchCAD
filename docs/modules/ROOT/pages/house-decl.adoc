@@ -21,6 +21,7 @@ carport, plinth. Компилятор строит из них обычный `H
 ----
 house "gable-carport"
 units mm
+view iso_left
 footprint 9000 10000
 walls height 3000 thickness 250 finish plaster
 roof gable ridge y rise 2200 overhang 700
@@ -44,6 +45,7 @@ carport left 4500 6000 4000 600 4
   переднего свеса крыши.
 * `gutters` добавляет желоба (`gutter_y`) и водосточные трубы (`downspout`)
   на карнизах; для навеса — отдельный жёлоб и трубу.
+* `view iso_left` выбирает ракурс, при котором левый навес виден спереди.
 
 == Компиляция
 

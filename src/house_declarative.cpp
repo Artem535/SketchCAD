@@ -124,6 +124,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::string roof_color = "#6f6a64";
   std::string trim_color = "#f0ede6";
   std::string panel_color;
+  std::string view_preset = "iso";
   bool has_roof = false;
   std::string roof_type = "gable";
   std::string roof_ridge = "y";
@@ -245,6 +246,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
     if (command == "gutters") {
       has_gutters = true;
+      continue;
+    }
+    if (command == "view") {
+      if (words.size() != 2 ||
+          (words[1] != "iso" && words[1] != "iso_left")) {
+        result.error = error_at(line_number, "view must be iso or iso_left");
+        return result;
+      }
+      view_preset = words[1];
       continue;
     }
     if (command == "plinth") {
@@ -388,6 +398,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.roof_type = roof_type;
   settings.roof_height = roof_rise;
   settings.roof_overhang = roof_overhang;
+  settings.view_preset = view_preset;
   settings.plinth_enabled = false;
   settings.chimney_enabled = false;
 
