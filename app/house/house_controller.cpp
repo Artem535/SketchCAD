@@ -76,6 +76,31 @@ constexpr const char* kGutterColor = "#4a4f55";
 constexpr const char* kAccentColor = "#8a8175";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
+void append_ai_plan_objects(
+    std::vector<sketchcad::HouseLevel>& levels,
+    const std::array<std::vector<sketchcad::FacadeOpening>, 4>& openings) {
+  for (sketchcad::HouseLevel& level : levels) {
+    for (int side = 0; side < 4; ++side) {
+      for (const sketchcad::FacadeOpening& opening :
+           openings[static_cast<std::size_t>(side)]) {
+        sketchcad::HousePlanObject window;
+        window.type_id = "window";
+        window.wall = side;
+        window.offset = opening.x;
+        window.width = opening.width;
+        window.height = opening.height;
+        window.sill = opening.y;
+        window.label = "AI окно";
+        level.objects.push_back(window);
+        sketchcad::HousePlanObject glazing = window;
+        glazing.type_id = "glazing";
+        glazing.label = "AI остекление";
+        level.objects.push_back(glazing);
+      }
+    }
+  }
+}
+
 struct FacadeLayerDef {
   const char* id;
   const char* title;
@@ -2139,6 +2164,7 @@ void HouseController::build_plan_geometry() {
     const sketchcad::HouseLevel* opening_level = nullptr;
     PlanRectangle opening_envelope;
     bool has_opening_envelope = false;
+    bool has_wall_plan_objects = false;
     for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
       const sketchcad::HouseLevel& level = impl_->plan_levels[i];
       if (std::fabs(wall.base_z - level.elevation) > kEps ||
@@ -2149,6 +2175,9 @@ void HouseController::build_plan_geometry() {
       if (level_envelopes[i]) {
         opening_envelope = *level_envelopes[i];
         has_opening_envelope = true;
+      }
+      for (const sketchcad::HousePlanObject& object : level.objects) {
+        if (object.wall >= 0) has_wall_plan_objects = true;
       }
       break;
     }
@@ -2170,7 +2199,7 @@ void HouseController::build_plan_geometry() {
                (wall.start.y + wall.end.y) / 2.0, wall.base_z));
     BRepBuilderAPI_Transform moved(primitive.Shape(), transform, true);
     TopoDS_Shape wall_shape = moved.Shape();
-    if (opening_level && has_opening_envelope) {
+    if (opening_level && has_opening_envelope && !has_wall_plan_objects) {
       int side = -1;
       if (std::fabs(dy) <= kEps) {
         if (std::fabs(wall.start.y - opening_envelope.y0) <= kEps)
@@ -4308,6 +4337,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     if (any_non_rectangular) {
       for (auto& side : ai_openings) side.clear();
     }
+    append_ai_plan_objects(levels, ai_openings);
     const sketchcad::HouseWalls walls = sketchcad::build_house_walls(levels);
     if (!walls.ok()) {
       ai_error_ = QString::fromStdString(walls.error);
@@ -4574,6 +4604,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       level.plan = base_plan;
       levels.push_back(std::move(level));
     }
+    append_ai_plan_objects(levels, ai_openings);
     const sketchcad::HouseWalls walls = sketchcad::build_house_walls(levels);
     if (!walls.ok()) {
       ai_error_ = QString::fromStdString(walls.error);
