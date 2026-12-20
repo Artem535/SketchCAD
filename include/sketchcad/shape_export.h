@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,26 @@ struct ThreeMfStyle {
 bool write_3mf_styles(const std::vector<TopoDS_Shape>& shapes,
                       const std::vector<ThreeMfStyle>& styles,
                       const std::string& path);
+
+// One placed instance of a shape in an assembled 3MF. The shape index refers
+// to the shapes passed to write_3mf_instances. `rotation` is X, then Y, then Z
+// about the shape's bounding-box centre, followed by `translation` in
+// millimetres; this matches the assembly workspace convention. An empty
+// `name` falls back to the shape's style name, then "Body N".
+struct ThreeMfPlacement {
+  std::size_t shape = 0;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
+  std::string name;
+};
+
+// Writes one object per placement in assembled world coordinates. Each
+// object takes the colour of its shape's style; shared shapes are meshed once
+// and their vertices are transformed per placement.
+bool write_3mf_instances(const std::vector<TopoDS_Shape>& shapes,
+                         const std::vector<ThreeMfStyle>& styles,
+                         const std::vector<ThreeMfPlacement>& placements,
+                         const std::string& path);
 
 // One basematerial per body (hex #RRGGBBAA); colors shorter than shapes
 // fall back to a default palette.

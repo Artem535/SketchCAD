@@ -14,6 +14,7 @@
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -301,12 +302,16 @@ TEST(ScriptBuild, WritesOneThreeMfObjectPerBody) {
                           std::istreambuf_iterator<char>());
   EXPECT_NE(bytes.find("<object id=\"2\""), std::string::npos);
   EXPECT_NE(bytes.find("<item objectid=\"2\"/>"), std::string::npos);
-  EXPECT_NE(bytes.find("basematerials"), std::string::npos);
-  EXPECT_NE(bytes.find("#3B82F6FF"), std::string::npos);
-  EXPECT_NE(bytes.find("pindex=\"1\""), std::string::npos);
+  EXPECT_EQ(bytes.find("<m:basematerials"), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"3\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:color color=\"#3B82F6FF\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("<m:color color=\"#F5E6C8FF\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("pindex=\"0\""), std::string::npos);
+  EXPECT_NE(bytes.find("p1=\"0\""), std::string::npos);
 }
 
-TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
+TEST(ScriptBuild, ThreeMfGroupsEqualColorsAndWritesObjectNames) {
   BRepPrimAPI_MakeBox first(gp_Pnt(0, 0, 0), 10, 10, 10);
   BRepPrimAPI_MakeBox second(gp_Pnt(20, 0, 0), 10, 10, 10);
   BRepPrimAPI_MakeBox third(gp_Pnt(40, 0, 0), 10, 10, 10);
@@ -335,15 +340,48 @@ TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
       ++result;
     return result;
   };
-  EXPECT_EQ(count("<m:base "), std::size_t(2));
-  EXPECT_EQ(count("pindex=\"0\""), std::size_t(2));
+  EXPECT_EQ(count("<m:colorgroup id=\""), std::size_t(2));
+  EXPECT_EQ(count("<m:color color=\"#1B1F24FF\"/>"), std::size_t(1));
+  EXPECT_EQ(count("<m:color color=\"#E8E6E3FF\"/>"), std::size_t(1));
+  EXPECT_EQ(count("<m:basematerials"), std::size_t(0));
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"5\""), std::string::npos);
+  EXPECT_EQ(count("pid=\"4\""), std::size_t(2));
+  EXPECT_NE(bytes.find("pid=\"5\""), std::string::npos);
+  EXPECT_EQ(count("pindex=\"0\""), std::size_t(3));
+  EXPECT_EQ(count("p1=\"0\""), std::size_t(36));
   EXPECT_NE(bytes.find("name=\"Housing left\""), std::string::npos);
   EXPECT_NE(bytes.find("name=\"L &amp; R\""), std::string::npos);
   EXPECT_NE(bytes.find("name=\"Inlay &amp; stars\""), std::string::npos);
-  EXPECT_NE(bytes.find("name=\"Graphite\" displaycolor=\"#1B1F24FF\""),
-            std::string::npos);
-  EXPECT_NE(bytes.find("name=\"Silver\" displaycolor=\"#E8E6E3FF\""),
-            std::string::npos);
+}
+
+TEST(ScriptBuild, PlacesEachThreeMfInstanceByItsAssemblyTransform) {
+  BRepPrimAPI_MakeBox box(gp_Pnt(0, 0, 0), 10, 10, 10);
+  box.Build();
+  ASSERT_TRUE(box.IsDone());
+  const auto path =
+      std::filesystem::temp_directory_path() / "sketchcad-instances.3mf";
+  const std::vector<ThreeMfStyle> styles{
+      {"Body A", "main", "#112233FF"}};
+  const std::vector<ThreeMfPlacement> placements{
+      {0, {0, 0, 0}, {0, 0, 0}, "Left"},
+      {0, {20, 0, 0}, {0, 0, 0}, "Right"},
+  };
+  ASSERT_TRUE(write_3mf_instances({box.Shape()}, styles, placements,
+                                  path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  EXPECT_NE(bytes.find("name=\"Left\""), std::string::npos);
+  EXPECT_NE(bytes.find("name=\"Right\""), std::string::npos);
+  EXPECT_NE(bytes.find("<item objectid=\"2\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("x=\"20.000000\""), std::string::npos);
+  EXPECT_NE(bytes.find("x=\"30.000000\""), std::string::npos);
+  EXPECT_EQ(bytes.find("<m:basematerials"), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"3\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:color color=\"#112233FF\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("p1=\"0\""), std::string::npos);
 }
 }  // namespace
 }  // namespace sketchcad

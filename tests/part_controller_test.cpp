@@ -1261,12 +1261,14 @@ class PartControllerTest : public QObject {
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray bytes = file.readAll();
-    QVERIFY(bytes.contains("name=\"Graphite\" displaycolor=\"#1B1F24FF\""));
-    QVERIFY(bytes.contains("name=\"Silver\" displaycolor=\"#E8E6E3FF\""));
+    QVERIFY(bytes.contains("<m:colorgroup"));
+    QVERIFY(bytes.contains("<m:color color=\"#1B1F24FF\"/>"));
+    QVERIFY(bytes.contains("<m:color color=\"#E8E6E3FF\"/>"));
+    QVERIFY(!bytes.contains("basematerials"));
     QVERIFY(bytes.contains("name=\"Тело из скрипта · №1\""));
     QVERIFY(bytes.contains("name=\"Тело из скрипта · №2\""));
     QVERIFY(bytes.contains("pindex=\"0\""));
-    QVERIFY(bytes.contains("pindex=\"1\""));
+    QVERIFY(bytes.contains("p1=\"0\""));
     QVERIFY(!part.set_layer_color("missing", QColor(1, 2, 3)));
     QVERIFY(!part.set_layer_color("Graphite", QColor()));
     QVERIFY(part.set_layer_color("Graphite", QColor(255, 0, 0)));
@@ -1297,8 +1299,11 @@ class PartControllerTest : public QObject {
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray bytes = file.readAll();
-    QVERIFY(bytes.contains("name=\"Graphite\" displaycolor=\"#1B1F24FF\""));
+    QVERIFY(bytes.contains("<m:colorgroup"));
+    QVERIFY(bytes.contains("<m:color color=\"#1B1F24FF\"/>"));
+    QVERIFY(!bytes.contains("basematerials"));
     QVERIFY(bytes.contains("pindex=\"0\""));
+    QVERIFY(bytes.contains("p1=\"0\""));
   }
 
   void exports_an_stl_set_for_multiple_bodies() {

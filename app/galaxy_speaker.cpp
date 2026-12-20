@@ -1614,6 +1614,23 @@ bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
           QDir(output_dir).filePath(QStringLiteral("galaxy_models.3mf")).toStdString()))
     return fail(QStringLiteral("Не удалось записать 3MF уникальных моделей."));
 
+  std::vector<ThreeMfPlacement> placements;
+  placements.reserve(assembly.components.size());
+  for (const auto& component : assembly.components) {
+    ThreeMfPlacement placement;
+    placement.shape = component.model_index;
+    placement.translation = component.translation;
+    placement.rotation = component.rotation;
+    placement.name = component.name.toStdString();
+    placements.push_back(std::move(placement));
+  }
+  if (!write_3mf_instances(
+          shapes, styles, placements,
+          QDir(output_dir)
+              .filePath(QStringLiteral("galaxy_assembly.3mf"))
+              .toStdString()))
+    return fail(QStringLiteral("Не удалось записать собранный 3MF."));
+
   const QString stl_dir =
       QDir(output_dir).filePath(QStringLiteral("galaxy_models_stl"));
   if (!QDir().mkpath(stl_dir))
