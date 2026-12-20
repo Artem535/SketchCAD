@@ -131,6 +131,7 @@ int main(int argc, char** argv) {
   objects.push_back({"gutter", rectangle(5000.0, 140.0), 100.0});
   objects.push_back({"downspout", circle(45.0), 3000.0});
   objects.push_back({"chimney", rectangle(500.0, 500.0), 800.0});
+  objects.push_back({"chimney_cap", rectangle(700.0, 700.0), 200.0});
   for (const std::string& finish :
        {"facade_panels", "facade_plaster", "facade_brick", "facade_stone",
         "facade_wood"}) {

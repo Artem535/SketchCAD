@@ -127,6 +127,14 @@ std::vector<HouseObjectType> make_library() {
                         parameter("height", "mm", 800.0)};
   library.push_back(chimney);
 
+  HouseObjectType chimney_cap =
+      type("chimney_cap", "Колпак дымохода", HouseObjectFamily::kChimney,
+           HouseObjectPlacement::kRoof, "chimney", "chimney_cap");
+  chimney_cap.parameters = {parameter("width", "mm", 700.0),
+                            parameter("depth", "mm", 700.0),
+                            parameter("height", "mm", 200.0)};
+  library.push_back(chimney_cap);
+
   for (const auto& finish :
        {std::pair<const char*, const char*>("facade_panels", "Фасад: панели"),
         std::pair<const char*, const char*>("facade_plaster",
