@@ -141,7 +141,18 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   int line_number = 0;
   while (std::getline(input, line)) {
     ++line_number;
-    const auto comment = line.find('#');
+    std::size_t comment = std::string::npos;
+    for (std::size_t index = 0; index < line.size(); ++index) {
+      if (line[index] != '#') continue;
+      const bool left = index == 0 || line[index - 1] == ' ' ||
+                        line[index - 1] == '\t';
+      const bool right = index + 1 == line.size() || line[index + 1] == ' ' ||
+                         line[index + 1] == '\t';
+      if (left && right) {
+        comment = index;
+        break;
+      }
+    }
     if (comment != std::string::npos) line.erase(comment);
     const auto words = split_words(line);
     if (words.empty() || words.front() == "{" || words.front() == "}") continue;

@@ -45,6 +45,10 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   ASSERT_EQ(result.house.levels.size(), 1u);
   EXPECT_EQ(result.house.settings.roof_type, "gable");
   EXPECT_TRUE(result.house.settings.roof_enabled);
+  EXPECT_EQ(result.house.settings.wall_color, "#f5f1e8");
+  EXPECT_EQ(result.house.settings.roof_color, "#6f6a64");
+  EXPECT_EQ(result.house.settings.trim_color, "#f0ede6");
+  EXPECT_EQ(result.house.settings.panel_color, "#b98a4f");
   const auto& objects = result.house.levels.front().objects;
   const auto count = [&objects](const char* type) {
     return std::count_if(objects.begin(), objects.end(),
