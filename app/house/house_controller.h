@@ -279,6 +279,7 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_batten_type(const QString& type);
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
+  Q_INVOKABLE bool save_reference_comparison(const QString& path);
   Q_INVOKABLE bool set_reference_photo(const QString& path);
   Q_INVOKABLE void clear_reference_photo();
   Q_INVOKABLE void clear_preview();

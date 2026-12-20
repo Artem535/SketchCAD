@@ -158,6 +158,13 @@ Rectangle {
                 value: pane.referenceOpacity
                 onMoved: pane.referenceOpacity = value
             }
+            Button {
+                objectName: "renderReferenceCompare"
+                text: qsTr("Сравнить…")
+                font.pixelSize: 12
+                enabled: house.reference_photo_available && house.preview_url.length > 0
+                onClicked: referenceCompareDialog.open()
+            }
         }
     }
 
@@ -233,6 +240,16 @@ Rectangle {
                 }
             }
         }
+    }
+
+    FileDialog {
+        id: referenceCompareDialog
+        objectName: "renderReferenceCompareDialog"
+        title: qsTr("Сохранить сравнение")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: [qsTr("PNG (*.png)")]
+        onAccepted: house.save_reference_comparison(selectedFile.toLocalFile())
     }
 
     FileDialog {

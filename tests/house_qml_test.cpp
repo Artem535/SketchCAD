@@ -531,6 +531,7 @@ class HouseQmlTest : public QObject {
       QVERIFY(item("renderReferenceOpen"));
       QVERIFY(item("renderReferenceToggle"));
       QVERIFY(item("renderReferenceOpacity"));
+      QVERIFY(item("renderReferenceCompare"));
       click("renderReferenceToggle");
       QTRY_VERIFY(!item("renderReferenceToggle")->property("checked").toBool());
       click("renderReferenceToggle");

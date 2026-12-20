@@ -550,6 +550,19 @@ class HouseFilamentTest : public QObject {
     const QImage image(QUrl(house.preview_url()).toLocalFile());
     QVERIFY(!image.isNull());
     QVERIFY(image.save(output_dir() + QStringLiteral("/photo-house-reference.png")));
+    QImage reference(320, 240, QImage::Format_RGB32);
+    reference.fill(QColor(QStringLiteral("#d9c7a8")));
+    const QString referencePath =
+        output_dir() + QStringLiteral("/photo-house-reference-ref.png");
+    QVERIFY(reference.save(referencePath));
+    QVERIFY(house.set_reference_photo(referencePath));
+    QVERIFY2(house.save_reference_comparison(
+                 output_dir() + QStringLiteral("/photo-house-comparison.png")),
+             qPrintable(house.preview_error()));
+    const QImage comparison(
+        output_dir() + QStringLiteral("/photo-house-comparison.png"));
+    QVERIFY(!comparison.isNull());
+    QVERIFY(comparison.width() > comparison.height());
   }
 
   void controller_renders_ai_house_through_filament() {

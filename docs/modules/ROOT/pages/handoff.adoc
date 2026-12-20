@@ -90,6 +90,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Сорок третий срез: сохранение сравнения с фото. `save_reference_comparison`
+  складывает PNG слева фото-эталон, справа текущий рендер, приводит к высоте
+  720 и сохраняет; при отсутствии референса/рендера — ошибки. В «Рендере» —
+  кнопка «Сравнить…» и диалог сохранения. Проверки:
+  `reference_comparison_requires_preview`,
+  `reference_photo_house_fixture_renders` (файл сравнения),
+  `house_qml_test`, полный CTest/Antora см. issue #267. Это визуальная
+  сводка, без метрики/выравнивания камеры.
 * Сорок второй срез: крыльцо под общим свесом. `terrace.under_roof` в
   AI/проекте v53/UI; при true вальмовая крыша удлиняется в сторону террасы
   на её глубину, отдельный навес не строится, колонны доходят до белого

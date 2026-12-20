@@ -4866,6 +4866,61 @@ void HouseController::clear_reference_photo() {
   emit changed();
 }
 
+bool HouseController::save_reference_comparison(const QString& path) {
+  if (reference_photo_path_.isEmpty()) {
+    preview_error_ = QStringLiteral("reference_comparison_requires_reference");
+    emit changed();
+    return false;
+  }
+  if (preview_image_.isNull()) {
+    preview_error_ = QStringLiteral("reference_comparison_requires_preview");
+    emit changed();
+    return false;
+  }
+  const QImage reference(reference_photo_path_);
+  if (reference.isNull()) {
+    preview_error_ = QStringLiteral("reference_photo_invalid");
+    emit changed();
+    return false;
+  }
+  QString local = path;
+  if (local.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive))
+    local = QUrl(local).toLocalFile();
+  if (local.isEmpty()) {
+    preview_error_ = QStringLiteral("empty save path");
+    emit changed();
+    return false;
+  }
+  QFileInfo info(local);
+  if (info.suffix().isEmpty()) {
+    local += QStringLiteral(".png");
+  }
+  constexpr int kHeight = 720;
+  const QImage left = reference.scaledToHeight(kHeight, Qt::SmoothTransformation);
+  const QImage right = preview_image_.scaledToHeight(kHeight, Qt::SmoothTransformation);
+  if (left.isNull() || right.isNull()) {
+    preview_error_ = QStringLiteral("reference_comparison_invalid");
+    emit changed();
+    return false;
+  }
+  constexpr int kGap = 16;
+  QImage comparison(left.width() + right.width() + kGap, kHeight,
+                    QImage::Format_RGB32);
+  comparison.fill(QColor(QStringLiteral("#20262d")));
+  QPainter painter(&comparison);
+  painter.drawImage(0, 0, left);
+  painter.drawImage(left.width() + kGap, 0, right);
+  painter.end();
+  if (!comparison.save(local)) {
+    preview_error_ = QStringLiteral("reference_comparison_save_failed: ") + local;
+    emit changed();
+    return false;
+  }
+  preview_error_.clear();
+  emit changed();
+  return true;
+}
+
 bool HouseController::save_preview(const QString& path) {
   if (preview_image_.isNull()) {
     preview_error_ = QStringLiteral("no render preview");

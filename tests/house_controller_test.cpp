@@ -1100,6 +1100,25 @@ class HouseControllerTest : public QObject {
     QCOMPARE(reloaded.plan_trim_color(), QStringLiteral("#f0ede6"));
   }
 
+  void reference_comparison_requires_preview() {
+    QTemporaryDir dir;
+    const QString referencePath = dir.filePath(QStringLiteral("ref.png"));
+    QImage reference(32, 24, QImage::Format_RGB32);
+    reference.fill(Qt::darkGreen);
+    QVERIFY(reference.save(referencePath));
+    HouseController house;
+    QVERIFY(house.set_reference_photo(referencePath));
+    QVERIFY(!house.save_reference_comparison(
+        dir.filePath(QStringLiteral("comparison.png"))));
+    QCOMPARE(house.preview_error(),
+             QStringLiteral("reference_comparison_requires_preview"));
+    house.clear_reference_photo();
+    QVERIFY(!house.save_reference_comparison(
+        dir.filePath(QStringLiteral("comparison2.png"))));
+    QCOMPARE(house.preview_error(),
+             QStringLiteral("reference_comparison_requires_reference"));
+  }
+
   void reference_photo_house_project_file_decodes() {
     QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
                QStringLiteral("/examples/photo-house-reference.sketchcad"));
