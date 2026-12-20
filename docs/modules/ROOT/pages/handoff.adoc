@@ -90,6 +90,11 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Пятьдесят восьмой срез: окно-объект из файла — рамка. `window.sketchcad`
+  перегенерирован из внешнего/внутреннего контура (рамка 50 мм, extrusion
+  100 мм); 3D-окно теперь проём, а не сплошная панель. Проверка:
+  `WindowFileIsAnOpenFrame` (объём < половины сплошной панели), полный
+  CTest/Antora см. issue #284.
 * Пятьдесят седьмой срез: floor-объекты плана. `HousePlanObject` получил
   x/y/depth; `add_floor_plan_object`; файловый билдер ставит floor-объекты
   по центру x/y, масштабирует width/depth/height, sill может быть

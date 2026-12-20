@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <BRepBndLib.hxx>
+#include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
 
 #include <string>
 
@@ -151,4 +153,16 @@ TEST(HouseObjectBuilder, PlacesPorchPlatformBelowFloorLevel) {
   EXPECT_NEAR(y1, 2500.0, 1.0);
   EXPECT_NEAR(z0, -300.0, 1.0);
   EXPECT_NEAR(z1, 0.0, 1.0);
+}
+
+TEST(HouseObjectBuilder, WindowFileIsAnOpenFrame) {
+  const auto* window = sketchcad::find_house_object_type("window");
+  ASSERT_NE(window, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*window, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(result.shape, props);
+  const double volume = std::abs(props.Mass());
+  EXPECT_GT(volume, 1.0);
+  EXPECT_LT(volume, 0.5 * 1400.0 * 1200.0 * 100.0);
 }

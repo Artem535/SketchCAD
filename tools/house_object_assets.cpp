@@ -29,6 +29,14 @@ sketchcad::Sketch triangle(double width, double height) {
   return sketch;
 }
 
+sketchcad::Sketch frame(double width, double height, double border) {
+  sketchcad::Sketch sketch;
+  sketch.create_rectangle({0.0, 0.0}, width, height);
+  sketch.create_rectangle({border, border}, width - 2.0 * border,
+                          height - 2.0 * border);
+  return sketch;
+}
+
 sketchcad::Sketch circle(double radius) {
   sketchcad::Sketch sketch;
   const auto center = sketch.create_point({0.0, 0.0});
@@ -67,7 +75,7 @@ int main(int argc, char** argv) {
     double extrusion;
   };
   std::vector<Object> objects;
-  objects.push_back({"window", rectangle(1400.0, 1200.0), 100.0});
+  objects.push_back({"window", frame(1400.0, 1200.0, 50.0), 100.0});
   objects.push_back({"door", rectangle(2400.0, 2100.0), 80.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
