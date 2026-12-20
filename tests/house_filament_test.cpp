@@ -556,6 +556,29 @@ class HouseFilamentTest : public QObject {
     QVERIFY(right != left);
   }
 
+  void reference_l_shaped_house_renders() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/photo-house-l-plan.sketchcad"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto decoded =
+        sketchcad::decode_project(file.readAll().toStdString());
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& project = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(project.house.has_value());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(1280, 720));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(project.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(output_dir() +
+                       QStringLiteral("/photo-house-l-plan.png")));
+  }
+
   void reference_photo_house_fixture_renders() {
     QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
                QStringLiteral("/examples/photo-house-reference.json"));

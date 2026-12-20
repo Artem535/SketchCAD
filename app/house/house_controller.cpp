@@ -13,7 +13,10 @@
 #include <QVariant>
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
@@ -21,6 +24,11 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -117,6 +125,75 @@ sketchcad::FacadeBoxKind house_object_kind(
       return sketchcad::FacadeBoxKind::kWall;
   }
   return sketchcad::FacadeBoxKind::kWall;
+}
+
+void append_shape_triangles(
+    const TopoDS_Shape& shape, sketchcad::FacadeBoxKind kind,
+    std::vector<sketchcad::FacadeTriangle>* triangles) {
+  if (shape.IsNull() || !triangles) return;
+  BRepMesh_IncrementalMesh mesh(shape, 2.0, false, 0.5, true);
+  for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More();
+       faces.Next()) {
+    const TopoDS_Face face = TopoDS::Face(faces.Current());
+    TopLoc_Location location;
+    const Handle(Poly_Triangulation) triangulation =
+        BRep_Tool::Triangulation(face, location);
+    if (triangulation.IsNull()) continue;
+    const gp_Trsf& transform = location.Transformation();
+    const bool reversed = face.Orientation() == TopAbs_REVERSED;
+    for (int index = 1; index <= triangulation->NbTriangles(); ++index) {
+      int a = 0, b = 0, c = 0;
+      triangulation->Triangle(index).Get(a, b, c);
+      const gp_Pnt p1 = triangulation->Node(a).Transformed(transform);
+      const gp_Pnt p2 = triangulation->Node(b).Transformed(transform);
+      const gp_Pnt p3 = triangulation->Node(c).Transformed(transform);
+      sketchcad::FacadeTriangle triangle;
+      triangle.kind = kind;
+      const gp_Pnt points[3] = {p1, p2, p3};
+      for (int i = 0; i < 3; ++i) {
+        triangle.v[i][0] = points[i].X();
+        triangle.v[i][1] = points[i].Z();
+        triangle.v[i][2] = -points[i].Y();
+      }
+      if (reversed) {
+        for (int axis = 0; axis < 3; ++axis)
+          std::swap(triangle.v[1][axis], triangle.v[2][axis]);
+      }
+      if (kind == sketchcad::FacadeBoxKind::kRoof) {
+        const double ab[3] = {
+            triangle.v[1][0] - triangle.v[0][0],
+            triangle.v[1][1] - triangle.v[0][1],
+            triangle.v[1][2] - triangle.v[0][2]};
+        const double ac[3] = {
+            triangle.v[2][0] - triangle.v[0][0],
+            triangle.v[2][1] - triangle.v[0][1],
+            triangle.v[2][2] - triangle.v[0][2]};
+        const double normal[3] = {ab[1] * ac[2] - ab[2] * ac[1],
+                                  ab[2] * ac[0] - ab[0] * ac[2],
+                                  ab[0] * ac[1] - ab[1] * ac[0]};
+        const double centroid[3] = {
+            (triangle.v[0][0] + triangle.v[1][0] + triangle.v[2][0]) / 3.0,
+            (triangle.v[0][1] + triangle.v[1][1] + triangle.v[2][1]) / 3.0,
+            (triangle.v[0][2] + triangle.v[1][2] + triangle.v[2][2]) / 3.0};
+        Bnd_Box box;
+        BRepBndLib::Add(shape, box);
+        double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+        box.Get(x0, y0, z0, x1, y1, z1);
+        const double center[3] = {(x0 + x1) / 2.0, (z0 + z1) / 2.0,
+                                  -(y0 + y1) / 2.0};
+        const double outward[3] = {centroid[0] - center[0],
+                                   centroid[1] - center[1],
+                                   centroid[2] - center[2]};
+        const double dot = normal[0] * outward[0] + normal[1] * outward[1] +
+                           normal[2] * outward[2];
+        if (dot < 0.0) {
+          for (int axis = 0; axis < 3; ++axis)
+            std::swap(triangle.v[1][axis], triangle.v[2][axis]);
+        }
+      }
+      triangles->push_back(triangle);
+    }
+  }
 }
 
 int layer_index(sketchcad::FacadeBoxKind kind) {
@@ -3250,6 +3327,35 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     layout.error = "plan_empty";
     return layout;
   }
+  if (!impl_->components.empty()) {
+    for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+      if (std::fabs(wall.end.x - wall.start.x) > 1e-6 &&
+          std::fabs(wall.end.y - wall.start.y) > 1e-6) {
+        layout.error = "plan_render_requires_orthogonal_walls";
+        return layout;
+      }
+    }
+    for (std::size_t i = 0; i < impl_->components.size(); ++i) {
+      const sketchcad::FacadeBoxKind kind = impl_->component_kinds[i];
+      const int index = layer_index(kind);
+      const bool base_plan_element =
+          kind == sketchcad::FacadeBoxKind::kWall ||
+          kind == sketchcad::FacadeBoxKind::kRoof ||
+          kind == sketchcad::FacadeBoxKind::kSlab ||
+          kind == sketchcad::FacadeBoxKind::kWindowFrame ||
+          kind == sketchcad::FacadeBoxKind::kGlass ||
+          kind == sketchcad::FacadeBoxKind::kDoor ||
+          kind == sketchcad::FacadeBoxKind::kPlinth ||
+          kind == sketchcad::FacadeBoxKind::kGutter ||
+          kind == sketchcad::FacadeBoxKind::kAccent;
+      if (!base_plan_element &&
+          (index < 0 || !facade_layer_visible_[static_cast<std::size_t>(index)]))
+        continue;
+      append_shape_triangles(impl_->components[i].shape, kind,
+                             &layout.triangles);
+    }
+    if (!layout.triangles.empty()) return layout;
+  }
   constexpr double kEpsilon = 1e-6;
   std::vector<std::optional<PlanRectangle>> level_envelopes(
       impl_->plan_levels.size());
@@ -4997,7 +5103,7 @@ bool HouseController::render_filament(const QString& path) {
     emit changed();
     return false;
   }
-  if (visible.boxes.empty()) {
+  if (visible.boxes.empty() && visible.triangles.empty()) {
     filament_error_ = QStringLiteral("no visible facade layers");
     emit changed();
     return false;
@@ -5237,7 +5343,7 @@ bool HouseController::render_preview(const QString& kind) {
           : presentation_layout(visible_layout());
       if (!layout.error.empty()) {
         preview_error_ = QString::fromStdString(layout.error);
-      } else if (layout.boxes.empty()) {
+      } else if (layout.boxes.empty() && layout.triangles.empty()) {
         preview_error_ = QStringLiteral("no visible facade layers");
       } else {
         QString error;
