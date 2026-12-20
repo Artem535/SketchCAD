@@ -205,6 +205,7 @@ class HouseQmlTest : public QObject {
     if (house.filament_available())
       QVERIFY(item("houseFilamentRender")->isEnabled());
     QVERIFY(item("housePlanRoof"));
+    QVERIFY(item("houseObjectParameters"));
     QVERIFY(!house.plan_roof_enabled());
     click("housePlanRoof");
     QTRY_VERIFY(house.plan_roof_enabled());

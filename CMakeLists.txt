@@ -113,7 +113,8 @@ if(SKETCHCAD_BUILD_APP)
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
    app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml
-  app/SettingsDialog.qml app/HousePane.qml app/RenderPane.qml app/AiChatPanel.qml app/ViewCube.qml)
+  app/SettingsDialog.qml app/HousePane.qml app/HouseObjectParameters.qml
+  app/RenderPane.qml app/AiChatPanel.qml app/ViewCube.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
   app/sketch_controller.h app/plugins/plugin_registry.cpp app/plugins/plugin_registry.h)

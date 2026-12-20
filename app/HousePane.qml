@@ -1160,6 +1160,12 @@ Rectangle {
                             color: pane.mutedC
                         }
                     }
+                    HouseObjectParameters {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        theme: pane.theme
+                    }
                 }
             }
         }

@@ -80,6 +80,13 @@ Issue: https://github.com/Artem535/SketchCAD/issues/315[#315].
 меняет последнее валидное состояние. Enum/string требуют типизированных
 значений и будут подключены вместе с ними.
 
+== UI параметров планового объекта
+
+В панели дома добавлен блок `HouseObjectParameters`: выбор объекта плана,
+favorites по умолчанию, переключатель advanced, редактирование input-
+параметров и read-only computed. Правка вызывает
+`set_plan_object_override`; очистка — крестиком.
+
 == Параметры планового объекта для UI
 
 `HouseController.plan_object_parameters(index)` возвращает список
