@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Семьдесят четвёртый срез: AI-окна получают наличники и подоконники
+  (`window_trim`, `window_sill`), если низ проёма ≥100 мм.
+* Семьдесят пятый срез: AI-цоколь из файла `plinth` (sill=-height);
+  процедурный plinth для такого плана пропускается. Проверки:
+  `ai_plan_fills_plan_objects` (9 объектов), `ai_plan_fills_plinth_object`,
+  все 63 controller-теста; полный CTest/Antora см. issues #300/#301.
 * Семьдесят третий срез: ИИ-план получает roof-объект. Для одноэтажного
   hip-дома добавляется `roof`-объект (конверт + толщина + 2×свес,
   sill=высота стены); процедурная hip-крыша для него пропускается.

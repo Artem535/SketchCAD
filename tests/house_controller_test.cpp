@@ -970,20 +970,26 @@ class HouseControllerTest : public QObject {
         R"({"x":1000,"y":900,"width":1200,"height":1200}],)"
         R"("openings_right":[{"x":1000,"y":900,"width":1200,"height":1200}]})"));
     QCOMPARE(house.openings().size(), 1);
-    QCOMPARE(house.plan_objects().size(), 5);
+    QCOMPARE(house.plan_objects().size(), 9);
     QCOMPARE(house.plan_opening_cut_count(), 2);
     bool has_window = false;
     bool has_glazing = false;
     bool has_roof = false;
+    bool has_trim = false;
+    bool has_sill = false;
     for (const QVariant& object : house.plan_objects()) {
       const QString type = object.toMap().value(QStringLiteral("type_id")).toString();
       has_window = has_window || type == QStringLiteral("window");
       has_glazing = has_glazing || type == QStringLiteral("glazing");
       has_roof = has_roof || type == QStringLiteral("roof");
+      has_trim = has_trim || type == QStringLiteral("window_trim");
+      has_sill = has_sill || type == QStringLiteral("window_sill");
     }
     QVERIFY(has_window);
     QVERIFY(has_glazing);
     QVERIFY(has_roof);
+    QVERIFY(has_trim);
+    QVERIFY(has_sill);
   }
 
   void ai_house_with_roof_parameters_applies_and_validates() {
@@ -1177,6 +1183,22 @@ class HouseControllerTest : public QObject {
         R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
         R"("house_depth":9200,"floor_count":1,"roof_type":"shed"})"));
     QVERIFY(house.ai_error().contains(QStringLiteral("ai_roof_type_invalid")));
+  }
+
+  void ai_plan_fills_plinth_object() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,)"
+        R"("plinth":{"height":600,"thickness":100,"color":"#5d564c"}})"));
+    bool has_plinth = false;
+    for (const QVariant& object : house.plan_objects()) {
+      has_plinth = has_plinth ||
+                   object.toMap().value(QStringLiteral("type_id")).toString() ==
+                       QStringLiteral("plinth");
+    }
+    QVERIFY(has_plinth);
+    QVERIFY(house.plan_plinth_enabled());
   }
 
   void ai_house_plinth_applies_and_validates() {

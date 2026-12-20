@@ -96,6 +96,24 @@ void append_ai_plan_objects(
         glazing.type_id = "glazing";
         glazing.label = "AI остекление";
         level.objects.push_back(glazing);
+        if (opening.y >= 100.0) {
+          sketchcad::HousePlanObject trim = window;
+          trim.type_id = "window_trim";
+          trim.offset = opening.x - 50.0;
+          trim.width = opening.width + 100.0;
+          trim.height = opening.height + 100.0;
+          trim.sill = opening.y - 50.0;
+          trim.label = "AI наличник";
+          level.objects.push_back(trim);
+          sketchcad::HousePlanObject sill = window;
+          sill.type_id = "window_sill";
+          sill.offset = opening.x - 50.0;
+          sill.width = opening.width + 100.0;
+          sill.height = 100.0;
+          sill.sill = opening.y - 100.0;
+          sill.label = "AI подоконник";
+          level.objects.push_back(sill);
+        }
       }
     }
   }
@@ -1623,6 +1641,16 @@ bool HouseController::set_plan_plinth(bool enabled, double height,
   plan_plinth_height_ = height;
   plan_plinth_thickness_ = thickness;
   plan_plinth_color_ = color;
+  if (!enabled) {
+    for (sketchcad::HouseLevel& level : impl_->plan_levels) {
+      level.objects.erase(
+          std::remove_if(level.objects.begin(), level.objects.end(),
+                         [](const sketchcad::HousePlanObject& object) {
+                           return object.type_id == "plinth";
+                         }),
+          level.objects.end());
+    }
+  }
   if (impl_->plan_mode) {
     rebuild_geometry();
     publish();
@@ -2524,6 +2552,15 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_plinth_requires_floor");
       return;
     }
+    bool has_file_plinth = false;
+    for (const sketchcad::HousePlanObject& object :
+         impl_->plan_levels.front().objects) {
+      if (object.type_id == "plinth") {
+        has_file_plinth = true;
+        break;
+      }
+    }
+    if (!has_file_plinth) {
     PlanRectangle plinth_envelope;
     if (!rectangular_envelope(impl_->plan_levels.front(), &plinth_envelope)) {
       error_ = QStringLiteral("plan_plinth_requires_floor");
@@ -2547,6 +2584,7 @@ void HouseController::build_plan_geometry() {
         CadColoredShape{plinth, material_color(sketchcad::FacadeBoxKind::kPlinth)});
     impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kPlinth);
     builder.Add(overall, plinth);
+    }
   }
   if (plan_gutter_enabled_) {
     if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {
@@ -4068,6 +4106,28 @@ void HouseController::ai_finished(quint64 generation, bool ok,
 
 namespace {
 
+void append_ai_plinth_object(std::vector<sketchcad::HouseLevel>& levels,
+                              bool enabled, double height) {
+  if (!enabled || levels.size() != 1 || !(height > 0.0)) return;
+  sketchcad::HouseLevel& level = levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return;
+  for (const sketchcad::HousePlanObject& object : level.objects) {
+    if (object.type_id == "plinth") return;
+  }
+  sketchcad::HousePlanObject plinth;
+  plinth.type_id = "plinth";
+  plinth.wall = -1;
+  plinth.x = (envelope.x0 + envelope.x1) / 2.0;
+  plinth.y = (envelope.y0 + envelope.y1) / 2.0;
+  plinth.width = envelope.x1 - envelope.x0 + level.wall_thickness;
+  plinth.depth = envelope.y1 - envelope.y0 + level.wall_thickness;
+  plinth.height = height;
+  plinth.sill = -height;
+  plinth.label = "Цоколь";
+  level.objects.push_back(plinth);
+}
+
 void append_ai_roof_object(std::vector<sketchcad::HouseLevel>& levels,
                            bool enabled, const std::string& roof_type,
                            double rise, double overhang) {
@@ -4568,6 +4628,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     append_ai_roof_object(impl_->plan_levels, plan_roof_enabled_,
                           plan_roof_type_.toStdString(), plan_roof_height_,
                           plan_roof_overhang_);
+    append_ai_plinth_object(impl_->plan_levels, plan_plinth_enabled_,
+                            plan_plinth_height_);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -4837,6 +4899,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     append_ai_roof_object(impl_->plan_levels, plan_roof_enabled_,
                           plan_roof_type_.toStdString(), plan_roof_height_,
                           plan_roof_overhang_);
+    append_ai_plinth_object(impl_->plan_levels, plan_plinth_enabled_,
+                            plan_plinth_height_);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
