@@ -86,6 +86,24 @@ class HouseFilamentTest : public QObject {
     QVERIFY(wall_image.save(output_dir() + QStringLiteral("/wall.png")));
   }
 
+  void controller_uses_configured_render_size_and_quality() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage draft(QUrl(house.preview_url()).toLocalFile());
+    QCOMPARE(draft.size(), QSize(960, 540));
+    QVERIFY(house.set_render_quality(2));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage high(QUrl(house.preview_url()).toLocalFile());
+    QCOMPARE(high.size(), QSize(960, 540));
+    QVERIFY(draft != high);
+    QVERIFY(high.save(output_dir() + QStringLiteral("/render-high.png")));
+  }
+
   void controller_saves_full_size_png() {
     HouseController house;
     QVERIFY(house.filament_available());

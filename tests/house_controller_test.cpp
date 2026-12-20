@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include <QColor>
+#include <QFileInfo>
 #include <QImage>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -531,6 +532,27 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.set_batten_type(QStringLiteral("unknown")));
   }
 
+  void render_quality_and_size_are_configurable() {
+    HouseController house;
+    QCOMPARE(house.render_width(), 1920);
+    QCOMPARE(house.render_height(), 1080);
+    QCOMPARE(house.render_quality(), 1);
+    QVERIFY(house.set_render_size(1280, 720));
+    QCOMPARE(house.render_width(), 1280);
+    QCOMPARE(house.render_height(), 720);
+    QVERIFY(house.set_render_size(2560, 1440));
+    QCOMPARE(house.render_width(), 2560);
+    QCOMPARE(house.render_height(), 1440);
+    QVERIFY(!house.set_render_size(0, 720));
+    QVERIFY(!house.set_render_size(1280, 5000));
+    QCOMPARE(house.render_width(), 2560);
+    QCOMPARE(house.render_height(), 1440);
+    QVERIFY(house.set_render_quality(2));
+    QCOMPARE(house.render_quality(), 2);
+    QVERIFY(!house.set_render_quality(3));
+    QCOMPARE(house.render_quality(), 2);
+  }
+
   void render_preview_shows_then_saves() {
     HouseController house;
     QTemporaryDir dir;
@@ -548,6 +570,9 @@ class HouseControllerTest : public QObject {
     const QImage preview(QUrl(house.preview_url()).toLocalFile());
     QVERIFY(!preview.isNull());
     QCOMPARE(preview.size(), QSize(1920, 1080));
+    const QString bare = dir.filePath(QStringLiteral("render-without-extension"));
+    QVERIFY(house.save_preview(bare));
+    QVERIFY(QFileInfo::exists(bare + QStringLiteral(".png")));
     house.clear_preview();
     QVERIFY(house.preview_url().isEmpty());
     QVERIFY(house.preview_error().isEmpty());

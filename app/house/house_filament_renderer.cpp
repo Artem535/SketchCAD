@@ -459,7 +459,7 @@ bool box_is_valid(const sketchcad::FacadeBox& box) {
 static int render_impl(
     const sketchcad::FacadeBox* boxes, int box_count,
     const SketchcadFilamentTriangle* triangles, int triangle_count,
-    int width, int height, const char* hdri_path,
+    int quality, int width, int height, const char* hdri_path,
     const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
     int* out_width, int* out_height, char* error, int error_capacity) {
   if (out_rgba) *out_rgba = nullptr;
@@ -473,6 +473,10 @@ static int render_impl(
   }
   if (box_count < 0 || triangle_count < 0) {
     set_error(error, error_capacity, "negative primitive count");
+    return 0;
+  }
+  if (quality < 0 || quality > 2) {
+    set_error(error, error_capacity, "invalid render quality");
     return 0;
   }
   if (!out_rgba || !out_width || !out_height) {
@@ -567,9 +571,9 @@ static int render_impl(
       set_error(error, error_capacity, "Filament scene creation failed");
       return 0;
     }
-    state.view->setPostProcessingEnabled(true);
+    state.view->setPostProcessingEnabled(quality > 0);
     View::AmbientOcclusionOptions ambient;
-    ambient.enabled = true;
+    ambient.enabled = quality > 0;
     ambient.aoType = View::AmbientOcclusionOptions::AmbientOcclusionType::SAO;
     ambient.quality = QualityLevel::HIGH;
     ambient.resolution = 1.0f;
@@ -581,8 +585,8 @@ static int render_impl(
     ambient.upsampling = QualityLevel::HIGH;
     state.view->setAmbientOcclusionOptions(ambient);
     MultiSampleAntiAliasingOptions msaa;
-    msaa.enabled = true;
-    msaa.sampleCount = 4;
+    msaa.enabled = quality > 0;
+    msaa.sampleCount = quality >= 2 ? 8 : 4;
     state.view->setMultiSampleAntiAliasingOptions(msaa);
 
     std::vector<uint8_t> package;
@@ -781,7 +785,8 @@ static int render_impl(
     state.key_entity = entity_manager.create();
     state.has_key = true;
     LightManager::ShadowOptions shadow_options;
-    shadow_options.mapSize = 2048;
+    shadow_options.mapSize =
+        quality == 0 ? 1024 : (quality >= 2 ? 4096 : 2048);
     LightManager::Builder(LightManager::Type::DIRECTIONAL)
         .color({1.0f, 0.96f, 0.9f})
         .intensity(kSunIntensity)
@@ -947,9 +952,9 @@ extern "C" int sketchcad_house_filament_render(
     const char* hdri_path, const SketchcadFilamentCamera* camera_params,
     unsigned char** out_rgba, int* out_width, int* out_height,
     char* error, int error_capacity) {
-  return render_impl(boxes, box_count, nullptr, 0, width, height, hdri_path,
-                     camera_params, out_rgba, out_width, out_height, error,
-                     error_capacity);
+  return render_impl(boxes, box_count, nullptr, 0, 1, width, height,
+                     hdri_path, camera_params, out_rgba, out_width, out_height,
+                     error, error_capacity);
 }
 
 extern "C" int sketchcad_house_filament_render_mesh(
@@ -958,9 +963,20 @@ extern "C" int sketchcad_house_filament_render_mesh(
     int width, int height, const char* hdri_path,
     const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
     int* out_width, int* out_height, char* error, int error_capacity) {
-  return render_impl(boxes, box_count, triangles, triangle_count, width, height,
-                     hdri_path, camera_params, out_rgba, out_width, out_height,
-                     error, error_capacity);
+  return render_impl(boxes, box_count, triangles, triangle_count, 1, width,
+                     height, hdri_path, camera_params, out_rgba, out_width,
+                     out_height, error, error_capacity);
+}
+
+extern "C" int sketchcad_house_filament_render_mesh_quality(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    const SketchcadFilamentTriangle* triangles, int triangle_count,
+    int quality, int width, int height, const char* hdri_path,
+    const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
+    int* out_width, int* out_height, char* error, int error_capacity) {
+  return render_impl(boxes, box_count, triangles, triangle_count, quality,
+                     width, height, hdri_path, camera_params, out_rgba,
+                     out_width, out_height, error, error_capacity);
 }
 
 extern "C" void sketchcad_house_filament_free(unsigned char* pixels) {

@@ -173,6 +173,23 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseFilamentRender"));
     QCOMPARE(item("houseFilamentRender")->property("text").toString(),
              QStringLiteral("Рендер"));
+    QVERIFY(item("houseRenderQuality"));
+    QVERIFY(item("houseRenderResolution"));
+    QCOMPARE(item("houseRenderQuality")->isVisible(), house.filament_available());
+    QCOMPARE(house.render_quality(), 1);
+    QMetaObject::invokeMethod(item("houseRenderQuality"), "activated",
+                              Q_ARG(int, 0));
+    QTRY_COMPARE(house.render_quality(), 0);
+    QMetaObject::invokeMethod(item("houseRenderResolution"), "activated",
+                              Q_ARG(int, 0));
+    QTRY_COMPARE(house.render_width(), 1280);
+    QTRY_COMPARE(house.render_height(), 720);
+    QMetaObject::invokeMethod(item("houseRenderQuality"), "activated",
+                              Q_ARG(int, 1));
+    QMetaObject::invokeMethod(item("houseRenderResolution"), "activated",
+                              Q_ARG(int, 1));
+    QTRY_COMPARE(house.render_quality(), 1);
+    QTRY_COMPARE(house.render_width(), 1920);
     QVERIFY(item("houseFilamentError"));
     QCOMPARE(item("houseFilamentRender")->isVisible(),
              house.filament_available());

@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPen>
@@ -2620,6 +2621,31 @@ bool HouseController::current_filament_camera(
 }
 #endif
 
+bool HouseController::set_render_size(int width, int height) {
+  if (width < 320 || width > 4096 || height < 320 || height > 4096) {
+    error_ = QStringLiteral("render_size_invalid");
+    emit changed();
+    return false;
+  }
+  if (render_width_ == width && render_height_ == height) return true;
+  render_width_ = width;
+  render_height_ = height;
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_render_quality(int quality) {
+  if (quality < 0 || quality > 2) {
+    error_ = QStringLiteral("render_quality_invalid");
+    emit changed();
+    return false;
+  }
+  if (render_quality_ == quality) return true;
+  render_quality_ = quality;
+  emit changed();
+  return true;
+}
+
 bool HouseController::render_filament(const QString& path) {
 #ifdef SKETCHCAD_WITH_FILAMENT
   filament_error_.clear();
@@ -2640,7 +2666,8 @@ bool HouseController::render_filament(const QString& path) {
   SketchcadFilamentCamera camera{};
   const bool has_camera = current_filament_camera(&camera);
   const QImage image = render_house_filament_image(
-      visible, 1920, 1080, QString(), &error, has_camera ? &camera : nullptr);
+      visible, render_width_, render_height_, QString(), &error,
+      has_camera ? &camera : nullptr, render_quality_);
   if (image.isNull()) {
     filament_error_ =
         error.isEmpty() ? QStringLiteral("filament render failed") : error;
@@ -2811,8 +2838,8 @@ bool HouseController::render_preview(const QString& kind) {
         SketchcadFilamentCamera camera{};
         const bool has_camera = current_filament_camera(&camera);
         image = render_house_filament_image(
-            layout, 1920, 1080, QString(), &error,
-            has_camera ? &camera : nullptr);
+            layout, render_width_, render_height_, QString(), &error,
+            has_camera ? &camera : nullptr, render_quality_);
         if (image.isNull()) {
           preview_error_ =
               error.isEmpty() ? QStringLiteral("filament render failed") : error;
@@ -2860,6 +2887,11 @@ bool HouseController::save_preview(const QString& path) {
     preview_error_ = QStringLiteral("empty save path");
     emit changed();
     return false;
+  }
+  QFileInfo info(local);
+  if (info.suffix().isEmpty()) {
+    local += QStringLiteral(".png");
+    info.setFile(local);
   }
   if (!preview_image_.save(local)) {
     preview_error_ = QStringLiteral("image save failed: ") + local;

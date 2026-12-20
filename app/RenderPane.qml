@@ -110,7 +110,7 @@ Rectangle {
         anchors.margins: 12
         objectName: "renderHint"
         horizontalAlignment: Text.AlignHCenter
-        text: qsTr("Камера — в 3D-виде «Дом»: выберите ракурс и нажмите «Рендер». Full HD 1920×1080.")
+        text: qsTr("Камера — в 3D-виде «Дом»: выберите ракурс и нажмите «Рендер». Размер и качество — в «Доме».")
         color: "#c9d7e6"
         font.pixelSize: 12
         wrapMode: Text.WordWrap

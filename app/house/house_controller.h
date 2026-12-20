@@ -48,6 +48,9 @@ class HouseController : public QObject {
   Q_PROPERTY(QString active_wall_name READ active_wall_name NOTIFY changed)
   Q_PROPERTY(bool filament_available READ filament_available CONSTANT)
   Q_PROPERTY(QString filament_error READ filament_error NOTIFY changed)
+  Q_PROPERTY(int render_width READ render_width NOTIFY changed)
+  Q_PROPERTY(int render_height READ render_height NOTIFY changed)
+  Q_PROPERTY(int render_quality READ render_quality NOTIFY changed)
   Q_PROPERTY(QString preview_url READ preview_url NOTIFY changed)
   Q_PROPERTY(QString preview_error READ preview_error NOTIFY changed)
   Q_PROPERTY(QVariantList facade_layers READ facade_layers NOTIFY changed)
@@ -96,6 +99,9 @@ class HouseController : public QObject {
   // True only when the optional Filament desktop renderer was compiled in.
   bool filament_available() const;
   QString filament_error() const { return filament_error_; }
+  int render_width() const { return render_width_; }
+  int render_height() const { return render_height_; }
+  int render_quality() const { return render_quality_; }
   QString preview_url() const { return preview_url_; }
   QString preview_error() const { return preview_error_; }
   QVariantList facade_layers() const;
@@ -170,6 +176,8 @@ class HouseController : public QObject {
   // counts and the facade layout stay intact. Toggling never refits the view.
   Q_INVOKABLE bool set_facade_layer_visible(const QString& id, bool visible);
   Q_INVOKABLE bool set_facade_visible(bool visible);
+  Q_INVOKABLE bool set_render_size(int width, int height);
+  Q_INVOKABLE bool set_render_quality(int quality);
   Q_INVOKABLE bool set_batten_type(const QString& type);
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
@@ -239,6 +247,9 @@ class HouseController : public QObject {
   quint64 preview_generation_ = 0;
   std::array<bool, 8> facade_layer_visible_{true, true, true, true,
                                             true, true, true, true};
+  int render_width_ = 1920;
+  int render_height_ = 1080;
+  int render_quality_ = 1;
   int plan_opening_cut_count_ = 0;
   QString batten_type_ = QStringLiteral("nfs");
   PlanProvider plan_provider_;

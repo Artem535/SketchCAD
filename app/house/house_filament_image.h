@@ -16,4 +16,5 @@ QImage render_house_filament_image(const sketchcad::FacadeLayout& layout,
                                    const QString& hdri_path = QString(),
                                    QString* error = nullptr,
                                    const SketchcadFilamentCamera* camera =
-                                       nullptr);
+                                       nullptr,
+                                   int quality = 1);

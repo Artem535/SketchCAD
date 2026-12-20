@@ -45,6 +45,15 @@ int sketchcad_house_filament_render_mesh(
     unsigned char** out_rgba, int* out_width, int* out_height,
     char* error, int error_capacity);
 
+// Same as render_mesh, with quality 0=draft, 1=normal, 2=high.
+int sketchcad_house_filament_render_mesh_quality(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    const SketchcadFilamentTriangle* triangles, int triangle_count,
+    int quality, int width, int height, const char* hdri_path,
+    const SketchcadFilamentCamera* camera,
+    unsigned char** out_rgba, int* out_width, int* out_height,
+    char* error, int error_capacity);
+
 void sketchcad_house_filament_free(unsigned char* pixels);
 
 }  // extern "C"
