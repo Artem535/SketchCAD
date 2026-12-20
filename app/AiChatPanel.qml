@@ -193,10 +193,15 @@ Rectangle {
                 onCountChanged: positionViewAtEnd()
                 footer: Label {
                     width: ListView.view.width
-                    visible: !pane.houseContext && pane.partAvailable &&
-                             ai.streamingText.length > 0
-                    text: pane.partAvailable && !pane.houseContext
-                          ? ai.streamingText : ""
+                    visible: (!pane.houseContext && pane.partAvailable &&
+                              ai.streamingText.length > 0) ||
+                             (pane.houseContext && pane.houseAvailable &&
+                              house.ai_running && house.ai_text.length > 0)
+                    text: pane.houseContext
+                          ? (pane.houseAvailable && house.ai_running
+                             ? house.ai_text : "")
+                          : (pane.partAvailable && !pane.houseContext
+                             ? ai.streamingText : "")
                     color: pane.mutedC
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
