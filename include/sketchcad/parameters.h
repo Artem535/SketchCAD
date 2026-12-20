@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -15,6 +16,38 @@ struct PartParameter {
   std::string name;
   std::string expression;
   bool operator==(const PartParameter&) const = default;
+};
+
+// UI metadata for one entry in PartDefinition::parameters. It never stores a
+// second value: the value and formula stay in PartParameter.
+enum class PartParameterType {
+  kLength,
+  kNumber,
+  kInteger,
+  kBoolean,
+  kEnum,
+  kString,
+};
+
+enum class PartParameterRole {
+  kInput,
+  kDerived,
+};
+
+struct PartParameterSpec {
+  std::string name;
+  std::string label;
+  PartParameterType type = PartParameterType::kLength;
+  PartParameterRole role = PartParameterRole::kInput;
+  std::string unit = "mm";
+  bool favorite = false;
+  std::string group;
+  int order = 0;
+  std::optional<double> minimum;
+  std::optional<double> maximum;
+  std::optional<double> step;
+  std::vector<std::string> enum_values;
+  bool operator==(const PartParameterSpec&) const = default;
 };
 
 enum class ParameterError {

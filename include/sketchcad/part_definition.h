@@ -471,6 +471,7 @@ struct PartDefinition {
         clearance(clearance_value) {}
   std::vector<PartFeature> features;
   std::vector<PartParameter> parameters;
+  std::vector<PartParameterSpec> parameter_specs;
   // Global radial clearance for circular cuts (mm); 0 disables it.
   double clearance = 0;
   std::vector<PartLayer> layers;

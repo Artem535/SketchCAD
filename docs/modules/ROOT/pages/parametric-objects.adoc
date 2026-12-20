@@ -65,6 +65,14 @@ Issue: https://github.com/Artem535/SketchCAD/issues/315[#315].
 выбираются в файле объекта; каталог только индексирует их. Плановый
 объект хранит `type_id`, размещение и `parameter_overrides`.
 
+== Метаданные параметров в файле
+
+Формат v38 добавляет к `PartDefinition` массив `parameter_specs`:
+имя, подпись, тип (`length`, `number`, `integer`, `boolean`, `enum`,
+`string`), роль (`input`, `derived`), единицы, favorite, группа,
+порядок, min/max/step и enum-значения. Спека привязывается к уже
+существующей таблице `parameters` по имени.
+
 == Обязательные примеры
 
 * Окно: width, height, glazing_layers (число стёкол), columns, rows,

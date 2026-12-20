@@ -196,6 +196,32 @@ bool valid_part_definition(const PartDefinition& definition) {
     return false;
   const auto evaluated = evaluate_parameters(definition.parameters);
   if (!std::holds_alternative<ParameterValues>(evaluated)) return false;
+  {
+    std::set<std::string> parameter_names;
+    for (const auto& parameter : definition.parameters)
+      parameter_names.insert(parameter.name);
+    std::set<std::string> spec_names;
+    for (const auto& spec : definition.parameter_specs) {
+      if (!valid_parameter_name(spec.name) ||
+          parameter_names.find(spec.name) == parameter_names.end() ||
+          !spec_names.insert(spec.name).second)
+        return false;
+      if (spec.step && (!std::isfinite(*spec.step) || *spec.step <= 0.0))
+        return false;
+      if (spec.minimum && !std::isfinite(*spec.minimum)) return false;
+      if (spec.maximum && !std::isfinite(*spec.maximum)) return false;
+      if (spec.minimum && spec.maximum && *spec.minimum > *spec.maximum)
+        return false;
+      if (spec.type == PartParameterType::kEnum) {
+        if (spec.enum_values.empty()) return false;
+        std::set<std::string> values;
+        for (const auto& value : spec.enum_values)
+          if (!values.insert(value).second) return false;
+      } else if (!spec.enum_values.empty()) {
+        return false;
+      }
+    }
+  }
   const auto& parameter_values = std::get<ParameterValues>(evaluated);
   const auto resolved = [&](const Length& value) {
     const auto result = value.resolve(parameter_values);
