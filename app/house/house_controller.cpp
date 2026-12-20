@@ -38,6 +38,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
+#include <variant>
 #include <vector>
 
 #include "ai_key.h"
@@ -52,6 +54,8 @@
 #endif
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
+#include "sketchcad/parameters.h"
+#include "sketchcad/project_io.h"
 #include "sketchcad/sketch_profile.h"
 
 namespace {
@@ -919,6 +923,47 @@ const char* object_family_name(sketchcad::HouseObjectFamily family) {
   return "other";
 }
 
+std::vector<sketchcad::HouseObjectParameter> file_parameters(
+    const sketchcad::HouseObjectType& type, const QString& root) {
+  QFile file(QDir(root).filePath(QString::fromStdString(type.source)));
+  if (!file.open(QIODevice::ReadOnly)) return {};
+  const auto decoded =
+      sketchcad::decode_project(file.readAll().toStdString());
+  if (!std::holds_alternative<sketchcad::ProjectData>(decoded)) return {};
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  if (!data.part || data.part->parameter_specs.empty()) return {};
+  const auto evaluated = sketchcad::evaluate_parameters(data.part->parameters);
+  const auto* values =
+      std::get_if<sketchcad::ParameterValues>(&evaluated);
+  if (!values) return {};
+  std::vector<sketchcad::HouseObjectParameter> result;
+  for (const auto& spec : data.part->parameter_specs) {
+    sketchcad::HouseObjectParameter parameter;
+    parameter.id = spec.name;
+    parameter.label = spec.label;
+    parameter.unit = spec.unit;
+    parameter.favorite = spec.favorite;
+    parameter.group = spec.group;
+    parameter.order = spec.order;
+    switch (spec.type) {
+      case sketchcad::PartParameterType::kLength: parameter.type = "length"; break;
+      case sketchcad::PartParameterType::kNumber: parameter.type = "number"; break;
+      case sketchcad::PartParameterType::kInteger: parameter.type = "integer"; break;
+      case sketchcad::PartParameterType::kBoolean: parameter.type = "boolean"; break;
+      case sketchcad::PartParameterType::kEnum: parameter.type = "enum"; break;
+      case sketchcad::PartParameterType::kString: parameter.type = "string"; break;
+    }
+    parameter.role =
+        spec.role == sketchcad::PartParameterRole::kDerived ? "derived" : "input";
+    if (spec.minimum) parameter.min_value = *spec.minimum;
+    if (spec.maximum) parameter.max_value = *spec.maximum;
+    const auto value = values->find(spec.name);
+    if (value != values->end()) parameter.default_value = value->second;
+    result.push_back(std::move(parameter));
+  }
+  return result;
+}
+
 const char* object_placement_name(sketchcad::HouseObjectPlacement placement) {
   switch (placement) {
     case sketchcad::HouseObjectPlacement::kWall: return "wall";
@@ -948,12 +993,22 @@ QVariantList HouseController::object_library() const {
     item.insert(QStringLiteral("source"), QString::fromStdString(type.source));
     item.insert(QStringLiteral("cuts_opening"), type.cuts_opening);
     QVariantList parameters;
-    for (const sketchcad::HouseObjectParameter& parameter : type.parameters) {
+    const auto loaded = file_parameters(type, house_object_root());
+    const auto& source_parameters = loaded.empty() ? type.parameters : loaded;
+    for (const sketchcad::HouseObjectParameter& parameter : source_parameters) {
       QVariantMap value;
       value.insert(QStringLiteral("id"), QString::fromStdString(parameter.id));
+      value.insert(QStringLiteral("label"),
+                   QString::fromStdString(parameter.label));
       value.insert(QStringLiteral("unit"), QString::fromStdString(parameter.unit));
+      value.insert(QStringLiteral("type"), QString::fromStdString(parameter.type));
+      value.insert(QStringLiteral("role"), QString::fromStdString(parameter.role));
+      value.insert(QStringLiteral("favorite"), parameter.favorite);
+      value.insert(QStringLiteral("group"), QString::fromStdString(parameter.group));
+      value.insert(QStringLiteral("order"), parameter.order);
       value.insert(QStringLiteral("default"), parameter.default_value);
       value.insert(QStringLiteral("min"), parameter.min_value);
+      value.insert(QStringLiteral("max"), parameter.max_value);
       parameters.append(value);
     }
     item.insert(QStringLiteral("parameters"), parameters);

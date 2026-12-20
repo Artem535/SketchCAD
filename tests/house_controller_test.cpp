@@ -21,6 +21,43 @@
 class HouseControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void object_library_loads_parameter_metadata_from_files() {
+    HouseController house;
+    const QVariantList library = house.object_library();
+    QVariantList window_parameters;
+    for (const QVariant& entry : library) {
+      const QVariantMap item = entry.toMap();
+      if (item.value(QStringLiteral("id")).toString() ==
+          QStringLiteral("window")) {
+        window_parameters = item.value(QStringLiteral("parameters")).toList();
+      }
+    }
+    QVERIFY(!window_parameters.isEmpty());
+    bool columns_favorite = false;
+    bool half_width_derived = false;
+    bool depth_advanced = false;
+    for (const QVariant& entry : window_parameters) {
+      const QVariantMap parameter = entry.toMap();
+      const QString id = parameter.value(QStringLiteral("id")).toString();
+      if (id == QStringLiteral("columns")) {
+        columns_favorite = parameter.value(QStringLiteral("favorite")).toBool();
+        QCOMPARE(parameter.value(QStringLiteral("default")).toDouble(), 2.0);
+      }
+      if (id == QStringLiteral("half_width")) {
+        half_width_derived =
+            parameter.value(QStringLiteral("role")).toString() ==
+            QStringLiteral("derived");
+      }
+      if (id == QStringLiteral("depth")) {
+        depth_advanced =
+            !parameter.value(QStringLiteral("favorite")).toBool();
+      }
+    }
+    QVERIFY(columns_favorite);
+    QVERIFY(half_width_derived);
+    QVERIFY(depth_advanced);
+  }
+
   void object_library_exposes_plugin_catalog() {
     HouseController house;
     const QVariantList library = house.object_library();

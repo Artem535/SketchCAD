@@ -108,6 +108,13 @@ Box-примитив с `body=0` и `cut=false` может начинать не
 многотельных объектов (рамка окна, переплёты, стойки). Итоговое тело —
 compound независимых тел.
 
+== Каталог читает metadata объекта
+
+`HouseController.object_library()` берёт parameter_specs из исходного
+`.sketchcad`, если они есть: label, type, role, favorite, group, order,
+min/max и вычисленный default. Каталог не задаёт эти параметры вручную;
+для старых файлов без metadata остаётся прежний индекс.
+
 == Привязки параметров
 
 Версия v39 добавляет `parameter_bindings`: пары `parameter` → `target`.

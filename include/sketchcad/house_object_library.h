@@ -34,6 +34,13 @@ struct HouseObjectParameter {
   std::string unit;
   double default_value = 0.0;
   double min_value = 0.0;
+  double max_value = 0.0;
+  std::string label;
+  std::string type;
+  std::string role;
+  bool favorite = false;
+  std::string group;
+  int order = 0;
 };
 
 // An instance placed in a floor plan. The library type defines the geometry
