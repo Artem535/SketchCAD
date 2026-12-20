@@ -57,6 +57,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("window_sill"), 2);
   EXPECT_EQ(count("glazing"), 2);
   EXPECT_EQ(count("roof_gable"), 1);
+  EXPECT_EQ(count("gable_panel"), 1);
   EXPECT_EQ(count("plinth"), 1);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);

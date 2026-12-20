@@ -123,12 +123,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::string wall_color = "#f5f1e8";
   std::string roof_color = "#6f6a64";
   std::string trim_color = "#f0ede6";
+  std::string panel_color;
   bool has_roof = false;
   std::string roof_type = "gable";
   std::string roof_ridge = "y";
   double roof_rise = 2200.0;
   double roof_overhang = 700.0;
   bool has_plinth = false;
+  bool has_front_gable = false;
   double plinth_height = 500.0;
   std::vector<WindowSpec> windows;
   std::optional<ChimneySpec> chimney;
@@ -221,6 +223,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         if (words[index] == "wall") wall_color = words[index + 1];
         else if (words[index] == "roof") roof_color = words[index + 1];
         else if (words[index] == "trim") trim_color = words[index + 1];
+        else if (words[index] == "panel") panel_color = words[index + 1];
         else {
           result.error = error_at(line_number, "unknown color property");
           return result;
@@ -278,6 +281,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         }
       }
       windows.push_back(std::move(window));
+      continue;
+    }
+    if (command == "gable") {
+      if (words.size() != 2 || words[1] != "front") {
+        result.error = error_at(line_number, "only gable front is supported");
+        return result;
+      }
+      has_front_gable = true;
       continue;
     }
     if (command == "chimney") {
@@ -356,7 +367,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.roof_color = roof_color;
   settings.trim_color = trim_color;
   settings.wall_finish = wall_finish;
-  settings.panel_color = wall_color;
+  settings.panel_color = panel_color.empty() ? wall_color : panel_color;
   settings.roof_enabled = has_roof;
   settings.roof_type = roof_type;
   settings.roof_height = roof_rise;
@@ -428,6 +439,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                         "Двускатная кровля")) {
     result.error = "cannot place roof object";
     return result;
+  }
+  if (has_front_gable) {
+    if (!has_roof ||
+        !add_floor_object("gable_panel", width / 2.0, -roof_overhang,
+                          width, 100.0, roof_rise, wall_height,
+                          "Фронтон")) {
+      result.error = "cannot place gable panel";
+      return result;
+    }
   }
   if (has_plinth &&
       !add_floor_object("plinth", width / 2.0, depth / 2.0, width, depth,

@@ -97,6 +97,22 @@ std::vector<HouseObjectType> make_library() {
                            parameter("height", "mm", 2200.0)};
   library.push_back(roof_gable);
 
+  HouseObjectType gable_panel =
+      type("gable_panel", "Фронтон-панель", HouseObjectFamily::kFinish,
+           HouseObjectPlacement::kRoof, "roof", "gable_panel");
+  gable_panel.parameters = {parameter("width", "mm", 9000.0),
+                            parameter("depth", "mm", 100.0),
+                            parameter("height", "mm", 2200.0)};
+  library.push_back(gable_panel);
+
+  HouseObjectType gable_infill =
+      type("gable_infill", "Фронтон", HouseObjectFamily::kFinish,
+           HouseObjectPlacement::kWall, "roof", "gable_infill");
+  gable_infill.parameters = {parameter("width", "mm", 9000.0),
+                             parameter("height", "mm", 2200.0),
+                             parameter("sill", "mm", 3000.0)};
+  library.push_back(gable_infill);
+
   HouseObjectType carport_roof =
       type("carport_roof", "Навес", HouseObjectFamily::kRoof,
            HouseObjectPlacement::kRoof, "roof", "carport_roof");
