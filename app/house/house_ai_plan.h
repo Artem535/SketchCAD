@@ -4,10 +4,17 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <string>
+
 namespace sketchcad::house_ai {
+
+constexpr const char* kHousePlanObjectTool = "place_house_object";
 
 // Keeps only plan geometry/roof fields. Details are requested in later steps.
 QJsonObject plan_only_json(const QJsonObject& arguments);
+
+// Details schema: set_facade_parameters plus typed library object placement.
+std::string details_tool_schema_json();
 
 // Adds detail fields that are not part of the authoritative plan geometry.
 QJsonObject merge_detail_json(const QJsonObject& plan,

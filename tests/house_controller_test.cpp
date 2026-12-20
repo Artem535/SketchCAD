@@ -1255,6 +1255,27 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_plinth_enabled());
   }
 
+  void ai_plan_applies_explicit_typed_objects() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"plan_objects":[)"
+        R"({"type_id":"column","wall":-1,"x":1000,"y":300,"width":250,)"
+        R"("depth":250,"height":3000,"sill":0,"label":"Колонна"},)"
+        R"({"type_id":"porch","wall":-1,"x":2250,"y":1250,"width":4500,)"
+        R"("depth":2500,"height":300,"sill":-300,"label":"Крыльцо"}]})"));
+    bool has_column = false;
+    bool has_porch = false;
+    for (const QVariant& object : house.plan_objects()) {
+      const QString type =
+          object.toMap().value(QStringLiteral("type_id")).toString();
+      has_column = has_column || type == QStringLiteral("column");
+      has_porch = has_porch || type == QStringLiteral("porch");
+    }
+    QVERIFY(has_column);
+    QVERIFY(has_porch);
+  }
+
   void ai_plan_fills_gutter_objects() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

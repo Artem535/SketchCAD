@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Восемьдесят второй срез: типизированные объекты из AI-шагов. Во второй
+  фазе добавлен инструмент `place_house_object`; объекты копятся в
+  `plan_objects` финального JSON и применяются `HousePlanParse`/`apply_ai_plan`
+  к уровню 0; схематичный план рисует floor-объекты. Проверки:
+  `house_ai_plan_test` 7/7, explicit objects test; полный CTest/Antora см.
+  issue #308.
 * Восемьдесят первый срез: пошаговый plan-first AI. `HouseAiWorker`
   сначала просит только план, отбрасывает детали, рисует схематичный
   top-down PNG и передаёт его модели; затем до 6 шагов добавляет детали,

@@ -4218,6 +4218,19 @@ void append_ai_gutter_objects(std::vector<sketchcad::HouseLevel>& levels,
   }
 }
 
+bool append_ai_explicit_objects(
+    std::vector<sketchcad::HouseLevel>& levels,
+    const std::vector<sketchcad::HousePlanObject>& objects) {
+  if (objects.empty()) return true;
+  if (levels.empty()) return false;
+  for (const sketchcad::HousePlanObject& object : objects) {
+    if (!sketchcad::valid_house_plan_object(object)) return false;
+  }
+  for (const sketchcad::HousePlanObject& object : objects)
+    levels.front().objects.push_back(object);
+  return true;
+}
+
 void append_ai_roof_object(std::vector<sketchcad::HouseLevel>& levels,
                            bool enabled, const std::string& roof_type,
                            double rise, double overhang) {
@@ -4679,6 +4692,12 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_panel_color_ = QString::fromStdString(parsed.panel_color);
     if (parsed.has_trim_color)
       plan_trim_color_ = QString::fromStdString(parsed.trim_color);
+    if (!append_ai_explicit_objects(levels, parsed.plan_objects)) {
+      ai_error_ = QStringLiteral("ai_plan_object_invalid");
+      ai_status_ = QStringLiteral("AI вернул некорректный плановый объект");
+      emit changed();
+      return false;
+    }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -4953,6 +4972,12 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_panel_color_ = QString::fromStdString(parsed.panel_color);
     if (parsed.has_trim_color)
       plan_trim_color_ = QString::fromStdString(parsed.trim_color);
+    if (!append_ai_explicit_objects(levels, parsed.plan_objects)) {
+      ai_error_ = QStringLiteral("ai_plan_object_invalid");
+      ai_status_ = QStringLiteral("AI вернул некорректный плановый объект");
+      emit changed();
+      return false;
+    }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;

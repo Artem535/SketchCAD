@@ -97,7 +97,20 @@ struct ArgsWire {
     double height;
     std::optional<std::vector<WallWire>> walls;
   };
+  struct PlanObjectWire {
+    std::string type_id;
+    int wall = -1;
+    std::optional<double> offset;
+    std::optional<double> width;
+    std::optional<double> height;
+    std::optional<double> sill;
+    std::optional<double> x;
+    std::optional<double> y;
+    std::optional<double> depth;
+    std::optional<std::string> label;
+  };
   rfl::Field<"floors", std::optional<std::vector<FloorWire>>> floors;
+  rfl::Field<"plan_objects", std::optional<std::vector<PlanObjectWire>>> plan_objects;
 };
 
 void assign_field(const std::optional<double>& value, double& target) {
@@ -362,6 +375,22 @@ HousePlanParse parse_house_plan(const std::string& arguments_json) {
       !parse_opening_list(parsed->openings_left.get(),
                           result.house_openings[3])) {
     return result;
+  }
+  if (parsed->plan_objects.get()) {
+    for (const house_plan_detail::ArgsWire::PlanObjectWire& source : *parsed->plan_objects.get()) {
+      HousePlanObject object;
+      object.type_id = source.type_id;
+      object.wall = source.wall;
+      if (source.offset) object.offset = *source.offset;
+      if (source.width) object.width = *source.width;
+      if (source.height) object.height = *source.height;
+      if (source.sill) object.sill = *source.sill;
+      if (source.x) object.x = *source.x;
+      if (source.y) object.y = *source.y;
+      if (source.depth) object.depth = *source.depth;
+      if (source.label) object.label = *source.label;
+      result.plan_objects.push_back(std::move(object));
+    }
   }
   result.ok = true;
   return result;

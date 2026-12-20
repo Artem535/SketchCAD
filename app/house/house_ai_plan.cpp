@@ -5,9 +5,12 @@
 #include <QFont>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QPainter>
 #include <QPen>
 #include <QPolygonF>
+
+#include "sketchcad/house_plan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,6 +51,43 @@ QJsonObject plan_only_json(const QJsonObject& arguments) {
     if (arguments.contains(key)) plan.insert(key, arguments.value(key));
   }
   return plan;
+}
+
+std::string details_tool_schema_json() {
+  QJsonParseError error;
+  const QJsonDocument base =
+      QJsonDocument::fromJson(QByteArray::fromStdString(house_plan_schema_json()),
+                              &error);
+  if (error.error != QJsonParseError::NoError || !base.isObject()) return {};
+  QJsonObject root = base.object();
+  QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
+  QJsonObject properties;
+  properties.insert(QStringLiteral("type_id"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}});
+  properties.insert(QStringLiteral("wall"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
+                                {QStringLiteral("description"),
+                                 QStringLiteral("wall index, or -1 for floor/site")}});
+  for (const QString& key : {QStringLiteral("offset"), QStringLiteral("width"),
+                             QStringLiteral("height"), QStringLiteral("sill"),
+                             QStringLiteral("x"), QStringLiteral("y"),
+                             QStringLiteral("depth")}) {
+    properties.insert(key, QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}});
+  }
+  properties.insert(QStringLiteral("label"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}});
+  QJsonObject parameters;
+  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
+  parameters.insert(QStringLiteral("properties"), properties);
+  parameters.insert(QStringLiteral("required"),
+                    QJsonArray{QStringLiteral("type_id"), QStringLiteral("wall")});
+  parameters.insert(QStringLiteral("additionalProperties"), false);
+  QJsonObject tool;
+  tool.insert(QStringLiteral("name"), QString::fromLatin1(kHousePlanObjectTool));
+  tool.insert(QStringLiteral("parameters"), parameters);
+  tools.append(tool);
+  root.insert(QStringLiteral("tools"), tools);
+  return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
 
 QJsonObject merge_detail_json(const QJsonObject& plan,
@@ -130,6 +170,27 @@ QImage render_plan_image(const QJsonObject& plan, int size) {
   for (const Segment& wall : walls)
     painter.drawLine(point(wall.x0, wall.y0), point(wall.x1, wall.y1));
 
+  const QJsonArray plan_objects =
+      plan.value(QStringLiteral("plan_objects")).toArray();
+  for (const QJsonValue& value : plan_objects) {
+    const QJsonObject object = value.toObject();
+    if (object.value(QStringLiteral("wall")).toInt(-1) >= 0) continue;
+    const double x = object.value(QStringLiteral("x")).toDouble();
+    const double y = object.value(QStringLiteral("y")).toDouble();
+    const double object_width = object.value(QStringLiteral("width")).toDouble();
+    const double object_depth = object.value(QStringLiteral("depth")).toDouble();
+    if (!(object_width > 0.0) || !(object_depth > 0.0)) continue;
+    const QString type = object.value(QStringLiteral("type_id")).toString();
+    if (type == QStringLiteral("roof")) continue;
+    QColor color(QStringLiteral("#2f7d4b"));
+    color.setAlpha(90);
+    painter.setPen(QPen(QColor(QStringLiteral("#1f5c37")), 2.0));
+    painter.setBrush(color);
+    painter.drawRect(QRectF(point(x - object_width / 2.0, y - object_depth / 2.0),
+                            point(x + object_width / 2.0, y + object_depth / 2.0))
+                         .normalized());
+  }
+  painter.setBrush(Qt::NoBrush);
   QFont dimension_font;
   dimension_font.setPixelSize(std::max(10, size / 34));
   painter.setFont(dimension_font);

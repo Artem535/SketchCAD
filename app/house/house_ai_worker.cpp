@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -85,9 +86,11 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
       "the missing details step by step: openings, doors/windows, terrace, "
       "plinth, accent, colours, finishes, gutters, chimney, and explicit "
       "assumptions. Call set_facade_parameters with only detail fields; do "
-      "not change the wall plan, dimensions, or roof geometry. After each "
-      "call the app applies the details and sends an updated plan image. "
-      "When the house is complete, answer DONE without calling a tool.";
+      "not change the wall plan, dimensions, or roof geometry. To add a "
+      "typed library object call place_house_object with type_id, wall "
+      "(-1 for floor/site), and the placement fields. After each call the "
+      "app applies the details and sends an updated plan image. When the "
+      "house is complete, answer DONE without calling a tool.";
 
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
@@ -168,8 +171,9 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
         "Current plan JSON: " + plan_json,
         "Add missing details for the house. The plan image is authoritative."};
     sketchcad::ProviderRequest details_request{
-        goal.toStdString(), "{}", sketchcad::house_plan_schema_json(),
-        feedback, history, request_images};
+        goal.toStdString(), "{}",
+        sketchcad::house_ai::details_tool_schema_json(), feedback, history,
+        request_images};
     details_request.system_prompt = kDetailsStagePrompt;
     const sketchcad::ProviderResponse response =
         provider.complete(details_request);
@@ -198,7 +202,8 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
       sketchcad::ProviderMessage tool;
       tool.role = "tool";
       tool.tool_call_id = call.id;
-      if (call.name != sketchcad::kHousePlanTool) {
+      if (call.name != sketchcad::kHousePlanTool &&
+          call.name != sketchcad::house_ai::kHousePlanObjectTool) {
         tool.content = R"({"ok":false,"error":"unknown_tool"})";
       } else {
         QJsonParseError detail_error;
@@ -207,6 +212,19 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
         if (detail_error.error != QJsonParseError::NoError ||
             !detail_doc.isObject()) {
           tool.content = R"({"ok":false,"error":"invalid_detail_json"})";
+        } else if (call.name == sketchcad::house_ai::kHousePlanObjectTool) {
+          const QJsonObject object = detail_doc.object();
+          if (!object.contains(QStringLiteral("type_id")) ||
+              !object.contains(QStringLiteral("wall"))) {
+            tool.content = R"({"ok":false,"error":"invalid_plan_object"})";
+          } else {
+            QJsonArray objects =
+                merged.value(QStringLiteral("plan_objects")).toArray();
+            objects.append(object);
+            merged.insert(QStringLiteral("plan_objects"), objects);
+            tool.content = R"({"ok":true})";
+            applied = true;
+          }
         } else {
           merged = sketchcad::house_ai::merge_detail_json(
               merged, detail_doc.object());

@@ -5,6 +5,7 @@
 
 #include "sketchcad/ai_provider.h"
 #include "sketchcad/facade_layout.h"
+#include "sketchcad/house_object_library.h"
 
 namespace sketchcad {
 
@@ -108,6 +109,8 @@ struct HousePlanParse {
   std::string roof_type;
   bool has_gutter = false;
   bool gutter = false;
+  // Explicit typed plan objects added by the stepwise AI tool.
+  std::vector<HousePlanObject> plan_objects;
 };
 
 // Parses the set_facade_parameters arguments. Every field is optional; missing

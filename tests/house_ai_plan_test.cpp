@@ -40,6 +40,34 @@ class HouseAiPlanTest : public QObject {
              QStringLiteral("#efe2c9"));
   }
 
+  void rendersExplicitPlanObjects() {
+    QJsonObject plan;
+    plan[QStringLiteral("wall_width")] = 6000.0;
+    plan[QStringLiteral("house_depth")] = 8000.0;
+    QJsonObject column;
+    column[QStringLiteral("type_id")] = QStringLiteral("column");
+    column[QStringLiteral("wall")] = -1;
+    column[QStringLiteral("x")] = 1000.0;
+    column[QStringLiteral("y")] = 300.0;
+    column[QStringLiteral("width")] = 250.0;
+    column[QStringLiteral("depth")] = 250.0;
+    plan[QStringLiteral("plan_objects")] = QJsonArray{column};
+    const QImage with_object =
+        sketchcad::house_ai::render_plan_image(plan, 256);
+    plan.remove(QStringLiteral("plan_objects"));
+    const QImage without_object =
+        sketchcad::house_ai::render_plan_image(plan, 256);
+    QVERIFY(with_object != without_object);
+  }
+
+  void detailsSchemaExposesTypedObjectTool() {
+    const QString schema = QString::fromStdString(
+        sketchcad::house_ai::details_tool_schema_json());
+    QVERIFY(schema.contains(QStringLiteral("place_house_object")));
+    QVERIFY(schema.contains(QStringLiteral("type_id")));
+    QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
+  }
+
   void rendersTopDownPlanWithWalls() {
     QJsonObject floor;
     floor[QStringLiteral("width")] = 12000.0;
