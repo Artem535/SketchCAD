@@ -1429,8 +1429,9 @@ class HouseControllerTest : public QObject {
     house.set_plan_provider([&plan] { return plan; });
     QVERIFY(house.use_current_sketch_as_plan());
     QVERIFY(house.set_plan_roof_enabled(true));
-    QVERIFY(house.set_plan_roof_height(2800.0));
+    QVERIFY(house.set_plan_roof_height(1800.0));
     QVERIFY(house.set_plan_roof_overhang(700.0));
+    QCOMPARE(house.plan_roof_height(), 1800.0);
     QVERIFY(house.set_plan_roof_type(QStringLiteral("hip")));
     QVERIFY(house.set_plan_colors(QStringLiteral("#efe2c9"),
                                    QStringLiteral("#6b4b34"),
@@ -1490,8 +1491,8 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.add_floor_plan_object(QStringLiteral("step"), 2250.0, -200.0,
                                         1200.0, 300.0, 150.0, -300.0,
                                         QStringLiteral("Ступень")));
-    QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney"), 8000.0,
-                                        4000.0, 500.0, 500.0, 3000.0, 3000.0,
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney"), 6000.0,
+                                        4000.0, 500.0, 500.0, 2200.0, 3000.0,
                                         QStringLiteral("Дымоход")));
     QVERIFY(house.add_floor_plan_object(QStringLiteral("gutter"), 6000.0,
                                         -755.0, 13650.0, 140.0, 100.0, 3000.0,
@@ -1522,10 +1523,10 @@ class HouseControllerTest : public QObject {
                                           QStringLiteral("Отвод")));
     }
     QVERIFY(house.add_floor_plan_object(QStringLiteral("roof"), 6000.0,
-                                        4000.0, 13650.0, 9650.0, 2800.0, 3000.0,
+                                        4000.0, 13650.0, 9650.0, 1800.0, 3000.0,
                                         QStringLiteral("Кровля")));
-    QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney_cap"), 8000.0,
-                                        4000.0, 700.0, 700.0, 200.0, 6000.0,
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney_cap"), 6000.0,
+                                        4000.0, 700.0, 700.0, 200.0, 5200.0,
                                         QStringLiteral("Колпак дымохода")));
     QVERIFY(house.add_floor_plan_object(QStringLiteral("plinth"), 6000.0,
                                         4000.0, 12000.0, 8000.0, 500.0, -500.0,

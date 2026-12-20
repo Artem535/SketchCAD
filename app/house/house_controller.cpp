@@ -159,14 +159,13 @@ QString house_object_root() {
 
 sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
-  if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
+  if (type.id == "door" || type.id == "window_trim" ||
+      type.id == "window_sill" || type.id == "door_trim")
+    return sketchcad::FacadeBoxKind::kDoor;
   if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
-  if (type.id == "window_trim" || type.id == "window_sill" ||
-      type.id == "door_trim")
-    return sketchcad::FacadeBoxKind::kWindowFrame;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
-      return sketchcad::FacadeBoxKind::kWindowFrame;
+      return sketchcad::FacadeBoxKind::kDoor;
     case sketchcad::HouseObjectFamily::kColumn:
       return sketchcad::FacadeBoxKind::kDoor;
     case sketchcad::HouseObjectFamily::kRoof:

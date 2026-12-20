@@ -1,6 +1,6 @@
 #include <QDir>
 #include <QFile>
-#include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QSize>
 #include <QString>
@@ -577,6 +577,18 @@ class HouseFilamentTest : public QObject {
     QVERIFY(!image.isNull());
     QVERIFY(image.save(output_dir() +
                        QStringLiteral("/photo-house-l-plan.png")));
+    const QString referencePath =
+        QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+        QStringLiteral("/examples/photo-house-reference-photo.png");
+    QVERIFY(QFileInfo::exists(referencePath));
+    QVERIFY(house.set_reference_photo(referencePath));
+    QVERIFY2(house.save_reference_comparison(
+                 output_dir() + QStringLiteral("/photo-house-l-comparison.png")),
+             qPrintable(house.preview_error()));
+    const QImage comparison(
+        output_dir() + QStringLiteral("/photo-house-l-comparison.png"));
+    QVERIFY(!comparison.isNull());
+    QVERIFY(comparison.width() > comparison.height());
   }
 
   void reference_photo_house_fixture_renders() {
