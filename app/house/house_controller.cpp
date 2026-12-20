@@ -1135,6 +1135,27 @@ bool HouseController::set_plan_assumptions(const QString& text) {
   return true;
 }
 
+bool HouseController::set_view_preset(const QString& preset) {
+  static const QStringList allowed{
+      QStringLiteral("iso"), QStringLiteral("iso_left"),
+      QStringLiteral("top"), QStringLiteral("front"),
+      QStringLiteral("left"), QStringLiteral("right"),
+      QStringLiteral("back"), QStringLiteral("frontz"),
+      QStringLiteral("backz"), QStringLiteral("backzup"),
+      QStringLiteral("bottom"), QStringLiteral("lefty"),
+      QStringLiteral("righty"), QStringLiteral("isoy")};
+  if (!allowed.contains(preset)) {
+    error_ = QStringLiteral("view_preset_invalid");
+    emit changed();
+    return false;
+  }
+  if (view_preset_ == preset) return true;
+  view_preset_ = preset;
+  if (impl_ && impl_->view) impl_->view->set_standard_view(view_preset_);
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_gutter(bool enabled) {
   if (enabled && (!plan_roof_enabled_ || impl_->plan_levels.size() != 1)) {
     error_ = QStringLiteral("plan_gutter_requires_roof");
@@ -1339,6 +1360,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.roof_color = plan_roof_color_.toStdString();
   project.settings.panel_color = plan_panel_color_.toStdString();
   project.settings.trim_color = plan_trim_color_.toStdString();
+  project.settings.view_preset = view_preset_.toStdString();
   project.settings.wall_finish = plan_wall_finish_.toStdString();
   project.settings.roof_type = plan_roof_type_.toStdString();
   project.settings.plinth_enabled = plan_plinth_enabled_;
@@ -1408,6 +1430,8 @@ void HouseController::set_house_project(
   plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
   plan_trim_color_ = QString::fromStdString(candidate.settings.trim_color);
+  view_preset_ = QString::fromStdString(candidate.settings.view_preset);
+  if (impl_ && impl_->view) impl_->view->set_standard_view(view_preset_);
   plan_wall_finish_ = QString::fromStdString(candidate.settings.wall_finish);
   plan_roof_type_ = QString::fromStdString(candidate.settings.roof_type);
   plan_plinth_enabled_ = candidate.settings.plinth_enabled;
@@ -3413,6 +3437,7 @@ void HouseController::attach_view(QObject* view) {
   if (impl_->view) {
     connect(impl_->view, &CadView::changed, this,
             &HouseController::sync_camera_state);
+    if (!view_preset_.isEmpty()) impl_->view->set_standard_view(view_preset_);
     sync_camera_state();
   }
   publish();

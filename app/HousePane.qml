@@ -1175,7 +1175,6 @@ Rectangle {
                 Component.onCompleted: {
                     house.attach_view(cad)
                     cad.set_perspective(true)
-                    cad.set_standard_view("iso")
                 }
                 Component.onDestruction: house.attach_view(null)
                 Button {
@@ -1185,7 +1184,7 @@ Rectangle {
                     anchors.margins: 10
                     text: qsTr("Ракурс фото")
                     font.pixelSize: 12
-                    onClicked: cad.set_standard_view("iso_left")
+                    onClicked: house.set_view_preset("iso_left")
                 }
                 MouseArea {
                     anchors.fill: parent

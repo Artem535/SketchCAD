@@ -1073,6 +1073,7 @@ class HouseControllerTest : public QObject {
     QVERIFY2(house.apply_ai_plan(QString::fromUtf8(file.readAll()),
                                  QStringLiteral("эталонное фото")),
              qPrintable(house.ai_error()));
+    QVERIFY(house.set_view_preset(QStringLiteral("iso_left")));
     const auto project = house.house_project();
     QVERIFY(project.has_value());
     sketchcad::ProjectData data;
@@ -1136,6 +1137,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(result.house->settings.plinth_enabled);
     QVERIFY(result.house->settings.gutter_enabled);
     QCOMPARE(result.house->settings.trim_color, "#f0ede6");
+    QCOMPARE(result.house->settings.view_preset, "iso_left");
   }
 
   void reference_photo_house_fixture_applies() {
@@ -1176,6 +1178,16 @@ class HouseControllerTest : public QObject {
         R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
         R"("house_depth":9200,"floor_count":1,"trim_color":"bad"})"));
     QVERIFY(house.ai_error().contains(QStringLiteral("ai_color_invalid")));
+  }
+
+  void view_preset_validates_and_roundtrips() {
+    HouseController house;
+    QCOMPARE(house.view_preset(), QStringLiteral("iso"));
+    QVERIFY(house.set_view_preset(QStringLiteral("iso_left")));
+    QCOMPARE(house.view_preset(), QStringLiteral("iso_left"));
+    QVERIFY(!house.set_view_preset(QStringLiteral("sideways")));
+    QCOMPARE(house.error(), QStringLiteral("view_preset_invalid"));
+    QCOMPARE(house.view_preset(), QStringLiteral("iso_left"));
   }
 
   void ai_house_plan_builds_rectangular_levels() {

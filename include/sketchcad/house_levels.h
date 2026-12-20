@@ -73,6 +73,7 @@ struct HouseConceptSettings {
   std::string accent_finish = "stone";
   std::string accent_color = "#8a8175";
   std::string trim_color = "#f0ede6";
+  std::string view_preset = "iso";
   bool plinth_enabled = false;
   double plinth_height = 500.0;
   double plinth_thickness = 80.0;

@@ -112,6 +112,7 @@ class HouseController : public QObject {
   Q_PROPERTY(double plan_plinth_thickness READ plan_plinth_thickness NOTIFY changed)
   Q_PROPERTY(QString plan_plinth_color READ plan_plinth_color NOTIFY changed)
   Q_PROPERTY(bool plan_gutter_enabled READ plan_gutter_enabled NOTIFY changed)
+  Q_PROPERTY(QString view_preset READ view_preset NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -205,6 +206,7 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_plan_plinth(bool enabled, double height,
                                     double thickness, const QString& color);
   Q_INVOKABLE bool set_plan_gutter(bool enabled);
+  Q_INVOKABLE bool set_view_preset(const QString& preset);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
@@ -243,6 +245,7 @@ class HouseController : public QObject {
   double plan_plinth_thickness() const { return plan_plinth_thickness_; }
   QString plan_plinth_color() const { return plan_plinth_color_; }
   bool plan_gutter_enabled() const { return plan_gutter_enabled_; }
+  QString view_preset() const { return view_preset_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -400,6 +403,7 @@ class HouseController : public QObject {
   double plan_plinth_thickness_ = 80.0;
   QString plan_plinth_color_ = QStringLiteral("#6f6a60");
   bool plan_gutter_enabled_ = false;
+  QString view_preset_ = QStringLiteral("iso");
   QStringList plan_assumptions_{
       QStringLiteral("Скрытые стороны и недостающие размеры восстановлены по "
                      "видимой части фото и приняты условно.")};

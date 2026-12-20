@@ -74,6 +74,7 @@ struct WireHouseConcept {
   std::optional<std::string> panel_color;
   std::optional<std::string> wall_finish;
   std::optional<std::string> trim_color;
+  std::optional<std::string> view_preset;
   std::optional<std::vector<std::string>> assumptions;
   std::optional<std::string> roof_type;
   std::optional<bool> gutter;
@@ -145,7 +146,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 53;
+  wire.version = 54;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -267,6 +268,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
   concept_settings.wall_finish = settings.wall_finish;
   if (!sketchcad::is_valid_hex_color(settings.trim_color)) return std::nullopt;
   concept_settings.trim_color = settings.trim_color;
+  if (!settings.view_preset.empty()) concept_settings.view_preset = settings.view_preset;
   if (settings.assumptions.size() > 16) return std::nullopt;
   for (const std::string& assumption : settings.assumptions) {
     if (assumption.size() > 500) return std::nullopt;
@@ -341,7 +343,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
-       wire.version != 53))
+       wire.version != 53 && wire.version != 54))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -496,6 +498,16 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       if (!sketchcad::is_valid_hex_color(*concept_settings.trim_color))
         return invalid;
       house.settings.trim_color = *concept_settings.trim_color;
+    }
+    if (concept_settings.view_preset) {
+      const std::string& preset = *concept_settings.view_preset;
+      if (preset != "iso" && preset != "iso_left" && preset != "top" &&
+          preset != "front" && preset != "left" && preset != "right" &&
+          preset != "back" && preset != "frontz" && preset != "backz" &&
+          preset != "backzup" && preset != "bottom" && preset != "lefty" &&
+          preset != "righty" && preset != "isoy")
+        return invalid;
+      house.settings.view_preset = preset;
     }
     if (concept_settings.assumptions) {
       if (concept_settings.assumptions->size() > 16) return invalid;
