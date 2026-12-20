@@ -225,6 +225,8 @@ bool valid_part_definition(const PartDefinition& definition) {
     }
   }
   const auto& parameter_values = std::get<ParameterValues>(evaluated);
+  if (validate_parameter_values(definition.parameter_specs, parameter_values))
+    return false;
   {
     PartDefinition bound = definition;
     if (!apply_parameter_bindings(bound, parameter_values)) return false;

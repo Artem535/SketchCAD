@@ -187,6 +187,29 @@ TEST(PartRebuild, AllEdgesChamferRebuildsAndRejectsInvalidDistance) {
   EXPECT_EQ(model.snapshot(), previous);
 }
 
+TEST(PartRebuild, ParameterSpecsEnforceRangeAndIntegerConstraints) {
+  PartDefinition part{
+      {{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}},
+      {{"w", "20"}, {"n", "2"}}};
+  PartParameterSpec width;
+  width.name = "w";
+  width.minimum = 10.0;
+  width.maximum = 30.0;
+  PartParameterSpec count;
+  count.name = "n";
+  count.type = PartParameterType::kInteger;
+  part.parameter_specs = {width, count};
+  EXPECT_TRUE(valid_part_definition(part));
+  part.parameters.front().expression = "5";
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameters.front().expression = "35";
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameters.front().expression = "20";
+  part.parameters.back().expression = "2.5";
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
 TEST(PartRebuild, ParameterBindingTracksChamferDistance) {
   PartDefinition part{
       {{1, PartSketch{rectangle(20, 20), SketchSupport::plane(SketchPlane::kXy)}},

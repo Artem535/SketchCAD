@@ -851,6 +851,10 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   if (const auto* failed = std::get_if<ParameterFailure>(&evaluated_parameters))
     return PartFailure{0, PartError::kInvalidParameter, std::nullopt, *failed};
   const auto& parameter_values = std::get<ParameterValues>(evaluated_parameters);
+  if (const auto spec_failure = validate_parameter_values(
+          definition.parameter_specs, parameter_values))
+    return PartFailure{0, PartError::kInvalidParameter, std::nullopt,
+                       *spec_failure};
   PartDefinition bound = definition;
   if (!apply_parameter_bindings(bound, parameter_values))
     return PartFailure{0, PartError::kInvalidParameter};

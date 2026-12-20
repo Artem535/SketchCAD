@@ -66,6 +66,9 @@ QString parameter_message(const sketchcad::ParameterFailure& failure) {
     case E::kNotFinite:
       reason = QObject::tr("результат не является конечным числом");
       break;
+    case E::kOutOfRange:
+      reason = QObject::tr("значение вне допустимого диапазона");
+      break;
     case E::kNone:
       break;
   }

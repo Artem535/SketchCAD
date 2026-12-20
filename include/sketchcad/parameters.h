@@ -67,6 +67,7 @@ enum class ParameterError {
   kCycle,
   kDivisionByZero,
   kNotFinite,
+  kOutOfRange,
 };
 
 // `name` is the parameter being evaluated, `reference` is the other parameter
@@ -94,6 +95,13 @@ std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
 
 std::variant<double, ParameterFailure> evaluate_expression(
     std::string_view expression, const ParameterValues& values);
+
+// Checks the per-parameter type and range metadata against evaluated values.
+// Absent metadata and enum/string types (until typed values exist) are
+// accepted as-is.
+std::optional<ParameterFailure> validate_parameter_values(
+    const std::vector<PartParameterSpec>& specs,
+    const ParameterValues& values);
 
 // A feature length: either a literal millimetre value or a formula resolved
 // against the part parameter table. Literal values stay literals so projects

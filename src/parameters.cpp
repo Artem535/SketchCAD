@@ -375,6 +375,30 @@ std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
   return values;
 }
 
+std::optional<ParameterFailure> validate_parameter_values(
+    const std::vector<PartParameterSpec>& specs,
+    const ParameterValues& values) {
+  for (const auto& spec : specs) {
+    const auto found = values.find(spec.name);
+    if (found == values.end())
+      return ParameterFailure{ParameterError::kUnknownName, spec.name, {}};
+    const double value = found->second;
+    if (!std::isfinite(value))
+      return ParameterFailure{ParameterError::kNotFinite, spec.name, {}};
+    if (spec.type == PartParameterType::kInteger &&
+        value != std::floor(value))
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+    if (spec.type == PartParameterType::kBoolean && value != 0.0 &&
+        value != 1.0)
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+    if (spec.minimum && value < *spec.minimum)
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+    if (spec.maximum && value > *spec.maximum)
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+  }
+  return std::nullopt;
+}
+
 std::variant<double, ParameterFailure> evaluate_expression(
     std::string_view expression, const ParameterValues& values) {
   const auto text = trim(expression);
