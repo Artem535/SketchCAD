@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Сорок девятый срез: файловые источники объектов. У
+  `HouseObjectType` появился `source` вида
+  `house-objects/<id>.sketchcad`; 16 стартовых файлов лежат в
+  `examples/house-objects` (валидные .sketchcad с эскизом и extrude).
+  Каталог/контроллер отдают `source`; тест проверяет существование и
+  декодирование каждого файла. 3D-билдер ещё НЕ читает файл — это следующий
+  срез; процедурное поле `builder` пока оставлено как legacy. Проверки:
+  `house_object_library_test` 7/7, `house_controller_test` 54/54, полный
+  CTest/Antora см. issue #275.
 * Сорок восьмой срез: типизированные объекты плана. `HousePlanObject`
   (type_id/wall/offset/width/height/sill/label) добавлен в `HouseLevel`;
   .sketchcad v55 хранит список объектов уровня, старые версии читаются.

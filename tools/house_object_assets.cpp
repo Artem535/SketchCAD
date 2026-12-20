@@ -1,0 +1,92 @@
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "sketchcad/project_io.h"
+#include "sketchcad/sketch.h"
+
+namespace {
+
+sketchcad::Sketch rectangle(double width, double height) {
+  sketchcad::Sketch sketch;
+  sketch.create_rectangle({0.0, 0.0}, width, height);
+  return sketch;
+}
+
+sketchcad::Sketch triangle(double width, double height) {
+  sketchcad::Sketch sketch;
+  const auto a = sketch.create_point({0.0, 0.0});
+  const auto b = sketch.create_point({width, 0.0});
+  const auto c = sketch.create_point({width / 2.0, height});
+  if (a && b && c) {
+    sketch.create_line(*a, *b);
+    sketch.create_line(*b, *c);
+    sketch.create_line(*c, *a);
+  }
+  return sketch;
+}
+
+sketchcad::Sketch circle(double radius) {
+  sketchcad::Sketch sketch;
+  const auto center = sketch.create_point({0.0, 0.0});
+  if (center) sketch.create_circle(*center, radius);
+  return sketch;
+}
+
+bool write_object(const std::filesystem::path& root, const std::string& id,
+                  sketchcad::Sketch sketch, double extrusion) {
+  sketchcad::ProjectData project;
+  project.sketch = std::move(sketch);
+  project.extrusion_height = extrusion;
+  const auto bytes = sketchcad::encode_project(project);
+  if (!bytes) {
+    std::cerr << "cannot encode " << id << '\n';
+    return false;
+  }
+  std::ofstream file(root / (id + ".sketchcad"), std::ios::binary);
+  file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  if (!file) {
+    std::cerr << "cannot write " << id << '\n';
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  const std::filesystem::path root =
+      argc > 1 ? argv[1] : "examples/house-objects";
+  std::filesystem::create_directories(root);
+  struct Object {
+    std::string id;
+    sketchcad::Sketch sketch;
+    double extrusion;
+  };
+  std::vector<Object> objects;
+  objects.push_back({"window", rectangle(1400.0, 1200.0), 100.0});
+  objects.push_back({"door", rectangle(2400.0, 2100.0), 80.0});
+  objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
+  objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
+  objects.push_back({"porch", rectangle(4500.0, 2500.0), 300.0});
+  objects.push_back({"step", rectangle(4500.0, 300.0), 150.0});
+  objects.push_back({"railing", rectangle(4500.0, 1000.0), 50.0});
+  objects.push_back({"plinth", rectangle(12000.0, 8000.0), 500.0});
+  objects.push_back({"gutter", rectangle(5000.0, 140.0), 100.0});
+  objects.push_back({"downspout", circle(45.0), 3000.0});
+  objects.push_back({"chimney", rectangle(500.0, 500.0), 800.0});
+  for (const std::string& finish :
+       {"facade_panels", "facade_plaster", "facade_brick", "facade_stone",
+        "facade_wood"}) {
+    objects.push_back({finish, rectangle(1200.0, 1200.0), 20.0});
+  }
+  for (const Object& object : objects) {
+    if (!write_object(root, object.id, object.sketch, object.extrusion))
+      return 1;
+  }
+  std::cout << "wrote " << objects.size() << " objects to " << root << '\n';
+  return 0;
+}

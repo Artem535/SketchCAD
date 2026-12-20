@@ -54,6 +54,9 @@ struct HouseObjectType {
   HouseObjectFamily family = HouseObjectFamily::kOther;
   HouseObjectPlacement placement = HouseObjectPlacement::kFloorPlan;
   std::string symbol;
+  // .sketchcad source file; the 3D builder will load this geometry.
+  std::string source;
+  // Legacy id retained while the file-backed 3D builder is not wired yet.
   std::string builder;
   bool cuts_opening = false;
   std::vector<HouseObjectParameter> parameters;

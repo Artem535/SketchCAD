@@ -678,6 +678,7 @@ QVariantList HouseController::object_library() const {
                 QString::fromLatin1(object_placement_name(type.placement)));
     item.insert(QStringLiteral("symbol"), QString::fromStdString(type.symbol));
     item.insert(QStringLiteral("builder"), QString::fromStdString(type.builder));
+    item.insert(QStringLiteral("source"), QString::fromStdString(type.source));
     item.insert(QStringLiteral("cuts_opening"), type.cuts_opening);
     QVariantList parameters;
     for (const sketchcad::HouseObjectParameter& parameter : type.parameters) {

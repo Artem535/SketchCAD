@@ -43,6 +43,8 @@ class HouseControllerTest : public QObject {
              QStringLiteral("window"));
     QCOMPARE(window.value(QStringLiteral("builder")).toString(),
              QStringLiteral("window"));
+    QCOMPARE(window.value(QStringLiteral("source")).toString(),
+             QStringLiteral("house-objects/window.sketchcad"));
     QVERIFY(window.value(QStringLiteral("cuts_opening")).toBool());
     QVERIFY(!window.value(QStringLiteral("parameters")).toList().isEmpty());
   }

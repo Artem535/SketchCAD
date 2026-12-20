@@ -118,6 +118,9 @@ std::vector<HouseObjectType> make_library() {
     library.push_back(finish_type);
   }
 
+  for (HouseObjectType& type : library) {
+    type.source = "house-objects/" + type.id + ".sketchcad";
+  }
   return library;
 }
 
@@ -154,7 +157,9 @@ bool valid_house_plan_object(const HousePlanObject& object) {
 
 bool valid_house_object_type(const HouseObjectType& type) {
   if (type.id.empty() || type.title.empty() || type.symbol.empty() ||
-      type.builder.empty())
+      type.builder.empty() || type.source.empty() ||
+      type.source.size() < 10 ||
+      type.source.compare(type.source.size() - 10, 10, ".sketchcad") != 0)
     return false;
   std::set<std::string> parameter_ids;
   for (const HouseObjectParameter& parameter : type.parameters) {

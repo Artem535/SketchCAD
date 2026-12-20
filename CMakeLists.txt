@@ -16,6 +16,9 @@ target_link_libraries(sketchcad_core PRIVATE Ceres::ceres reflectcpp::reflectcpp
 enable_testing()
 find_package(GTest REQUIRED)
 include(GoogleTest)
+add_executable(house_object_assets tools/house_object_assets.cpp)
+target_link_libraries(house_object_assets PRIVATE sketchcad_core)
+
 add_executable(sketch_test tests/sketch_test.cpp)
 target_link_libraries(sketch_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(sketch_test)
@@ -30,6 +33,7 @@ foreach(name ai_provider_test openai_provider_test model_builder_test project_io
   gtest_discover_tests(${name})
 endforeach()
 
+target_compile_definitions(house_object_library_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(project_io_test PRIVATE PROJECT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 target_compile_definitions(recovery_io_test PRIVATE RECOVERY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 

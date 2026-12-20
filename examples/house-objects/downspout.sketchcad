@@ -1,0 +1,1 @@
+{"format":"SketchCAD","version":3,"units":"mm","revision":"0","next_id":"3","entities":[{"kind":"point","id":"1","construction":false,"x":0.0,"y":0.0},{"kind":"circle","id":"2","construction":false,"center":"1","radius":45.0}],"constraints":[],"extrusion":{"kind":"extrusion","height":3000.0}}

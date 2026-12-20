@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <fstream>
 #include <set>
+#include <sstream>
 #include <string>
+#include <variant>
 
 #include "sketchcad/house_object_library.h"
+#include "sketchcad/project_io.h"
 
 namespace {
 
@@ -46,6 +50,7 @@ TEST(HouseObjectLibrary, WindowAndDoorAreOpeningObjectsOnAWall) {
   EXPECT_EQ(window->placement, sketchcad::HouseObjectPlacement::kWall);
   EXPECT_TRUE(window->cuts_opening);
   EXPECT_EQ(window->symbol, "window");
+  EXPECT_EQ(window->source, "house-objects/window.sketchcad");
   EXPECT_EQ(window->builder, "window");
   const auto* width = parameter(*window, "width");
   ASSERT_NE(width, nullptr);
@@ -89,6 +94,26 @@ TEST(HouseObjectLibrary, FinishesAreLibraryObjectsToo) {
     ASSERT_NE(type, nullptr) << id;
     EXPECT_EQ(type->family, sketchcad::HouseObjectFamily::kFinish);
     EXPECT_EQ(type->placement, sketchcad::HouseObjectPlacement::kFacade);
+  }
+}
+
+TEST(HouseObjectLibrary, EverySourceIsAValidSketchcadObjectFile) {
+  for (const auto& type : sketchcad::house_object_library()) {
+    ASSERT_FALSE(type.source.empty()) << type.id;
+    ASSERT_EQ(type.source.size() > 10 &&
+                  type.source.substr(type.source.size() - 10) == ".sketchcad",
+              true) << type.source;
+    const std::string path =
+        std::string(SKETCHCAD_SOURCE_DIR) + "/examples/" + type.source;
+    std::ifstream file(path, std::ios::binary);
+    ASSERT_TRUE(file.good()) << path;
+    std::ostringstream buffer;
+    buffer << file.rdbuf();
+    const auto decoded = sketchcad::decode_project(buffer.str());
+    ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded))
+        << path;
+    const auto& project = std::get<sketchcad::ProjectData>(decoded);
+    EXPECT_TRUE(project.extrusion_height.has_value()) << path;
   }
 }
 
