@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -28,6 +29,7 @@ struct WireHouseLevelObject {
   std::optional<double> y;
   std::optional<double> depth;
   std::string label;
+  std::optional<std::map<std::string, std::string>> parameter_overrides;
 };
 struct WireHouseLevel {
   std::string name;
@@ -160,7 +162,11 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 56;
+  bool has_overrides = false;
+  for (const HouseLevel& level : house.levels)
+    for (const HousePlanObject& object : level.objects)
+      has_overrides = has_overrides || !object.parameter_overrides.empty();
+  wire.version = has_overrides ? 57 : 56;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -169,11 +175,14 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     if (!valid_level(out)) return std::nullopt;
     for (const HousePlanObject& object : level.objects) {
       if (!valid_house_plan_object(object)) return std::nullopt;
+      std::optional<std::map<std::string, std::string>> overrides;
+      if (!object.parameter_overrides.empty())
+        overrides = object.parameter_overrides;
       out.objects->push_back(
           WireHouseLevelObject{object.type_id, object.wall, object.offset,
                                object.width, object.height, object.sill,
                                object.x, object.y, object.depth,
-                               object.label});
+                               object.label, overrides});
     }
     ProjectData plan;
     plan.sketch = level.plan;
@@ -366,7 +375,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
        wire.version != 53 && wire.version != 54 && wire.version != 55 &&
-       wire.version != 56))
+       wire.version != 56 && wire.version != 57))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -410,6 +419,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
         if (object.y) value.y = *object.y;
         if (object.depth) value.depth = *object.depth;
         value.label = object.label;
+        if (object.parameter_overrides)
+          value.parameter_overrides = *object.parameter_overrides;
         if (!valid_house_plan_object(value)) return invalid;
         level.objects.push_back(std::move(value));
       }

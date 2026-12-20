@@ -222,7 +222,14 @@ bool valid_house_plan_object(const HousePlanObject& object) {
       !std::isfinite(object.depth) || object.width <= 0.0 ||
       object.height <= 0.0)
     return false;
-  if (object.label.size() > 200) return false;
+  if (object.label.size() > 200 ||
+      object.parameter_overrides.size() > 128)
+    return false;
+  for (const auto& [name, expression] : object.parameter_overrides) {
+    if (name.empty() || name.size() > 64 || expression.empty() ||
+        expression.size() > 256)
+      return false;
+  }
   if (type->placement == HouseObjectPlacement::kWall) {
     if (object.wall < 0 || object.offset < 0.0 || object.sill < 0.0)
       return false;

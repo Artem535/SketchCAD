@@ -1,6 +1,7 @@
 #ifndef SKETCHCAD_HOUSE_OBJECT_LIBRARY_H
 #define SKETCHCAD_HOUSE_OBJECT_LIBRARY_H
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -57,6 +58,7 @@ struct HousePlanObject {
   double y = 0.0;
   double depth = 0.0;
   std::string label;
+  std::map<std::string, std::string> parameter_overrides;
 };
 
 struct HouseObjectType {

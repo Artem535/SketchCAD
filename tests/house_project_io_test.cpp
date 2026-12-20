@@ -12,7 +12,10 @@
 namespace {
 
 using sketchcad::HouseLevel;
+using sketchcad::HousePlanObject;
 using sketchcad::HouseProject;
+using sketchcad::decode_project;
+using sketchcad::encode_project;
 using sketchcad::Position;
 using sketchcad::ProjectData;
 using sketchcad::ProjectError;
@@ -82,6 +85,35 @@ TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
       sketchcad::build_house_walls(result.house->levels);
   ASSERT_TRUE(result_walls.ok()) << result_walls.error;
   EXPECT_EQ(result_walls.walls.size(), 2u);
+}
+
+TEST(HouseProjectIo, RoundTripsParameterOverridesAtVersionFiftySeven) {
+  HouseProject house;
+  HouseLevel level;
+  level.plan = plan_with_line();
+  HousePlanObject window;
+  window.type_id = "window";
+  window.wall = 0;
+  window.offset = 1000.0;
+  window.width = 1400.0;
+  window.height = 1200.0;
+  window.sill = 900.0;
+  window.parameter_overrides = {{"columns", "3"}, {"max_spacing", "450"}};
+  level.objects.push_back(window);
+  house.levels.push_back(level);
+  ProjectData project;
+  project.sketch = level.plan;
+  project.house = house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":57"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& result = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(result.house.has_value());
+  ASSERT_EQ(result.house->levels[0].objects.size(), 1u);
+  EXPECT_EQ(result.house->levels[0].objects[0].parameter_overrides,
+            window.parameter_overrides);
 }
 
 TEST(HouseProjectIo, RoundTripsConceptSettings) {

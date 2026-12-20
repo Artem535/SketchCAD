@@ -6,9 +6,11 @@
 #include <gp_GTrsf.hxx>
 #include <gp_Mat.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <variant>
 
@@ -18,8 +20,11 @@
 
 namespace sketchcad {
 
-HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
-                                                const std::string& root) {
+namespace {
+
+HouseObjectBuildResult build_house_object_shape_with_overrides(
+    const HouseObjectType& type, const std::string& root,
+    const std::map<std::string, std::string>& overrides) {
   HouseObjectBuildResult result;
   if (!valid_house_object_type(type)) {
     result.error = "invalid house object type";
@@ -42,6 +47,11 @@ HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
   }
   const ProjectData& project = std::get<ProjectData>(decoded);
   if (project.extrusion_height && *project.extrusion_height > 0.0) {
+    if (!overrides.empty()) {
+      result.error = "object extrusion does not support parameter overrides: " +
+                     path.string();
+      return result;
+    }
     const auto extruded =
         extrude(project.sketch, *project.extrusion_height, true);
     if (const auto* extrusion = std::get_if<Extrusion>(&extruded)) {
@@ -53,7 +63,28 @@ HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
     return result;
   }
   if (project.part) {
-    const auto rebuilt = rebuild_part(*project.part);
+    PartDefinition part = *project.part;
+    for (const auto& [name, expression] : overrides) {
+      const auto parameter = std::find_if(
+          part.parameters.begin(), part.parameters.end(),
+          [&name](const PartParameter& item) { return item.name == name; });
+      if (parameter == part.parameters.end()) {
+        result.error = "unknown object parameter override '" + name +
+                       "': " + path.string();
+        return result;
+      }
+      const auto spec = std::find_if(
+          part.parameter_specs.begin(), part.parameter_specs.end(),
+          [&name](const PartParameterSpec& item) { return item.name == name; });
+      if (spec != part.parameter_specs.end() &&
+          spec->role == PartParameterRole::kDerived) {
+        result.error = "derived object parameter cannot be overridden '" + name +
+                       "': " + path.string();
+        return result;
+      }
+      parameter->expression = expression;
+    }
+    const auto rebuilt = rebuild_part(part);
     if (const auto* build = std::get_if<PartBuild>(&rebuilt)) {
       result.ok = true;
       result.shape = build->body.shape;
@@ -66,6 +97,14 @@ HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
   return result;
 }
 
+}  // namespace
+
+HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
+                                                const std::string& root) {
+  static const std::map<std::string, std::string> no_overrides;
+  return build_house_object_shape_with_overrides(type, root, no_overrides);
+}
+
 HouseObjectBuildResult build_house_object_shape(
     const HouseObjectType& type, const std::string& root,
     const HousePlanObject& object, const PlanWall& wall,
@@ -75,7 +114,8 @@ HouseObjectBuildResult build_house_object_shape(
     result.error = "invalid plan object";
     return result;
   }
-  result = build_house_object_shape(type, root);
+  result = build_house_object_shape_with_overrides(type, root,
+                                                   object.parameter_overrides);
   if (!result.ok) return result;
   Bnd_Box box;
   BRepBndLib::Add(result.shape, box);
@@ -130,7 +170,8 @@ HouseObjectBuildResult build_house_object_shape(
     result.error = "invalid floor plan object";
     return result;
   }
-  result = build_house_object_shape(type, root);
+  result = build_house_object_shape_with_overrides(type, root,
+                                                   object.parameter_overrides);
   if (!result.ok) return result;
   Bnd_Box box;
   BRepBndLib::Add(result.shape, box);

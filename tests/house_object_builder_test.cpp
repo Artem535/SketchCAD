@@ -172,6 +172,39 @@ TEST(HouseObjectBuilder, WindowFileIsAnOpenFrame) {
   EXPECT_LT(volume, 0.5 * 1400.0 * 1200.0 * 100.0);
 }
 
+TEST(HouseObjectBuilder, WindowOverrideChangesPlanObjectGeometry) {
+  const auto* window = sketchcad::find_house_object_type("window");
+  ASSERT_NE(window, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "window";
+  object.wall = 0;
+  object.offset = 1000.0;
+  object.width = 1400.0;
+  object.height = 1200.0;
+  object.sill = 900.0;
+  sketchcad::PlanWall wall;
+  wall.start = {0.0, 0.0};
+  wall.end = {4000.0, 0.0};
+  wall.thickness = 250.0;
+  const auto base =
+      sketchcad::build_house_object_shape(*window, kRoot, object, wall, 100.0);
+  ASSERT_TRUE(base.ok) << base.error;
+  object.parameter_overrides = {{"columns", "3"}};
+  const auto overridden =
+      sketchcad::build_house_object_shape(*window, kRoot, object, wall, 100.0);
+  ASSERT_TRUE(overridden.ok) << overridden.error;
+  GProp_GProps base_props;
+  GProp_GProps overridden_props;
+  BRepGProp::VolumeProperties(base.shape, base_props);
+  BRepGProp::VolumeProperties(overridden.shape, overridden_props);
+  EXPECT_GT(std::abs(overridden_props.Mass()),
+            std::abs(base_props.Mass()) * 1.04);
+  object.parameter_overrides = {{"half_width", "700"}};
+  const auto derived =
+      sketchcad::build_house_object_shape(*window, kRoot, object, wall, 100.0);
+  EXPECT_FALSE(derived.ok);
+}
+
 TEST(HouseObjectBuilder, WindowFileIsParametricAndRecomputesMuntins) {
   std::ifstream file(kRoot + "/house-objects/window.sketchcad",
                      std::ios::binary);
