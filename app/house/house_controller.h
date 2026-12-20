@@ -256,6 +256,7 @@ class HouseController : public QObject {
   void rebuild_geometry();
   void build_plan_geometry();
   sketchcad::FacadeLayout plan_render_layout() const;
+  std::vector<sketchcad::FacadeBox> plan_opening_boxes() const;
   sketchcad::FacadeLayout plan_facade_layout() const;
   void publish(bool fit_all = true);
   sketchcad::FacadeLayout visible_layout() const;

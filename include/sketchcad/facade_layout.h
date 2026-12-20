@@ -25,6 +25,10 @@ enum class FacadeBoxKind {
   kSlab,
   // Presentation-only NFS fastener (rivet heads) from the instruction.
   kFastener,
+  // Plan opening inserts: frame, window glass, door leaf.
+  kWindowFrame,
+  kGlass,
+  kDoor,
 };
 
 struct FacadeTriangle {

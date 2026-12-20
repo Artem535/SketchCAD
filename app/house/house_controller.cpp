@@ -58,6 +58,9 @@ constexpr const char* kRoofColor = "#a34d3d";
 constexpr const char* kSlabColor = "#9a9a9a";
 constexpr const char* kBracketColor = "#e7edf3";
 constexpr const char* kFastenerColor = "#45515e";
+constexpr const char* kWindowFrameColor = "#f2f0ea";
+constexpr const char* kGlassColor = "#405f78";
+constexpr const char* kDoorColor = "#6b4a33";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
 struct FacadeLayerDef {
@@ -208,6 +211,12 @@ QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
       return QColor(QString::fromLatin1(kSlabColor));
     case sketchcad::FacadeBoxKind::kFastener:
       return QColor(QString::fromLatin1(kFastenerColor));
+    case sketchcad::FacadeBoxKind::kWindowFrame:
+      return QColor(QString::fromLatin1(kWindowFrameColor));
+    case sketchcad::FacadeBoxKind::kGlass:
+      return QColor(QString::fromLatin1(kGlassColor));
+    case sketchcad::FacadeBoxKind::kDoor:
+      return QColor(QString::fromLatin1(kDoorColor));
   }
   return Qt::gray;
 }
@@ -301,6 +310,10 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
       return 5;
     case sketchcad::FacadeBoxKind::kFastener:
       return 4;
+    case sketchcad::FacadeBoxKind::kWindowFrame:
+    case sketchcad::FacadeBoxKind::kGlass:
+    case sketchcad::FacadeBoxKind::kDoor:
+      return 0;
     case sketchcad::FacadeBoxKind::kSlab:
       return 0;
   }
@@ -1686,6 +1699,33 @@ void HouseController::build_plan_geometry() {
   builder.Add(overall, component);
   impl_->overall = overall;
   impl_->geometry_ready = true;
+  const std::vector<sketchcad::FacadeBox> opening_boxes = plan_opening_boxes();
+  for (const sketchcad::FacadeBoxKind kind :
+       {sketchcad::FacadeBoxKind::kWindowFrame, sketchcad::FacadeBoxKind::kGlass,
+        sketchcad::FacadeBoxKind::kDoor}) {
+    TopoDS_Compound insert;
+    builder.MakeCompound(insert);
+    bool has_insert = false;
+    for (const sketchcad::FacadeBox& box : opening_boxes) {
+      if (box.kind != kind) continue;
+      const DisplayBox display = to_z_up(box);
+      if (!(display.x1 - display.x0 > 1e-6) ||
+          !(display.y1 - display.y0 > 1e-6) ||
+          !(display.z1 - display.z0 > 1e-6))
+        continue;
+      BRepPrimAPI_MakeBox primitive(
+          gp_Pnt(display.x0, display.y0, display.z0),
+          display.x1 - display.x0, display.y1 - display.y0,
+          display.z1 - display.z0);
+      builder.Add(insert, primitive.Shape());
+      has_insert = true;
+    }
+    if (!has_insert) continue;
+    impl_->components.push_back(
+        CadColoredShape{insert, material_color(kind)});
+    impl_->component_kinds.push_back(kind);
+    builder.Add(overall, insert);
+  }
   if (plan_facade_enabled_) {
     const sketchcad::FacadeLayout facade = plan_facade_layout();
     if (!facade.error.empty()) {
@@ -1903,6 +1943,88 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
     if (exterior_walls == 0) {
       result.error = "plan_facade_requires_closed_plan";
       return result;
+    }
+  }
+  return result;
+}
+
+std::vector<sketchcad::FacadeBox> HouseController::plan_opening_boxes() const {
+  std::vector<sketchcad::FacadeBox> result;
+  constexpr double kFrame = 60.0;
+  constexpr double kGlassThickness = 30.0;
+  for (const sketchcad::HouseLevel& level : impl_->plan_levels) {
+    PlanRectangle envelope;
+    if (!rectangular_envelope(level, &envelope)) continue;
+    const double half = level.wall_thickness / 2.0;
+    for (int side = 0; side < 4; ++side) {
+      const double side_length =
+          (side == 0 || side == 2) ? (envelope.x1 - envelope.x0)
+                                   : (envelope.y1 - envelope.y0);
+      for (const sketchcad::FacadeOpening& opening :
+           house_openings_[static_cast<size_t>(side)]) {
+        if (!(opening.x >= 0.0) || !(opening.y >= 0.0) ||
+            !(opening.width > 0.0) || !(opening.height > 0.0) ||
+            opening.x + opening.width > side_length + 1e-6 ||
+            opening.y + opening.height > level.height + 1e-6)
+          continue;
+        const double u0 = opening.x;
+        const double u1 = opening.x + opening.width;
+        const double z0 = level.elevation + opening.y;
+        const double z1 = z0 + opening.height;
+        auto add_plan = [&result, side, &envelope](sketchcad::FacadeBoxKind kind,
+                                                   double du0, double du1,
+                                                   double dn0, double dn1,
+                                                   double dz0, double dz1) {
+          if (!(du1 > du0) || !(dn1 > dn0) || !(dz1 > dz0)) return;
+          double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
+          if (side == 0) {
+            x0 = envelope.x0 + du0;
+            x1 = envelope.x0 + du1;
+            y0 = envelope.y0 + dn0;
+            y1 = envelope.y0 + dn1;
+          } else if (side == 2) {
+            x0 = envelope.x1 - du1;
+            x1 = envelope.x1 - du0;
+            y0 = envelope.y1 + dn0;
+            y1 = envelope.y1 + dn1;
+          } else if (side == 1) {
+            x0 = envelope.x1 + dn0;
+            x1 = envelope.x1 + dn1;
+            y0 = envelope.y0 + du0;
+            y1 = envelope.y0 + du1;
+          } else {
+            x0 = envelope.x0 + dn0;
+            x1 = envelope.x0 + dn1;
+            y0 = envelope.y1 - du1;
+            y1 = envelope.y1 - du0;
+          }
+          sketchcad::FacadeBox box;
+          box.kind = kind;
+          box.x0 = x0;
+          box.x1 = x1;
+          box.y0 = dz0;
+          box.y1 = dz1;
+          box.z0 = -y1;
+          box.z1 = -y0;
+          result.push_back(box);
+        };
+        add_plan(sketchcad::FacadeBoxKind::kWindowFrame, u0, u0 + kFrame,
+                 -half, half, z0, z1);
+        add_plan(sketchcad::FacadeBoxKind::kWindowFrame, u1 - kFrame, u1, -half,
+                 half, z0, z1);
+        add_plan(sketchcad::FacadeBoxKind::kWindowFrame, u0, u1, -half, half,
+                 z1 - kFrame, z1);
+        add_plan(sketchcad::FacadeBoxKind::kWindowFrame, u0, u1, -half, half,
+                 z0, z0 + kFrame);
+        if (opening.width > 2.0 * kFrame &&
+            opening.height > 2.0 * kFrame) {
+          const bool door = opening.y <= 1e-6;
+          add_plan(door ? sketchcad::FacadeBoxKind::kDoor
+                        : sketchcad::FacadeBoxKind::kGlass,
+                   u0 + kFrame, u1 - kFrame, -kGlassThickness / 2.0,
+                   kGlassThickness / 2.0, z0 + kFrame, z1 - kFrame);
+        }
+      }
     }
   }
   return result;
@@ -2373,6 +2495,8 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
                       py + 75.0);
     }
   }
+  for (const sketchcad::FacadeBox& box : plan_opening_boxes())
+    layout.boxes.push_back(box);
   return layout;
 }
 
@@ -2417,7 +2541,10 @@ void HouseController::publish(bool fit_all) {
         impl_->plan_mode &&
         (impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kWall ||
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kRoof ||
-         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kSlab);
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kSlab ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kWindowFrame ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kGlass ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kDoor);
     if (!base_plan_element &&
         (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)]))
       continue;

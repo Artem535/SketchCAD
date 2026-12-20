@@ -153,6 +153,36 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.openings().size(), 0);
   }
 
+  void plan_openings_add_window_and_door_inserts() {
+    sketchcad::Sketch rectangle;
+    const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,
+                             double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      if (!a || !b) return false;
+      return plan.create_line(*a, *b).has_value();
+    };
+    QVERIFY(add_line(rectangle, 0, 0, 6000, 0));
+    QVERIFY(add_line(rectangle, 6000, 0, 6000, 8000));
+    QVERIFY(add_line(rectangle, 6000, 8000, 0, 8000));
+    QVERIFY(add_line(rectangle, 0, 8000, 0, 0));
+    HouseController house;
+    house.set_plan_provider([&rectangle] { return rectangle; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(!house.plan_facade_enabled());
+    const int before = house.component_count();
+    QVERIFY(house.add_opening(1000, 900, 1200, 1200));
+    QTRY_COMPARE(house.openings().size(), 1);
+    QVERIFY(house.error().isEmpty());
+    QCOMPARE(house.component_count(), before + 2);
+    QVERIFY(house.add_opening(4000, 0, 900, 2100));
+    QTRY_COMPARE(house.openings().size(), 2);
+    QVERIFY(house.error().isEmpty());
+    QCOMPARE(house.component_count(), before + 3);
+    house.clear_openings();
+    QCOMPARE(house.component_count(), before);
+  }
+
   void plan_slab_builds_base_for_rectangular_floor() {
     sketchcad::Sketch rectangle;
     const auto add_line = [](sketchcad::Sketch& plan, double x0, double y0,
