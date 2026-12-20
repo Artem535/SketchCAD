@@ -77,11 +77,16 @@ struct GalaxyAssembly {
 std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
     const SpeakerBuildOptions& options);
 
-// Writes galaxy_assembly.sketchcad, galaxy_assembly.3mf with all 60 placed
-// components, galaxy_models/*.sketchcad, the galaxy_models.3mf print set and
-// galaxy_models_stl/ with its manifest.
+// Writes galaxy_assembly.sketchcad, galaxy_models/*.sketchcad, the
+// galaxy_models.3mf unique-model set, galaxy_models_stl/ with its manifest and
+// galaxy_print.3mf: a Bambu/Orca project with one plate per print object
+// (Section1, Section2, baffle, port, grille), inlays as parts of their
+// section. `print_profile_path` is the project_settings.config JSON used for
+// the print project (bed and filament presets).
 bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
-                                     const QString& output_dir, QString* error);
+                                     const QString& output_dir,
+                                     const QString& print_profile_path,
+                                     QString* error);
 
 struct GrillePart {
   sketchcad::PartDefinition definition;
