@@ -168,6 +168,20 @@ int main(int argc, char** argv) {
           " translate([100,0]) square([120,120]);"
           " translate([110,10]) square([100,100]); }";
       if (!write_script_object(root, object.id, script)) return 1;
+    } else if (object.id == "roof") {
+      const std::string script =
+          "difference() {"
+          " cube([13650,9650,2800]);"
+          " rotate([0,0,90]) rotate([90,0,0]) linear_extrude(height=13650)"
+          " polygon([[0,0],[0,2800],[4825,2800]]);"
+          " rotate([0,0,90]) rotate([90,0,0]) linear_extrude(height=13650)"
+          " polygon([[4825,2800],[9650,0],[9650,2800]]);"
+          " rotate([-90,0,0]) linear_extrude(height=9650)"
+          " polygon([[0,0],[0,-2800],[4825,-2800]]);"
+          " rotate([-90,0,0]) linear_extrude(height=9650)"
+          " polygon([[8825,-2800],[13650,0],[13650,-2800]]);"
+          " }";
+      if (!write_script_object(root, object.id, script)) return 1;
     } else if (!write_object(root, object.id, object.sketch,
                              object.extrusion)) {
       return 1;

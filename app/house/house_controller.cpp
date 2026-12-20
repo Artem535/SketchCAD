@@ -2656,20 +2656,29 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_roof_requires_rectangular_plan");
       return;
     }
-    PlanRectangle roof_envelope = plan_roof_rectangle(envelope);
-    const TopoDS_Compound roof =
-        plan_roof_type_ == QStringLiteral("gable")
-            ? gable_roof_shape(roof_envelope, level.wall_thickness,
+    bool has_file_roof = false;
+    for (const sketchcad::HousePlanObject& object : level.objects) {
+      if (object.wall < 0 && object.type_id == "roof") {
+        has_file_roof = true;
+        break;
+      }
+    }
+    if (!has_file_roof) {
+      PlanRectangle roof_envelope = plan_roof_rectangle(envelope);
+      const TopoDS_Compound roof =
+          plan_roof_type_ == QStringLiteral("gable")
+              ? gable_roof_shape(roof_envelope, level.wall_thickness,
+                                 level.elevation + level.height,
+                                 plan_roof_height_, plan_roof_overhang_)
+              : hip_roof_shape(roof_envelope, level.wall_thickness,
                                level.elevation + level.height,
-                               plan_roof_height_, plan_roof_overhang_)
-            : hip_roof_shape(roof_envelope, level.wall_thickness,
-                             level.elevation + level.height,
-                             plan_roof_height_, plan_roof_overhang_);
-    impl_->components.push_back(
-        CadColoredShape{roof, material_color(sketchcad::FacadeBoxKind::kRoof)});
-    impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kRoof);
-    builder.Add(overall, roof);
-    impl_->overall = overall;
+                               plan_roof_height_, plan_roof_overhang_);
+      impl_->components.push_back(
+          CadColoredShape{roof, material_color(sketchcad::FacadeBoxKind::kRoof)});
+      impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kRoof);
+      builder.Add(overall, roof);
+      impl_->overall = overall;
+    }
   }
   if (plan_roof_enabled_ && impl_->plan_levels.size() == 1) {
     TopoDS_Compound fascia;

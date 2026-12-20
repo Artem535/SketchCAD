@@ -282,3 +282,25 @@ TEST(HouseObjectBuilder, DoorFileHasMuntins) {
   const double volume = std::abs(props.Mass());
   EXPECT_GT(volume, 80.0e6);
 }
+
+TEST(HouseObjectBuilder, RoofFileIsHipRoof) {
+  const auto* roof = sketchcad::find_house_object_type("roof");
+  ASSERT_NE(roof, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*roof, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, 0.0, 1.0);
+  EXPECT_NEAR(x1, 13650.0, 1.0);
+  EXPECT_NEAR(y0, 0.0, 1.0);
+  EXPECT_NEAR(y1, 9650.0, 1.0);
+  EXPECT_NEAR(z0, 0.0, 1.0);
+  EXPECT_NEAR(z1, 2800.0, 1.0);
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(result.shape, props);
+  const double volume = std::abs(props.Mass());
+  EXPECT_GT(volume, 0.2 * 13650.0 * 9650.0 * 2800.0);
+  EXPECT_LT(volume, 0.5 * 13650.0 * 9650.0 * 2800.0);
+}

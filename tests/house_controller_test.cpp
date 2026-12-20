@@ -1422,6 +1422,9 @@ class HouseControllerTest : public QObject {
                                           300.0, 300.0, 0.0,
                                           QStringLiteral("Отвод")));
     }
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("roof"), 6000.0,
+                                        4000.0, 13650.0, 9650.0, 2800.0, 3000.0,
+                                        QStringLiteral("Кровля")));
     QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney_cap"), 8000.0,
                                         4000.0, 700.0, 700.0, 200.0, 6000.0,
                                         QStringLiteral("Колпак дымохода")));
@@ -1429,7 +1432,7 @@ class HouseControllerTest : public QObject {
                                         4000.0, 12000.0, 8000.0, 500.0, -500.0,
                                         QStringLiteral("Цоколь")));
     QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
-    QCOMPARE(house.plan_objects().size(), 43);
+    QCOMPARE(house.plan_objects().size(), 44);
     QCOMPARE(house.plan_opening_cut_count(), 5);
     const auto project = house.house_project();
     QVERIFY(project.has_value());
@@ -1453,7 +1456,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(reloaded.error().isEmpty());
     QVERIFY(reloaded.plan_mode());
     QCOMPARE(reloaded.plan_wall_count(), 6);
-    QCOMPARE(reloaded.plan_objects().size(), 43);
+    QCOMPARE(reloaded.plan_objects().size(), 44);
     QCOMPARE(reloaded.plan_opening_cut_count(), 5);
     QVERIFY(reloaded.geometry_ready());
   }
@@ -1488,7 +1491,7 @@ class HouseControllerTest : public QObject {
     const auto& result = std::get<sketchcad::ProjectData>(decoded);
     QVERIFY(result.house.has_value());
     QCOMPARE(result.house->levels.size(), 1u);
-    QCOMPARE(result.house->levels[0].objects.size(), 43u);
+    QCOMPARE(result.house->levels[0].objects.size(), 44u);
     QCOMPARE(result.house->settings.roof_type, "hip");
     QCOMPARE(result.house->settings.wall_finish, "plaster");
     QVERIFY(result.house->settings.roof_enabled);
@@ -1508,13 +1511,13 @@ class HouseControllerTest : public QObject {
     const auto& result = std::get<sketchcad::ProjectData>(decoded);
     QVERIFY(result.house.has_value());
     QCOMPARE(result.house->levels.size(), 1u);
-    QCOMPARE(result.house->levels[0].objects.size(), 43u);
+    QCOMPARE(result.house->levels[0].objects.size(), 44u);
     QVERIFY(result.house->settings.roof_enabled);
     HouseController house;
     house.set_house_project(result.house);
     QVERIFY(house.error().isEmpty());
     QCOMPARE(house.plan_wall_count(), 6);
-    QCOMPARE(house.plan_objects().size(), 43);
+    QCOMPARE(house.plan_objects().size(), 44);
     QCOMPARE(house.plan_opening_cut_count(), 5);
     QVERIFY(house.geometry_ready());
   }

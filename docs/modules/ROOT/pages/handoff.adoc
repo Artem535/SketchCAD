@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Семьдесят первый срез: крыша как файловый объект. `roof.sketchcad`
+  перегенерирован в hip-roof (PartScriptBody: коробка минус 4 призмы).
+  L-эталон содержит roof-объект 13650×9650×2800 на sill=3000; процедурная
+  hip-крыша для проекта с roof-объектом пропускается, fascia остаётся.
+  44 объекта, 5 резов. Проверки: `house_object_builder_test` RoofFileIsHipRoof,
+  L-эталон, Filament; полный CTest/Antora см. issue #297.
 * Семидесятый срез: воронки и отводы водостоков. Добавлены файловые
   объекты `gutter_funnel` (PartExtrusion с top_scale) и
   `downspout_elbow` (PartScriptBody, полый четверть-тор). В L-эталоне
