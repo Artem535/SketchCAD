@@ -90,6 +90,10 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Шестьдесят пятый срез: цоколь из файлового объекта. `plinth` из
+  `plinth.sketchcad` 12000×8000×500 поставлен с sill=-500; L-эталон — 26
+  объектов, 5 резов; процедурный plinth не используется. Проверки:
+  L-эталон/перезагрузка, Filament, полный CTest/Antora см. issue #291.
 * Шестьдесят четвёртый срез: водостоки из файловых объектов. Общее
   floor-размещение принимает kFacade/kHouse; L-эталон получил 4 file-желоба
   по свесам и 4 file-трубы, процедурный gutter выключен; 25 объектов,
