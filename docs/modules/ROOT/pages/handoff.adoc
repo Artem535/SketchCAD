@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Пятьдесят пятый срез: плановые окна/двери режут стены. В
+  `build_plan_geometry` для объекта с `cuts_opening` вырезается проём по
+  offset/width/sill/height с учётом направления и толщины стены; счётчик
+  `plan_opening_cut_count` доступен. Проверка: добавление окна через API
+  увеличивает счётчик, удаление возвращает; полный CTest/Antora см. issue
+  #281.
 * Пятьдесят четвёртый срез: прямоугольная крыша над Г-образным планом.
   Крыша/конёк/карниз/желоба и границы вида используют
   `plan_bounds_envelope` вместо требования ровно четырёх стен; Г-план

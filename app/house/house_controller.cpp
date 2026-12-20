@@ -439,6 +439,33 @@ bool plan_bounds_envelope(const sketchcad::HouseLevel& level,
   return true;
 }
 
+int level_wall_index(const sketchcad::HouseLevel& level,
+                     const sketchcad::PlanWall& wall) {
+  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+  if (!walls.ok()) return -1;
+  constexpr double kEps = 1e-6;
+  const auto same = [](double a, double b) {
+    return std::fabs(a - b) <= 1e-6;
+  };
+  for (std::size_t i = 0; i < walls.walls.size(); ++i) {
+    const sketchcad::PlanWall& candidate = walls.walls[i];
+    if (!same(candidate.base_z, wall.base_z) ||
+        !same(candidate.top_z, wall.top_z) ||
+        !same(candidate.thickness, wall.thickness))
+      continue;
+    const bool forward = same(candidate.start.x, wall.start.x) &&
+                         same(candidate.start.y, wall.start.y) &&
+                         same(candidate.end.x, wall.end.x) &&
+                         same(candidate.end.y, wall.end.y);
+    const bool reverse = same(candidate.start.x, wall.end.x) &&
+                         same(candidate.start.y, wall.end.y) &&
+                         same(candidate.end.x, wall.start.x) &&
+                         same(candidate.end.y, wall.start.y);
+    if (forward || reverse) return static_cast<int>(i);
+  }
+  return -1;
+}
+
 TopoDS_Compound hip_roof_shape(const PlanRectangle& rectangle, double thickness,
                                double eave_z, double rise, double overhang) {
   BRep_Builder builder;
@@ -2061,6 +2088,37 @@ void HouseController::build_plan_geometry() {
           BRepPrimAPI_MakeBox cutter(gp_Pnt(x0, y0, z0), x1 - x0, y1 - y0,
                                      opening.height);
           BRepAlgoAPI_Cut cut(wall_shape, cutter.Shape());
+          if (cut.IsDone()) {
+            wall_shape = cut.Shape();
+            ++plan_opening_cut_count_;
+          }
+        }
+      }
+    }
+    if (opening_level) {
+      const int level_wall = level_wall_index(*opening_level, wall);
+      if (level_wall >= 0) {
+        for (const sketchcad::HousePlanObject& object :
+             opening_level->objects) {
+          if (object.wall != level_wall) continue;
+          const sketchcad::HouseObjectType* object_type =
+              sketchcad::find_house_object_type(object.type_id);
+          if (!object_type || !object_type->cuts_opening) continue;
+          const double margin = 1.0;
+          BRepPrimAPI_MakeBox cutter(
+              gp_Pnt(-length / 2.0 + object.offset,
+                     -wall.thickness / 2.0 - margin, object.sill),
+              object.width, wall.thickness + 2.0 * margin, object.height);
+          gp_Trsf cut_transform;
+          cut_transform.SetRotation(
+              gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0)),
+              std::atan2(dy, dx));
+          cut_transform.SetTranslationPart(
+              gp_Vec((wall.start.x + wall.end.x) / 2.0,
+                     (wall.start.y + wall.end.y) / 2.0, wall.base_z));
+          BRepBuilderAPI_Transform moved_cutter(cutter.Shape(),
+                                                 cut_transform, true);
+          BRepAlgoAPI_Cut cut(wall_shape, moved_cutter.Shape());
           if (cut.IsDone()) {
             wall_shape = cut.Shape();
             ++plan_opening_cut_count_;

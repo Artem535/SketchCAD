@@ -116,7 +116,9 @@ class HouseControllerTest : public QObject {
              QStringLiteral("Окно"));
     QVERIFY(house.geometry_ready());
     QVERIFY(house.component_count() > before);
+    QCOMPARE(house.plan_opening_cut_count(), 1);
     QVERIFY(house.remove_plan_object(0));
+    QCOMPARE(house.plan_opening_cut_count(), 0);
     QVERIFY(house.error().isEmpty());
     QCOMPARE(house.plan_objects().size(), 0);
     QCOMPARE(house.component_count(), before);
