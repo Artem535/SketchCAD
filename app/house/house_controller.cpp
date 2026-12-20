@@ -83,20 +83,21 @@ void append_ai_plan_objects(
     for (int side = 0; side < 4; ++side) {
       for (const sketchcad::FacadeOpening& opening :
            openings[static_cast<std::size_t>(side)]) {
+        const bool is_door = opening.y <= 1.0;
         sketchcad::HousePlanObject window;
-        window.type_id = "window";
+        window.type_id = is_door ? "door" : "window";
         window.wall = side;
         window.offset = opening.x;
         window.width = opening.width;
         window.height = opening.height;
         window.sill = opening.y;
-        window.label = "AI окно";
+        window.label = is_door ? "AI дверь" : "AI окно";
         level.objects.push_back(window);
         sketchcad::HousePlanObject glazing = window;
         glazing.type_id = "glazing";
         glazing.label = "AI остекление";
         level.objects.push_back(glazing);
-        if (opening.y >= 100.0) {
+        if (!is_door && opening.y >= 100.0) {
           sketchcad::HousePlanObject trim = window;
           trim.type_id = "window_trim";
           trim.offset = opening.x - 50.0;

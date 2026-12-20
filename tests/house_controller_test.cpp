@@ -1185,6 +1185,30 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.ai_error().contains(QStringLiteral("ai_roof_type_invalid")));
   }
 
+  void ai_plan_fills_door_objects() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"openings":[)"
+        R"({"x":1000,"y":0,"width":900,"height":2100}]})"));
+    bool has_door = false;
+    bool has_glazing = false;
+    bool has_trim = false;
+    bool has_sill = false;
+    for (const QVariant& object : house.plan_objects()) {
+      const QString type = object.toMap().value(QStringLiteral("type_id")).toString();
+      has_door = has_door || type == QStringLiteral("door");
+      has_glazing = has_glazing || type == QStringLiteral("glazing");
+      has_trim = has_trim || type == QStringLiteral("window_trim");
+      has_sill = has_sill || type == QStringLiteral("window_sill");
+    }
+    QVERIFY(has_door);
+    QVERIFY(has_glazing);
+    QVERIFY(!has_trim);
+    QVERIFY(!has_sill);
+    QCOMPARE(house.plan_opening_cut_count(), 1);
+  }
+
   void ai_plan_fills_plinth_object() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(
