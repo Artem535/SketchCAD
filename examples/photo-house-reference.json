@@ -1,12 +1,12 @@
 {
-  "wall_width": 15000,
+  "wall_width": 18000,
   "wall_height": 3000,
   "wall_thickness": 250,
-  "house_depth": 10000,
+  "house_depth": 8000,
   "floor_count": 1,
   "roof_type": "hip",
   "roof_height": 2800,
-  "roof_overhang": 800,
+  "roof_overhang": 700,
   "wall_finish": "plaster",
   "wall_color": "#efe2c9",
   "roof_color": "#6b4b34",
@@ -19,17 +19,17 @@
     "color": "#7a6b58"
   },
   "chimney": {
-    "x": 7000,
-    "y": 5000,
+    "x": 7800,
+    "y": 4000,
     "width": 350,
     "depth": 350,
     "height": 450
   },
   "terrace": {
     "side": "front",
-    "offset": 4500,
-    "width": 6000,
-    "depth": 3000,
+    "offset": 5900,
+    "width": 6200,
+    "depth": 2200,
     "height": 3000,
     "columns": 4,
     "railing": false,
@@ -38,21 +38,21 @@
   },
   "openings": [
     {
-      "x": 5600,
+      "x": 7600,
       "y": 0,
-      "width": 2400,
+      "width": 2600,
       "height": 2200
     },
     {
-      "x": 9800,
+      "x": 11100,
       "y": 900,
-      "width": 1400,
+      "width": 1500,
       "height": 1200
     },
     {
-      "x": 11600,
+      "x": 13600,
       "y": 900,
-      "width": 1400,
+      "width": 1500,
       "height": 1200
     }
   ],
@@ -60,13 +60,13 @@
     {
       "x": 1600,
       "y": 900,
-      "width": 1400,
+      "width": 1500,
       "height": 1200
     },
     {
       "x": 4200,
       "y": 900,
-      "width": 1400,
+      "width": 1500,
       "height": 1200
     }
   ],
