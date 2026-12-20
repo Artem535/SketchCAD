@@ -90,10 +90,19 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Восемьдесят четвёртый срез: стриминг дома. `HouseAiWorker` включает
+  SSE-стрим, `HouseAiAgent` получает token-callback и передаёт reasoning/
+  content из провайдера; `HouseController` пишет поток в `ai_text`, а
+  AI-чат показывает его в footer, пока идёт ход. Финальный ответ остаётся
+  `ai_text`/сообщением. Проверки и полный CTest см. issue #310.
+* Восемьдесят пятый срез: реальный 3D-снимок в AI-цикле. Контроллер
+  применяет текущий JSON и рендерит Filament после плана и каждого шага;
+  агент получает data URL реального 3D вместе с plan PNG и исходным фото.
+  Проверка fake-provider (3 изображения); полный CTest/Antora см. issue #311.
 * Восемьдесят третий срез: доменный AI-агент. Цикл плана/деталей вынесен
-  из \`HouseAiWorker\` в \`HouseAiAgent\` (tool-loop, история, план-изображения,
-  \`AgentProgress\`); worker остаётся транспортом и отдаёт прогресс в
-  \`HouseController.ai_status\`; добавлен fake-provider тест порядка
+  из `HouseAiWorker` в `HouseAiAgent` (tool-loop, история, план-изображения,
+  `AgentProgress`); worker остаётся транспортом и отдаёт прогресс в
+  `HouseController.ai_status`; добавлен fake-provider тест порядка
   plan→image→details→object→final. Проверки и полный CTest см. issue #309.
 * Восемьдесят второй срез: типизированные объекты из AI-шагов. Во второй
   фазе добавлен инструмент `place_house_object`; объекты копятся в

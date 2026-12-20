@@ -19,6 +19,8 @@ class FakeHouseProvider final : public sketchcad::AiProvider {
     if (responses.empty()) return {};
     auto response = responses.front();
     responses.erase(responses.begin());
+    if (request.stream_callback)
+      request.stream_callback({"", "thinking"});
     return response;
   }
 };
@@ -50,15 +52,21 @@ class HouseAiAgentTest : public QObject {
 
     std::vector<std::string> images{"data:image/png;base64,AAAA"};
     int progress = 0;
+    int tokens = 0;
     sketchcad::house_ai::HouseAiAgent agent(
         provider, "house from photo", images,
-        [&progress](const sketchcad::AgentStep&) { ++progress; });
+        [&progress](const sketchcad::AgentStep&) { ++progress; },
+        [&tokens](std::string, std::string) { ++tokens; });
+    agent.set_snapshot_provider(
+        [](const std::string&) -> std::optional<std::string> {
+          return std::string("data:image/png;base64,SNAPSHOT");
+        });
     const auto result = agent.run(3);
     QVERIFY(result.ok);
     QVERIFY(result.done);
     QCOMPARE(provider.requests.size(), 3u);
     QVERIFY(provider.requests[0].images.size() == 1);
-    QVERIFY(provider.requests[1].images.size() == 2);
+    QVERIFY(provider.requests[1].images.size() == 3);
     QVERIFY(provider.requests[1].images[1].find("data:image/png;base64,") == 0);
     QVERIFY(provider.requests[1].tool_schema_json.find("place_house_object") !=
             std::string::npos);
@@ -68,6 +76,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(final_json.value("plan_objects").isArray());
     QVERIFY(final_json.value("plan_objects").toArray().size() == 1);
     QVERIFY(progress >= 2);
+    QVERIFY(tokens >= 3);
   }
 };
 

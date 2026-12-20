@@ -813,12 +813,46 @@ HouseController::HouseController(QObject* parent)
     rebuild_geometry();
   }
   ai_worker_ = new HouseAiWorker();
+  ai_worker_->set_snapshot_provider(
+      [this](const std::string& plan_json) -> std::optional<std::string> {
+        std::optional<std::string> result;
+        QMetaObject::invokeMethod(
+            this,
+            [this, plan_json, &result]() {
+              if (!ai_running_) return;
+              if (!apply_ai_plan(QString::fromStdString(plan_json),
+                                 ai_text_))
+                return;
+              if (!render_preview(QStringLiteral("filament"))) return;
+              QFile file(QUrl(preview_url_).toLocalFile());
+              if (!file.open(QIODevice::ReadOnly)) return;
+              const QByteArray bytes = file.readAll();
+              if (bytes.isEmpty()) return;
+              result = std::string("data:image/png;base64,") +
+                       bytes.toBase64().toStdString();
+            },
+            Qt::BlockingQueuedConnection);
+        return result;
+      });
   ai_worker_->moveToThread(&ai_thread_);
   connect(&ai_thread_, &QThread::finished, ai_worker_, &QObject::deleteLater);
   connect(ai_worker_, &HouseAiWorker::progress, this,
           [this](quint64 generation, const QString& line) {
             if (generation != ai_generation_ || !ai_running_) return;
             ai_status_ = line;
+            emit changed();
+          },
+          Qt::QueuedConnection);
+  connect(ai_worker_, &HouseAiWorker::token, this,
+          [this](quint64 generation, const QString& content,
+                 const QString& reasoning) {
+            if (generation != ai_generation_ || !ai_running_) return;
+            if (!reasoning.isEmpty()) {
+              if (ai_text_.isEmpty())
+                ai_text_ = QStringLiteral("[reasoning]\n");
+              ai_text_ += reasoning;
+            }
+            ai_text_ += content;
             emit changed();
           },
           Qt::QueuedConnection);

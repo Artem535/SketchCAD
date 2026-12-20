@@ -90,7 +90,7 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
       api_key.toStdString(), model.toStdString(), base_url.toStdString(),
-      reasoning_effort.toStdString(), false};
+      reasoning_effort.toStdString(), true};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   sketchcad::house_ai::HouseAiAgent agent(
       provider, goal.toStdString(), images,
@@ -101,7 +101,12 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
         if (!step.ok && !step.error.empty())
           line += QStringLiteral(" — ") + QString::fromStdString(step.error);
         emit progress(generation, line);
+      },
+      [this, generation](std::string content, std::string reasoning) {
+        emit token(generation, QString::fromStdString(content),
+                   QString::fromStdString(reasoning));
       });
+  agent.set_snapshot_provider(snapshot_provider_);
   const auto result = agent.run(6);
   if (!result.ok) {
     const QString error = result.errors.empty()

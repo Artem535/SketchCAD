@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,9 +23,17 @@ struct HouseAiAgentResult {
 // and progress.
 class HouseAiAgent {
  public:
+  using TokenCallback =
+      std::function<void(std::string content, std::string reasoning)>;
+  using SnapshotProvider = std::function<std::optional<std::string>(
+      const std::string& plan_json)>;
   HouseAiAgent(sketchcad::AiProvider& provider, std::string goal,
                std::vector<std::string> images,
-               sketchcad::AgentProgress progress = {});
+               sketchcad::AgentProgress progress = {},
+               TokenCallback token_callback = {});
+  void set_snapshot_provider(SnapshotProvider provider) {
+    snapshot_provider_ = std::move(provider);
+  }
   HouseAiAgentResult run(int max_detail_steps = 6);
 
  private:
@@ -31,6 +41,8 @@ class HouseAiAgent {
   std::string goal_;
   std::vector<std::string> images_;
   sketchcad::AgentProgress progress_;
+  TokenCallback token_callback_;
+  SnapshotProvider snapshot_provider_;
 };
 
 }  // namespace sketchcad::house_ai

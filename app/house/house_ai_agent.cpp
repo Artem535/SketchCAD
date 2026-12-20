@@ -60,11 +60,13 @@ void fail(HouseAiAgentResult& result, const std::string& error,
 
 HouseAiAgent::HouseAiAgent(sketchcad::AiProvider& provider, std::string goal,
                            std::vector<std::string> images,
-                           sketchcad::AgentProgress progress)
+                           sketchcad::AgentProgress progress,
+                           TokenCallback token_callback)
     : provider_(provider),
       goal_(std::move(goal)),
       images_(std::move(images)),
-      progress_(std::move(progress)) {}
+      progress_(std::move(progress)),
+      token_callback_(std::move(token_callback)) {}
 
 HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
   HouseAiAgentResult result;
@@ -74,6 +76,11 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
   sketchcad::ProviderRequest plan_request =
       sketchcad::build_house_plan_request(goal_, images_);
   plan_request.system_prompt = kPlanStagePrompt;
+  if (token_callback_) {
+    plan_request.stream_callback = [this](const sketchcad::ProviderStreamEvent& event) {
+      token_callback_(event.content, event.reasoning);
+    };
+  }
   const sketchcad::ProviderResponse plan_response =
       provider_.complete(plan_request);
   result.steps = 1;
@@ -129,12 +136,15 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
     const std::string plan_json =
         QJsonDocument(merged).toJson(QJsonDocument::Compact).toStdString();
     const QString plan_image = plan_image_data_url(merged, 768);
+    const std::optional<std::string> snapshot =
+        snapshot_provider_ ? snapshot_provider_(plan_json) : std::nullopt;
     if (plan_image.isEmpty()) {
       fail(result, "ai_plan_render_failed", last_text);
       return result;
     }
     std::vector<std::string> request_images = images_;
     request_images.push_back(plan_image.toStdString());
+    if (snapshot && !snapshot->empty()) request_images.push_back(*snapshot);
     std::vector<std::string> feedback{
         "Current plan JSON: " + plan_json,
         "Add missing details for the house. The plan image is authoritative."};
@@ -142,6 +152,12 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
         goal_, "{}", details_tool_schema_json(), feedback, history,
         request_images};
     details_request.system_prompt = kDetailsStagePrompt;
+    if (token_callback_) {
+      details_request.stream_callback = [this](
+          const sketchcad::ProviderStreamEvent& event) {
+        token_callback_(event.content, event.reasoning);
+      };
+    }
     const sketchcad::ProviderResponse response =
         provider_.complete(details_request);
     ++result.steps;
