@@ -49,6 +49,13 @@ sketchcad::Sketch door_with_muntins() {
   return sketch;
 }
 
+sketchcad::Sketch door_trim_ring() {
+  sketchcad::Sketch sketch;
+  sketch.create_rectangle({0.0, 0.0}, 2800.0, 2300.0);
+  sketch.create_rectangle({100.0, 50.0}, 2600.0, 2200.0);
+  return sketch;
+}
+
 sketchcad::Sketch window_with_muntins() {
   sketchcad::Sketch sketch;
   sketch.create_rectangle({0.0, 0.0}, 1400.0, 1200.0);
@@ -137,6 +144,7 @@ int main(int argc, char** argv) {
   objects.push_back({"window", window_with_muntins(), 100.0});
   objects.push_back({"window_trim", frame(1600.0, 1300.0, 50.0), 30.0});
   objects.push_back({"window_sill", rectangle(1600.0, 100.0), 150.0});
+  objects.push_back({"door_trim", door_trim_ring(), 30.0});
   objects.push_back({"door", door_with_muntins(), 80.0});
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});

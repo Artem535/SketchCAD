@@ -97,6 +97,18 @@ void append_ai_plan_objects(
         glazing.type_id = "glazing";
         glazing.label = "AI остекление";
         level.objects.push_back(glazing);
+        if (is_door) {
+          sketchcad::HousePlanObject trim = window;
+          trim.type_id = "door_trim";
+          const double outer_width = opening.width * 2800.0 / 2600.0;
+          const double outer_height = opening.height * 2300.0 / 2200.0;
+          trim.offset = opening.x - (outer_width - opening.width) / 2.0;
+          trim.width = outer_width;
+          trim.height = outer_height;
+          trim.sill = 0.0;
+          trim.label = "AI наличник двери";
+          level.objects.push_back(trim);
+        }
         if (!is_door && opening.y >= 100.0) {
           sketchcad::HousePlanObject trim = window;
           trim.type_id = "window_trim";
@@ -149,7 +161,8 @@ sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
   if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
   if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
-  if (type.id == "window_trim" || type.id == "window_sill")
+  if (type.id == "window_trim" || type.id == "window_sill" ||
+      type.id == "door_trim")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
