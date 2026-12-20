@@ -898,9 +898,11 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         result.tip = feature.id;
         bodies[feature.id] = result.body;
       } else if (const auto* script = std::get_if<PartScriptBody>(&feature.operation)) {
-        auto cached = script_models.find(script->script);
+        const std::string prepared = sketchcad::script_with_parameters(
+            script->script, bound.parameters, parameter_values);
+        auto cached = script_models.find(prepared);
         if (cached == script_models.end()) {
-          const auto parsed = sketchcad::parse_script(script->script);
+          const auto parsed = sketchcad::parse_script(prepared);
           if (const auto* error = std::get_if<ScriptFailure>(&parsed))
             return PartFailure{feature.id, PartError::kInvalidScript,
                                std::nullopt, std::nullopt, *error};
@@ -910,7 +912,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             return PartFailure{feature.id, PartError::kInvalidScript,
                                std::nullopt, std::nullopt, *error};
           cached = script_models
-                       .emplace(script->script,
+                       .emplace(prepared,
                                 std::get<ScriptBuild>(std::move(built)))
                        .first;
         }

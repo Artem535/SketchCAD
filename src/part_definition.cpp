@@ -385,7 +385,9 @@ bool valid_part_definition(const PartDefinition& definition) {
       duplicable[f.id] = false;
     } else if (const auto* script = std::get_if<PartScriptBody>(&f.operation)) {
       if (script->solid < 0) return false;
-      if (!std::holds_alternative<ScriptProgram>(parse_script(script->script)))
+      if (!std::holds_alternative<ScriptProgram>(parse_script(
+              script_with_parameters(script->script, definition.parameters,
+                                     parameter_values))))
         return false;
       tips.insert(f.id);
       duplicable[f.id] = false;

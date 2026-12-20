@@ -238,6 +238,38 @@ bool write_parametric_railing(const std::filesystem::path& root) {
   return static_cast<bool>(file);
 }
 
+bool write_parametric_script_object(
+    const std::filesystem::path& root, const std::string& id,
+    const std::string& script,
+    const std::vector<std::pair<std::string, double>>& defaults) {
+  using namespace sketchcad;
+  PartDefinition definition{{{1, PartScriptBody{script, 0}}}};
+  for (const auto& [name, value] : defaults) {
+    definition.parameters.push_back({name, std::to_string(value)});
+    PartParameterSpec spec;
+    spec.name = name;
+    spec.label = name;
+    spec.type = PartParameterType::kLength;
+    spec.role = PartParameterRole::kInput;
+    spec.unit = "mm";
+    spec.favorite = true;
+    spec.group = "Script";
+    spec.order = static_cast<int>(definition.parameter_specs.size());
+    definition.parameter_specs.push_back(std::move(spec));
+  }
+  ProjectData project;
+  project.part = std::move(definition);
+  project.next_feature_id = 2;
+  const auto bytes = encode_project(project);
+  if (!bytes) {
+    std::cerr << "cannot encode parametric script object " << id << '\n';
+    return false;
+  }
+  std::ofstream file(root / (id + ".sketchcad"), std::ios::binary);
+  file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  return static_cast<bool>(file);
+}
+
 bool write_parametric_window(const std::filesystem::path& root) {
   using namespace sketchcad;
   PartDefinition part;
@@ -476,24 +508,36 @@ int main(int argc, char** argv) {
       if (!write_script_object(root, object.id, script)) return 1;
     } else if (object.id == "roof_gable") {
       const std::string script =
-          "rotate([-90,0,0]) linear_extrude(height=10000)"
-          " polygon([[0,0],[9000,0],[4500,-2200]]);";
-      if (!write_script_object(root, object.id, script)) return 1;
+          "rotate([-90,0,0]) linear_extrude(height=depth)"
+          " polygon([[0,0],[width,0],[width/2,-height]]);";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2200.0}}))
+        return 1;
     } else if (object.id == "carport_roof") {
       const std::string script =
-          "rotate([-90,0,0]) linear_extrude(height=6000)"
-          " polygon([[0,0],[4500,0],[4500,-600]]);";
-      if (!write_script_object(root, object.id, script)) return 1;
+          "rotate([-90,0,0]) linear_extrude(height=depth)"
+          " polygon([[0,0],[width,0],[width,-rise]]);";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 4500.0}, {"depth", 6000.0}, {"rise", 600.0}}))
+        return 1;
     } else if (object.id == "gable_infill") {
       const std::string script =
-          "linear_extrude(height=100)"
-          " polygon([[0,0],[9000,0],[4500,2200]]);";
-      if (!write_script_object(root, object.id, script)) return 1;
+          "linear_extrude(height=thickness)"
+          " polygon([[0,0],[width,0],[width/2,height]]);";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 9000.0}, {"height", 2200.0}, {"thickness", 100.0}}))
+        return 1;
     } else if (object.id == "gable_panel") {
       const std::string script =
-          "rotate([-90,0,0]) linear_extrude(height=100)"
-          " polygon([[0,0],[9000,0],[4500,-2200]]);";
-      if (!write_script_object(root, object.id, script)) return 1;
+          "rotate([-90,0,0]) linear_extrude(height=thickness)"
+          " polygon([[0,0],[width,0],[width/2,-height]]);";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 9000.0}, {"height", 2200.0}, {"thickness", 100.0}}))
+        return 1;
     } else if (object.id == "roof") {
       const std::string script =
           "difference() {"

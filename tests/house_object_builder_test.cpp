@@ -237,6 +237,31 @@ TEST(HouseObjectBuilder, WindowFileIsParametricAndRecomputesMuntins) {
             default_volume * 1.04);
 }
 
+TEST(HouseObjectBuilder, GableRoofScriptParametersDriveGeometry) {
+  std::ifstream file(kRoot + "/house-objects/roof_gable.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = sketchcad::decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  ASSERT_TRUE(data.part.has_value());
+  sketchcad::PartDefinition part = *data.part;
+  bool has_height = false;
+  for (const auto& spec : part.parameter_specs)
+    if (spec.name == "height") has_height = true;
+  EXPECT_TRUE(has_height);
+  const auto tall = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(tall));
+  for (auto& parameter : part.parameters)
+    if (parameter.name == "height") parameter.expression = "1200";
+  const auto low = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(low));
+  EXPECT_LT(std::get<sketchcad::PartBuild>(low).body.volume,
+            std::get<sketchcad::PartBuild>(tall).body.volume);
+}
+
 TEST(HouseObjectBuilder, GlazingLayersRecomputeThickness) {
   std::ifstream file(kRoot + "/house-objects/glazing.sketchcad",
                      std::ios::binary);

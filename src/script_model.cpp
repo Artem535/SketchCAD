@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <sstream>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1099,6 +1100,20 @@ class Parser {
 };
 
 }  // namespace
+
+std::string script_with_parameters(std::string_view script,
+                                   const std::vector<PartParameter>& parameters,
+                                   const ParameterValues& values) {
+  std::ostringstream out;
+  out.precision(17);
+  for (const auto& parameter : parameters) {
+    const auto value = values.find(parameter.name);
+    if (value == values.end()) continue;
+    out << parameter.name << " = " << value->second << ";\n";
+  }
+  out << script;
+  return out.str();
+}
 
 std::variant<ScriptProgram, ScriptFailure> parse_script(std::string_view code) {
   auto tokens = lex(code);
