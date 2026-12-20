@@ -77,6 +77,7 @@ Rectangle {
                                Number(housePlanTerraceColumns.text))
         house.set_plan_terrace_railing(housePlanTerraceRailing.checked)
         house.set_plan_terrace_steps(Number(housePlanTerraceSteps.text))
+        house.set_plan_terrace_under_roof(housePlanTerraceUnderRoof.checked)
         house.set_plan_colors(housePlanWallColor.text,
                               housePlanRoofColor.text,
                               housePlanPanelColor.text)
@@ -537,6 +538,14 @@ Rectangle {
                             width: 50
                             font.pixelSize: 11
                             placeholderText: qsTr("Ст")
+                        }
+                        CheckBox {
+                            id: housePlanTerraceUnderRoof
+                            objectName: "housePlanTerraceUnderRoof"
+                            text: qsTr("Под крышей")
+                            checked: house.plan_terrace_under_roof
+                            font.pixelSize: 11
+                            onToggled: pane.applyPlanFields()
                         }
                         CheckBox {
                             id: housePlanTerraceRailing

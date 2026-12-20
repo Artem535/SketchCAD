@@ -59,6 +59,7 @@ struct HouseTerraceSpec {
   int columns = 4;
   bool railing = false;
   int steps = 0;
+  bool under_roof = false;
 };
 
 struct HouseFloorSpec {

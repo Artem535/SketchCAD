@@ -33,7 +33,8 @@
     "height": 3000,
     "columns": 4,
     "railing": false,
-    "steps": 1
+    "steps": 1,
+    "under_roof": true
   },
   "openings": [
     {

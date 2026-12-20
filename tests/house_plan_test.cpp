@@ -214,6 +214,16 @@ TEST(HousePlan, ReadsTrimColor) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsTerraceUnderRoof) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"terrace":{"side":"front","offset":1000,)"
+      R"("width":5000,"depth":3000,"height":2800,"columns":4,)"
+      R"("under_roof":true}})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.terrace.has_value());
+  EXPECT_TRUE(parsed.terrace->under_roof);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

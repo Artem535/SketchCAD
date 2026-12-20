@@ -262,6 +262,9 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_terrace_columns(), 4);
     QVERIFY(item("housePlanTerraceRailing"));
     QVERIFY(item("housePlanTerraceSteps"));
+    QVERIFY(item("housePlanTerraceUnderRoof"));
+    click("housePlanTerraceUnderRoof");
+    QTRY_VERIFY(house.plan_terrace_under_roof());
     item("housePlanTerraceSteps")->setProperty("text", QStringLiteral("2"));
     click("housePlanTerraceRailing");
     QTRY_VERIFY(house.plan_terrace_railing());

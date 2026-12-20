@@ -21,6 +21,13 @@ class AiSettings;
 class HouseAiWorker;
 struct SketchcadFilamentCamera;
 
+struct PlanRectangle {
+  double x0 = 0;
+  double y0 = 0;
+  double x1 = 0;
+  double y1 = 0;
+};
+
 // House-design plugin controller. Owns the facade parameters, validates them
 // against the Yafasad instruction rules, builds the OCCT compound shown by the
 // normal 3D viewport and renders a flat elevation PNG without OpenGL.
@@ -84,6 +91,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QString plan_terrace_side READ plan_terrace_side NOTIFY changed)
   Q_PROPERTY(bool plan_terrace_railing READ plan_terrace_railing NOTIFY changed)
   Q_PROPERTY(int plan_terrace_steps READ plan_terrace_steps NOTIFY changed)
+  Q_PROPERTY(bool plan_terrace_under_roof READ plan_terrace_under_roof NOTIFY changed)
   Q_PROPERTY(double plan_terrace_offset READ plan_terrace_offset NOTIFY changed)
   Q_PROPERTY(double plan_terrace_width READ plan_terrace_width NOTIFY changed)
   Q_PROPERTY(double plan_terrace_depth READ plan_terrace_depth NOTIFY changed)
@@ -184,6 +192,7 @@ class HouseController : public QObject {
                                     double height, int columns);
   Q_INVOKABLE bool set_plan_terrace_railing(bool enabled);
   Q_INVOKABLE bool set_plan_terrace_steps(int steps);
+  Q_INVOKABLE bool set_plan_terrace_under_roof(bool enabled);
   Q_INVOKABLE bool set_plan_colors(const QString& wall_color,
                                    const QString& roof_color,
                                    const QString& panel_color);
@@ -211,6 +220,7 @@ class HouseController : public QObject {
   QString plan_terrace_side() const { return plan_terrace_side_; }
   bool plan_terrace_railing() const { return plan_terrace_railing_; }
   int plan_terrace_steps() const { return plan_terrace_steps_; }
+  bool plan_terrace_under_roof() const { return plan_terrace_under_roof_; }
   double plan_terrace_offset() const { return plan_terrace_offset_; }
   double plan_terrace_width() const { return plan_terrace_width_; }
   double plan_terrace_depth() const { return plan_terrace_depth_; }
@@ -307,6 +317,7 @@ class HouseController : public QObject {
   std::vector<sketchcad::FacadeBox> plan_plinth_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_gutter_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_roof_fascia_boxes() const;
+  PlanRectangle plan_roof_rectangle(const PlanRectangle& envelope) const;
   std::vector<sketchcad::FacadeBox> plan_terrace_detail_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_accent_boxes() const;
   sketchcad::FacadeLayout plan_facade_layout() const;
@@ -373,6 +384,7 @@ class HouseController : public QObject {
   int plan_terrace_columns_ = 4;
   bool plan_terrace_railing_ = false;
   int plan_terrace_steps_ = 0;
+  bool plan_terrace_under_roof_ = false;
   QString plan_wall_color_ = QStringLiteral("#b9ad99");
   QString plan_roof_color_ = QStringLiteral("#a34d3d");
   QString plan_panel_color_ = QStringLiteral("#d9d0bd");

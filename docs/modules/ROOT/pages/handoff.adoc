@@ -90,6 +90,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Сорок второй срез: крыльцо под общим свесом. `terrace.under_roof` в
+  AI/проекте v53/UI; при true вальмовая крыша удлиняется в сторону террасы
+  на её глубину, отдельный навес не строится, колонны доходят до белого
+  софита, контур кровли покрывает крыльцо. Эталонный проект/рендер
+  обновлены: `under_roof=true`. Проверки: `HousePlan` (under_roof),
+  `reference_photo_house_fixture_applies`, `house_filament_test`,
+  `HouseProjectIo` v53, полный CTest/Antora см. issue #266. Это приближение,
+  не Г-образный план/врезка.
 * Сорок первый срез: эталонный проект. Собран
   `examples/photo-house-reference.sketchcad` (формат v52, один этаж) из
   эталонного JSON; его можно открыть в редакторе и наложить фото через

@@ -169,6 +169,7 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.terrace_columns = 4;
   house.settings.terrace_railing = true;
   house.settings.terrace_steps = 2;
+  house.settings.terrace_under_roof = true;
   house.settings.wall_color = "#c8b89a";
   house.settings.roof_color = "#4a3b33";
   house.settings.panel_color = "#e1d2b5";
@@ -212,6 +213,7 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_DOUBLE_EQ(result.house->settings.terrace_width, 5000.0);
   EXPECT_TRUE(result.house->settings.terrace_railing);
   EXPECT_EQ(result.house->settings.terrace_steps, 2);
+  EXPECT_TRUE(result.house->settings.terrace_under_roof);
   EXPECT_EQ(result.house->settings.wall_color, "#c8b89a");
   EXPECT_EQ(result.house->settings.roof_color, "#4a3b33");
   EXPECT_EQ(result.house->settings.panel_color, "#e1d2b5");

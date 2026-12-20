@@ -55,6 +55,7 @@ struct WireTerrace {
   int columns;
   std::optional<bool> railing;
   std::optional<int> steps;
+  std::optional<bool> under_roof;
 };
 struct WireHouseConcept {
   bool roof_enabled;
@@ -144,7 +145,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 52;
+  wire.version = 53;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -249,7 +250,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         settings.terrace_side, settings.terrace_offset, settings.terrace_width,
         settings.terrace_depth, settings.terrace_height,
         settings.terrace_columns, settings.terrace_railing,
-        settings.terrace_steps};
+        settings.terrace_steps, settings.terrace_under_roof};
   }
   if (!sketchcad::is_valid_hex_color(settings.wall_color) ||
       !sketchcad::is_valid_hex_color(settings.roof_color) ||
@@ -339,7 +340,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
-       wire.version != 50 && wire.version != 51 && wire.version != 52))
+       wire.version != 50 && wire.version != 51 && wire.version != 52 &&
+       wire.version != 53))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -465,6 +467,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
         if (*source.steps < 0 || *source.steps > 3) return invalid;
         house.settings.terrace_steps = *source.steps;
       }
+      if (source.under_roof)
+        house.settings.terrace_under_roof = *source.under_roof;
     }
     if (concept_settings.wall_color) {
       if (!sketchcad::is_valid_hex_color(*concept_settings.wall_color))

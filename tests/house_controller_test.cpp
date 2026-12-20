@@ -1134,6 +1134,7 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_terrace_columns(), 4);
     QVERIFY(!house.plan_terrace_railing());
     QCOMPARE(house.plan_terrace_steps(), 1);
+    QVERIFY(house.plan_terrace_under_roof());
     QVERIFY(house.plan_plinth_enabled());
     QVERIFY(house.plan_chimney_enabled());
     QCOMPARE(house.plan_wall_color(), QStringLiteral("#efe2c9"));

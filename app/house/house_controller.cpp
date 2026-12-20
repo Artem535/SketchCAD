@@ -108,13 +108,6 @@ DisplayBox to_z_up(const sketchcad::FacadeBox& box) {
   return {box.x0, -box.z1, box.y0, box.x1, -box.z0, box.y1};
 }
 
-struct PlanRectangle {
-  double x0 = 0;
-  double y0 = 0;
-  double x1 = 0;
-  double y1 = 0;
-};
-
 // First stage-2 slice accepts one axis-aligned rectangle per level.
 bool rectangular_level(const sketchcad::HouseLevel& level, PlanRectangle* rectangle) {
   const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
@@ -1013,6 +1006,17 @@ bool HouseController::set_plan_terrace_railing(bool enabled) {
   return true;
 }
 
+bool HouseController::set_plan_terrace_under_roof(bool enabled) {
+  if (plan_terrace_under_roof_ == enabled) return true;
+  plan_terrace_under_roof_ = enabled;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_terrace_steps(int steps) {
   if (steps < 0 || steps > 3) {
     error_ = QStringLiteral("plan_terrace_invalid");
@@ -1330,6 +1334,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.terrace_columns = plan_terrace_columns_;
   project.settings.terrace_railing = plan_terrace_railing_;
   project.settings.terrace_steps = plan_terrace_steps_;
+  project.settings.terrace_under_roof = plan_terrace_under_roof_;
   project.settings.wall_color = plan_wall_color_.toStdString();
   project.settings.roof_color = plan_roof_color_.toStdString();
   project.settings.panel_color = plan_panel_color_.toStdString();
@@ -1398,6 +1403,7 @@ void HouseController::set_house_project(
   plan_terrace_columns_ = candidate.settings.terrace_columns;
   plan_terrace_railing_ = candidate.settings.terrace_railing;
   plan_terrace_steps_ = candidate.settings.terrace_steps;
+  plan_terrace_under_roof_ = candidate.settings.terrace_under_roof;
   plan_wall_color_ = QString::fromStdString(candidate.settings.wall_color);
   plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
@@ -1905,6 +1911,12 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_terrace_invalid");
       return;
     }
+    if (plan_terrace_under_roof_ &&
+        (!plan_roof_enabled_ || impl_->plan_levels.size() != 1 ||
+         plan_roof_type_ != QStringLiteral("hip"))) {
+      error_ = QStringLiteral("plan_terrace_under_roof_requires_hip");
+      return;
+    }
   }
   if (plan_roof_enabled_ && plan_roof_type_ == QStringLiteral("gable") &&
       impl_->plan_levels.size() == 1) {
@@ -2171,12 +2183,13 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_roof_requires_rectangular_plan");
       return;
     }
+    PlanRectangle roof_envelope = plan_roof_rectangle(envelope);
     const TopoDS_Compound roof =
         plan_roof_type_ == QStringLiteral("gable")
-            ? gable_roof_shape(envelope, level.wall_thickness,
+            ? gable_roof_shape(roof_envelope, level.wall_thickness,
                                level.elevation + level.height,
                                plan_roof_height_, plan_roof_overhang_)
-            : hip_roof_shape(envelope, level.wall_thickness,
+            : hip_roof_shape(roof_envelope, level.wall_thickness,
                              level.elevation + level.height,
                              plan_roof_height_, plan_roof_overhang_);
     impl_->components.push_back(
@@ -2596,12 +2609,29 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_terrace_detail_boxes() c
   return result;
 }
 
+PlanRectangle HouseController::plan_roof_rectangle(
+    const PlanRectangle& envelope) const {
+  PlanRectangle result = envelope;
+  if (plan_terrace_enabled_ && plan_terrace_under_roof_) {
+    if (plan_terrace_side_ == QStringLiteral("front"))
+      result.y0 -= plan_terrace_depth_;
+    else if (plan_terrace_side_ == QStringLiteral("back"))
+      result.y1 += plan_terrace_depth_;
+    else if (plan_terrace_side_ == QStringLiteral("right"))
+      result.x1 += plan_terrace_depth_;
+    else if (plan_terrace_side_ == QStringLiteral("left"))
+      result.x0 -= plan_terrace_depth_;
+  }
+  return result;
+}
+
 std::vector<sketchcad::FacadeBox> HouseController::plan_roof_fascia_boxes() const {
   std::vector<sketchcad::FacadeBox> result;
   if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) return result;
   const sketchcad::HouseLevel& level = impl_->plan_levels.front();
   PlanRectangle envelope;
   if (!rectangular_envelope(level, &envelope)) return result;
+  envelope = plan_roof_rectangle(envelope);
   const double half = level.wall_thickness / 2.0;
   const double ex0 = envelope.x0 - half - plan_roof_overhang_;
   const double ex1 = envelope.x1 + half + plan_roof_overhang_;
@@ -2636,6 +2666,7 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_gutter_boxes() const {
   const sketchcad::HouseLevel& level = impl_->plan_levels.front();
   PlanRectangle envelope;
   if (!rectangular_envelope(level, &envelope)) return result;
+  envelope = plan_roof_rectangle(envelope);
   const double half = level.wall_thickness / 2.0;
   const double ex0 = envelope.x0 - half - plan_roof_overhang_;
   const double ex1 = envelope.x1 + half + plan_roof_overhang_;
@@ -3021,6 +3052,7 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       layout.error = "plan_roof_requires_rectangular_plan";
       return layout;
     }
+    envelope = plan_roof_rectangle(envelope);
     const double half = level.wall_thickness / 2.0;
     const double ex0 = envelope.x0 - half - plan_roof_overhang_;
     const double ex1 = envelope.x1 + half + plan_roof_overhang_;
@@ -3320,6 +3352,12 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
         plan_terrace_offset_ + plan_terrace_width_ > side_length + 1e-6 ||
         plan_terrace_columns_ < 2 || plan_terrace_columns_ > 4) {
       layout.error = "plan_terrace_invalid";
+      return layout;
+    }
+    if (plan_terrace_under_roof_ &&
+        (!plan_roof_enabled_ || impl_->plan_levels.size() != 1 ||
+         plan_roof_type_ != QStringLiteral("hip"))) {
+      layout.error = "plan_terrace_under_roof_requires_hip";
       return layout;
     }
   }
@@ -3838,6 +3876,20 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.terrace && parsed.terrace->under_roof) {
+      const bool gable = parsed.has_roof_type && parsed.roof_type == "gable";
+      bool under_roof_ok = single_floor && !levels.empty() && !gable;
+      PlanRectangle under_roof_envelope;
+      if (under_roof_ok &&
+          !rectangular_envelope(levels.front(), &under_roof_envelope))
+        under_roof_ok = false;
+      if (!under_roof_ok) {
+        ai_error_ = QStringLiteral("ai_terrace_under_roof_requires_hip");
+        ai_status_ = QStringLiteral("Крыльцо под общей крышей пока только для одноэтажного прямоугольного дома с вальмовой крышей");
+        emit changed();
+        return false;
+      }
+    }
     if (parsed.plinth) {
       bool plinth_ok = single_floor && !levels.empty();
       PlanRectangle plinth_envelope;
@@ -3896,6 +3948,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_terrace_columns_ = parsed.terrace->columns;
       plan_terrace_railing_ = parsed.terrace->railing;
       plan_terrace_steps_ = parsed.terrace->steps;
+      plan_terrace_under_roof_ = parsed.terrace->under_roof;
     }
     if (parsed.has_wall_color)
       plan_wall_color_ = QString::fromStdString(parsed.wall_color);
@@ -4088,6 +4141,20 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.terrace && parsed.terrace->under_roof) {
+      const bool gable = parsed.has_roof_type && parsed.roof_type == "gable";
+      bool under_roof_ok = single_floor && !levels.empty() && !gable;
+      PlanRectangle under_roof_envelope;
+      if (under_roof_ok &&
+          !rectangular_envelope(levels.front(), &under_roof_envelope))
+        under_roof_ok = false;
+      if (!under_roof_ok) {
+        ai_error_ = QStringLiteral("ai_terrace_under_roof_requires_hip");
+        ai_status_ = QStringLiteral("Крыльцо под общей крышей пока только для одноэтажного прямоугольного дома с вальмовой крышей");
+        emit changed();
+        return false;
+      }
+    }
     if (parsed.plinth) {
       bool plinth_ok = single_floor && !levels.empty();
       PlanRectangle plinth_envelope;
@@ -4146,6 +4213,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_terrace_columns_ = parsed.terrace->columns;
       plan_terrace_railing_ = parsed.terrace->railing;
       plan_terrace_steps_ = parsed.terrace->steps;
+      plan_terrace_under_roof_ = parsed.terrace->under_roof;
     }
     if (parsed.has_wall_color)
       plan_wall_color_ = QString::fromStdString(parsed.wall_color);
