@@ -14,7 +14,8 @@
 
 void HouseAiWorker::run(const QString& goal, const QString& image_path,
                         quint64 generation, const QString& base_url,
-                        const QString& model, const QString& api_key) {
+                        const QString& model, const QString& api_key,
+                        const QString& reasoning_effort) {
   if (api_key.isEmpty()) {
     emit finished(generation, false,
                   QStringLiteral("AI key is not configured. Open settings to "
@@ -69,7 +70,7 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
       api_key.toStdString(), model.toStdString(), base_url.toStdString(),
-      qEnvironmentVariable("AI_REASONING_EFFORT", "high").toStdString(), false};
+      reasoning_effort.toStdString(), false};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   const sketchcad::ProviderRequest request = sketchcad::build_house_plan_request(
       goal.toStdString(), images);

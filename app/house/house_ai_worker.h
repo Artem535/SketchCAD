@@ -12,7 +12,8 @@ class HouseAiWorker : public QObject {
  public:
   Q_INVOKABLE void run(const QString& goal, const QString& image_path,
                        quint64 generation, const QString& base_url,
-                       const QString& model, const QString& api_key);
+                       const QString& model, const QString& api_key,
+                       const QString& reasoning_effort);
  signals:
   void finished(quint64 generation, bool ok, const QString& error,
                 const QString& arguments_json, const QString& text);

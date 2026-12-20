@@ -16,6 +16,7 @@ class AiSettings : public QObject {
   Q_OBJECT
   Q_PROPERTY(QString baseUrl READ base_url NOTIFY changed)
   Q_PROPERTY(QString model READ model NOTIFY changed)
+  Q_PROPERTY(QString reasoningEffort READ reasoning_effort NOTIFY changed)
   Q_PROPERTY(bool hasKey READ has_key NOTIFY changed)
   Q_PROPERTY(bool keychainAvailable READ keychain_available NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -31,6 +32,7 @@ class AiSettings : public QObject {
 
   QString base_url() const { return base_url_; }
   QString model() const { return model_; }
+  QString reasoning_effort() const { return reasoning_effort_; }
   bool has_key() const { return has_key_; }
   bool keychain_available() const { return keychain_available_; }
   QString error() const { return error_; }
@@ -41,6 +43,7 @@ class AiSettings : public QObject {
 
   Q_INVOKABLE bool save(const QString& base_url, const QString& model,
                         const QString& key);
+  Q_INVOKABLE bool save_reasoning_effort(const QString& effort);
   Q_INVOKABLE bool remove_key();
   Q_INVOKABLE void reload();
 
@@ -55,6 +58,7 @@ class AiSettings : public QObject {
   std::unique_ptr<QSettings> settings_;
   QString base_url_;
   QString model_;
+  QString reasoning_effort_ = QStringLiteral("high");
   QString api_key_;
   QString error_;
   QString status_;

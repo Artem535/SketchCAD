@@ -4110,10 +4110,14 @@ void HouseController::plan_ai(const QString& goal, const QString& image_path) {
   ai_text_.clear();
   ai_status_ = QStringLiteral("Анализирую фото…");
   emit changed();
+  const QString reasoning =
+      ai_settings_ ? ai_settings_->reasoning_effort()
+                   : qEnvironmentVariable("AI_REASONING_EFFORT", "high");
   QMetaObject::invokeMethod(
       ai_worker_, "run", Qt::QueuedConnection, Q_ARG(QString, goal),
       Q_ARG(QString, image_path), Q_ARG(quint64, ai_generation_),
-      Q_ARG(QString, base_url), Q_ARG(QString, model), Q_ARG(QString, key));
+      Q_ARG(QString, base_url), Q_ARG(QString, model), Q_ARG(QString, key),
+      Q_ARG(QString, reasoning));
 }
 
 void HouseController::cancel_ai() {
