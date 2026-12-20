@@ -90,6 +90,11 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Шестьдесят седьмой срез: переплёты двери в файле. `door.sketchcad`
+  содержит 8 стеклянных секций (рамка + 3 вертикальные стойки +
+  горизонтальная перекладина); стекло `glazing` видно в каждой. Проверка
+  `DoorFileHasMuntins` (объём > 80 млн мм³), Filament L; полный CTest/Antora
+  см. issue #293.
 * Шестьдесят шестой срез: переплёты окна в файле. `window.sketchcad`
   содержит рамку и 4 оконных проёма (переплёт); файловый билдер сливает
   несколько профилей (`extrude(..., true)`). Проверка

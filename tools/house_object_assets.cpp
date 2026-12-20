@@ -38,6 +38,17 @@ sketchcad::Sketch frame(double width, double height, double border) {
   return sketch;
 }
 
+sketchcad::Sketch door_with_muntins() {
+  sketchcad::Sketch sketch;
+  sketch.create_rectangle({0.0, 0.0}, 2400.0, 2100.0);
+  for (const double x : {50.0, 650.0, 1250.0, 1850.0}) {
+    for (const double y : {50.0, 1100.0}) {
+      sketch.create_rectangle({x, y}, 500.0, 950.0);
+    }
+  }
+  return sketch;
+}
+
 sketchcad::Sketch window_with_muntins() {
   sketchcad::Sketch sketch;
   sketch.create_rectangle({0.0, 0.0}, 1400.0, 1200.0);
@@ -107,7 +118,7 @@ int main(int argc, char** argv) {
   };
   std::vector<Object> objects;
   objects.push_back({"window", window_with_muntins(), 100.0});
-  objects.push_back({"door", frame(2400.0, 2100.0, 50.0), 80.0});
+  objects.push_back({"door", door_with_muntins(), 80.0});
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
