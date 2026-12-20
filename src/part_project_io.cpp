@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <charconv>
 #include <algorithm>
+#include <iostream>
 #include <memory>
 
 #include "json_strict.h"
@@ -1856,7 +1857,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     bytes += "}";
   }
   bytes += ",\"features\":[";
-  const bool writes_rotation = has_rotation || has_duplicate;
+  const bool writes_rotation = has_rotation || has_duplicate ||
+                               has_parameter_specs || has_parameter_bindings;
   const auto append_rotation = [&bytes](const std::array<double, 3>& rotation) {
     bytes += ",\"rotation\":[";
     for (std::size_t index = 0; index < 3; ++index) {

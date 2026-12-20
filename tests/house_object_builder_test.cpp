@@ -204,6 +204,31 @@ TEST(HouseObjectBuilder, WindowFileIsParametricAndRecomputesMuntins) {
             default_volume * 1.04);
 }
 
+TEST(HouseObjectBuilder, GlazingLayersRecomputeThickness) {
+  std::ifstream file(kRoot + "/house-objects/glazing.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = sketchcad::decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  ASSERT_TRUE(data.part.has_value());
+  sketchcad::PartDefinition part = *data.part;
+  bool has_layers = false;
+  for (const auto& spec : part.parameter_specs)
+    if (spec.name == "glazing_layers" && spec.favorite) has_layers = true;
+  EXPECT_TRUE(has_layers);
+  const auto two = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(two));
+  const double two_volume = std::get<sketchcad::PartBuild>(two).body.volume;
+  for (auto& parameter : part.parameters)
+    if (parameter.name == "glazing_layers") parameter.expression = "3";
+  const auto three = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(three));
+  EXPECT_GT(std::get<sketchcad::PartBuild>(three).body.volume, two_volume * 1.5);
+}
+
 TEST(HouseObjectBuilder, DoorFileIsAnOpenFrame) {
   const auto* door = sketchcad::find_house_object_type("door");
   ASSERT_NE(door, nullptr);

@@ -73,6 +73,70 @@ sketchcad::Sketch circle(double radius) {
   return sketch;
 }
 
+bool write_parametric_glazing(const std::filesystem::path& root) {
+  using namespace sketchcad;
+  PartDefinition part;
+  part.features.push_back(
+      {1, PartBoxPrimitive{0, {0, 0, 0}, {700, 600, 15}}});
+  part.parameters = {
+      {"width", "1400"}, {"height", "1200"}, {"glazing_layers", "2"},
+      {"glass_thickness", "9"}, {"cavity", "12"},
+      {"half_width", "width/2"}, {"half_height", "height/2"},
+      {"glass_stack", "glazing_layers*glass_thickness+(glazing_layers-1)*cavity"},
+      {"half_depth", "glass_stack/2"}};
+  const auto spec = [&part](const char* name, const char* label,
+                            PartParameterType type, PartParameterRole role,
+                            const char* unit, bool favorite,
+                            std::optional<double> minimum = std::nullopt,
+                            std::optional<double> maximum = std::nullopt) {
+    PartParameterSpec value;
+    value.name = name;
+    value.label = label;
+    value.type = type;
+    value.role = role;
+    value.unit = unit;
+    value.favorite = favorite;
+    value.group = "Стеклопакет";
+    value.order = static_cast<int>(part.parameter_specs.size());
+    value.minimum = minimum;
+    value.maximum = maximum;
+    part.parameter_specs.push_back(std::move(value));
+  };
+  spec("width", "Ширина", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", true, 400, 4000);
+  spec("height", "Высота", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", true, 400, 4000);
+  spec("glazing_layers", "Число стёкол", PartParameterType::kInteger,
+       PartParameterRole::kInput, "count", true, 1, 3);
+  spec("glass_thickness", "Толщина стекла", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", false, 1, 20);
+  spec("cavity", "Камера", PartParameterType::kLength,
+       PartParameterRole::kInput, "mm", false, 0, 30);
+  spec("half_width", "Полуширина", PartParameterType::kLength,
+       PartParameterRole::kDerived, "mm", false);
+  spec("half_height", "Полувысота", PartParameterType::kLength,
+       PartParameterRole::kDerived, "mm", false);
+  spec("glass_stack", "Толщина пакета", PartParameterType::kLength,
+       PartParameterRole::kDerived, "mm", false);
+  spec("half_depth", "Полутолщина", PartParameterType::kLength,
+       PartParameterRole::kDerived, "mm", false);
+  part.parameter_bindings = {
+      {"half_width", "feature.1.box.half_x"},
+      {"half_height", "feature.1.box.half_y"},
+      {"half_depth", "feature.1.box.half_z"}};
+  ProjectData project;
+  project.part = std::move(part);
+  project.next_feature_id = 2;
+  const auto bytes = encode_project(project);
+  if (!bytes) {
+    std::cerr << "cannot encode parametric glazing\n";
+    return false;
+  }
+  std::ofstream file(root / "glazing.sketchcad", std::ios::binary);
+  file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  return static_cast<bool>(file);
+}
+
 bool write_parametric_window(const std::filesystem::path& root) {
   using namespace sketchcad;
   PartDefinition part;
@@ -291,6 +355,8 @@ int main(int argc, char** argv) {
   for (const Object& object : objects) {
     if (object.id == "window") {
       if (!write_parametric_window(root)) return 1;
+    } else if (object.id == "glazing") {
+      if (!write_parametric_glazing(root)) return 1;
     } else if (object.id == "gutter_funnel") {
       if (!write_part_object(root, object.id, object.sketch, object.extrusion,
                              0.5)) {
