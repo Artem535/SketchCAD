@@ -88,6 +88,67 @@ class HouseControllerTest : public QObject {
     QVERIFY(!house.set_active_plan_level(9));
   }
 
+  void plan_object_api_adds_and_removes_window() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 6000, 0);
+    add_line(6000, 0, 6000, 8000);
+    add_line(6000, 8000, 0, 8000);
+    add_line(0, 8000, 0, 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    const int before = house.component_count();
+    QVERIFY(house.add_plan_object(QStringLiteral("window"), 0, 1000.0, 1400.0,
+                                  1200.0, 900.0, QStringLiteral("Окно")));
+    QVERIFY(house.error().isEmpty());
+    QCOMPARE(house.plan_objects().size(), 1);
+    const QVariantMap object = house.plan_objects().front().toMap();
+    QCOMPARE(object.value(QStringLiteral("type_id")).toString(),
+             QStringLiteral("window"));
+    QCOMPARE(object.value(QStringLiteral("wall")).toInt(), 0);
+    QCOMPARE(object.value(QStringLiteral("label")).toString(),
+             QStringLiteral("Окно"));
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.component_count() > before);
+    QVERIFY(house.remove_plan_object(0));
+    QVERIFY(house.error().isEmpty());
+    QCOMPARE(house.plan_objects().size(), 0);
+    QCOMPARE(house.component_count(), before);
+  }
+
+  void plan_object_api_rejects_invalid_placement() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 6000, 0);
+    add_line(6000, 0, 6000, 8000);
+    add_line(6000, 8000, 0, 8000);
+    add_line(0, 8000, 0, 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(!house.add_plan_object(QStringLiteral("window"), 99, 1000.0,
+                                   1400.0, 1200.0, 900.0));
+    QVERIFY(!house.error().isEmpty());
+    QVERIFY(!house.add_plan_object(QStringLiteral("window"), 0, 5900.0,
+                                   1400.0, 1200.0, 900.0));
+    QVERIFY(!house.error().isEmpty());
+    QVERIFY(!house.add_plan_object(QStringLiteral("column"), -1, 0.0, 250.0,
+                                   3000.0, 0.0));
+    QVERIFY(!house.error().isEmpty());
+    QCOMPARE(house.plan_objects().size(), 0);
+  }
+
   void plan_file_object_adds_geometry_component() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {

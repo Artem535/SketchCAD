@@ -865,6 +865,112 @@ bool HouseController::use_current_sketch_as_plan() {
   return true;
 }
 
+QVariantList HouseController::plan_objects() const {
+  QVariantList result;
+  if (!impl_ || impl_->active_plan_level < 0 ||
+      impl_->active_plan_level >= static_cast<int>(impl_->plan_levels.size()))
+    return result;
+  for (const sketchcad::HousePlanObject& object :
+       impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)]
+           .objects) {
+    QVariantMap item;
+    item.insert(QStringLiteral("type_id"), QString::fromStdString(object.type_id));
+    item.insert(QStringLiteral("wall"), object.wall);
+    item.insert(QStringLiteral("offset"), object.offset);
+    item.insert(QStringLiteral("width"), object.width);
+    item.insert(QStringLiteral("height"), object.height);
+    item.insert(QStringLiteral("sill"), object.sill);
+    item.insert(QStringLiteral("label"), QString::fromStdString(object.label));
+    result.append(item);
+  }
+  return result;
+}
+
+bool HouseController::add_plan_object(const QString& type_id, int wall,
+                                      double offset, double width,
+                                      double height, double sill,
+                                      const QString& label) {
+  if (!impl_ || !impl_->plan_mode || impl_->plan_levels.empty() ||
+      impl_->active_plan_level < 0 ||
+      impl_->active_plan_level >= static_cast<int>(impl_->plan_levels.size())) {
+    error_ = QStringLiteral("plan_not_loaded");
+    emit changed();
+    return false;
+  }
+  const sketchcad::HouseObjectType* type =
+      sketchcad::find_house_object_type(type_id.toStdString());
+  if (!type) {
+    error_ = QStringLiteral("plan_object_type_missing");
+    emit changed();
+    return false;
+  }
+  if (type->placement != sketchcad::HouseObjectPlacement::kWall || wall < 0) {
+    error_ = QStringLiteral("plan_object_requires_wall");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseLevel& level = impl_->plan_levels[
+      static_cast<std::size_t>(impl_->active_plan_level)];
+  const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+  if (!walls.ok() || wall >= static_cast<int>(walls.walls.size())) {
+    error_ = QStringLiteral("plan_object_wall_invalid");
+    emit changed();
+    return false;
+  }
+  sketchcad::HousePlanObject object;
+  object.type_id = type_id.toStdString();
+  object.wall = wall;
+  object.offset = offset;
+  object.width = width;
+  object.height = height;
+  object.sill = sill;
+  object.label = label.toStdString();
+  if (!sketchcad::valid_house_plan_object(object)) {
+    error_ = QStringLiteral("plan_object_invalid");
+    emit changed();
+    return false;
+  }
+  const sketchcad::PlanWall& wall_geometry =
+      walls.walls[static_cast<std::size_t>(wall)];
+  const double wall_length =
+      std::hypot(wall_geometry.end.x - wall_geometry.start.x,
+                 wall_geometry.end.y - wall_geometry.start.y);
+  if (offset < 0.0 || offset + width > wall_length + 1e-6 ||
+      sill + height > level.height + 1e-6) {
+    error_ = QStringLiteral("plan_object_out_of_wall");
+    emit changed();
+    return false;
+  }
+  level.objects.push_back(std::move(object));
+  error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
+bool HouseController::remove_plan_object(int index) {
+  if (!impl_ || impl_->active_plan_level < 0 ||
+      impl_->active_plan_level >= static_cast<int>(impl_->plan_levels.size())) {
+    error_ = QStringLiteral("plan_not_loaded");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseLevel& level = impl_->plan_levels[
+      static_cast<std::size_t>(impl_->active_plan_level)];
+  if (index < 0 || index >= static_cast<int>(level.objects.size())) {
+    error_ = QStringLiteral("plan_object_index_invalid");
+    emit changed();
+    return false;
+  }
+  level.objects.erase(level.objects.begin() + index);
+  error_.clear();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return true;
+}
+
 bool HouseController::add_plan_level() {
   if (!impl_->plan_mode && !use_current_sketch_as_plan()) return false;
   if (!plan_provider_) {
