@@ -1,9 +1,10 @@
 #include "house/house_object_builder.h"
 
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepBuilderAPI_GTransform.hxx>
 #include <Bnd_Box.hxx>
-#include <gp_Trsf.hxx>
+#include <gp_GTrsf.hxx>
+#include <gp_Mat.hxx>
 
 #include <cmath>
 #include <filesystem>
@@ -101,11 +102,12 @@ HouseObjectBuildResult build_house_object_shape(
   const double ty = wall.start.y + uy * object.offset - uy * sx * min_x -
                     ny * sz * mid_z;
   const double tz = floor_elevation + object.sill - sy * min_y;
-  gp_Trsf transform;
-  transform.SetValues(ux * sx, 0.0, nx * sz, tx,
-                      uy * sx, 0.0, ny * sz, ty,
-                      0.0, sy, 0.0, tz);
-  BRepBuilderAPI_Transform placed(result.shape, transform, true);
+  gp_GTrsf transform;
+  transform.SetVectorialPart(gp_Mat(ux * sx, 0.0, nx * sz,
+                                    uy * sx, 0.0, ny * sz,
+                                    0.0, sy, 0.0));
+  transform.SetTranslationPart(gp_XYZ(tx, ty, tz));
+  BRepBuilderAPI_GTransform placed(result.shape, transform, true);
   if (!placed.IsDone()) {
     result.ok = false;
     result.error = "object placement failed";
@@ -120,7 +122,8 @@ HouseObjectBuildResult build_house_object_shape(
     const HousePlanObject& object, double floor_elevation) {
   HouseObjectBuildResult result;
   if (!valid_house_plan_object(object) || object.type_id != type.id ||
-      type.placement != HouseObjectPlacement::kFloorPlan) {
+      (type.placement != HouseObjectPlacement::kFloorPlan &&
+       type.placement != HouseObjectPlacement::kRoof)) {
     result.error = "invalid floor plan object";
     return result;
   }
@@ -141,11 +144,12 @@ HouseObjectBuildResult build_house_object_shape(
   const double tx = object.x - sx * (min_x + max_x) / 2.0;
   const double ty = object.y - sy * (min_y + max_y) / 2.0;
   const double tz = floor_elevation + object.sill - sz * min_z;
-  gp_Trsf transform;
-  transform.SetValues(sx, 0.0, 0.0, tx,
-                      0.0, sy, 0.0, ty,
-                      0.0, 0.0, sz, tz);
-  BRepBuilderAPI_Transform placed(result.shape, transform, true);
+  gp_GTrsf transform;
+  transform.SetVectorialPart(gp_Mat(sx, 0.0, 0.0,
+                                    0.0, sy, 0.0,
+                                    0.0, 0.0, sz));
+  transform.SetTranslationPart(gp_XYZ(tx, ty, tz));
+  BRepBuilderAPI_GTransform placed(result.shape, transform, true);
   if (!placed.IsDone()) {
     result.ok = false;
     result.error = "floor object placement failed";

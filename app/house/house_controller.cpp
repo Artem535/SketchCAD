@@ -1095,7 +1095,8 @@ bool HouseController::add_floor_plan_object(const QString& type_id, double x,
     emit changed();
     return false;
   }
-  if (type->placement != sketchcad::HouseObjectPlacement::kFloorPlan) {
+  if (type->placement != sketchcad::HouseObjectPlacement::kFloorPlan &&
+      type->placement != sketchcad::HouseObjectPlacement::kRoof) {
     error_ = QStringLiteral("plan_object_requires_floor_placement");
     emit changed();
     return false;

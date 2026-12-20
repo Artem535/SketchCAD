@@ -1375,8 +1375,11 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.add_floor_plan_object(QStringLiteral("step"), 2250.0, -200.0,
                                         1200.0, 300.0, 150.0, -300.0,
                                         QStringLiteral("Ступень")));
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney"), 8000.0,
+                                        4000.0, 500.0, 500.0, 3000.0, 3000.0,
+                                        QStringLiteral("Дымоход")));
     QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
-    QCOMPARE(house.plan_objects().size(), 16);
+    QCOMPARE(house.plan_objects().size(), 17);
     QCOMPARE(house.plan_opening_cut_count(), 5);
     const auto project = house.house_project();
     QVERIFY(project.has_value());
@@ -1400,7 +1403,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(reloaded.error().isEmpty());
     QVERIFY(reloaded.plan_mode());
     QCOMPARE(reloaded.plan_wall_count(), 6);
-    QCOMPARE(reloaded.plan_objects().size(), 16);
+    QCOMPARE(reloaded.plan_objects().size(), 17);
     QCOMPARE(reloaded.plan_opening_cut_count(), 5);
     QVERIFY(reloaded.geometry_ready());
   }
@@ -1435,7 +1438,7 @@ class HouseControllerTest : public QObject {
     const auto& result = std::get<sketchcad::ProjectData>(decoded);
     QVERIFY(result.house.has_value());
     QCOMPARE(result.house->levels.size(), 1u);
-    QCOMPARE(result.house->levels[0].objects.size(), 16u);
+    QCOMPARE(result.house->levels[0].objects.size(), 17u);
     QCOMPARE(result.house->settings.roof_type, "hip");
     QCOMPARE(result.house->settings.wall_finish, "plaster");
     QVERIFY(result.house->settings.roof_enabled);
@@ -1455,13 +1458,13 @@ class HouseControllerTest : public QObject {
     const auto& result = std::get<sketchcad::ProjectData>(decoded);
     QVERIFY(result.house.has_value());
     QCOMPARE(result.house->levels.size(), 1u);
-    QCOMPARE(result.house->levels[0].objects.size(), 16u);
+    QCOMPARE(result.house->levels[0].objects.size(), 17u);
     QVERIFY(result.house->settings.roof_enabled);
     HouseController house;
     house.set_house_project(result.house);
     QVERIFY(house.error().isEmpty());
     QCOMPARE(house.plan_wall_count(), 6);
-    QCOMPARE(house.plan_objects().size(), 16);
+    QCOMPARE(house.plan_objects().size(), 17);
     QCOMPARE(house.plan_opening_cut_count(), 5);
     QVERIFY(house.geometry_ready());
   }

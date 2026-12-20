@@ -163,7 +163,8 @@ bool valid_house_plan_object(const HousePlanObject& object) {
       return false;
     return true;
   }
-  if (type->placement == HouseObjectPlacement::kFloorPlan) {
+  if (type->placement == HouseObjectPlacement::kFloorPlan ||
+      type->placement == HouseObjectPlacement::kRoof) {
     if (object.wall != -1 || object.depth <= 0.0) return false;
     return true;
   }

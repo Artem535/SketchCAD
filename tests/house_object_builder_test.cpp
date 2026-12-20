@@ -178,3 +178,30 @@ TEST(HouseObjectBuilder, DoorFileIsAnOpenFrame) {
   EXPECT_GT(volume, 1.0);
   EXPECT_LT(volume, 0.5 * 2400.0 * 2100.0 * 80.0);
 }
+
+TEST(HouseObjectBuilder, PlacesChimneyFromFileAboveFloor) {
+  const auto* chimney = sketchcad::find_house_object_type("chimney");
+  ASSERT_NE(chimney, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "chimney";
+  object.wall = -1;
+  object.x = 8000.0;
+  object.y = 4000.0;
+  object.width = 500.0;
+  object.depth = 500.0;
+  object.height = 3000.0;
+  object.sill = 3000.0;
+  const auto result =
+      sketchcad::build_house_object_shape(*chimney, kRoot, object, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, 7750.0, 1.0);
+  EXPECT_NEAR(x1, 8250.0, 1.0);
+  EXPECT_NEAR(y0, 3750.0, 1.0);
+  EXPECT_NEAR(y1, 4250.0, 1.0);
+  EXPECT_NEAR(z0, 3000.0, 1.0);
+  EXPECT_NEAR(z1, 6000.0, 1.0);
+}
