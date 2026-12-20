@@ -1582,6 +1582,117 @@ class HouseControllerTest : public QObject {
     QVERIFY(reloaded.geometry_ready());
   }
 
+  void reference_gable_carport_project_example() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 9000, 0);
+    add_line(9000, 0, 9000, 10000);
+    add_line(9000, 10000, 0, 10000);
+    add_line(0, 10000, 0, 0);
+    sketchcad::HouseLevel level;
+    level.plan = plan;
+    const sketchcad::HouseWalls walls = sketchcad::build_level_walls(level);
+    QVERIFY(walls.ok());
+    const auto wall_index = [&walls](double x0, double y0, double x1, double y1) {
+      for (std::size_t i = 0; i < walls.walls.size(); ++i) {
+        const auto& wall = walls.walls[i];
+        const bool forward = std::fabs(wall.start.x - x0) < 1e-6 &&
+                             std::fabs(wall.start.y - y0) < 1e-6 &&
+                             std::fabs(wall.end.x - x1) < 1e-6 &&
+                             std::fabs(wall.end.y - y1) < 1e-6;
+        const bool reverse = std::fabs(wall.start.x - x1) < 1e-6 &&
+                             std::fabs(wall.start.y - y1) < 1e-6 &&
+                             std::fabs(wall.end.x - x0) < 1e-6 &&
+                             std::fabs(wall.end.y - y0) < 1e-6;
+        if (forward || reverse) return static_cast<int>(i);
+      }
+      return -1;
+    };
+    const int front = wall_index(0, 0, 9000, 0);
+    QVERIFY(front >= 0);
+    HouseController house;
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.set_plan_roof_enabled(true));
+    QVERIFY(house.set_plan_roof_type(QStringLiteral("gable")));
+    QVERIFY(house.set_plan_roof_height(2200.0));
+    QVERIFY(house.set_plan_roof_overhang(700.0));
+    QVERIFY(house.set_plan_colors(QStringLiteral("#f5f1e8"),
+                                   QStringLiteral("#6f6a64"),
+                                   QStringLiteral("#f5f1e8")));
+    QVERIFY(house.set_plan_trim_color(QStringLiteral("#f0ede6")));
+    QVERIFY(house.set_plan_wall_finish(QStringLiteral("plaster")));
+    QVERIFY(house.set_plan_gutter(false));
+    QVERIFY(house.set_view_preset(QStringLiteral("iso")));
+    QVERIFY(house.set_plan_assumptions(
+        QStringLiteral("Дом и навес восстановлены по второму фото")));
+    for (const double offset : {1600.0, 5600.0}) {
+      QVERIFY(house.add_plan_object(QStringLiteral("window"), front, offset,
+                                     1500.0, 1200.0, 900.0));
+      QVERIFY(house.add_plan_object(QStringLiteral("window_trim"), front,
+                                     offset - 50.0, 1600.0, 1300.0, 850.0));
+      QVERIFY(house.add_plan_object(QStringLiteral("window_sill"), front,
+                                     offset - 50.0, 1600.0, 100.0, 800.0));
+      QVERIFY(house.add_plan_object(QStringLiteral("glazing"), front, offset,
+                                     1500.0, 1200.0, 900.0));
+    }
+    for (const double y : {1000.0, 3000.0, 5000.0, 7000.0}) {
+      QVERIFY(house.add_floor_plan_object(QStringLiteral("column"), -4200.0, y,
+                                           180.0, 180.0, 2400.0, 0.0,
+                                           QStringLiteral("Колонна навеса")));
+    }
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("porch"), -2250.0,
+                                        4000.0, 4500.0, 6000.0, 200.0, -200.0,
+                                        QStringLiteral("Площадка навеса")));
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("roof_gable"), 4500.0,
+                                        5000.0, 10400.0, 11400.0, 2200.0, 3000.0,
+                                        QStringLiteral("Двускатная кровля")));
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("carport_roof"), -2250.0,
+                                        4000.0, 4500.0, 6000.0, 600.0, 2400.0,
+                                        QStringLiteral("Кровля навеса")));
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("plinth"), 4500.0,
+                                        5000.0, 9000.0, 10000.0, 500.0, -500.0,
+                                        QStringLiteral("Цоколь")));
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney"), 4500.0,
+                                        6500.0, 500.0, 500.0, 2600.0, 3000.0,
+                                        QStringLiteral("Труба")));
+    QVERIFY(house.add_floor_plan_object(QStringLiteral("chimney_cap"), 4500.0,
+                                        6500.0, 700.0, 700.0, 200.0, 5600.0,
+                                        QStringLiteral("Колпак трубы")));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QCOMPARE(house.plan_roof_type(), QStringLiteral("gable"));
+    QVERIFY(house.plan_roof_enabled());
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    sketchcad::ProjectData data;
+    data.house = *project;
+    if (!project->levels.empty()) data.sketch = project->levels.front().plan;
+    const auto encoded = sketchcad::encode_project(data);
+    QVERIFY(encoded.has_value());
+    const QString output = QDir::current().filePath(
+        QStringLiteral("photo-house-gable-carport.sketchcad"));
+    QFile file(output);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.write(QByteArray::fromStdString(*encoded)) > 0);
+    file.close();
+    const auto decoded = sketchcad::decode_project(*encoded);
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& result = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(result.house.has_value());
+    HouseController reloaded;
+    reloaded.set_house_project(result.house);
+    QVERIFY(reloaded.error().isEmpty());
+    QVERIFY(reloaded.plan_mode());
+    QCOMPARE(reloaded.plan_roof_type(), QStringLiteral("gable"));
+    QCOMPARE(reloaded.plan_wall_count(), 4);
+    QVERIFY(reloaded.geometry_ready());
+  }
+
   void reference_comparison_requires_preview() {
     QTemporaryDir dir;
     const QString referencePath = dir.filePath(QStringLiteral("ref.png"));

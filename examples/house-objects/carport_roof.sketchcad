@@ -1,0 +1,1 @@
+{"format":"SketchCAD","version":14,"units":"mm","revision":"0","next_feature_id":"3","parameters":[],"features":[{"id":"1","kind":"script_body","solid":0,"script":"rotate([-90,0,0]) linear_extrude(height=6000) polygon([[0,0],[4500,0],[4500,-600]]);"}]}

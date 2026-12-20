@@ -34,7 +34,8 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
     EXPECT_TRUE(sketchcad::valid_house_object_type(type)) << type.id;
   }
   for (const char* id : {"window", "window_trim", "window_sill", "door",
-                         "glazing", "column", "roof", "porch", "step",
+                         "glazing", "column", "roof", "roof_gable",
+                         "carport_roof", "porch", "step",
                          "railing", "plinth", "gutter", "gutter_funnel",
                          "downspout", "downspout_elbow", "door_trim",
                          "chimney",

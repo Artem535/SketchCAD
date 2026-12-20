@@ -149,6 +149,8 @@ int main(int argc, char** argv) {
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
+  objects.push_back({"roof_gable", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"carport_roof", sketchcad::Sketch{}, 0.0});
   objects.push_back({"porch", rectangle(4500.0, 2500.0), 300.0});
   objects.push_back({"step", rectangle(4500.0, 300.0), 150.0});
   objects.push_back({"railing", rectangle(4500.0, 1000.0), 50.0});
@@ -175,6 +177,16 @@ int main(int argc, char** argv) {
           "rotate([90,0,0]) rotate_extrude(angle=90) difference() {"
           " translate([100,0]) square([120,120]);"
           " translate([110,10]) square([100,100]); }";
+      if (!write_script_object(root, object.id, script)) return 1;
+    } else if (object.id == "roof_gable") {
+      const std::string script =
+          "rotate([-90,0,0]) linear_extrude(height=10000)"
+          " polygon([[0,0],[9000,0],[4500,-2200]]);";
+      if (!write_script_object(root, object.id, script)) return 1;
+    } else if (object.id == "carport_roof") {
+      const std::string script =
+          "rotate([-90,0,0]) linear_extrude(height=6000)"
+          " polygon([[0,0],[4500,0],[4500,-600]]);";
       if (!write_script_object(root, object.id, script)) return 1;
     } else if (object.id == "roof") {
       const std::string script =
