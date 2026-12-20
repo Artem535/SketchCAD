@@ -37,6 +37,14 @@ std::vector<HouseObjectType> make_library() {
                        parameter("sill", "mm", 900.0)};
   library.push_back(window);
 
+  HouseObjectType glazing =
+      type("glazing", "Остекление", HouseObjectFamily::kOpening,
+           HouseObjectPlacement::kWall, "window", "window_glass");
+  glazing.parameters = {parameter("width", "mm", 1400.0),
+                        parameter("height", "mm", 1200.0),
+                        parameter("sill", "mm", 900.0)};
+  library.push_back(glazing);
+
   HouseObjectType door = type("door", "Дверь", HouseObjectFamily::kOpening,
                               HouseObjectPlacement::kWall, "door", "door", true);
   door.parameters = {parameter("width", "mm", 2400.0),

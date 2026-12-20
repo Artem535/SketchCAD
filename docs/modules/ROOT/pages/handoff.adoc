@@ -90,6 +90,12 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Шестьдесят первый срез: остекление отдельным файловым объектом. Тип
+  `glazing` + `glazing.sketchcad` (тонкая панель, не режет стену); окна и
+  дверь L-эталона получили 5 стёкол; рендер/OCCT окрашивают их как стекло.
+  Г-эталон — 16 объектов, 5 резов; главный эталон обновлён. Проверки:
+  `house_object_library_test` 7/7, `house_object_builder_test` 8/8,
+  L-эталон, Filament; полный CTest/Antora см. issue #287.
 * Шестидесятый срез: главный эталон переключён на Г-образный проект.
   `examples/photo-house-reference.sketchcad` теперь равен L-проекту
   (6 стен, 11 объектов, крыша/желоба, iso_left); старый AI-проект

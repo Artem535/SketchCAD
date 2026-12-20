@@ -104,6 +104,7 @@ QString house_object_root() {
 sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
   if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
+  if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
       return sketchcad::FacadeBoxKind::kWindowFrame;

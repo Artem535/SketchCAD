@@ -77,6 +77,7 @@ int main(int argc, char** argv) {
   std::vector<Object> objects;
   objects.push_back({"window", frame(1400.0, 1200.0, 50.0), 100.0});
   objects.push_back({"door", rectangle(2400.0, 2100.0), 80.0});
+  objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
   objects.push_back({"porch", rectangle(4500.0, 2500.0), 300.0});
