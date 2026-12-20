@@ -62,5 +62,6 @@ carport left 4500 6000 4000 600 4
 == Проверки
 
 * `HouseProjectIo.CompilesDeclarativeGableCarportHouse`;
-* `house_filament_test` — декларативный дом компилируется и рендерится;
+* `house_filament_test` — декларативный дом компилируется, рендерится и
+  сравнивается с исходным фото;
 * полный CTest и Antora.

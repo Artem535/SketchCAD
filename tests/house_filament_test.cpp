@@ -611,6 +611,15 @@ class HouseFilamentTest : public QObject {
     QVERIFY(!image.isNull());
     QVERIFY(image.save(output_dir() +
                        QStringLiteral("/photo-house-declarative.png")));
+    const QString reference_path =
+        QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+        QStringLiteral("/examples/photo-house-gable-carport-photo.png");
+    QVERIFY(QFileInfo::exists(reference_path));
+    QVERIFY(house.set_reference_photo(reference_path));
+    QVERIFY2(house.save_reference_comparison(
+                 output_dir() +
+                 QStringLiteral("/photo-house-declarative-comparison.png")),
+             qPrintable(house.preview_error()));
   }
 
   void reference_gable_carport_house_renders() {
