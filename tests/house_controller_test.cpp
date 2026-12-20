@@ -970,17 +970,20 @@ class HouseControllerTest : public QObject {
         R"({"x":1000,"y":900,"width":1200,"height":1200}],)"
         R"("openings_right":[{"x":1000,"y":900,"width":1200,"height":1200}]})"));
     QCOMPARE(house.openings().size(), 1);
-    QCOMPARE(house.plan_objects().size(), 4);
+    QCOMPARE(house.plan_objects().size(), 5);
     QCOMPARE(house.plan_opening_cut_count(), 2);
     bool has_window = false;
     bool has_glazing = false;
+    bool has_roof = false;
     for (const QVariant& object : house.plan_objects()) {
       const QString type = object.toMap().value(QStringLiteral("type_id")).toString();
       has_window = has_window || type == QStringLiteral("window");
       has_glazing = has_glazing || type == QStringLiteral("glazing");
+      has_roof = has_roof || type == QStringLiteral("roof");
     }
     QVERIFY(has_window);
     QVERIFY(has_glazing);
+    QVERIFY(has_roof);
   }
 
   void ai_house_with_roof_parameters_applies_and_validates() {

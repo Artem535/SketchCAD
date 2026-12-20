@@ -4066,6 +4066,35 @@ void HouseController::ai_finished(quint64 generation, bool ok,
   apply_ai_plan(arguments_json, text);
 }
 
+namespace {
+
+void append_ai_roof_object(std::vector<sketchcad::HouseLevel>& levels,
+                           bool enabled, const std::string& roof_type,
+                           double rise, double overhang) {
+  if (!enabled || roof_type != "hip" || levels.size() != 1 || !(rise > 0.0) ||
+      overhang < 0.0)
+    return;
+  sketchcad::HouseLevel& level = levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return;
+  for (const sketchcad::HousePlanObject& object : level.objects) {
+    if (object.type_id == "roof") return;
+  }
+  sketchcad::HousePlanObject roof;
+  roof.type_id = "roof";
+  roof.wall = -1;
+  roof.x = (envelope.x0 + envelope.x1) / 2.0;
+  roof.y = (envelope.y0 + envelope.y1) / 2.0;
+  roof.width = envelope.x1 - envelope.x0 + level.wall_thickness + 2.0 * overhang;
+  roof.depth = envelope.y1 - envelope.y0 + level.wall_thickness + 2.0 * overhang;
+  roof.height = rise;
+  roof.sill = level.elevation + level.height;
+  roof.label = "Кровля";
+  level.objects.push_back(roof);
+}
+
+}  // namespace
+
 bool HouseController::apply_ai_plan(const QString& arguments_json,
                                     const QString& text) {
   ai_text_ = text;
@@ -4536,6 +4565,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     } else {
       plan_accent_side_ = QStringLiteral("none");
     }
+    append_ai_roof_object(impl_->plan_levels, plan_roof_enabled_,
+                          plan_roof_type_.toStdString(), plan_roof_height_,
+                          plan_roof_overhang_);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -4802,6 +4834,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     } else {
       plan_accent_side_ = QStringLiteral("none");
     }
+    append_ai_roof_object(impl_->plan_levels, plan_roof_enabled_,
+                          plan_roof_type_.toStdString(), plan_roof_height_,
+                          plan_roof_overhang_);
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
