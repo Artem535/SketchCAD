@@ -118,6 +118,8 @@ int main(int argc, char** argv) {
   };
   std::vector<Object> objects;
   objects.push_back({"window", window_with_muntins(), 100.0});
+  objects.push_back({"window_trim", frame(1600.0, 1300.0, 50.0), 30.0});
+  objects.push_back({"window_sill", rectangle(1600.0, 100.0), 150.0});
   objects.push_back({"door", door_with_muntins(), 80.0});
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});

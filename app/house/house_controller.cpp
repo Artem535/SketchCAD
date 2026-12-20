@@ -105,6 +105,8 @@ sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
   if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
   if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
+  if (type.id == "window_trim" || type.id == "window_sill")
+    return sketchcad::FacadeBoxKind::kWindowFrame;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
       return sketchcad::FacadeBoxKind::kWindowFrame;

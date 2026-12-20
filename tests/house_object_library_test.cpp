@@ -33,11 +33,11 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
     EXPECT_TRUE(ids.insert(type.id).second) << type.id;
     EXPECT_TRUE(sketchcad::valid_house_object_type(type)) << type.id;
   }
-  for (const char* id : {"window", "door", "glazing", "column", "roof",
-                         "porch", "step", "railing", "plinth", "gutter",
-                         "downspout", "chimney", "facade_panels",
-                         "facade_plaster", "facade_brick", "facade_stone",
-                         "facade_wood"}) {
+  for (const char* id : {"window", "window_trim", "window_sill", "door",
+                         "glazing", "column", "roof", "porch", "step",
+                         "railing", "plinth", "gutter", "downspout",
+                         "chimney", "facade_panels", "facade_plaster",
+                         "facade_brick", "facade_stone", "facade_wood"}) {
     const auto* type = find(id);
     ASSERT_NE(type, nullptr) << id;
     EXPECT_TRUE(sketchcad::valid_house_object_type(*type)) << id;
