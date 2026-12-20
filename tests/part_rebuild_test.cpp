@@ -115,6 +115,52 @@ std::optional<EdgeReference> low_corner_vertical(const TopoDS_Shape& body) {
   return std::nullopt;
 }
 
+std::optional<EdgeReference> vertical_at(const TopoDS_Shape& body, double x,
+                                         double y) {
+  for (TopExp_Explorer it(body, TopAbs_EDGE); it.More(); it.Next())
+    if (const auto described = describe_straight_edge(body, it.Current());
+        described && std::abs((*described)[0] - x) < 1e-6 &&
+        std::abs((*described)[1] - y) < 1e-6 && (*described)[2] == 0 &&
+        (*described)[5] == 1)
+      return described;
+  return std::nullopt;
+}
+
+TEST(PartRebuild, MultipleChamfersUseSeparateSemanticSelectors) {
+  PartDefinition base{
+      {{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 16}}}};
+  const auto base_build = rebuild_part(base);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(base_build));
+  const auto first =
+      vertical_at(std::get<PartBuild>(base_build).body.shape, 0.0, 0.0);
+  const auto second =
+      vertical_at(std::get<PartBuild>(base_build).body.shape, 1.0, 1.0);
+  ASSERT_TRUE(first && second);
+  PartDefinition part = base;
+  part.features.push_back({3, PartChamferEdges{2, 2, {*first}}});
+  part.features.push_back({4, PartChamferEdges{3, 2, {*second}}});
+  part.parameters = {{"c1", "2"}, {"c2", "2"}};
+  part.parameter_bindings = {
+      {"c1", "feature.3.chamfer.distance"},
+      {"c2", "feature.4.chamfer.distance"}};
+  const auto before = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(before))
+      << static_cast<int>(std::get<PartFailure>(before).reason);
+  const double volume = std::get<PartBuild>(before).body.volume;
+  part.parameters.front().expression = "4";
+  const auto larger_first = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(larger_first));
+  const double first_volume = std::get<PartBuild>(larger_first).body.volume;
+  EXPECT_LT(first_volume, volume);
+  part.parameters.front().expression = "2";
+  part.parameters.back().expression = "4";
+  const auto larger_second = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(larger_second));
+  EXPECT_LT(std::get<PartBuild>(larger_second).body.volume, volume);
+  EXPECT_DOUBLE_EQ(first_volume, std::get<PartBuild>(larger_second).body.volume);
+}
+
 TEST(PartRebuild, SelectedEdgeFilletTracksResizeAndRejectsBadReferences) {
   PartDefinition part{{{1, PartSketch{rectangle(60, 40), SketchSupport::plane(SketchPlane::kXy)}},
                        {2, PartExtrusion{1, 16}}}};
