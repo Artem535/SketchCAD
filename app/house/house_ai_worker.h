@@ -15,6 +15,7 @@ class HouseAiWorker : public QObject {
                        const QString& model, const QString& api_key,
                        const QString& reasoning_effort);
  signals:
+  void progress(quint64 generation, const QString& line);
   void finished(quint64 generation, bool ok, const QString& error,
                 const QString& arguments_json, const QString& text);
 };

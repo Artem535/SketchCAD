@@ -815,6 +815,13 @@ HouseController::HouseController(QObject* parent)
   ai_worker_ = new HouseAiWorker();
   ai_worker_->moveToThread(&ai_thread_);
   connect(&ai_thread_, &QThread::finished, ai_worker_, &QObject::deleteLater);
+  connect(ai_worker_, &HouseAiWorker::progress, this,
+          [this](quint64 generation, const QString& line) {
+            if (generation != ai_generation_ || !ai_running_) return;
+            ai_status_ = line;
+            emit changed();
+          },
+          Qt::QueuedConnection);
   connect(ai_worker_, &HouseAiWorker::finished, this,
           &HouseController::ai_finished, Qt::QueuedConnection);
   ai_thread_.start();

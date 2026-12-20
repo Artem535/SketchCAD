@@ -158,6 +158,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_plugin.cpp app/house/house_plugin.h
     app/house/house_ai_worker.cpp app/house/house_ai_worker.h
     app/house/house_ai_plan.cpp app/house/house_ai_plan.h
+    app/house/house_ai_agent.cpp app/house/house_ai_agent.h
     app/house/house_object_builder.cpp app/house/house_object_builder.h)
   target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
   target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -165,6 +166,11 @@ if(SKETCHCAD_BUILD_APP)
     sketchcad_modeling sketchcad_core Qt6::Gui Qt6::Quick)
   target_link_libraries(sketchcad PRIVATE sketchcad_house)
   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_HOUSE)
+  add_executable(house_ai_agent_test tests/house_ai_agent_test.cpp)
+  target_link_libraries(house_ai_agent_test PRIVATE sketchcad_house Qt6::Test)
+  add_test(NAME house_ai_agent_test COMMAND house_ai_agent_test)
+  set_tests_properties(house_ai_agent_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
   add_executable(house_ai_plan_test tests/house_ai_plan_test.cpp)
   target_link_libraries(house_ai_plan_test PRIVATE sketchcad_house Qt6::Test)
   add_test(NAME house_ai_plan_test COMMAND house_ai_plan_test)
