@@ -1954,7 +1954,8 @@ void HouseController::build_plan_geometry() {
       plan_terrace_detail_boxes();
   for (const sketchcad::FacadeBoxKind kind :
        {sketchcad::FacadeBoxKind::kWindowFrame, sketchcad::FacadeBoxKind::kSlab,
-        sketchcad::FacadeBoxKind::kRoof, sketchcad::FacadeBoxKind::kDoor}) {
+        sketchcad::FacadeBoxKind::kRoof, sketchcad::FacadeBoxKind::kDoor,
+        sketchcad::FacadeBoxKind::kGutter}) {
     TopoDS_Compound detail;
     builder.MakeCompound(detail);
     bool has_detail = false;
@@ -2505,8 +2506,22 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_terrace_detail_boxes() c
   const double canopy_top = floor + plan_terrace_height_;
   const double canopy_bottom = canopy_top - 200.0;
   add(sketchcad::FacadeBoxKind::kSlab, x0, x1, y0, y1, floor - 300.0, floor);
-  add(sketchcad::FacadeBoxKind::kRoof, x0 - 300.0, x1 + 300.0, y0 - 300.0,
-      y1 + 300.0, canopy_bottom, canopy_top);
+  const double cx0 = x0 - 300.0;
+  const double cx1 = x1 + 300.0;
+  const double cy0 = y0 - 300.0;
+  const double cy1 = y1 + 300.0;
+  add(sketchcad::FacadeBoxKind::kRoof, cx0, cx1, cy0, cy1, canopy_bottom,
+      canopy_top);
+  add(sketchcad::FacadeBoxKind::kGutter, cx0, cx1, cy0, cy0 + 80.0,
+      canopy_bottom, canopy_top);
+  add(sketchcad::FacadeBoxKind::kGutter, cx0, cx1, cy1 - 80.0, cy1,
+      canopy_bottom, canopy_top);
+  add(sketchcad::FacadeBoxKind::kGutter, cx0, cx0 + 80.0, cy0, cy1,
+      canopy_bottom, canopy_top);
+  add(sketchcad::FacadeBoxKind::kGutter, cx1 - 80.0, cx1, cy0, cy1,
+      canopy_bottom, canopy_top);
+  add(sketchcad::FacadeBoxKind::kGutter, cx0, cx1, cy0, cy1,
+      canopy_bottom - 40.0, canopy_bottom);
   const bool structure_horizontal = plan_terrace_side_ == QStringLiteral("front") ||
                                     plan_terrace_side_ == QStringLiteral("back");
   for (int i = 0; i < plan_terrace_columns_; ++i) {
