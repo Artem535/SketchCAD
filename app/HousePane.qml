@@ -66,6 +66,15 @@ Rectangle {
                                numberText(housePlanChimneyWidth),
                                numberText(housePlanChimneyDepth),
                                numberText(housePlanChimneyHeight))
+        const side = housePlanTerraceSide.currentIndex === 0 ? "front" :
+                     housePlanTerraceSide.currentIndex === 1 ? "right" :
+                     housePlanTerraceSide.currentIndex === 2 ? "back" : "left"
+        house.set_plan_terrace(housePlanTerrace.checked, side,
+                               numberText(housePlanTerraceOffset),
+                               numberText(housePlanTerraceWidth),
+                               numberText(housePlanTerraceDepth),
+                               numberText(housePlanTerraceHeight),
+                               Number(housePlanTerraceColumns.text))
     }
 
     function loadFields() {
@@ -100,6 +109,15 @@ Rectangle {
         housePlanChimneyWidth.text = String(house.plan_chimney_width)
         housePlanChimneyDepth.text = String(house.plan_chimney_depth)
         housePlanChimneyHeight.text = String(house.plan_chimney_height)
+        housePlanTerraceSide.currentIndex =
+            house.plan_terrace_side === "front" ? 0 :
+            house.plan_terrace_side === "right" ? 1 :
+            house.plan_terrace_side === "back" ? 2 : 3
+        housePlanTerraceOffset.text = String(house.plan_terrace_offset)
+        housePlanTerraceWidth.text = String(house.plan_terrace_width)
+        housePlanTerraceDepth.text = String(house.plan_terrace_depth)
+        housePlanTerraceHeight.text = String(house.plan_terrace_height)
+        housePlanTerraceColumns.text = String(house.plan_terrace_columns)
     }
 
     Component.onCompleted: loadFields()
@@ -416,6 +434,71 @@ Rectangle {
                         }
                         FormButton {
                             objectName: "housePlanChimneyApply"
+                            text: qsTr("Применить")
+                            onClicked: pane.applyPlanFields()
+                        }
+                    }
+                    CheckBox {
+                        id: housePlanTerrace
+                        objectName: "housePlanTerrace"
+                        visible: house.plan_mode
+                        text: qsTr("Крыльцо/терраса")
+                        checked: house.plan_terrace_enabled
+                        font.pixelSize: 12
+                        Layout.leftMargin: 12
+                        onToggled: pane.applyPlanFields()
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 4
+                        ComboBox {
+                            id: housePlanTerraceSide
+                            objectName: "housePlanTerraceSide"
+                            width: 92
+                            font.pixelSize: 11
+                            model: [qsTr("Перед"), qsTr("Право"), qsTr("Зад"), qsTr("Лево")]
+                            onActivated: pane.applyPlanFields()
+                        }
+                        TextField {
+                            id: housePlanTerraceOffset
+                            objectName: "housePlanTerraceOffset"
+                            width: 58
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Смещ")
+                        }
+                        TextField {
+                            id: housePlanTerraceWidth
+                            objectName: "housePlanTerraceWidth"
+                            width: 58
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Ш")
+                        }
+                        TextField {
+                            id: housePlanTerraceDepth
+                            objectName: "housePlanTerraceDepth"
+                            width: 58
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Глуб")
+                        }
+                        TextField {
+                            id: housePlanTerraceHeight
+                            objectName: "housePlanTerraceHeight"
+                            width: 58
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Выс")
+                        }
+                        TextField {
+                            id: housePlanTerraceColumns
+                            objectName: "housePlanTerraceColumns"
+                            width: 50
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Ст")
+                        }
+                        FormButton {
+                            objectName: "housePlanTerraceApply"
                             text: qsTr("Применить")
                             onClicked: pane.applyPlanFields()
                         }

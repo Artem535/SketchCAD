@@ -98,7 +98,8 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   `viewer_bounds`; формат дома v43. Проверки: `HousePlan` 10/10,
   `ai_house_with_terrace_applies_and_validates`, `HouseProjectIo` round-trip
   v43, `house_filament_test::controller_renders_terrace_through_filament`,
-  полный CTest см. issue #244. UI-поля террасы — следующий срез; отдельный
+  полный CTest см. issue #244. В «Доме» добавлены чекбокс «Крыльцо/терраса»,
+  сторона и поля смещения/ширины/глубины/высоты/стоек (QML-тест). Отдельный
   материал навеса/перила/лестница не моделируются.
 * Двадцатый срез: труба из фото. `chimney` в AI-схеме/промпте;
   `HousePlanParse::chimney`; контроллер проверяет размеры/контур и требует
