@@ -131,6 +131,7 @@ class CadView : public QQuickFramebufferObject {
   friend class CadRenderer;
   enum class CommandKind { kFit, kStartOrbit, kOrbit, kPan, kZoom,
                            kViewTop, kViewFront, kViewLeft, kViewRight, kViewIso,
+                           kViewIsoLeft,
                            kViewFrontZ, kViewBackZ, kViewBackY,
                            kViewLeftYUp, kViewRightYUp, kViewIsoYUp,
                            kPick, kPickReference, kPickFace, kClearFaceHighlight,

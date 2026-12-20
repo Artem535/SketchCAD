@@ -90,6 +90,11 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Тридцать девятый срез: ракурс фото. Добавлен стандартный вид
+  `iso_left` (`V3d_XnegYnegZpos`, фронт слева); в 3D-виде «Дом» — кнопка
+  «Ракурс фото». Перспектива сохраняется; это приближение, не калибровка по
+  точкам. Проверки: `viewer3d_test` (iso_left), `house_qml_test` (кнопка
+  переключает standardView), полный CTest/Antora см. issue #263.
 * Тридцать восьмой срез: калибровка эталона. В
   `examples/photo-house-reference.json` поднята крыша (2800), увеличен свес
   (800), окна уменьшены до 1400×1200, дверь 2400×2200, скорректированы

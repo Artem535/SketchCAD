@@ -509,6 +509,10 @@ class HouseQmlTest : public QObject {
       click("mode_render");
       QTRY_VERIFY(item("renderPane"));
       QVERIFY(!item("renderCad"));
+      QVERIFY(item("housePhotoView"));
+      click("housePhotoView");
+      QTRY_COMPARE(item("houseView")->property("standardView").toString(),
+                   QStringLiteral("iso_left"));
       QVERIFY(item("renderImage"));
       QVERIFY(item("renderRefresh"));
       QVERIFY(item("renderSave"));

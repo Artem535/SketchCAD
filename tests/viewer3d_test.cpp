@@ -59,6 +59,8 @@ class Viewer3dTest : public QObject {
 
   void z_up_back_and_bottom_views() {
     CadView view;
+    QVERIFY(view.set_standard_view(QStringLiteral("iso_left")));
+    QCOMPARE(view.standard_view(), QStringLiteral("iso_left"));
     QVERIFY(view.set_standard_view(QStringLiteral("backzup")));
     QVERIFY(view.set_standard_view(QStringLiteral("bottom")));
   }

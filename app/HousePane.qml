@@ -1169,6 +1169,15 @@ Rectangle {
                     cad.set_standard_view("iso")
                 }
                 Component.onDestruction: house.attach_view(null)
+                Button {
+                    objectName: "housePhotoView"
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    text: qsTr("Ракурс фото")
+                    font.pixelSize: 12
+                    onClicked: cad.set_standard_view("iso_left")
+                }
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
