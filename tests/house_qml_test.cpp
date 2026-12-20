@@ -276,6 +276,17 @@ class HouseQmlTest : public QObject {
     QMetaObject::invokeMethod(item("housePlanRoofType"), "activated",
                               Q_ARG(int, 0));
     QTRY_COMPARE(house.plan_roof_type(), QStringLiteral("hip"));
+    QVERIFY(item("housePlanPlinth"));
+    QVERIFY(item("housePlanPlinthHeight"));
+    QVERIFY(item("housePlanPlinthThickness"));
+    QVERIFY(item("housePlanPlinthColor"));
+    item("housePlanPlinthHeight")->setProperty("text", QStringLiteral("600"));
+    item("housePlanPlinthThickness")->setProperty("text", QStringLiteral("100"));
+    item("housePlanPlinthColor")->setProperty("text", QStringLiteral("#5d564c"));
+    click("housePlanPlinth");
+    QTRY_VERIFY(house.plan_plinth_enabled());
+    QTRY_COMPARE(house.plan_plinth_height(), 600.0);
+    QTRY_COMPARE(house.plan_plinth_color(), QStringLiteral("#5d564c"));
     QVERIFY(item("housePlanFinish"));
     QMetaObject::invokeMethod(item("housePlanFinish"), "activated",
                               Q_ARG(int, 1));

@@ -173,6 +173,10 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.wall_finish = "plaster";
   house.settings.assumptions = {"Скрытые стороны условны", "Глубина оценена"};
   house.settings.roof_type = "gable";
+  house.settings.plinth_enabled = true;
+  house.settings.plinth_height = 600.0;
+  house.settings.plinth_thickness = 100.0;
+  house.settings.plinth_color = "#5d564c";
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -206,6 +210,9 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   ASSERT_EQ(result.house->settings.assumptions.size(), 2u);
   EXPECT_EQ(result.house->settings.assumptions[0], "Скрытые стороны условны");
   EXPECT_EQ(result.house->settings.roof_type, "gable");
+  EXPECT_TRUE(result.house->settings.plinth_enabled);
+  EXPECT_DOUBLE_EQ(result.house->settings.plinth_height, 600.0);
+  EXPECT_EQ(result.house->settings.plinth_color, "#5d564c");
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {

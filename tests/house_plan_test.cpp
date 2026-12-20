@@ -153,6 +153,21 @@ TEST(HousePlan, ReadsRoofType) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsPlinth) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"plinth":{"height":600,"thickness":100,)"
+      R"("color":"#5d564c"}})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.plinth.has_value());
+  EXPECT_DOUBLE_EQ(parsed.plinth->height, 600.0);
+  EXPECT_DOUBLE_EQ(parsed.plinth->thickness, 100.0);
+  EXPECT_EQ(parsed.plinth->color, "#5d564c");
+  EXPECT_NE(sketchcad::house_plan_schema_json().find("\"plinth\""),
+            std::string::npos);
+  EXPECT_NE(sketchcad::house_plan_system_prompt().find("plinth"),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Двадцать седьмой срез: цоколь. `plinth` (height/thickness/color) в
+  AI-схеме/промпте, парсере, проекте v48 и форме; пояс по периметру
+  одноэтажного прямоугольного плана, отдельный вид `kPlinth` и цвет в
+  OCCT/Filament. Ошибки `ai_plinth_invalid`/`ai_plinth_requires_floor`/
+  `plan_plinth_invalid`. Проверки: `HousePlan` 15/15,
+  `ai_house_plinth_applies_and_validates`, `house_qml_test` (поля),
+  `house_filament_test::controller_renders_plinth_through_filament`,
+  `HouseProjectIo` round-trip v48, полный CTest см. issue #251. Облицовка
+  цоколя камнем/плиткой и многоэтажные планы не моделируются.
 * Двадцать шестой срез: форма крыши. `roof_type` (`hip`/`gable`) в
   AI-схеме/промпте, проекте v47 и ComboBox «Форма крыши». Двускатная: два
   ската, фронтоны (стеновые треугольники), карнизы и коньковая планка в OCCT

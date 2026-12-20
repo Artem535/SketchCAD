@@ -61,6 +61,7 @@ constexpr const char* kFastenerColor = "#45515e";
 constexpr const char* kWindowFrameColor = "#f2f0ea";
 constexpr const char* kGlassColor = "#405f78";
 constexpr const char* kDoorColor = "#6b4a33";
+constexpr const char* kPlinthColor = "#6f6a60";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
 struct FacadeLayerDef {
@@ -217,6 +218,8 @@ QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
       return QColor(QString::fromLatin1(kGlassColor));
     case sketchcad::FacadeBoxKind::kDoor:
       return QColor(QString::fromLatin1(kDoorColor));
+    case sketchcad::FacadeBoxKind::kPlinth:
+      return QColor(plan_plinth_color_);
   }
   return Qt::gray;
 }
@@ -313,6 +316,7 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
     case sketchcad::FacadeBoxKind::kWindowFrame:
     case sketchcad::FacadeBoxKind::kGlass:
     case sketchcad::FacadeBoxKind::kDoor:
+    case sketchcad::FacadeBoxKind::kPlinth:
       return 0;
     case sketchcad::FacadeBoxKind::kSlab:
       return 0;
@@ -1096,6 +1100,31 @@ bool HouseController::set_plan_assumptions(const QString& text) {
   return true;
 }
 
+bool HouseController::set_plan_plinth(bool enabled, double height,
+                                     double thickness, const QString& color) {
+  if (enabled &&
+      (!std::isfinite(height) || !std::isfinite(thickness) ||
+       !(height > 0.0) || !(thickness > 0.0) ||
+       !sketchcad::is_valid_hex_color(color.toStdString()))) {
+    error_ = QStringLiteral("plan_plinth_invalid");
+    emit changed();
+    return false;
+  }
+  if (plan_plinth_enabled_ == enabled && plan_plinth_height_ == height &&
+      plan_plinth_thickness_ == thickness && plan_plinth_color_ == color)
+    return true;
+  plan_plinth_enabled_ = enabled;
+  plan_plinth_height_ = height;
+  plan_plinth_thickness_ = thickness;
+  plan_plinth_color_ = color;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_roof_type(const QString& type) {
   if (type != QStringLiteral("hip") && type != QStringLiteral("gable")) {
     error_ = QStringLiteral("plan_roof_type_invalid");
@@ -1227,6 +1256,10 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.panel_color = plan_panel_color_.toStdString();
   project.settings.wall_finish = plan_wall_finish_.toStdString();
   project.settings.roof_type = plan_roof_type_.toStdString();
+  project.settings.plinth_enabled = plan_plinth_enabled_;
+  project.settings.plinth_height = plan_plinth_height_;
+  project.settings.plinth_thickness = plan_plinth_thickness_;
+  project.settings.plinth_color = plan_plinth_color_.toStdString();
   project.settings.assumptions.clear();
   for (const QString& line : plan_assumptions_)
     project.settings.assumptions.push_back(line.toStdString());
@@ -1284,6 +1317,11 @@ void HouseController::set_house_project(
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
   plan_wall_finish_ = QString::fromStdString(candidate.settings.wall_finish);
   plan_roof_type_ = QString::fromStdString(candidate.settings.roof_type);
+  plan_plinth_enabled_ = candidate.settings.plinth_enabled;
+  plan_plinth_height_ = candidate.settings.plinth_height;
+  plan_plinth_thickness_ = candidate.settings.plinth_thickness;
+  plan_plinth_color_ =
+      QString::fromStdString(candidate.settings.plinth_color);
   plan_assumptions_.clear();
   for (const std::string& line : candidate.settings.assumptions)
     plan_assumptions_.append(QString::fromStdString(line));
@@ -1872,6 +1910,35 @@ void HouseController::build_plan_geometry() {
     impl_->component_kinds.push_back(kind);
     builder.Add(overall, insert);
   }
+  if (plan_plinth_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      error_ = QStringLiteral("plan_plinth_requires_floor");
+      return;
+    }
+    PlanRectangle plinth_envelope;
+    if (!rectangular_envelope(impl_->plan_levels.front(), &plinth_envelope)) {
+      error_ = QStringLiteral("plan_plinth_requires_floor");
+      return;
+    }
+    TopoDS_Compound plinth;
+    builder.MakeCompound(plinth);
+    for (const sketchcad::FacadeBox& box : plan_plinth_boxes()) {
+      const DisplayBox display = to_z_up(box);
+      if (!(display.x1 - display.x0 > 1e-6) ||
+          !(display.y1 - display.y0 > 1e-6) ||
+          !(display.z1 - display.z0 > 1e-6))
+        continue;
+      BRepPrimAPI_MakeBox primitive(
+          gp_Pnt(display.x0, display.y0, display.z0),
+          display.x1 - display.x0, display.y1 - display.y0,
+          display.z1 - display.z0);
+      builder.Add(plinth, primitive.Shape());
+    }
+    impl_->components.push_back(
+        CadColoredShape{plinth, material_color(sketchcad::FacadeBoxKind::kPlinth)});
+    impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kPlinth);
+    builder.Add(overall, plinth);
+  }
   if (plan_facade_enabled_) {
     const sketchcad::FacadeLayout facade = plan_facade_layout();
     if (!facade.error.empty()) {
@@ -2096,6 +2163,39 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
       return result;
     }
   }
+  return result;
+}
+
+std::vector<sketchcad::FacadeBox> HouseController::plan_plinth_boxes() const {
+  std::vector<sketchcad::FacadeBox> result;
+  if (impl_->plan_levels.size() != 1) return result;
+  const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return result;
+  const double half = level.wall_thickness / 2.0;
+  const double t = plan_plinth_thickness_;
+  const double base = level.elevation;
+  const double top = base + plan_plinth_height_;
+  auto add = [&result, base, top](double x0, double x1, double y0, double y1) {
+    if (!(x1 > x0) || !(y1 > y0) || !(top > base)) return;
+    sketchcad::FacadeBox box;
+    box.kind = sketchcad::FacadeBoxKind::kPlinth;
+    box.x0 = x0;
+    box.x1 = x1;
+    box.y0 = base;
+    box.y1 = top;
+    box.z0 = -y1;
+    box.z1 = -y0;
+    result.push_back(box);
+  };
+  add(envelope.x0 - half - t, envelope.x1 + half + t,
+      envelope.y0 - half - t, envelope.y0 - half);
+  add(envelope.x0 - half - t, envelope.x1 + half + t, envelope.y1 + half,
+      envelope.y1 + half + t);
+  add(envelope.x0 - half - t, envelope.x0 - half, envelope.y0 - half - t,
+      envelope.y1 + half + t);
+  add(envelope.x1 + half, envelope.x1 + half + t, envelope.y0 - half - t,
+      envelope.y1 + half + t);
   return result;
 }
 
@@ -2760,6 +2860,19 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
                       py + 75.0);
     }
   }
+  if (plan_plinth_enabled_) {
+    if (impl_->plan_levels.size() != 1) {
+      layout.error = "plan_plinth_requires_floor";
+      return layout;
+    }
+    PlanRectangle plinth_envelope;
+    if (!rectangular_envelope(impl_->plan_levels.front(), &plinth_envelope)) {
+      layout.error = "plan_plinth_requires_floor";
+      return layout;
+    }
+    for (const sketchcad::FacadeBox& box : plan_plinth_boxes())
+      layout.boxes.push_back(box);
+  }
   for (const sketchcad::FacadeBox& box : plan_opening_boxes())
     layout.boxes.push_back(box);
   return layout;
@@ -2809,7 +2922,8 @@ void HouseController::publish(bool fit_all) {
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kSlab ||
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kWindowFrame ||
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kGlass ||
-         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kDoor);
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kDoor ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kPlinth);
     if (!base_plan_element &&
         (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)]))
       continue;
@@ -2977,6 +3091,17 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     ai_status_ = QStringLiteral("AI вернул неизвестную форму крыши");
     emit changed();
     return false;
+  }
+  if (parsed.plinth) {
+    const sketchcad::HousePlinthSpec& plinth = *parsed.plinth;
+    if (!std::isfinite(plinth.height) || !std::isfinite(plinth.thickness) ||
+        !(plinth.height > 0.0) || !(plinth.thickness > 0.0) ||
+        !sketchcad::is_valid_hex_color(plinth.color)) {
+      ai_error_ = QStringLiteral("ai_plinth_invalid");
+      ai_status_ = QStringLiteral("AI вернул некорректный цоколь");
+      emit changed();
+      return false;
+    }
   }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
@@ -3196,6 +3321,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.plinth) {
+      bool plinth_ok = single_floor && !levels.empty();
+      PlanRectangle plinth_envelope;
+      if (plinth_ok && !rectangular_envelope(levels.front(), &plinth_envelope))
+        plinth_ok = false;
+      if (!plinth_ok) {
+        ai_error_ = QStringLiteral("ai_plinth_requires_floor");
+        ai_status_ = QStringLiteral("Цоколь пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor && first_rectangular) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
@@ -3245,6 +3382,12 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     }
     if (parsed.has_roof_type)
       plan_roof_type_ = QString::fromStdString(parsed.roof_type);
+    plan_plinth_enabled_ = parsed.plinth.has_value();
+    if (parsed.plinth) {
+      plan_plinth_height_ = parsed.plinth->height;
+      plan_plinth_thickness_ = parsed.plinth->thickness;
+      plan_plinth_color_ = QString::fromStdString(parsed.plinth->color);
+    }
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -3392,6 +3535,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.plinth) {
+      bool plinth_ok = single_floor && !levels.empty();
+      PlanRectangle plinth_envelope;
+      if (plinth_ok && !rectangular_envelope(levels.front(), &plinth_envelope))
+        plinth_ok = false;
+      if (!plinth_ok) {
+        ai_error_ = QStringLiteral("ai_plinth_requires_floor");
+        ai_status_ = QStringLiteral("Цоколь пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
@@ -3441,6 +3596,12 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     }
     if (parsed.has_roof_type)
       plan_roof_type_ = QString::fromStdString(parsed.roof_type);
+    plan_plinth_enabled_ = parsed.plinth.has_value();
+    if (parsed.plinth) {
+      plan_plinth_height_ = parsed.plinth->height;
+      plan_plinth_thickness_ = parsed.plinth->thickness;
+      plan_plinth_color_ = QString::fromStdString(parsed.plinth->color);
+    }
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -3739,7 +3900,8 @@ bool HouseController::render_filament(const QString& path) {
           ? 1
           : (plan_wall_finish_ == QStringLiteral("stone")
                  ? 2
-                 : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0))};
+                 : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0)),
+      static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff)};
   const QImage image = render_house_filament_image(
       visible, render_width_, render_height_, QString(), &error,
       has_camera ? &camera : nullptr, render_quality_, &colors);
@@ -3955,7 +4117,8 @@ bool HouseController::render_preview(const QString& kind) {
                 ? 1
                 : (plan_wall_finish_ == QStringLiteral("stone")
                        ? 2
-                       : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0))};
+                       : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0)),
+            static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff)};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
             has_camera ? &camera : nullptr, render_quality_, &colors);

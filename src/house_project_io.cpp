@@ -29,6 +29,11 @@ struct WireHouseOpening {
   double width;
   double height;
 };
+struct WirePlinth {
+  double height;
+  double thickness;
+  std::string color;
+};
 struct WireChimney {
   double x;
   double y;
@@ -53,6 +58,7 @@ struct WireHouseConcept {
   bool facade_enabled;
   std::vector<std::vector<WireHouseOpening>> openings;
   std::optional<WireChimney> chimney;
+  std::optional<WirePlinth> plinth;
   std::optional<WireTerrace> terrace;
   std::optional<std::string> wall_color;
   std::optional<std::string> roof_color;
@@ -128,7 +134,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 47;
+  wire.version = 48;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -187,6 +193,17 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
                                            settings.chimney_width,
                                            settings.chimney_depth,
                                            settings.chimney_height};
+  }
+  if (settings.plinth_enabled) {
+    if (!std::isfinite(settings.plinth_height) ||
+        !std::isfinite(settings.plinth_thickness) ||
+        !(settings.plinth_height > 0.0) ||
+        !(settings.plinth_thickness > 0.0) ||
+        !sketchcad::is_valid_hex_color(settings.plinth_color))
+      return std::nullopt;
+    concept_settings.plinth = WirePlinth{
+        settings.plinth_height, settings.plinth_thickness,
+        settings.plinth_color};
   }
   if (settings.terrace_enabled) {
     if ((settings.terrace_side != "front" && settings.terrace_side != "right" &&
@@ -289,7 +306,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
-       wire.version != 47))
+       wire.version != 47 && wire.version != 48))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -367,6 +384,18 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       house.settings.chimney_width = source.width;
       house.settings.chimney_depth = source.depth;
       house.settings.chimney_height = source.height;
+    }
+    if (concept_settings.plinth) {
+      const WirePlinth& source = *concept_settings.plinth;
+      if (!std::isfinite(source.height) ||
+          !std::isfinite(source.thickness) || !(source.height > 0.0) ||
+          !(source.thickness > 0.0) ||
+          !sketchcad::is_valid_hex_color(source.color))
+        return invalid;
+      house.settings.plinth_enabled = true;
+      house.settings.plinth_height = source.height;
+      house.settings.plinth_thickness = source.thickness;
+      house.settings.plinth_color = source.color;
     }
     if (concept_settings.terrace) {
       const WireTerrace& source = *concept_settings.terrace;

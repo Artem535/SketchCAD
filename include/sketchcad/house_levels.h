@@ -66,6 +66,10 @@ struct HouseConceptSettings {
   std::string wall_finish = "panels";
   // hip or gable.
   std::string roof_type = "hip";
+  bool plinth_enabled = false;
+  double plinth_height = 500.0;
+  double plinth_thickness = 80.0;
+  std::string plinth_color = "#6f6a60";
   // Explicit assumptions for hidden sides/dimensions from a single photo.
   std::vector<std::string> assumptions{
       "Скрытые стороны и недостающие размеры восстановлены по видимой части "

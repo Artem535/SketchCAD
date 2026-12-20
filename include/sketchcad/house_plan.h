@@ -38,6 +38,12 @@ struct HouseChimneySpec {
   double height = 600.0;
 };
 
+struct HousePlinthSpec {
+  double height = 500.0;
+  double thickness = 80.0;
+  std::string color = "#6f6a60";
+};
+
 struct HouseTerraceSpec {
   std::string side = "front";
   double offset = 0.0;
@@ -75,6 +81,7 @@ struct HousePlanParse {
   std::array<std::vector<FacadeOpening>, 4> house_openings;
   std::optional<HouseChimneySpec> chimney;
   std::optional<HouseTerraceSpec> terrace;
+  std::optional<HousePlinthSpec> plinth;
   bool has_wall_color = false;
   std::string wall_color;
   bool has_roof_color = false;

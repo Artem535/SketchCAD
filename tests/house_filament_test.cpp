@@ -430,6 +430,31 @@ class HouseFilamentTest : public QObject {
     QVERIFY(gable.save(output_dir() + QStringLiteral("/ai-house-gable.png")));
   }
 
+  void controller_renders_plinth_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,)"
+        R"("wall_finish":"plaster","plinth":{"height":600,"thickness":100,)"
+        R"("color":"#5d564c"}})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_plinth_enabled());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage with_plinth(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!with_plinth.isNull());
+    QVERIFY(house.set_plan_plinth(false, 600, 100, QStringLiteral("#5d564c")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage without_plinth(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!without_plinth.isNull());
+    QVERIFY(with_plinth != without_plinth);
+    QVERIFY(with_plinth.save(output_dir() + QStringLiteral("/ai-house-plinth.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

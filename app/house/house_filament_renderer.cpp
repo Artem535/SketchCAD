@@ -52,9 +52,9 @@ using utils::Entity;
 
 namespace {
 
-constexpr int kKindCount = 15;
-constexpr int kGroundMesh = 15;
-constexpr int kMeshCount = 16;
+constexpr int kKindCount = 16;
+constexpr int kGroundMesh = 16;
+constexpr int kMeshCount = 17;
 constexpr int kMaxDimension = 8192;
 constexpr float kEnvironmentIntensity = 30000.0f;
 constexpr float kSunIntensity = 80000.0f;
@@ -76,14 +76,15 @@ const uint32_t kColors[kKindCount] = {
     0xf2f0ea,  // window/door frame
     0x405f78,  // glass
     0x6b4a33,  // door leaf
+    0x6f6a60,  // plinth
 };
 const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
                                       0.60f, 0.35f, 0.55f, 0.35f, 0.45f,
                                       0.60f, 0.70f, 0.45f, 0.45f, 0.15f,
-                                      0.55f};
+                                      0.55f, 0.80f};
 const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                      0.20f, 0.85f, 0.55f, 0.0f, 0.0f, 0.80f,
-                                     0.0f, 0.7f, 0.0f};
+                                     0.0f, 0.7f, 0.0f, 0.0f};
 constexpr uint32_t kGroundColor = 0x7f8c63;
 
 struct Vertex {
@@ -709,6 +710,7 @@ static int render_impl(
       if (colors && mesh_index == 0) base_color = colors->wall;
       else if (colors && mesh_index == 3) base_color = colors->panel;
       else if (colors && mesh_index == 9) base_color = colors->roof;
+      else if (colors && mesh_index == 15) base_color = colors->plinth;
       instance->setParameter("baseColor", hex_color(base_color));
       instance->setParameter(
           "roughness", mesh_index == kGroundMesh ? 0.95f

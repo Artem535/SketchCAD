@@ -79,6 +79,10 @@ Rectangle {
                               housePlanRoofColor.text,
                               housePlanPanelColor.text)
         house.set_plan_assumptions(housePlanAssumptions.text)
+        house.set_plan_plinth(housePlanPlinth.checked,
+                              numberText(housePlanPlinthHeight),
+                              numberText(housePlanPlinthThickness),
+                              housePlanPlinthColor.text)
     }
 
     function loadFields() {
@@ -126,6 +130,9 @@ Rectangle {
         housePlanRoofColor.text = house.plan_roof_color
         housePlanPanelColor.text = house.plan_panel_color
         housePlanAssumptions.text = house.plan_assumptions
+        housePlanPlinthHeight.text = String(house.plan_plinth_height)
+        housePlanPlinthThickness.text = String(house.plan_plinth_thickness)
+        housePlanPlinthColor.text = house.plan_plinth_color
     }
 
     Component.onCompleted: loadFields()
@@ -540,6 +547,49 @@ Rectangle {
                         }
                         FormButton {
                             objectName: "housePlanColorsApply"
+                            text: qsTr("Применить")
+                            onClicked: pane.applyPlanFields()
+                        }
+                    }
+                    CheckBox {
+                        id: housePlanPlinth
+                        objectName: "housePlanPlinth"
+                        visible: house.plan_mode
+                        text: qsTr("Цоколь")
+                        checked: house.plan_plinth_enabled
+                        font.pixelSize: 12
+                        Layout.leftMargin: 12
+                        onToggled: pane.applyPlanFields()
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 4
+                        TextField {
+                            id: housePlanPlinthHeight
+                            objectName: "housePlanPlinthHeight"
+                            width: 72
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Выс")
+                        }
+                        TextField {
+                            id: housePlanPlinthThickness
+                            objectName: "housePlanPlinthThickness"
+                            width: 72
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Толщ")
+                        }
+                        TextField {
+                            id: housePlanPlinthColor
+                            objectName: "housePlanPlinthColor"
+                            width: 86
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Цвет #")
+                        }
+                        FormButton {
+                            objectName: "housePlanPlinthApply"
                             text: qsTr("Применить")
                             onClicked: pane.applyPlanFields()
                         }
