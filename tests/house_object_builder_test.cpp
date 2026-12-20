@@ -31,6 +31,22 @@ TEST(HouseObjectBuilder, EverySourceBuildsGeometry) {
   }
 }
 
+TEST(HouseObjectBuilder, EveryObjectFileHasParameterMetadata) {
+  for (const auto& type : sketchcad::house_object_library()) {
+    std::ifstream file(kRoot + "/" + type.source, std::ios::binary);
+    ASSERT_TRUE(file) << type.source;
+    const std::string bytes((std::istreambuf_iterator<char>(file)),
+                            std::istreambuf_iterator<char>());
+    const auto decoded = sketchcad::decode_project(bytes);
+    ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded))
+        << type.source;
+    const auto& data = std::get<sketchcad::ProjectData>(decoded);
+    ASSERT_TRUE(data.part.has_value()) << type.source;
+    EXPECT_FALSE(data.part->parameter_specs.empty()) << type.source;
+    EXPECT_FALSE(data.part->parameters.empty()) << type.source;
+  }
+}
+
 TEST(HouseObjectBuilder, MissingSourceIsAnError) {
   sketchcad::HouseObjectType type = *sketchcad::find_house_object_type("window");
   type.source = "house-objects/does-not-exist.sketchcad";
