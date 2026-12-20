@@ -35,8 +35,9 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
   }
   for (const char* id : {"window", "window_trim", "window_sill", "door",
                          "glazing", "column", "roof", "porch", "step",
-                         "railing", "plinth", "gutter", "downspout",
-                         "chimney", "chimney_cap", "facade_panels", "facade_plaster",
+                         "railing", "plinth", "gutter", "gutter_funnel",
+                         "downspout", "downspout_elbow", "chimney",
+                         "chimney_cap", "facade_panels", "facade_plaster",
                          "facade_brick", "facade_stone", "facade_wood"}) {
     const auto* type = find(id);
     ASSERT_NE(type, nullptr) << id;

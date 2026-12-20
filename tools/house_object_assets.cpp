@@ -67,18 +67,35 @@ sketchcad::Sketch circle(double radius) {
 }
 
 bool write_part_object(const std::filesystem::path& root, const std::string& id,
-                       sketchcad::Sketch sketch, double extrusion) {
+                       sketchcad::Sketch sketch, double extrusion,
+                       double top_scale = 1.0) {
   sketchcad::PartDefinition definition{{
       {1, sketchcad::PartSketch{sketch,
                                 sketchcad::SketchSupport::plane(
                                     sketchcad::SketchPlane::kXy)}},
-      {2, sketchcad::PartExtrusion{1, extrusion}}}};
+      {2, sketchcad::PartExtrusion{1, extrusion, false, false, top_scale}}}};
   sketchcad::ProjectData project;
   project.sketch = sketch;
   project.part = definition;
   const auto bytes = sketchcad::encode_project(project);
   if (!bytes) {
     std::cerr << "cannot encode part " << id << '\n';
+    return false;
+  }
+  std::ofstream file(root / (id + ".sketchcad"), std::ios::binary);
+  file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  return static_cast<bool>(file);
+}
+
+bool write_script_object(const std::filesystem::path& root,
+                         const std::string& id, const std::string& script) {
+  sketchcad::PartDefinition definition{
+      {{1, sketchcad::PartScriptBody{script, 0}}}};
+  sketchcad::ProjectData project;
+  project.part = definition;
+  const auto bytes = sketchcad::encode_project(project);
+  if (!bytes) {
+    std::cerr << "cannot encode script part " << id << '\n';
     return false;
   }
   std::ofstream file(root / (id + ".sketchcad"), std::ios::binary);
@@ -130,6 +147,8 @@ int main(int argc, char** argv) {
   objects.push_back({"plinth", rectangle(12000.0, 8000.0), 500.0});
   objects.push_back({"gutter", rectangle(5000.0, 140.0), 100.0});
   objects.push_back({"downspout", circle(45.0), 3000.0});
+  objects.push_back({"gutter_funnel", rectangle(300.0, 300.0), 200.0});
+  objects.push_back({"downspout_elbow", sketchcad::Sketch{}, 300.0});
   objects.push_back({"chimney", rectangle(500.0, 500.0), 800.0});
   objects.push_back({"chimney_cap", rectangle(700.0, 700.0), 200.0});
   for (const std::string& finish :
@@ -138,8 +157,21 @@ int main(int argc, char** argv) {
     objects.push_back({finish, rectangle(1200.0, 1200.0), 20.0});
   }
   for (const Object& object : objects) {
-    if (!write_object(root, object.id, object.sketch, object.extrusion))
+    if (object.id == "gutter_funnel") {
+      if (!write_part_object(root, object.id, object.sketch, object.extrusion,
+                             0.5)) {
+        return 1;
+      }
+    } else if (object.id == "downspout_elbow") {
+      const std::string script =
+          "rotate([90,0,0]) rotate_extrude(angle=90) difference() {"
+          " translate([100,0]) square([120,120]);"
+          " translate([110,10]) square([100,100]); }";
+      if (!write_script_object(root, object.id, script)) return 1;
+    } else if (!write_object(root, object.id, object.sketch,
+                             object.extrusion)) {
       return 1;
+    }
   }
   std::cout << "wrote " << objects.size() << " objects to " << root << '\n';
   return 0;

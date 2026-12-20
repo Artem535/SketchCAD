@@ -90,6 +90,11 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Семидесятый срез: воронки и отводы водостоков. Добавлены файловые
+  объекты `gutter_funnel` (PartExtrusion с top_scale) и
+  `downspout_elbow` (PartScriptBody, полый четверть-тор). В L-эталоне
+  они стоят на верху и низу каждой трубы; 43 объекта, 5 резов. Проверки:
+  каталог/билдер, L-эталон, Filament; полный CTest/Antora см. issue #296.
 * Шестьдесят девятый срез: колпак дымохода из файла. Добавлен
   `chimney_cap` (700×700×200); L/главный эталон получили колпак на
   корпусе (35 объектов, 5 резов). Проверки: каталог/билдер, L-эталон,
