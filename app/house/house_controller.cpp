@@ -4521,11 +4521,73 @@ bool HouseController::set_batten_type(const QString& type) {
 }
 
 #ifdef SKETCHCAD_WITH_FILAMENT
+bool HouseController::preset_filament_camera(
+    SketchcadFilamentCamera* camera) const {
+  if (!camera) return false;
+  if (view_preset_ != QStringLiteral("iso") &&
+      view_preset_ != QStringLiteral("iso_left"))
+    return false;
+  const QVariantMap bounds = viewer_bounds();
+  if (bounds.isEmpty()) return false;
+  const double min_x = bounds.value(QStringLiteral("min_x")).toDouble();
+  const double max_x = bounds.value(QStringLiteral("max_x")).toDouble();
+  const double min_y = bounds.value(QStringLiteral("min_y")).toDouble();
+  const double max_y = bounds.value(QStringLiteral("max_y")).toDouble();
+  const double min_z = bounds.value(QStringLiteral("min_z")).toDouble();
+  const double max_z = bounds.value(QStringLiteral("max_z")).toDouble();
+  if (!(std::isfinite(min_x) && std::isfinite(max_x) &&
+        std::isfinite(min_y) && std::isfinite(max_y) &&
+        std::isfinite(min_z) && std::isfinite(max_z)))
+    return false;
+  const double fx0 = min_x;
+  const double fx1 = max_x;
+  const double fy0 = min_z;
+  const double fy1 = max_z;
+  const double fz0 = -max_y;
+  const double fz1 = -min_y;
+  const double cx = (fx0 + fx1) / 2.0;
+  const double cy = (fy0 + fy1) / 2.0;
+  const double cz = (fz0 + fz1) / 2.0;
+  const double radius = std::max(
+      1.0, std::sqrt((fx1 - fx0) * (fx1 - fx0) +
+                     (fy1 - fy0) * (fy1 - fy0) +
+                     (fz1 - fz0) * (fz1 - fz0)) /
+               2.0);
+  const double pi = 3.14159265358979323846;
+  const double azimuth =
+      (view_preset_ == QStringLiteral("iso_left") ? -35.0 : 35.0) * pi / 180.0;
+  const double elevation = 8.0 * pi / 180.0;
+  const double dx = std::sin(azimuth) * std::cos(elevation);
+  const double dy = std::sin(elevation);
+  const double dz = std::cos(azimuth) * std::cos(elevation);
+  const double fov = 35.0;
+  const double distance = radius / std::sin(fov * pi / 180.0 / 2.0) * 1.15;
+  camera->orthographic = 0;
+  camera->eye[0] = cx + dx * distance;
+  camera->eye[1] = cy + dy * distance;
+  camera->eye[2] = cz + dz * distance;
+  camera->center[0] = cx;
+  camera->center[1] = cy;
+  camera->center[2] = cz;
+  camera->up[0] = 0.0;
+  camera->up[1] = 1.0;
+  camera->up[2] = 0.0;
+  camera->fov_y = fov;
+  camera->ortho_height = radius * 2.0;
+  camera->near_plane = 0.1;
+  camera->far_plane = distance + radius * 6.0;
+  camera->background[0] = 0.875;
+  camera->background[1] = 0.906;
+  camera->background[2] = 0.933;
+  return true;
+}
+
 bool HouseController::current_filament_camera(
     SketchcadFilamentCamera* camera) {
   if (!camera) return false;
   sync_camera_state();
-  if (!impl_ || !impl_->last_camera_state.valid) return false;
+  if (!impl_ || !impl_->last_camera_state.valid)
+    return preset_filament_camera(camera);
   return to_filament_camera(impl_->last_camera_state, camera);
 }
 #endif
@@ -4643,11 +4705,12 @@ QVariantMap HouseController::viewer_bounds() const {
         if (plan_slab_enabled_)
           min_z = std::min(min_z, level.elevation - plan_slab_thickness_);
         if (plan_roof_enabled_) {
+          const PlanRectangle roof_bounds = plan_roof_rectangle(envelope);
           const double half = wall_half + plan_roof_overhang_;
-          min_x = std::min(min_x, envelope.x0 - half);
-          max_x = std::max(max_x, envelope.x1 + half);
-          min_y = std::min(min_y, envelope.y0 - half);
-          max_y = std::max(max_y, envelope.y1 + half);
+          min_x = std::min(min_x, roof_bounds.x0 - half);
+          max_x = std::max(max_x, roof_bounds.x1 + half);
+          min_y = std::min(min_y, roof_bounds.y0 - half);
+          max_y = std::max(max_y, roof_bounds.y1 + half);
           max_z = std::max(max_z,
                            level.elevation + level.height + plan_roof_height_);
         }

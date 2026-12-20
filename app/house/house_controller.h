@@ -334,6 +334,7 @@ class HouseController : public QObject {
                    const QString& arguments_json, const QString& text);
   void sync_camera_state();
   bool current_filament_camera(SketchcadFilamentCamera* camera);
+  bool preset_filament_camera(SketchcadFilamentCamera* camera) const;
 
   sketchcad::FacadeParams params_;
   sketchcad::FacadeLayout layout_;

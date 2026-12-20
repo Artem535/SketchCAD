@@ -534,6 +534,28 @@ class HouseFilamentTest : public QObject {
     QVERIFY(accent.save(output_dir() + QStringLiteral("/ai-house-accent.png")));
   }
 
+  void controller_preview_follows_view_preset_without_view() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.set_view_preset(QStringLiteral("iso")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage right(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!right.isNull());
+    QVERIFY(house.set_view_preset(QStringLiteral("iso_left")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage left(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!left.isNull());
+    QVERIFY(right != left);
+  }
+
   void reference_photo_house_fixture_renders() {
     QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
                QStringLiteral("/examples/photo-house-reference.json"));
@@ -545,6 +567,7 @@ class HouseFilamentTest : public QObject {
     QVERIFY2(house.apply_ai_plan(QString::fromUtf8(file.readAll()),
                                  QStringLiteral("эталонное фото")),
              qPrintable(house.ai_error()));
+    QVERIFY(house.set_view_preset(QStringLiteral("iso_left")));
     QVERIFY2(house.render_preview(QStringLiteral("filament")),
              qPrintable(house.preview_error()));
     const QImage image(QUrl(house.preview_url()).toLocalFile());
