@@ -1080,8 +1080,10 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_terrace_steps(), 1);
     QVERIFY(house.plan_plinth_enabled());
     QVERIFY(house.plan_chimney_enabled());
-    QCOMPARE(house.plan_wall_color(), QStringLiteral("#eadbc0"));
-    QCOMPARE(house.plan_roof_color(), QStringLiteral("#6b4935"));
+    QCOMPARE(house.plan_wall_color(), QStringLiteral("#efe2c9"));
+    QCOMPARE(house.plan_roof_color(), QStringLiteral("#6b4b34"));
+    QCOMPARE(house.plan_roof_height(), 2800.0);
+    QCOMPARE(house.plan_roof_overhang(), 800.0);
     QVERIFY(house.error().isEmpty());
   }
 

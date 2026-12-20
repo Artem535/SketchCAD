@@ -5,16 +5,26 @@
   "house_depth": 10000,
   "floor_count": 1,
   "roof_type": "hip",
-  "roof_height": 2200,
-  "roof_overhang": 700,
+  "roof_height": 2800,
+  "roof_overhang": 800,
   "wall_finish": "plaster",
-  "wall_color": "#eadbc0",
-  "roof_color": "#6b4935",
-  "panel_color": "#eadbc0",
+  "wall_color": "#efe2c9",
+  "roof_color": "#6b4b34",
+  "panel_color": "#efe2c9",
   "trim_color": "#f0ede6",
   "gutter": true,
-  "plinth": {"height": 500, "thickness": 90, "color": "#7a6b58"},
-  "chimney": {"x": 7000, "y": 5000, "width": 350, "depth": 350, "height": 450},
+  "plinth": {
+    "height": 500,
+    "thickness": 90,
+    "color": "#7a6b58"
+  },
+  "chimney": {
+    "x": 7000,
+    "y": 5000,
+    "width": 350,
+    "depth": 350,
+    "height": 450
+  },
   "terrace": {
     "side": "front",
     "offset": 4500,
@@ -26,13 +36,38 @@
     "steps": 1
   },
   "openings": [
-    {"x": 6100, "y": 0, "width": 2800, "height": 2300},
-    {"x": 10000, "y": 900, "width": 1600, "height": 1400},
-    {"x": 12500, "y": 900, "width": 1500, "height": 1400}
+    {
+      "x": 5600,
+      "y": 0,
+      "width": 2400,
+      "height": 2200
+    },
+    {
+      "x": 9800,
+      "y": 900,
+      "width": 1400,
+      "height": 1200
+    },
+    {
+      "x": 11600,
+      "y": 900,
+      "width": 1400,
+      "height": 1200
+    }
   ],
   "openings_left": [
-    {"x": 1500, "y": 900, "width": 1600, "height": 1400},
-    {"x": 4000, "y": 900, "width": 1600, "height": 1400}
+    {
+      "x": 1600,
+      "y": 900,
+      "width": 1400,
+      "height": 1200
+    },
+    {
+      "x": 4200,
+      "y": 900,
+      "width": 1400,
+      "height": 1200
+    }
   ],
   "assumptions": [
     "Габариты и глубина оценены по перспективе фото; точные размеры неизвестны.",
