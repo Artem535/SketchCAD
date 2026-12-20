@@ -860,6 +860,26 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_wall_color(), QStringLiteral("#c8b89a"));
   }
 
+  void ai_house_wall_finish_switches_facade_and_validates() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"wall_finish":"plaster"})",
+        QStringLiteral("house from the photo")));
+    QCOMPARE(house.plan_wall_finish(), QStringLiteral("plaster"));
+    QVERIFY(!house.plan_facade_enabled());
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.set_plan_wall_finish(QStringLiteral("panels")));
+    QVERIFY(house.plan_facade_enabled());
+    QVERIFY(!house.set_plan_wall_finish(QStringLiteral("glass")));
+    QCOMPARE(house.plan_wall_finish(), QStringLiteral("panels"));
+    QCOMPARE(house.error(), QStringLiteral("plan_finish_invalid"));
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"wall_finish":"glass"})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_finish_invalid")));
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

@@ -86,6 +86,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QString plan_wall_color READ plan_wall_color NOTIFY changed)
   Q_PROPERTY(QString plan_roof_color READ plan_roof_color NOTIFY changed)
   Q_PROPERTY(QString plan_panel_color READ plan_panel_color NOTIFY changed)
+  Q_PROPERTY(QString plan_wall_finish READ plan_wall_finish NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -164,6 +165,7 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_plan_colors(const QString& wall_color,
                                    const QString& roof_color,
                                    const QString& panel_color);
+  Q_INVOKABLE bool set_plan_wall_finish(const QString& finish);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
@@ -185,6 +187,7 @@ class HouseController : public QObject {
   QString plan_wall_color() const { return plan_wall_color_; }
   QString plan_roof_color() const { return plan_roof_color_; }
   QString plan_panel_color() const { return plan_panel_color_; }
+  QString plan_wall_finish() const { return plan_wall_finish_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -317,6 +320,7 @@ class HouseController : public QObject {
   QString plan_wall_color_ = QStringLiteral("#b9ad99");
   QString plan_roof_color_ = QStringLiteral("#a34d3d");
   QString plan_panel_color_ = QStringLiteral("#d9d0bd");
+  QString plan_wall_finish_ = QStringLiteral("panels");
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

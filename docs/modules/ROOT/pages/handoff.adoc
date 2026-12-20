@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Двадцать третий срез: библиотека отделки стен. `wall_finish`
+  (panels/plaster/brick/stone/wood) в AI/проекте/UI; непанельная отделка
+  выключает план-фасад, панели включают. Filament меняет процедурную
+  текстуру базовой стены (штукатурка/камень/дерево), OCCT получает цвет;
+  ошибки `ai_finish_invalid`/`plan_finish_invalid`; формат дома v45.
+  Проверки: `HousePlan` 12/12, `house_controller_test::ai_house_wall_finish_switches_facade_and_validates`,
+  `house_qml_test` (ComboBox), `house_filament_test::controller_renders_wall_finish_through_filament`,
+  `HouseProjectIo` round-trip v45, полный CTest см. issue #247. Акцентные
+  вставки/текстуры по стенам отдельно — дальше.
 * Двадцать второй срез: цвета отделки. `wall_color`/`roof_color`/
   `panel_color` (#RRGGBB) в AI-схеме/промпте, парсере и форме; проверка
   формата (`ai_color_invalid`/`plan_color_invalid`), отсутствующие поля не

@@ -227,7 +227,8 @@ float value_noise(float u, float v, uint32_t seed) {
 
 // Grayscale detail maps multiply the per-kind base colour. They are generated
 // deterministically at runtime so the build needs no extra image assets.
-std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size) {
+std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
+                                        int wall_finish) {
   std::vector<uint8_t> pixels(static_cast<size_t>(size) * size * 4);
   for (int y = 0; y < size; ++y) {
     for (int x = 0; x < size; ++x) {
@@ -238,14 +239,39 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size) {
         level = 0.76f + 0.18f * value_noise(u * 34.0f, v * 34.0f, 11) +
                 0.08f * value_noise(u * 110.0f, v * 110.0f, 29);
       } else if (kind == 0) {
-        // Existing wall: large beige bricks with darker mortar joints.
-        const float row = std::floor(v * 4.0f);
-        const float bx = std::fmod(u * 2.0f + static_cast<float>(static_cast<int>(row) & 1) * 0.5f, 1.0f);
-        const float by = std::fmod(v * 4.0f, 1.0f);
-        const bool mortar = bx < 0.035f || by < 0.055f;
-        level = mortar ? 0.58f
-                       : 0.80f + 0.12f * value_noise(u * 12.0f, v * 12.0f, 3) +
-                             0.05f * value_noise(u * 70.0f, v * 70.0f, 7);
+        if (wall_finish == 1) {
+          // Plaster: soft trowel noise, almost flat colour.
+          level = 0.90f + 0.06f * value_noise(u * 8.0f, v * 8.0f, 101) +
+                  0.03f * value_noise(u * 38.0f, v * 38.0f, 103);
+        } else if (wall_finish == 2) {
+          // Stone: large irregular blocks with darker joints.
+          const float row = std::floor(v * 3.0f);
+          const float bx = std::fmod(u * 2.5f + (static_cast<int>(row) & 1) * 0.35f, 1.0f);
+          const float by = std::fmod(v * 3.0f, 1.0f);
+          const bool joint = bx < 0.025f || by < 0.035f;
+          level = joint ? 0.60f
+                        : 0.78f + 0.10f * value_noise(u * 9.0f, v * 7.0f, 107) +
+                              0.06f * value_noise(u * 31.0f, v * 29.0f, 109);
+        } else if (wall_finish == 3) {
+          // Wood cladding: vertical grain with narrow board seams.
+          const float seam = std::min(std::fmod(u * 12.0f, 1.0f),
+                                      1.0f - std::fmod(u * 12.0f, 1.0f));
+          const float grain = 0.5f + 0.5f * std::sin(
+              (v * 12.0f + value_noise(u * 4.0f, v * 2.0f, 113) * 2.0f) *
+              6.2831853f);
+          level = (seam < 0.03f ? 0.70f : 0.90f) *
+                  (0.84f + 0.10f * grain +
+                   0.04f * value_noise(u * 50.0f, v * 50.0f, 127));
+        } else {
+          // Existing wall: large beige bricks with darker mortar joints.
+          const float row = std::floor(v * 4.0f);
+          const float bx = std::fmod(u * 2.0f + static_cast<float>(static_cast<int>(row) & 1) * 0.5f, 1.0f);
+          const float by = std::fmod(v * 4.0f, 1.0f);
+          const bool mortar = bx < 0.035f || by < 0.055f;
+          level = mortar ? 0.58f
+                         : 0.80f + 0.12f * value_noise(u * 12.0f, v * 12.0f, 3) +
+                               0.05f * value_noise(u * 70.0f, v * 70.0f, 7);
+        }
       } else if (kind == 1 || kind == 2) {
         // Vertical wood grain for battens/framing.
         const float grain = 0.5f + 0.5f * std::sin(
@@ -319,17 +345,24 @@ Texture* pixels_texture(Engine* engine, std::vector<uint8_t> pixels, int size) {
   return texture;
 }
 
-Texture* make_detail_texture(Engine* engine, int kind, bool ground) {
+Texture* make_detail_texture(Engine* engine, int kind, bool ground,
+                             int wall_finish) {
   constexpr int kSize = 256;
-  return pixels_texture(engine, make_detail_pixels(kind, ground, kSize), kSize);
+  return pixels_texture(engine,
+                        make_detail_pixels(kind, ground, kSize, wall_finish),
+                        kSize);
 }
 
-Texture* make_normal_texture(Engine* engine, int kind, bool ground) {
+Texture* make_normal_texture(Engine* engine, int kind, bool ground,
+                             int wall_finish) {
   constexpr int kSize = 256;
-  const std::vector<uint8_t> height = make_detail_pixels(kind, ground, kSize);
+  const std::vector<uint8_t> height =
+      make_detail_pixels(kind, ground, kSize, wall_finish);
   float strength = 1.0f;
   if (ground) strength = 1.2f;
-  else if (kind == 0) strength = 3.0f;       // brick mortar
+  else if (kind == 0)
+    strength = wall_finish == 1 ? 0.7f : (wall_finish == 2 ? 2.6f
+                                   : (wall_finish == 3 ? 1.6f : 3.0f));
   else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
   else if (kind == 3) strength = 1.2f;       // panel grain
   else if (kind == 4 || kind == 5) strength = 0.4f;
@@ -644,15 +677,18 @@ static int render_impl(
               indices));
       MaterialInstance* instance = state.material->createInstance();
       const bool ground = mesh_index == kGroundMesh;
+      const int wall_finish = colors ? colors->wall_finish : 0;
       Texture* detail_texture =
-          make_detail_texture(state.engine, static_cast<int>(mesh_index), ground);
+          make_detail_texture(state.engine, static_cast<int>(mesh_index), ground,
+                              wall_finish);
       if (!detail_texture) {
         set_error(error, error_capacity, "detail texture creation failed");
         return 0;
       }
       state.detail_textures.push_back(detail_texture);
       Texture* normal_texture =
-          make_normal_texture(state.engine, static_cast<int>(mesh_index), ground);
+          make_normal_texture(state.engine, static_cast<int>(mesh_index), ground,
+                              wall_finish);
       if (!normal_texture) {
         set_error(error, error_capacity, "normal texture creation failed");
         return 0;

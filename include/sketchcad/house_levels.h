@@ -62,6 +62,8 @@ struct HouseConceptSettings {
   std::string wall_color = "#b9ad99";
   std::string roof_color = "#a34d3d";
   std::string panel_color = "#d9d0bd";
+  // panels/plaster/brick/stone/wood.
+  std::string wall_finish = "panels";
 };
 
 struct HouseFacadeSettings {

@@ -57,6 +57,7 @@ struct WireHouseConcept {
   std::optional<std::string> wall_color;
   std::optional<std::string> roof_color;
   std::optional<std::string> panel_color;
+  std::optional<std::string> wall_finish;
 };
 struct WireFacadeOpening {
   double x;
@@ -125,7 +126,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 44;
+  wire.version = 45;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -209,6 +210,12 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
   concept_settings.wall_color = settings.wall_color;
   concept_settings.roof_color = settings.roof_color;
   concept_settings.panel_color = settings.panel_color;
+  if (settings.wall_finish != "panels" &&
+      settings.wall_finish != "plaster" &&
+      settings.wall_finish != "brick" && settings.wall_finish != "stone" &&
+      settings.wall_finish != "wood")
+    return std::nullopt;
+  concept_settings.wall_finish = settings.wall_finish;
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
       house.facade.batten_type != "wood")
@@ -271,7 +278,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   if (wire.format != "SketchCAD" ||
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
-       wire.version != 44))
+       wire.version != 44 && wire.version != 45))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -382,6 +389,13 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       if (!sketchcad::is_valid_hex_color(*concept_settings.panel_color))
         return invalid;
       house.settings.panel_color = *concept_settings.panel_color;
+    }
+    if (concept_settings.wall_finish) {
+      const std::string& finish = *concept_settings.wall_finish;
+      if (finish != "panels" && finish != "plaster" && finish != "brick" &&
+          finish != "stone" && finish != "wood")
+        return invalid;
+      house.settings.wall_finish = finish;
     }
   }
   if (wire.house.facade) {

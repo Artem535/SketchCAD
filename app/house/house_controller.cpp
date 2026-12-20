@@ -999,6 +999,30 @@ bool HouseController::set_plan_colors(const QString& wall_color,
   return true;
 }
 
+bool HouseController::set_plan_wall_finish(const QString& finish) {
+  if (finish != QStringLiteral("panels") &&
+      finish != QStringLiteral("plaster") &&
+      finish != QStringLiteral("brick") &&
+      finish != QStringLiteral("stone") &&
+      finish != QStringLiteral("wood")) {
+    error_ = QStringLiteral("plan_finish_invalid");
+    emit changed();
+    return false;
+  }
+  const bool facade_enabled = finish == QStringLiteral("panels");
+  if (plan_wall_finish_ == finish &&
+      plan_facade_enabled_ == facade_enabled)
+    return true;
+  plan_wall_finish_ = finish;
+  plan_facade_enabled_ = facade_enabled;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_facade_enabled(bool enabled) {
   if (plan_facade_enabled_ == enabled) return true;
   plan_facade_enabled_ = enabled;
@@ -1088,6 +1112,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.wall_color = plan_wall_color_.toStdString();
   project.settings.roof_color = plan_roof_color_.toStdString();
   project.settings.panel_color = plan_panel_color_.toStdString();
+  project.settings.wall_finish = plan_wall_finish_.toStdString();
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
   project.facade.shape = shape_.toStdString();
@@ -1140,6 +1165,7 @@ void HouseController::set_house_project(
   plan_wall_color_ = QString::fromStdString(candidate.settings.wall_color);
   plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
+  plan_wall_finish_ = QString::fromStdString(candidate.settings.wall_finish);
   params_ = candidate.facade.params;
   batten_type_ = QString::fromStdString(candidate.facade.batten_type);
   if (batten_type_ != QStringLiteral("nfs") &&
@@ -2528,6 +2554,15 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     emit changed();
     return false;
   }
+  if (parsed.has_wall_finish &&
+      parsed.wall_finish != "panels" && parsed.wall_finish != "plaster" &&
+      parsed.wall_finish != "brick" && parsed.wall_finish != "stone" &&
+      parsed.wall_finish != "wood") {
+    ai_error_ = QStringLiteral("ai_finish_invalid");
+    ai_status_ = QStringLiteral("AI вернул некорректную отделку стен");
+    emit changed();
+    return false;
+  }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
                                parsed.floor_count != 0 ||
@@ -2777,6 +2812,10 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
     plan_facade_enabled_ = true;
+    if (parsed.has_wall_finish) {
+      plan_wall_finish_ = QString::fromStdString(parsed.wall_finish);
+      plan_facade_enabled_ = plan_wall_finish_ == QStringLiteral("panels");
+    }
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -2955,6 +2994,10 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
     plan_facade_enabled_ = true;
+    if (parsed.has_wall_finish) {
+      plan_wall_finish_ = QString::fromStdString(parsed.wall_finish);
+      plan_facade_enabled_ = plan_wall_finish_ == QStringLiteral("panels");
+    }
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -3248,7 +3291,12 @@ bool HouseController::render_filament(const QString& path) {
   SketchcadFilamentColors colors{
       static_cast<unsigned int>(QColor(plan_wall_color_).rgb() & 0xffffff),
       static_cast<unsigned int>(QColor(plan_roof_color_).rgb() & 0xffffff),
-      static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff)};
+      static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff),
+      plan_wall_finish_ == QStringLiteral("plaster")
+          ? 1
+          : (plan_wall_finish_ == QStringLiteral("stone")
+                 ? 2
+                 : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0))};
   const QImage image = render_house_filament_image(
       visible, render_width_, render_height_, QString(), &error,
       has_camera ? &camera : nullptr, render_quality_, &colors);
@@ -3459,7 +3507,12 @@ bool HouseController::render_preview(const QString& kind) {
         SketchcadFilamentColors colors{
             static_cast<unsigned int>(QColor(plan_wall_color_).rgb() & 0xffffff),
             static_cast<unsigned int>(QColor(plan_roof_color_).rgb() & 0xffffff),
-            static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff)};
+            static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff),
+            plan_wall_finish_ == QStringLiteral("plaster")
+                ? 1
+                : (plan_wall_finish_ == QStringLiteral("stone")
+                       ? 2
+                       : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0))};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
             has_camera ? &camera : nullptr, render_quality_, &colors);

@@ -383,6 +383,30 @@ class HouseFilamentTest : public QObject {
     QVERIFY(colored.save(output_dir() + QStringLiteral("/ai-house-colors.png")));
   }
 
+  void controller_renders_wall_finish_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"wall_finish":"plaster"})",
+        QStringLiteral("house from the photo")));
+    QCOMPARE(house.plan_wall_finish(), QStringLiteral("plaster"));
+    QVERIFY(!house.plan_facade_enabled());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage plaster(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!plaster.isNull());
+    QVERIFY(house.set_plan_wall_finish(QStringLiteral("brick")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage brick(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!brick.isNull());
+    QVERIFY(plaster != brick);
+    QVERIFY(plaster.save(output_dir() + QStringLiteral("/ai-house-plaster.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

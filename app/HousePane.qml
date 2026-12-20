@@ -547,6 +547,35 @@ Rectangle {
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12
                         visible: house.plan_mode
+                        spacing: 8
+                        Label {
+                            text: qsTr("Отделка стен")
+                            font.pixelSize: 12
+                            color: pane.mutedC
+                        }
+                        ComboBox {
+                            id: housePlanFinish
+                            objectName: "housePlanFinish"
+                            Layout.fillWidth: true
+                            font.pixelSize: 12
+                            model: [qsTr("Панели"), qsTr("Штукатурка"),
+                                    qsTr("Кирпич"), qsTr("Камень"), qsTr("Дерево")]
+                            currentIndex: house.plan_wall_finish === "plaster" ? 1 :
+                                          house.plan_wall_finish === "brick" ? 2 :
+                                          house.plan_wall_finish === "stone" ? 3 :
+                                          house.plan_wall_finish === "wood" ? 4 : 0
+                            onActivated: (index) => house.set_plan_wall_finish(
+                                index === 1 ? "plaster" :
+                                index === 2 ? "brick" :
+                                index === 3 ? "stone" :
+                                index === 4 ? "wood" : "panels")
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
                         FormButton {
                             objectName: "houseAddPlanLevel"
                             text: qsTr("Добавить этаж")
