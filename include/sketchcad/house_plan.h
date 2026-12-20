@@ -38,6 +38,12 @@ struct HouseChimneySpec {
   double height = 600.0;
 };
 
+struct HouseAccentSpec {
+  std::string side = "front";
+  std::string finish = "stone";
+  std::string color = "#8a8175";
+};
+
 struct HousePlinthSpec {
   double height = 500.0;
   double thickness = 80.0;
@@ -84,6 +90,7 @@ struct HousePlanParse {
   std::optional<HouseChimneySpec> chimney;
   std::optional<HouseTerraceSpec> terrace;
   std::optional<HousePlinthSpec> plinth;
+  std::optional<HouseAccentSpec> accent;
   bool has_wall_color = false;
   std::string wall_color;
   bool has_roof_color = false;

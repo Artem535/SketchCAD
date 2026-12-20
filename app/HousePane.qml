@@ -86,6 +86,15 @@ Rectangle {
                               numberText(housePlanPlinthThickness),
                               housePlanPlinthColor.text)
         house.set_plan_gutter(housePlanGutter.checked)
+        const accentSide = housePlanAccentSide.currentIndex === 0 ? "none" :
+                           housePlanAccentSide.currentIndex === 1 ? "front" :
+                           housePlanAccentSide.currentIndex === 2 ? "right" :
+                           housePlanAccentSide.currentIndex === 3 ? "back" : "left"
+        const accentFinish = housePlanAccentFinish.currentIndex === 0 ? "panels" :
+                             housePlanAccentFinish.currentIndex === 1 ? "plaster" :
+                             housePlanAccentFinish.currentIndex === 2 ? "brick" :
+                             housePlanAccentFinish.currentIndex === 3 ? "stone" : "wood"
+        house.set_plan_accent(accentSide, accentFinish, housePlanAccentColor.text)
     }
 
     function loadFields() {
@@ -137,6 +146,17 @@ Rectangle {
         housePlanPlinthHeight.text = String(house.plan_plinth_height)
         housePlanPlinthThickness.text = String(house.plan_plinth_thickness)
         housePlanPlinthColor.text = house.plan_plinth_color
+        housePlanAccentSide.currentIndex =
+            house.plan_accent_side === "front" ? 1 :
+            house.plan_accent_side === "right" ? 2 :
+            house.plan_accent_side === "back" ? 3 :
+            house.plan_accent_side === "left" ? 4 : 0
+        housePlanAccentFinish.currentIndex =
+            house.plan_accent_finish === "plaster" ? 1 :
+            house.plan_accent_finish === "brick" ? 2 :
+            house.plan_accent_finish === "stone" ? 3 :
+            house.plan_accent_finish === "wood" ? 4 : 0
+        housePlanAccentColor.text = house.plan_accent_color
     }
 
     Component.onCompleted: loadFields()
@@ -620,6 +640,43 @@ Rectangle {
                         FormButton {
                             objectName: "housePlanPlinthApply"
                             text: qsTr("Применить")
+                            onClicked: pane.applyPlanFields()
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 4
+                        ComboBox {
+                            id: housePlanAccentSide
+                            objectName: "housePlanAccentSide"
+                            width: 92
+                            font.pixelSize: 11
+                            model: [qsTr("Без акцента"), qsTr("Перед"), qsTr("Право"),
+                                    qsTr("Зад"), qsTr("Лево")]
+                            onActivated: pane.applyPlanFields()
+                        }
+                        ComboBox {
+                            id: housePlanAccentFinish
+                            objectName: "housePlanAccentFinish"
+                            width: 112
+                            font.pixelSize: 11
+                            model: [qsTr("Панели"), qsTr("Штукатурка"),
+                                    qsTr("Кирпич"), qsTr("Камень"), qsTr("Дерево")]
+                            onActivated: pane.applyPlanFields()
+                        }
+                        TextField {
+                            id: housePlanAccentColor
+                            objectName: "housePlanAccentColor"
+                            width: 86
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Цвет #")
+                        }
+                        FormButton {
+                            objectName: "housePlanAccentApply"
+                            text: qsTr("Акцент")
                             onClicked: pane.applyPlanFields()
                         }
                     }

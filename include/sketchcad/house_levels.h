@@ -68,6 +68,9 @@ struct HouseConceptSettings {
   std::string wall_finish = "panels";
   // hip or gable.
   std::string roof_type = "hip";
+  std::string accent_side = "none";
+  std::string accent_finish = "stone";
+  std::string accent_color = "#8a8175";
   bool plinth_enabled = false;
   double plinth_height = 500.0;
   double plinth_thickness = 80.0;

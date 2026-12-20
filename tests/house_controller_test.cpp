@@ -1039,6 +1039,29 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_terrace_railing());
   }
 
+  void ai_house_accent_wall_applies_and_validates() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"wall_finish":"plaster",)"
+        R"("accent":{"side":"front","finish":"stone","color":"#7a6b5a"}})",
+        QStringLiteral("house from the photo")));
+    QCOMPARE(house.plan_accent_side(), QStringLiteral("front"));
+    QCOMPARE(house.plan_accent_finish(), QStringLiteral("stone"));
+    QCOMPARE(house.plan_accent_color(), QStringLiteral("#7a6b5a"));
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(!house.set_plan_accent(QStringLiteral("front"),
+                                   QStringLiteral("glass"),
+                                   QStringLiteral("#7a6b5a")));
+    QCOMPARE(house.error(), QStringLiteral("plan_accent_invalid"));
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":2,)"
+        R"("accent":{"side":"front","finish":"stone","color":"#7a6b5a"}})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_accent_requires_floor")));
+    QVERIFY(house.plan_accent_side() == QStringLiteral("front"));
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

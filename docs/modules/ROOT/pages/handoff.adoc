@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Тридцать третий срез: акцентная стена. `accent` (side/finish/color) в
+  AI/проекте v51/UI; облицовка 30 мм на одной наружной стене, вырезанная по
+  проёмам, вид `kAccent`; текстурный выбор finish в Filament, цвет в OCCT.
+  Ошибки `ai_accent_invalid`/`ai_accent_requires_floor`/`plan_accent_invalid`.
+  Проверки: `HousePlan` 18/18, `ai_house_accent_wall_applies_and_validates`,
+  `house_filament_test::controller_renders_accent_wall_through_filament`
+  (`ai-house-accent.png`), `house_qml_test`, `HouseProjectIo` round-trip v51,
+  полный CTest см. issue #257. Несколько акцентов/полосы/многоэтажные планы не
+  моделируются.
 * Тридцать второй срез: материалы террасы. Площадка/ступени — `kSlab`,
   навес — `kRoof`, колонны — `kDoor`, перила — `kWindowFrame`; структура
   вынесена из стенового компонента в отдельные, цвет навеса/колонн пока

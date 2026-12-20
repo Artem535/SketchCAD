@@ -180,6 +180,9 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.plinth_thickness = 100.0;
   house.settings.plinth_color = "#5d564c";
   house.settings.gutter_enabled = true;
+  house.settings.accent_side = "front";
+  house.settings.accent_finish = "stone";
+  house.settings.accent_color = "#7a6b5a";
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -219,6 +222,9 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_DOUBLE_EQ(result.house->settings.plinth_height, 600.0);
   EXPECT_EQ(result.house->settings.plinth_color, "#5d564c");
   EXPECT_TRUE(result.house->settings.gutter_enabled);
+  EXPECT_EQ(result.house->settings.accent_side, "front");
+  EXPECT_EQ(result.house->settings.accent_finish, "stone");
+  EXPECT_EQ(result.house->settings.accent_color, "#7a6b5a");
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {

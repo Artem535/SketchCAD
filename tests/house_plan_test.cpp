@@ -191,6 +191,19 @@ TEST(HousePlan, ReadsTerraceRailingAndSteps) {
   EXPECT_EQ(parsed.terrace->steps, 2);
 }
 
+TEST(HousePlan, ReadsAccentWall) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"accent":{"side":"front",)"
+      R"("finish":"stone","color":"#7a6b5a"}})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.accent.has_value());
+  EXPECT_EQ(parsed.accent->side, "front");
+  EXPECT_EQ(parsed.accent->finish, "stone");
+  EXPECT_EQ(parsed.accent->color, "#7a6b5a");
+  EXPECT_NE(sketchcad::house_plan_schema_json().find("\"accent\""),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

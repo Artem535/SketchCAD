@@ -52,9 +52,9 @@ using utils::Entity;
 
 namespace {
 
-constexpr int kKindCount = 17;
-constexpr int kGroundMesh = 17;
-constexpr int kMeshCount = 18;
+constexpr int kKindCount = 18;
+constexpr int kGroundMesh = 18;
+constexpr int kMeshCount = 19;
 constexpr int kMaxDimension = 8192;
 constexpr float kEnvironmentIntensity = 30000.0f;
 constexpr float kSunIntensity = 80000.0f;
@@ -78,14 +78,15 @@ const uint32_t kColors[kKindCount] = {
     0x6b4a33,  // door leaf
     0x6f6a60,  // plinth
     0x4a4f55,  // gutter/downspout
+    0x8a8175,  // accent wall
 };
 const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
                                       0.60f, 0.35f, 0.55f, 0.35f, 0.45f,
                                       0.60f, 0.70f, 0.45f, 0.45f, 0.15f,
-                                      0.55f, 0.80f, 0.45f};
+                                      0.55f, 0.80f, 0.45f, 0.80f};
 const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                      0.20f, 0.85f, 0.55f, 0.0f, 0.0f, 0.80f,
-                                     0.0f, 0.7f, 0.0f, 0.0f, 0.7f};
+                                     0.0f, 0.7f, 0.0f, 0.0f, 0.7f, 0.0f};
 constexpr uint32_t kGroundColor = 0x7f8c63;
 
 struct Vertex {
@@ -235,7 +236,7 @@ float value_noise(float u, float v, uint32_t seed) {
 // Grayscale detail maps multiply the per-kind base colour. They are generated
 // deterministically at runtime so the build needs no extra image assets.
 std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
-                                        int wall_finish) {
+                                        int wall_finish, int accent_finish) {
   std::vector<uint8_t> pixels(static_cast<size_t>(size) * size * 4);
   for (int y = 0; y < size; ++y) {
     for (int x = 0; x < size; ++x) {
@@ -245,12 +246,13 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
       if (ground) {
         level = 0.76f + 0.18f * value_noise(u * 34.0f, v * 34.0f, 11) +
                 0.08f * value_noise(u * 110.0f, v * 110.0f, 29);
-      } else if (kind == 0) {
-        if (wall_finish == 1) {
+      } else if (kind == 0 || kind == 17) {
+        const int finish = kind == 17 ? accent_finish : wall_finish;
+        if (finish == 1) {
           // Plaster: soft trowel noise, almost flat colour.
           level = 0.90f + 0.06f * value_noise(u * 8.0f, v * 8.0f, 101) +
                   0.03f * value_noise(u * 38.0f, v * 38.0f, 103);
-        } else if (wall_finish == 2) {
+        } else if (finish == 2) {
           // Stone: large irregular blocks with darker joints.
           const float row = std::floor(v * 3.0f);
           const float bx = std::fmod(u * 2.5f + (static_cast<int>(row) & 1) * 0.35f, 1.0f);
@@ -259,7 +261,7 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
           level = joint ? 0.60f
                         : 0.78f + 0.10f * value_noise(u * 9.0f, v * 7.0f, 107) +
                               0.06f * value_noise(u * 31.0f, v * 29.0f, 109);
-        } else if (wall_finish == 3) {
+        } else if (finish == 3) {
           // Wood cladding: vertical grain with narrow board seams.
           const float seam = std::min(std::fmod(u * 12.0f, 1.0f),
                                       1.0f - std::fmod(u * 12.0f, 1.0f));
@@ -353,23 +355,25 @@ Texture* pixels_texture(Engine* engine, std::vector<uint8_t> pixels, int size) {
 }
 
 Texture* make_detail_texture(Engine* engine, int kind, bool ground,
-                             int wall_finish) {
+                             int wall_finish, int accent_finish) {
   constexpr int kSize = 256;
-  return pixels_texture(engine,
-                        make_detail_pixels(kind, ground, kSize, wall_finish),
-                        kSize);
+  return pixels_texture(
+      engine, make_detail_pixels(kind, ground, kSize, wall_finish, accent_finish),
+      kSize);
 }
 
 Texture* make_normal_texture(Engine* engine, int kind, bool ground,
-                             int wall_finish) {
+                             int wall_finish, int accent_finish) {
   constexpr int kSize = 256;
   const std::vector<uint8_t> height =
-      make_detail_pixels(kind, ground, kSize, wall_finish);
+      make_detail_pixels(kind, ground, kSize, wall_finish, accent_finish);
   float strength = 1.0f;
   if (ground) strength = 1.2f;
-  else if (kind == 0)
-    strength = wall_finish == 1 ? 0.7f : (wall_finish == 2 ? 2.6f
-                                   : (wall_finish == 3 ? 1.6f : 3.0f));
+  else if (kind == 0 || kind == 17) {
+    const int finish = kind == 17 ? accent_finish : wall_finish;
+    strength = finish == 1 ? 0.7f
+                           : (finish == 2 ? 2.6f : (finish == 3 ? 1.6f : 3.0f));
+  }
   else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
   else if (kind == 3) strength = 1.2f;       // panel grain
   else if (kind == 4 || kind == 5) strength = 0.4f;
@@ -687,7 +691,7 @@ static int render_impl(
       const int wall_finish = colors ? colors->wall_finish : 0;
       Texture* detail_texture =
           make_detail_texture(state.engine, static_cast<int>(mesh_index), ground,
-                              wall_finish);
+                              wall_finish, colors ? colors->accent_finish : 0);
       if (!detail_texture) {
         set_error(error, error_capacity, "detail texture creation failed");
         return 0;
@@ -695,7 +699,7 @@ static int render_impl(
       state.detail_textures.push_back(detail_texture);
       Texture* normal_texture =
           make_normal_texture(state.engine, static_cast<int>(mesh_index), ground,
-                              wall_finish);
+                              wall_finish, colors ? colors->accent_finish : 0);
       if (!normal_texture) {
         set_error(error, error_capacity, "normal texture creation failed");
         return 0;
@@ -712,6 +716,7 @@ static int render_impl(
       else if (colors && mesh_index == 3) base_color = colors->panel;
       else if (colors && mesh_index == 9) base_color = colors->roof;
       else if (colors && mesh_index == 15) base_color = colors->plinth;
+      else if (colors && mesh_index == 17) base_color = colors->accent;
       instance->setParameter("baseColor", hex_color(base_color));
       instance->setParameter(
           "roughness", mesh_index == kGroundMesh ? 0.95f

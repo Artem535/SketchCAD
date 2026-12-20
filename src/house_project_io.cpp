@@ -29,6 +29,11 @@ struct WireHouseOpening {
   double width;
   double height;
 };
+struct WireAccent {
+  std::string side;
+  std::string finish;
+  std::string color;
+};
 struct WirePlinth {
   double height;
   double thickness;
@@ -60,6 +65,7 @@ struct WireHouseConcept {
   bool facade_enabled;
   std::vector<std::vector<WireHouseOpening>> openings;
   std::optional<WireChimney> chimney;
+  std::optional<WireAccent> accent;
   std::optional<WirePlinth> plinth;
   std::optional<WireTerrace> terrace;
   std::optional<std::string> wall_color;
@@ -137,7 +143,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 50;
+  wire.version = 51;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -196,6 +202,22 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
                                            settings.chimney_width,
                                            settings.chimney_depth,
                                            settings.chimney_height};
+  }
+  if (settings.accent_side != "none") {
+    if ((settings.accent_side != "front" &&
+         settings.accent_side != "right" &&
+         settings.accent_side != "back" &&
+         settings.accent_side != "left") ||
+        (settings.accent_finish != "panels" &&
+         settings.accent_finish != "plaster" &&
+         settings.accent_finish != "brick" &&
+         settings.accent_finish != "stone" &&
+         settings.accent_finish != "wood") ||
+        !sketchcad::is_valid_hex_color(settings.accent_color))
+      return std::nullopt;
+    concept_settings.accent = WireAccent{settings.accent_side,
+                                         settings.accent_finish,
+                                         settings.accent_color};
   }
   if (settings.plinth_enabled) {
     if (!std::isfinite(settings.plinth_height) ||
@@ -314,7 +336,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
-       wire.version != 50))
+       wire.version != 50 && wire.version != 51))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -392,6 +414,19 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       house.settings.chimney_width = source.width;
       house.settings.chimney_depth = source.depth;
       house.settings.chimney_height = source.height;
+    }
+    if (concept_settings.accent) {
+      const WireAccent& source = *concept_settings.accent;
+      if ((source.side != "front" && source.side != "right" &&
+           source.side != "back" && source.side != "left") ||
+          (source.finish != "panels" && source.finish != "plaster" &&
+           source.finish != "brick" && source.finish != "stone" &&
+           source.finish != "wood") ||
+          !sketchcad::is_valid_hex_color(source.color))
+        return invalid;
+      house.settings.accent_side = source.side;
+      house.settings.accent_finish = source.finish;
+      house.settings.accent_color = source.color;
     }
     if (concept_settings.plinth) {
       const WirePlinth& source = *concept_settings.plinth;

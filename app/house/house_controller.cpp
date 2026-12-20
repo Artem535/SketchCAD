@@ -63,6 +63,7 @@ constexpr const char* kGlassColor = "#405f78";
 constexpr const char* kDoorColor = "#6b4a33";
 constexpr const char* kPlinthColor = "#6f6a60";
 constexpr const char* kGutterColor = "#4a4f55";
+constexpr const char* kAccentColor = "#8a8175";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
 struct FacadeLayerDef {
@@ -223,6 +224,8 @@ QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
       return QColor(plan_plinth_color_);
     case sketchcad::FacadeBoxKind::kGutter:
       return QColor(QString::fromLatin1(kGutterColor));
+    case sketchcad::FacadeBoxKind::kAccent:
+      return QColor(plan_accent_color_);
   }
   return Qt::gray;
 }
@@ -321,6 +324,7 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
     case sketchcad::FacadeBoxKind::kDoor:
     case sketchcad::FacadeBoxKind::kPlinth:
     case sketchcad::FacadeBoxKind::kGutter:
+    case sketchcad::FacadeBoxKind::kAccent:
       return 0;
     case sketchcad::FacadeBoxKind::kSlab:
       return 0;
@@ -1147,6 +1151,36 @@ bool HouseController::set_plan_gutter(bool enabled) {
   return true;
 }
 
+bool HouseController::set_plan_accent(const QString& side,
+                                      const QString& finish,
+                                      const QString& color) {
+  if ((side != QStringLiteral("none") && side != QStringLiteral("front") &&
+       side != QStringLiteral("right") && side != QStringLiteral("back") &&
+       side != QStringLiteral("left")) ||
+      (finish != QStringLiteral("panels") &&
+       finish != QStringLiteral("plaster") &&
+       finish != QStringLiteral("brick") &&
+       finish != QStringLiteral("stone") &&
+       finish != QStringLiteral("wood")) ||
+      !sketchcad::is_valid_hex_color(color.toStdString())) {
+    error_ = QStringLiteral("plan_accent_invalid");
+    emit changed();
+    return false;
+  }
+  if (plan_accent_side_ == side && plan_accent_finish_ == finish &&
+      plan_accent_color_ == color)
+    return true;
+  plan_accent_side_ = side;
+  plan_accent_finish_ = finish;
+  plan_accent_color_ = color;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_plinth(bool enabled, double height,
                                      double thickness, const QString& color) {
   if (enabled &&
@@ -1310,6 +1344,9 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.plinth_thickness = plan_plinth_thickness_;
   project.settings.plinth_color = plan_plinth_color_.toStdString();
   project.settings.gutter_enabled = plan_gutter_enabled_;
+  project.settings.accent_side = plan_accent_side_.toStdString();
+  project.settings.accent_finish = plan_accent_finish_.toStdString();
+  project.settings.accent_color = plan_accent_color_.toStdString();
   project.settings.assumptions.clear();
   for (const QString& line : plan_assumptions_)
     project.settings.assumptions.push_back(line.toStdString());
@@ -1375,6 +1412,10 @@ void HouseController::set_house_project(
   plan_plinth_color_ =
       QString::fromStdString(candidate.settings.plinth_color);
   plan_gutter_enabled_ = candidate.settings.gutter_enabled;
+  plan_accent_side_ = QString::fromStdString(candidate.settings.accent_side);
+  plan_accent_finish_ =
+      QString::fromStdString(candidate.settings.accent_finish);
+  plan_accent_color_ = QString::fromStdString(candidate.settings.accent_color);
   plan_assumptions_.clear();
   for (const std::string& line : candidate.settings.assumptions)
     plan_assumptions_.append(QString::fromStdString(line));
@@ -2017,6 +2058,35 @@ void HouseController::build_plan_geometry() {
     impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kGutter);
     builder.Add(overall, gutter);
   }
+  if (plan_accent_side_ != QStringLiteral("none")) {
+    if (impl_->plan_levels.size() != 1) {
+      error_ = QStringLiteral("plan_accent_requires_floor");
+      return;
+    }
+    PlanRectangle accent_envelope;
+    if (!rectangular_envelope(impl_->plan_levels.front(), &accent_envelope)) {
+      error_ = QStringLiteral("plan_accent_requires_floor");
+      return;
+    }
+    TopoDS_Compound accent;
+    builder.MakeCompound(accent);
+    for (const sketchcad::FacadeBox& box : plan_accent_boxes()) {
+      const DisplayBox display = to_z_up(box);
+      if (!(display.x1 - display.x0 > 1e-6) ||
+          !(display.y1 - display.y0 > 1e-6) ||
+          !(display.z1 - display.z0 > 1e-6))
+        continue;
+      BRepPrimAPI_MakeBox primitive(
+          gp_Pnt(display.x0, display.y0, display.z0),
+          display.x1 - display.x0, display.y1 - display.y0,
+          display.z1 - display.z0);
+      builder.Add(accent, primitive.Shape());
+    }
+    impl_->components.push_back(
+        CadColoredShape{accent, material_color(sketchcad::FacadeBoxKind::kAccent)});
+    impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kAccent);
+    builder.Add(overall, accent);
+  }
   if (plan_facade_enabled_) {
     const sketchcad::FacadeLayout facade = plan_facade_layout();
     if (!facade.error.empty()) {
@@ -2239,6 +2309,121 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
     if (exterior_walls == 0) {
       result.error = "plan_facade_requires_closed_plan";
       return result;
+    }
+  }
+  return result;
+}
+
+std::vector<sketchcad::FacadeBox> HouseController::plan_accent_boxes() const {
+  std::vector<sketchcad::FacadeBox> result;
+  if (plan_accent_side_ == QStringLiteral("none") ||
+      impl_->plan_levels.size() != 1)
+    return result;
+  const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return result;
+  const double half = level.wall_thickness / 2.0;
+  const double floor = level.elevation;
+  const double top = floor + level.height;
+  const bool horizontal_side = plan_accent_side_ == QStringLiteral("front") ||
+                               plan_accent_side_ == QStringLiteral("back");
+  const double wall_u0 = horizontal_side ? envelope.x0 - half
+                                         : envelope.y0 - half;
+  const double wall_u1 = horizontal_side ? envelope.x1 + half
+                                         : envelope.y1 + half;
+  double n0 = 0.0, n1 = 0.0;
+  if (plan_accent_side_ == QStringLiteral("front")) {
+    n0 = envelope.y0 - half - 30.0;
+    n1 = envelope.y0 - half;
+  } else if (plan_accent_side_ == QStringLiteral("back")) {
+    n0 = envelope.y1 + half;
+    n1 = n0 + 30.0;
+  } else if (plan_accent_side_ == QStringLiteral("right")) {
+    n0 = envelope.x1 + half;
+    n1 = n0 + 30.0;
+  } else if (plan_accent_side_ == QStringLiteral("left")) {
+    n0 = envelope.x0 - half - 30.0;
+    n1 = envelope.x0 - half;
+  } else {
+    return result;
+  }
+  std::vector<double> us{wall_u0, wall_u1};
+  std::vector<double> zs{floor, top};
+  struct Rect {
+    double u0, u1, z0, z1;
+  };
+  std::vector<Rect> holes;
+  const int side_index = plan_accent_side_ == QStringLiteral("front")
+                             ? 0
+                             : (plan_accent_side_ == QStringLiteral("right")
+                                    ? 1
+                                    : (plan_accent_side_ == QStringLiteral("back")
+                                           ? 2
+                                           : 3));
+  const double side_length = wall_u1 - wall_u0;
+  for (const sketchcad::FacadeOpening& opening :
+       house_openings_[static_cast<size_t>(side_index)]) {
+    if (!(opening.x >= 0.0) || !(opening.y >= 0.0) ||
+        !(opening.width > 0.0) || !(opening.height > 0.0) ||
+        opening.x + opening.width > side_length + 1e-6 ||
+        opening.y + opening.height > level.height + 1e-6)
+      continue;
+    double u0 = 0.0, u1 = 0.0;
+    if (plan_accent_side_ == QStringLiteral("front")) {
+      u0 = envelope.x0 + opening.x;
+      u1 = u0 + opening.width;
+    } else if (plan_accent_side_ == QStringLiteral("back")) {
+      u1 = envelope.x1 - opening.x;
+      u0 = u1 - opening.width;
+    } else if (plan_accent_side_ == QStringLiteral("right")) {
+      u0 = envelope.y0 + opening.x;
+      u1 = u0 + opening.width;
+    } else {
+      u1 = envelope.y1 - opening.x;
+      u0 = u1 - opening.width;
+    }
+    const double z0 = floor + opening.y;
+    const double z1 = z0 + opening.height;
+    holes.push_back({u0, u1, z0, z1});
+    us.push_back(u0);
+    us.push_back(u1);
+    zs.push_back(z0);
+    zs.push_back(z1);
+  }
+  auto sort_unique = [](std::vector<double>& values) {
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+  };
+  sort_unique(us);
+  sort_unique(zs);
+  auto add = [&result, horizontal_side, n0, n1](double ua, double ub,
+                                                double za, double zb) {
+    if (!(ub > ua) || !(zb > za)) return;
+    sketchcad::FacadeBox box;
+    box.kind = sketchcad::FacadeBoxKind::kAccent;
+    box.x0 = horizontal_side ? ua : n0;
+    box.x1 = horizontal_side ? ub : n1;
+    box.y0 = za;
+    box.y1 = zb;
+    box.z0 = horizontal_side ? -n1 : -ub;
+    box.z1 = horizontal_side ? -n0 : -ua;
+    result.push_back(box);
+  };
+  for (std::size_t i = 0; i + 1 < us.size(); ++i) {
+    for (std::size_t j = 0; j + 1 < zs.size(); ++j) {
+      const double ua = us[i], ub = us[i + 1];
+      const double za = zs[j], zb = zs[j + 1];
+      const double uc = (ua + ub) / 2.0;
+      const double zc = (za + zb) / 2.0;
+      bool in_hole = false;
+      for (const Rect& hole : holes) {
+        if (uc > hole.u0 && uc < hole.u1 && zc > hole.z0 && zc < hole.z1) {
+          in_hole = true;
+          break;
+        }
+      }
+      if (in_hole) continue;
+      add(ua, ub, za, zb);
     }
   }
   return result;
@@ -3062,6 +3247,19 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       return layout;
     }
   }
+  if (plan_accent_side_ != QStringLiteral("none")) {
+    if (impl_->plan_levels.size() != 1) {
+      layout.error = "plan_accent_requires_floor";
+      return layout;
+    }
+    PlanRectangle accent_envelope;
+    if (!rectangular_envelope(impl_->plan_levels.front(), &accent_envelope)) {
+      layout.error = "plan_accent_requires_floor";
+      return layout;
+    }
+    for (const sketchcad::FacadeBox& box : plan_accent_boxes())
+      layout.boxes.push_back(box);
+  }
   for (const sketchcad::FacadeBox& box : plan_terrace_detail_boxes())
     layout.boxes.push_back(box);
   if (plan_gutter_enabled_) {
@@ -3141,7 +3339,8 @@ void HouseController::publish(bool fit_all) {
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kGlass ||
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kDoor ||
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kPlinth ||
-         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kGutter);
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kGutter ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kAccent);
     if (!base_plan_element &&
         (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)]))
       continue;
@@ -3318,6 +3517,20 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         !sketchcad::is_valid_hex_color(plinth.color)) {
       ai_error_ = QStringLiteral("ai_plinth_invalid");
       ai_status_ = QStringLiteral("AI вернул некорректный цоколь");
+      emit changed();
+      return false;
+    }
+  }
+  if (parsed.accent) {
+    const sketchcad::HouseAccentSpec& accent = *parsed.accent;
+    if ((accent.side != "front" && accent.side != "right" &&
+         accent.side != "back" && accent.side != "left") ||
+        (accent.finish != "panels" && accent.finish != "plaster" &&
+         accent.finish != "brick" && accent.finish != "stone" &&
+         accent.finish != "wood") ||
+        !sketchcad::is_valid_hex_color(accent.color)) {
+      ai_error_ = QStringLiteral("ai_accent_invalid");
+      ai_status_ = QStringLiteral("AI вернул некорректный акцент стены");
       emit changed();
       return false;
     }
@@ -3559,6 +3772,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.accent) {
+      bool accent_ok = single_floor && !levels.empty();
+      PlanRectangle accent_envelope;
+      if (accent_ok && !rectangular_envelope(levels.front(), &accent_envelope))
+        accent_ok = false;
+      if (!accent_ok) {
+        ai_error_ = QStringLiteral("ai_accent_requires_floor");
+        ai_status_ = QStringLiteral("Акцент пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+    }
     if (parsed.has_gutter && parsed.gutter) {
       bool gutter_ok = single_floor && !levels.empty();
       PlanRectangle gutter_envelope;
@@ -3629,6 +3854,13 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_plinth_color_ = QString::fromStdString(parsed.plinth->color);
     }
     plan_gutter_enabled_ = parsed.has_gutter && parsed.gutter;
+    if (parsed.accent) {
+      plan_accent_side_ = QString::fromStdString(parsed.accent->side);
+      plan_accent_finish_ = QString::fromStdString(parsed.accent->finish);
+      plan_accent_color_ = QString::fromStdString(parsed.accent->color);
+    } else {
+      plan_accent_side_ = QStringLiteral("none");
+    }
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -3788,6 +4020,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.accent) {
+      bool accent_ok = single_floor && !levels.empty();
+      PlanRectangle accent_envelope;
+      if (accent_ok && !rectangular_envelope(levels.front(), &accent_envelope))
+        accent_ok = false;
+      if (!accent_ok) {
+        ai_error_ = QStringLiteral("ai_accent_requires_floor");
+        ai_status_ = QStringLiteral("Акцент пока только для одноэтажного прямоугольного плана");
+        emit changed();
+        return false;
+      }
+    }
     if (parsed.has_gutter && parsed.gutter) {
       bool gutter_ok = single_floor && !levels.empty();
       PlanRectangle gutter_envelope;
@@ -3858,6 +4102,13 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_plinth_color_ = QString::fromStdString(parsed.plinth->color);
     }
     plan_gutter_enabled_ = parsed.has_gutter && parsed.gutter;
+    if (parsed.accent) {
+      plan_accent_side_ = QString::fromStdString(parsed.accent->side);
+      plan_accent_finish_ = QString::fromStdString(parsed.accent->finish);
+      plan_accent_color_ = QString::fromStdString(parsed.accent->color);
+    } else {
+      plan_accent_side_ = QStringLiteral("none");
+    }
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -4157,7 +4408,13 @@ bool HouseController::render_filament(const QString& path) {
           : (plan_wall_finish_ == QStringLiteral("stone")
                  ? 2
                  : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0)),
-      static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff)};
+      static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff),
+      static_cast<unsigned int>(QColor(plan_accent_color_).rgb() & 0xffffff),
+      plan_accent_finish_ == QStringLiteral("plaster")
+          ? 1
+          : (plan_accent_finish_ == QStringLiteral("stone")
+                 ? 2
+                 : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0))};
   const QImage image = render_house_filament_image(
       visible, render_width_, render_height_, QString(), &error,
       has_camera ? &camera : nullptr, render_quality_, &colors);
@@ -4374,7 +4631,13 @@ bool HouseController::render_preview(const QString& kind) {
                 : (plan_wall_finish_ == QStringLiteral("stone")
                        ? 2
                        : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0)),
-            static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff)};
+            static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff),
+            static_cast<unsigned int>(QColor(plan_accent_color_).rgb() & 0xffffff),
+            plan_accent_finish_ == QStringLiteral("plaster")
+                ? 1
+                : (plan_accent_finish_ == QStringLiteral("stone")
+                       ? 2
+                       : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0))};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
             has_camera ? &camera : nullptr, render_quality_, &colors);

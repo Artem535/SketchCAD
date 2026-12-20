@@ -303,6 +303,16 @@ class HouseQmlTest : public QObject {
     QTRY_VERIFY(house.plan_plinth_enabled());
     QTRY_COMPARE(house.plan_plinth_height(), 600.0);
     QTRY_COMPARE(house.plan_plinth_color(), QStringLiteral("#5d564c"));
+    QVERIFY(item("housePlanAccentSide"));
+    QVERIFY(item("housePlanAccentFinish"));
+    QVERIFY(item("housePlanAccentColor"));
+    item("housePlanAccentSide")->setProperty("currentIndex", 1);
+    item("housePlanAccentFinish")->setProperty("currentIndex", 3);
+    item("housePlanAccentColor")->setProperty("text", QStringLiteral("#7a6b5a"));
+    click("housePlanAccentApply");
+    QTRY_COMPARE(house.plan_accent_side(), QStringLiteral("front"));
+    QTRY_COMPARE(house.plan_accent_finish(), QStringLiteral("stone"));
+    QTRY_COMPARE(house.plan_accent_color(), QStringLiteral("#7a6b5a"));
     QVERIFY(item("housePlanFinish"));
     QMetaObject::invokeMethod(item("housePlanFinish"), "activated",
                               Q_ARG(int, 1));

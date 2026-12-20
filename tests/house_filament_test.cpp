@@ -505,6 +505,34 @@ class HouseFilamentTest : public QObject {
     QVERIFY(details.save(output_dir() + QStringLiteral("/ai-house-terrace-details.png")));
   }
 
+  void controller_renders_accent_wall_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"wall_finish":"plaster",)"
+        R"("accent":{"side":"front","finish":"stone","color":"#7a6b5a"}})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.set_plan_accent(QStringLiteral("front"),
+                                  QStringLiteral("stone"),
+                                  QStringLiteral("#7a6b5a")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage accent(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!accent.isNull());
+    QVERIFY(house.set_plan_accent(QStringLiteral("none"),
+                                  QStringLiteral("stone"),
+                                  QStringLiteral("#7a6b5a")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage plain(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!plain.isNull());
+    QVERIFY(accent != plain);
+    QVERIFY(accent.save(output_dir() + QStringLiteral("/ai-house-accent.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(
