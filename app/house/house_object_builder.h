@@ -4,6 +4,7 @@
 
 #include <string>
 
+#include "sketchcad/house_levels.h"
 #include "sketchcad/house_object_library.h"
 
 namespace sketchcad {
@@ -18,5 +19,14 @@ struct HouseObjectBuildResult {
 // geometry. The source file is authoritative; no procedural fallback exists.
 HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
                                                 const std::string& root);
+
+// Places the file geometry as a plan object on a wall: width/height scale,
+// offset along the wall, sill above the level elevation and centering through
+// the wall thickness. Local file Y becomes world Z.
+HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
+                                                const std::string& root,
+                                                const HousePlanObject& object,
+                                                const PlanWall& wall,
+                                                double floor_elevation);
 
 }  // namespace sketchcad

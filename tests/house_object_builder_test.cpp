@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+
 #include <string>
 
 #include "house/house_object_builder.h"
 #include "sketchcad/house_object_library.h"
+#include "sketchcad/house_levels.h"
 
 namespace {
 
@@ -34,4 +38,63 @@ TEST(HouseObjectBuilder, FileWithoutGeometryIsAnError) {
   const auto result = sketchcad::build_house_object_shape(type, kRoot);
   EXPECT_FALSE(result.ok);
   EXPECT_FALSE(result.error.empty());
+}
+
+TEST(HouseObjectBuilder, PlacesWindowOnWallByOffsetSillAndSize) {
+  const auto* window = sketchcad::find_house_object_type("window");
+  ASSERT_NE(window, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "window";
+  object.wall = 0;
+  object.offset = 1000.0;
+  object.width = 1400.0;
+  object.height = 1200.0;
+  object.sill = 900.0;
+  sketchcad::PlanWall wall;
+  wall.start = {0.0, 0.0};
+  wall.end = {4000.0, 0.0};
+  wall.thickness = 250.0;
+  const auto result =
+      sketchcad::build_house_object_shape(*window, kRoot, object, wall, 100.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_FALSE(result.shape.IsNull());
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, 1000.0, 1.0);
+  EXPECT_NEAR(x1, 2400.0, 1.0);
+  EXPECT_NEAR(y0, -50.0, 1.0);
+  EXPECT_NEAR(y1, 50.0, 1.0);
+  EXPECT_NEAR(z0, 1000.0, 1.0);
+  EXPECT_NEAR(z1, 2200.0, 1.0);
+}
+
+TEST(HouseObjectBuilder, PlacesWindowOnWallAlongY) {
+  const auto* window = sketchcad::find_house_object_type("window");
+  ASSERT_NE(window, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "window";
+  object.wall = 0;
+  object.offset = 500.0;
+  object.width = 1400.0;
+  object.height = 1200.0;
+  object.sill = 900.0;
+  sketchcad::PlanWall wall;
+  wall.start = {0.0, 0.0};
+  wall.end = {0.0, 4000.0};
+  wall.thickness = 250.0;
+  const auto result =
+      sketchcad::build_house_object_shape(*window, kRoot, object, wall, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, -50.0, 1.0);
+  EXPECT_NEAR(x1, 50.0, 1.0);
+  EXPECT_NEAR(y0, 500.0, 1.0);
+  EXPECT_NEAR(y1, 1900.0, 1.0);
+  EXPECT_NEAR(z0, 900.0, 1.0);
+  EXPECT_NEAR(z1, 2100.0, 1.0);
 }

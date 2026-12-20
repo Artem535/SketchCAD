@@ -1,5 +1,11 @@
 #include "house/house_object_builder.h"
 
+#include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <Bnd_Box.hxx>
+#include <gp_Trsf.hxx>
+
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -55,6 +61,57 @@ HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
     return result;
   }
   result.error = "object source has no 3D geometry: " + path.string();
+  return result;
+}
+
+HouseObjectBuildResult build_house_object_shape(
+    const HouseObjectType& type, const std::string& root,
+    const HousePlanObject& object, const PlanWall& wall,
+    double floor_elevation) {
+  HouseObjectBuildResult result;
+  if (!valid_house_plan_object(object) || object.type_id != type.id) {
+    result.error = "invalid plan object";
+    return result;
+  }
+  result = build_house_object_shape(type, root);
+  if (!result.ok) return result;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double min_x = 0, min_y = 0, min_z = 0, max_x = 0, max_y = 0, max_z = 0;
+  box.Get(min_x, min_y, min_z, max_x, max_y, max_z);
+  const double dx = wall.end.x - wall.start.x;
+  const double dy = wall.end.y - wall.start.y;
+  const double length = std::sqrt(dx * dx + dy * dy);
+  if (!(length > 1e-6) || !(max_x > min_x) || !(max_y > min_y) ||
+      !(max_z > min_z) || !std::isfinite(floor_elevation) ||
+      !std::isfinite(object.sill)) {
+    result.error = "cannot place object: degenerate wall or source geometry";
+    return result;
+  }
+  const double ux = dx / length;
+  const double uy = dy / length;
+  const double nx = -uy;
+  const double ny = ux;
+  const double sx = object.width / (max_x - min_x);
+  const double sy = object.height / (max_y - min_y);
+  const double sz = 1.0;
+  const double mid_z = (min_z + max_z) / 2.0;
+  const double tx = wall.start.x + ux * object.offset - ux * sx * min_x -
+                    nx * sz * mid_z;
+  const double ty = wall.start.y + uy * object.offset - uy * sx * min_x -
+                    ny * sz * mid_z;
+  const double tz = floor_elevation + object.sill - sy * min_y;
+  gp_Trsf transform;
+  transform.SetValues(ux * sx, 0.0, nx * sz, tx,
+                      uy * sx, 0.0, ny * sz, ty,
+                      0.0, sy, 0.0, tz);
+  BRepBuilderAPI_Transform placed(result.shape, transform, true);
+  if (!placed.IsDone()) {
+    result.ok = false;
+    result.error = "object placement failed";
+    return result;
+  }
+  result.shape = placed.Shape();
   return result;
 }
 
