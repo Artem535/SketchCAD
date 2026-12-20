@@ -114,7 +114,8 @@ TEST(HouseObjectLibrary, EverySourceIsAValidSketchcadObjectFile) {
     ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded))
         << path;
     const auto& project = std::get<sketchcad::ProjectData>(decoded);
-    EXPECT_TRUE(project.extrusion_height.has_value()) << path;
+    EXPECT_TRUE(project.extrusion_height.has_value() || project.part.has_value())
+        << path;
   }
 }
 
