@@ -52,9 +52,9 @@ using utils::Entity;
 
 namespace {
 
-constexpr int kKindCount = 16;
-constexpr int kGroundMesh = 16;
-constexpr int kMeshCount = 17;
+constexpr int kKindCount = 17;
+constexpr int kGroundMesh = 17;
+constexpr int kMeshCount = 18;
 constexpr int kMaxDimension = 8192;
 constexpr float kEnvironmentIntensity = 30000.0f;
 constexpr float kSunIntensity = 80000.0f;
@@ -77,14 +77,15 @@ const uint32_t kColors[kKindCount] = {
     0x405f78,  // glass
     0x6b4a33,  // door leaf
     0x6f6a60,  // plinth
+    0x4a4f55,  // gutter/downspout
 };
 const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
                                       0.60f, 0.35f, 0.55f, 0.35f, 0.45f,
                                       0.60f, 0.70f, 0.45f, 0.45f, 0.15f,
-                                      0.55f, 0.80f};
+                                      0.55f, 0.80f, 0.45f};
 const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                      0.20f, 0.85f, 0.55f, 0.0f, 0.0f, 0.80f,
-                                     0.0f, 0.7f, 0.0f, 0.0f};
+                                     0.0f, 0.7f, 0.0f, 0.0f, 0.7f};
 constexpr uint32_t kGroundColor = 0x7f8c63;
 
 struct Vertex {

@@ -90,6 +90,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Двадцать восьмой срез: водостоки. `gutter` (bool) в AI-схеме/промпте,
+  проекте v49, UI; желоба по четырём свесам и две трубы у углов (вид
+  `kGutter`, фиксированный металл) для одноэтажного прямоугольного дома с
+  крышей; ошибки `ai_gutter_requires_roof`/`plan_gutter_requires_roof`.
+  Проверки: `HousePlan` 16/16, `ai_house_gutter_applies_and_requires_roof`,
+  `house_qml_test` (чекбокс), `house_filament_test::controller_renders_gutter_through_filament`,
+  `HouseProjectIo` round-trip v49, полный CTest см. issue #252. Цвет/материал
+  водостоков и многоэтажные/непрямоугольные планы не моделируются.
 * Двадцать седьмой срез: цоколь. `plinth` (height/thickness/color) в
   AI-схеме/промпте, парсере, проекте v48 и форме; пояс по периметру
   одноэтажного прямоугольного плана, отдельный вид `kPlinth` и цвет в

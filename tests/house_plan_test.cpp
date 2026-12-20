@@ -168,6 +168,18 @@ TEST(HousePlan, ReadsPlinth) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsGutter) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"gutter":true})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.has_gutter);
+  EXPECT_TRUE(parsed.gutter);
+  EXPECT_NE(sketchcad::house_plan_schema_json().find("\"gutter\""),
+            std::string::npos);
+  EXPECT_NE(sketchcad::house_plan_system_prompt().find("gutter"),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

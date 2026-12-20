@@ -83,6 +83,7 @@ Rectangle {
                               numberText(housePlanPlinthHeight),
                               numberText(housePlanPlinthThickness),
                               housePlanPlinthColor.text)
+        house.set_plan_gutter(housePlanGutter.checked)
     }
 
     function loadFields() {
@@ -550,6 +551,16 @@ Rectangle {
                             text: qsTr("Применить")
                             onClicked: pane.applyPlanFields()
                         }
+                    }
+                    CheckBox {
+                        id: housePlanGutter
+                        objectName: "housePlanGutter"
+                        visible: house.plan_mode
+                        text: qsTr("Водостоки")
+                        checked: house.plan_gutter_enabled
+                        font.pixelSize: 12
+                        Layout.leftMargin: 12
+                        onToggled: pane.applyPlanFields()
                     }
                     CheckBox {
                         id: housePlanPlinth

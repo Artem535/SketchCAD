@@ -30,6 +30,7 @@ enum class FacadeBoxKind {
   kGlass,
   kDoor,
   kPlinth,
+  kGutter,
 };
 
 struct FacadeTriangle {

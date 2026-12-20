@@ -93,6 +93,7 @@ class HouseController : public QObject {
   Q_PROPERTY(double plan_plinth_height READ plan_plinth_height NOTIFY changed)
   Q_PROPERTY(double plan_plinth_thickness READ plan_plinth_thickness NOTIFY changed)
   Q_PROPERTY(QString plan_plinth_color READ plan_plinth_color NOTIFY changed)
+  Q_PROPERTY(bool plan_gutter_enabled READ plan_gutter_enabled NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -176,6 +177,7 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_plan_roof_type(const QString& type);
   Q_INVOKABLE bool set_plan_plinth(bool enabled, double height,
                                     double thickness, const QString& color);
+  Q_INVOKABLE bool set_plan_gutter(bool enabled);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
@@ -206,6 +208,7 @@ class HouseController : public QObject {
   double plan_plinth_height() const { return plan_plinth_height_; }
   double plan_plinth_thickness() const { return plan_plinth_thickness_; }
   QString plan_plinth_color() const { return plan_plinth_color_; }
+  bool plan_gutter_enabled() const { return plan_gutter_enabled_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -276,6 +279,7 @@ class HouseController : public QObject {
   sketchcad::FacadeLayout plan_render_layout() const;
   std::vector<sketchcad::FacadeBox> plan_opening_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_plinth_boxes() const;
+  std::vector<sketchcad::FacadeBox> plan_gutter_boxes() const;
   sketchcad::FacadeLayout plan_facade_layout() const;
   void publish(bool fit_all = true);
   sketchcad::FacadeLayout visible_layout() const;
@@ -346,6 +350,7 @@ class HouseController : public QObject {
   double plan_plinth_height_ = 500.0;
   double plan_plinth_thickness_ = 80.0;
   QString plan_plinth_color_ = QStringLiteral("#6f6a60");
+  bool plan_gutter_enabled_ = false;
   QStringList plan_assumptions_{
       QStringLiteral("Скрытые стороны и недостающие размеры восстановлены по "
                      "видимой части фото и приняты условно.")};

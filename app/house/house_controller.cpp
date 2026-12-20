@@ -62,6 +62,7 @@ constexpr const char* kWindowFrameColor = "#f2f0ea";
 constexpr const char* kGlassColor = "#405f78";
 constexpr const char* kDoorColor = "#6b4a33";
 constexpr const char* kPlinthColor = "#6f6a60";
+constexpr const char* kGutterColor = "#4a4f55";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
 struct FacadeLayerDef {
@@ -220,6 +221,8 @@ QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
       return QColor(QString::fromLatin1(kDoorColor));
     case sketchcad::FacadeBoxKind::kPlinth:
       return QColor(plan_plinth_color_);
+    case sketchcad::FacadeBoxKind::kGutter:
+      return QColor(QString::fromLatin1(kGutterColor));
   }
   return Qt::gray;
 }
@@ -317,6 +320,7 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
     case sketchcad::FacadeBoxKind::kGlass:
     case sketchcad::FacadeBoxKind::kDoor:
     case sketchcad::FacadeBoxKind::kPlinth:
+    case sketchcad::FacadeBoxKind::kGutter:
       return 0;
     case sketchcad::FacadeBoxKind::kSlab:
       return 0;
@@ -1100,6 +1104,22 @@ bool HouseController::set_plan_assumptions(const QString& text) {
   return true;
 }
 
+bool HouseController::set_plan_gutter(bool enabled) {
+  if (enabled && (!plan_roof_enabled_ || impl_->plan_levels.size() != 1)) {
+    error_ = QStringLiteral("plan_gutter_requires_roof");
+    emit changed();
+    return false;
+  }
+  if (plan_gutter_enabled_ == enabled) return true;
+  plan_gutter_enabled_ = enabled;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_plinth(bool enabled, double height,
                                      double thickness, const QString& color) {
   if (enabled &&
@@ -1260,6 +1280,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.plinth_height = plan_plinth_height_;
   project.settings.plinth_thickness = plan_plinth_thickness_;
   project.settings.plinth_color = plan_plinth_color_.toStdString();
+  project.settings.gutter_enabled = plan_gutter_enabled_;
   project.settings.assumptions.clear();
   for (const QString& line : plan_assumptions_)
     project.settings.assumptions.push_back(line.toStdString());
@@ -1322,6 +1343,7 @@ void HouseController::set_house_project(
   plan_plinth_thickness_ = candidate.settings.plinth_thickness;
   plan_plinth_color_ =
       QString::fromStdString(candidate.settings.plinth_color);
+  plan_gutter_enabled_ = candidate.settings.gutter_enabled;
   plan_assumptions_.clear();
   for (const std::string& line : candidate.settings.assumptions)
     plan_assumptions_.append(QString::fromStdString(line));
@@ -1939,6 +1961,35 @@ void HouseController::build_plan_geometry() {
     impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kPlinth);
     builder.Add(overall, plinth);
   }
+  if (plan_gutter_enabled_) {
+    if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {
+      error_ = QStringLiteral("plan_gutter_requires_roof");
+      return;
+    }
+    PlanRectangle gutter_envelope;
+    if (!rectangular_envelope(impl_->plan_levels.front(), &gutter_envelope)) {
+      error_ = QStringLiteral("plan_gutter_requires_roof");
+      return;
+    }
+    TopoDS_Compound gutter;
+    builder.MakeCompound(gutter);
+    for (const sketchcad::FacadeBox& box : plan_gutter_boxes()) {
+      const DisplayBox display = to_z_up(box);
+      if (!(display.x1 - display.x0 > 1e-6) ||
+          !(display.y1 - display.y0 > 1e-6) ||
+          !(display.z1 - display.z0 > 1e-6))
+        continue;
+      BRepPrimAPI_MakeBox primitive(
+          gp_Pnt(display.x0, display.y0, display.z0),
+          display.x1 - display.x0, display.y1 - display.y0,
+          display.z1 - display.z0);
+      builder.Add(gutter, primitive.Shape());
+    }
+    impl_->components.push_back(
+        CadColoredShape{gutter, material_color(sketchcad::FacadeBoxKind::kGutter)});
+    impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kGutter);
+    builder.Add(overall, gutter);
+  }
   if (plan_facade_enabled_) {
     const sketchcad::FacadeLayout facade = plan_facade_layout();
     if (!facade.error.empty()) {
@@ -2163,6 +2214,44 @@ sketchcad::FacadeLayout HouseController::plan_facade_layout() const {
       return result;
     }
   }
+  return result;
+}
+
+std::vector<sketchcad::FacadeBox> HouseController::plan_gutter_boxes() const {
+  std::vector<sketchcad::FacadeBox> result;
+  if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) return result;
+  const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return result;
+  const double half = level.wall_thickness / 2.0;
+  const double ex0 = envelope.x0 - half - plan_roof_overhang_;
+  const double ex1 = envelope.x1 + half + plan_roof_overhang_;
+  const double ey0 = envelope.y0 - half - plan_roof_overhang_;
+  const double ey1 = envelope.y1 + half + plan_roof_overhang_;
+  const double eave = level.elevation + level.height;
+  auto add = [&result](double x0, double x1, double y0, double y1, double z0,
+                       double z1) {
+    if (!(x1 > x0) || !(y1 > y0) || !(z1 > z0)) return;
+    sketchcad::FacadeBox box;
+    box.kind = sketchcad::FacadeBoxKind::kGutter;
+    box.x0 = x0;
+    box.x1 = x1;
+    box.y0 = z0;
+    box.y1 = z1;
+    box.z0 = -y1;
+    box.z1 = -y0;
+    result.push_back(box);
+  };
+  constexpr double kWidth = 120.0;
+  constexpr double kDepth = 100.0;
+  add(ex0, ex1, ey0 - kWidth, ey0, eave - kDepth, eave);
+  add(ex0, ex1, ey1, ey1 + kWidth, eave - kDepth, eave);
+  add(ex0 - kWidth, ex0, ey0 - kWidth, ey1 + kWidth, eave - kDepth, eave);
+  add(ex1, ex1 + kWidth, ey0 - kWidth, ey1 + kWidth, eave - kDepth, eave);
+  const double base = level.elevation;
+  add(ex0 - kWidth - 80.0, ex0 - kWidth, ey0 - kWidth - 80.0, ey0 - kWidth,
+      base, eave);
+  add(ex1, ex1 + 80.0, ey1, ey1 + 80.0, base, eave);
   return result;
 }
 
@@ -2860,6 +2949,19 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
                       py + 75.0);
     }
   }
+  if (plan_gutter_enabled_) {
+    if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {
+      layout.error = "plan_gutter_requires_roof";
+      return layout;
+    }
+    PlanRectangle gutter_envelope;
+    if (!rectangular_envelope(impl_->plan_levels.front(), &gutter_envelope)) {
+      layout.error = "plan_gutter_requires_roof";
+      return layout;
+    }
+    for (const sketchcad::FacadeBox& box : plan_gutter_boxes())
+      layout.boxes.push_back(box);
+  }
   if (plan_plinth_enabled_) {
     if (impl_->plan_levels.size() != 1) {
       layout.error = "plan_plinth_requires_floor";
@@ -2923,7 +3025,8 @@ void HouseController::publish(bool fit_all) {
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kWindowFrame ||
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kGlass ||
          impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kDoor ||
-         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kPlinth);
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kPlinth ||
+         impl_->component_kinds[i] == sketchcad::FacadeBoxKind::kGutter);
     if (!base_plan_element &&
         (index < 0 || !facade_layer_visible_[static_cast<size_t>(index)]))
       continue;
@@ -3102,6 +3205,13 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       emit changed();
       return false;
     }
+  }
+  if (parsed.has_gutter && parsed.gutter &&
+      (!parsed.has_roof_height || !parsed.has_roof_overhang)) {
+    ai_error_ = QStringLiteral("ai_gutter_requires_roof");
+    ai_status_ = QStringLiteral("Водостоки пока только для дома с крышей");
+    emit changed();
+    return false;
   }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
@@ -3333,6 +3443,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.has_gutter && parsed.gutter) {
+      bool gutter_ok = single_floor && !levels.empty();
+      PlanRectangle gutter_envelope;
+      if (gutter_ok && !rectangular_envelope(levels.front(), &gutter_envelope))
+        gutter_ok = false;
+      if (!gutter_ok) {
+        ai_error_ = QStringLiteral("ai_gutter_requires_roof");
+        ai_status_ = QStringLiteral("Водостоки пока только для одноэтажного дома с крышей");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor && first_rectangular) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
@@ -3388,6 +3510,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_plinth_thickness_ = parsed.plinth->thickness;
       plan_plinth_color_ = QString::fromStdString(parsed.plinth->color);
     }
+    plan_gutter_enabled_ = parsed.has_gutter && parsed.gutter;
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();
@@ -3547,6 +3670,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
         return false;
       }
     }
+    if (parsed.has_gutter && parsed.gutter) {
+      bool gutter_ok = single_floor && !levels.empty();
+      PlanRectangle gutter_envelope;
+      if (gutter_ok && !rectangular_envelope(levels.front(), &gutter_envelope))
+        gutter_ok = false;
+      if (!gutter_ok) {
+        ai_error_ = QStringLiteral("ai_gutter_requires_roof");
+        ai_status_ = QStringLiteral("Водостоки пока только для одноэтажного дома с крышей");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
@@ -3602,6 +3737,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_plinth_thickness_ = parsed.plinth->thickness;
       plan_plinth_color_ = QString::fromStdString(parsed.plinth->color);
     }
+    plan_gutter_enabled_ = parsed.has_gutter && parsed.gutter;
     preview_error_.clear();
     error_.clear();
     rebuild_geometry();

@@ -455,6 +455,30 @@ class HouseFilamentTest : public QObject {
     QVERIFY(with_plinth.save(output_dir() + QStringLiteral("/ai-house-plinth.png")));
   }
 
+  void controller_renders_gutter_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.set_plan_gutter(true));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage with_gutter(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!with_gutter.isNull());
+    QVERIFY(house.set_plan_gutter(false));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage without_gutter(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!without_gutter.isNull());
+    QVERIFY(with_gutter != without_gutter);
+    QVERIFY(with_gutter.save(output_dir() + QStringLiteral("/ai-house-gutter.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

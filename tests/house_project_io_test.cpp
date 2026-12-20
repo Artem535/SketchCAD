@@ -177,6 +177,7 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.plinth_height = 600.0;
   house.settings.plinth_thickness = 100.0;
   house.settings.plinth_color = "#5d564c";
+  house.settings.gutter_enabled = true;
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -213,6 +214,7 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_TRUE(result.house->settings.plinth_enabled);
   EXPECT_DOUBLE_EQ(result.house->settings.plinth_height, 600.0);
   EXPECT_EQ(result.house->settings.plinth_color, "#5d564c");
+  EXPECT_TRUE(result.house->settings.gutter_enabled);
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {

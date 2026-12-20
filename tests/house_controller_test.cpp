@@ -995,6 +995,26 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_plinth_enabled());
   }
 
+  void ai_house_gutter_applies_and_requires_roof() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600,"gutter":true})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_gutter_enabled());
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.set_plan_gutter(false));
+    QVERIFY(!house.plan_gutter_enabled());
+    QVERIFY(house.set_plan_gutter(true));
+    QVERIFY(house.plan_gutter_enabled());
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":6000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":8000,"floor_count":1,"gutter":true})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_gutter_requires_roof")));
+    QVERIFY(house.plan_gutter_enabled());
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(
