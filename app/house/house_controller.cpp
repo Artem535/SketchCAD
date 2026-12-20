@@ -1860,37 +1860,6 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_terrace_invalid");
       return;
     }
-    const double floor = level.elevation;
-    BRepPrimAPI_MakeBox platform(gp_Pnt(x0, y0, floor - 300.0), x1 - x0,
-                                 y1 - y0, 300.0);
-    builder.Add(component, platform.Shape());
-    const double top = floor + plan_terrace_height_;
-    const double bottom = top - 200.0;
-    BRepPrimAPI_MakeBox canopy(gp_Pnt(x0 - 300.0, y0 - 300.0, bottom),
-                               (x1 - x0) + 600.0, (y1 - y0) + 600.0, 200.0);
-    builder.Add(component, canopy.Shape());
-    const bool horizontal_side = plan_terrace_side_ == QStringLiteral("front") ||
-                                 plan_terrace_side_ == QStringLiteral("back");
-    const double span = plan_terrace_width_;
-    for (int i = 0; i < plan_terrace_columns_; ++i) {
-      const double t = plan_terrace_columns_ == 1
-                           ? 0.5
-                           : 0.1 + 0.8 * i / (plan_terrace_columns_ - 1);
-      const double px = horizontal_side ? x0 + t * span : 0.0;
-      const double py = horizontal_side ? 0.0 : y0 + t * span;
-      const double post_x =
-          horizontal_side
-              ? px
-              : (plan_terrace_side_ == QStringLiteral("right") ? x1 - 150.0
-                                                              : x0);
-      const double post_y =
-          horizontal_side
-              ? (plan_terrace_side_ == QStringLiteral("front") ? y0 : y1 - 150.0)
-              : py;
-      BRepPrimAPI_MakeBox post(gp_Pnt(post_x, post_y, floor), 150.0, 150.0,
-                               bottom - floor);
-      builder.Add(component, post.Shape());
-    }
   }
   if (plan_roof_enabled_ && plan_roof_type_ == QStringLiteral("gable") &&
       impl_->plan_levels.size() == 1) {
@@ -1939,7 +1908,8 @@ void HouseController::build_plan_geometry() {
   const std::vector<sketchcad::FacadeBox> terrace_details =
       plan_terrace_detail_boxes();
   for (const sketchcad::FacadeBoxKind kind :
-       {sketchcad::FacadeBoxKind::kWindowFrame, sketchcad::FacadeBoxKind::kSlab}) {
+       {sketchcad::FacadeBoxKind::kWindowFrame, sketchcad::FacadeBoxKind::kSlab,
+        sketchcad::FacadeBoxKind::kRoof, sketchcad::FacadeBoxKind::kDoor}) {
     TopoDS_Compound detail;
     builder.MakeCompound(detail);
     bool has_detail = false;
@@ -2319,6 +2289,26 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_terrace_detail_boxes() c
     box.z1 = -ya;
     result.push_back(box);
   };
+  const double canopy_top = floor + plan_terrace_height_;
+  const double canopy_bottom = canopy_top - 200.0;
+  add(sketchcad::FacadeBoxKind::kSlab, x0, x1, y0, y1, floor - 300.0, floor);
+  add(sketchcad::FacadeBoxKind::kRoof, x0 - 300.0, x1 + 300.0, y0 - 300.0,
+      y1 + 300.0, canopy_bottom, canopy_top);
+  const bool structure_horizontal = plan_terrace_side_ == QStringLiteral("front") ||
+                                    plan_terrace_side_ == QStringLiteral("back");
+  for (int i = 0; i < plan_terrace_columns_; ++i) {
+    const double t = 0.1 + 0.8 * i / (plan_terrace_columns_ - 1);
+    double px = 0.0, py = 0.0;
+    if (structure_horizontal) {
+      px = x0 + t * plan_terrace_width_;
+      py = plan_terrace_side_ == QStringLiteral("front") ? y0 : y1 - 150.0;
+    } else {
+      px = plan_terrace_side_ == QStringLiteral("right") ? x1 - 150.0 : x0;
+      py = y0 + t * plan_terrace_width_;
+    }
+    add(sketchcad::FacadeBoxKind::kDoor, px, px + 150.0, py, py + 150.0,
+        floor, canopy_bottom);
+  }
   if (plan_terrace_railing_) {
     const double top = floor + 1000.0;
     const double t = 80.0;
@@ -3054,35 +3044,14 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       layout.error = "ai_terrace_requires_floor";
       return layout;
     }
-    const double half = level.wall_thickness / 2.0;
-    double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
-    if (plan_terrace_side_ == QStringLiteral("front")) {
-      x0 = terrace_envelope.x0 + plan_terrace_offset_;
-      x1 = x0 + plan_terrace_width_;
-      y1 = terrace_envelope.y0 - half;
-      y0 = y1 - plan_terrace_depth_;
-    } else if (plan_terrace_side_ == QStringLiteral("right")) {
-      y0 = terrace_envelope.y0 + plan_terrace_offset_;
-      y1 = y0 + plan_terrace_width_;
-      x0 = terrace_envelope.x1 + half;
-      x1 = x0 + plan_terrace_depth_;
-    } else if (plan_terrace_side_ == QStringLiteral("back")) {
-      x1 = terrace_envelope.x1 - plan_terrace_offset_;
-      x0 = x1 - plan_terrace_width_;
-      y0 = terrace_envelope.y1 + half;
-      y1 = y0 + plan_terrace_depth_;
-    } else if (plan_terrace_side_ == QStringLiteral("left")) {
-      y1 = terrace_envelope.y1 - plan_terrace_offset_;
-      y0 = y1 - plan_terrace_width_;
-      x1 = terrace_envelope.x0 - half;
-      x0 = x1 - plan_terrace_depth_;
-    } else {
+    const QString side = plan_terrace_side_;
+    if (side != QStringLiteral("front") && side != QStringLiteral("right") &&
+        side != QStringLiteral("back") && side != QStringLiteral("left")) {
       layout.error = "plan_terrace_invalid";
       return layout;
     }
     const double side_length =
-        (plan_terrace_side_ == QStringLiteral("front") ||
-         plan_terrace_side_ == QStringLiteral("back"))
+        (side == QStringLiteral("front") || side == QStringLiteral("back"))
             ? (terrace_envelope.x1 - terrace_envelope.x0)
             : (terrace_envelope.y1 - terrace_envelope.y0);
     if (!(plan_terrace_width_ > 0.0) || !(plan_terrace_depth_ > 0.0) ||
@@ -3091,42 +3060,6 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
         plan_terrace_columns_ < 2 || plan_terrace_columns_ > 4) {
       layout.error = "plan_terrace_invalid";
       return layout;
-    }
-    auto add_terrace_box = [&layout](double xa, double bottom, double plan_ya,
-                                     double xb, double top, double plan_yb) {
-      if (!(xb > xa) || !(top > bottom) || !(plan_yb > plan_ya)) return;
-      sketchcad::FacadeBox box;
-      box.kind = sketchcad::FacadeBoxKind::kWall;
-      box.x0 = xa;
-      box.x1 = xb;
-      box.y0 = bottom;
-      box.y1 = top;
-      box.z0 = -plan_yb;
-      box.z1 = -plan_ya;
-      layout.boxes.push_back(box);
-    };
-    const double floor = level.elevation;
-    const double top = floor + plan_terrace_height_;
-    const double bottom = top - 200.0;
-    add_terrace_box(x0, floor - 300.0, y0, x1, floor, y1);
-    add_terrace_box(x0 - 300.0, bottom, y0 - 300.0, x1 + 300.0, top,
-                    y1 + 300.0);
-    const bool horizontal_side = plan_terrace_side_ == QStringLiteral("front") ||
-                                 plan_terrace_side_ == QStringLiteral("back");
-    for (int i = 0; i < plan_terrace_columns_; ++i) {
-      const double t = 0.1 + 0.8 * i / (plan_terrace_columns_ - 1);
-      double px = 0.0, py = 0.0;
-      if (horizontal_side) {
-        px = x0 + t * plan_terrace_width_;
-        py = plan_terrace_side_ == QStringLiteral("front") ? y0 + 75.0
-                                                            : y1 - 75.0;
-      } else {
-        px = plan_terrace_side_ == QStringLiteral("right") ? x1 - 75.0
-                                                            : x0 + 75.0;
-        py = y0 + t * plan_terrace_width_;
-      }
-      add_terrace_box(px - 75.0, floor, py - 75.0, px + 75.0, bottom,
-                      py + 75.0);
     }
   }
   for (const sketchcad::FacadeBox& box : plan_terrace_detail_boxes())
