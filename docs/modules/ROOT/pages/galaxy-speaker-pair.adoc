@@ -157,8 +157,10 @@ xref:assembly-geometric-references.adoc[] и xref:galaxy-assets.adoc[].
   группами цветов и сваркой вершин); `galaxy_models_stl/` и манифест
   сохраняются для отдельных заданий.
 * Проверка: `galaxy_print.3mf` открывается в OrcaSlicer 2.5.4, даёт 10
-  объектов с `manifold = yes`; первая плата режется с филаментами 1 и 2
-  (проверено CLI OrcaSlicer на Linux). В Bambu Studio GUI не проверялось.
+  объектов с `manifold = yes`; все 10 плат режутся (`--slice 0`,
+  `return_code 0`) с филаментами 1 и 2. У плат Port слайсер предупреждает о
+  свесе — нужны поддержки или другая ориентация. В Bambu Studio GUI не
+  проверялось.
 
 == Ожидаемые артефакты
 
