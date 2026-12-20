@@ -68,6 +68,8 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("porch"), 1);
   EXPECT_EQ(count("carport_roof"), 1);
   EXPECT_EQ(count("column"), 4);
+  EXPECT_EQ(count("gutter_y"), 3);
+  EXPECT_EQ(count("downspout"), 3);
   for (const HousePlanObject& object : objects)
     EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
   ProjectData project;

@@ -159,6 +159,12 @@ std::vector<HouseObjectType> make_library() {
   downspout.parameters = {parameter("diameter", "mm", 90.0)};
   library.push_back(downspout);
 
+  HouseObjectType gutter_y =
+      type("gutter_y", "Жёлоб вдоль Y", HouseObjectFamily::kDrainage,
+           HouseObjectPlacement::kRoof, "gutter", "gutter");
+  gutter_y.parameters = {parameter("width", "mm", 140.0)};
+  library.push_back(gutter_y);
+
   HouseObjectType gutter_funnel =
       type("gutter_funnel", "Воронка водостока", HouseObjectFamily::kDrainage,
            HouseObjectPlacement::kRoof, "gutter", "gutter_funnel");

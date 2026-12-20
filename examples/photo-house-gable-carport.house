@@ -6,6 +6,7 @@ walls height 3000 thickness 250 finish plaster
 roof gable ridge y rise 2200 overhang 700
 colors wall #f5f1e8 roof #6f6a64 trim #f0ede6 panel #b98a4f
 gable front
+gutters
 plinth 500
 window front 1600 1500 1200 900 columns 2 rows 2 layers 2
 window front 5600 1500 1200 900 columns 2 rows 2 layers 2

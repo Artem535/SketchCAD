@@ -131,6 +131,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   double roof_overhang = 700.0;
   bool has_plinth = false;
   bool has_front_gable = false;
+  bool has_gutters = false;
   double plinth_height = 500.0;
   std::vector<WindowSpec> windows;
   std::optional<ChimneySpec> chimney;
@@ -240,6 +241,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       }
+      continue;
+    }
+    if (command == "gutters") {
+      has_gutters = true;
       continue;
     }
     if (command == "plinth") {
@@ -506,6 +511,36 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = "cannot place carport column";
         return result;
       }
+    }
+  }
+  if (has_gutters) {
+    if (!has_roof) {
+      result.error = "gutters require a roof";
+      return result;
+    }
+    if (!add_floor_object("gutter_y", -roof_overhang, depth / 2.0, 140.0,
+                          depth + 2.0 * roof_overhang, 100.0, wall_height,
+                          "Жёлоб") ||
+        !add_floor_object("gutter_y", width + roof_overhang, depth / 2.0, 140.0,
+                          depth + 2.0 * roof_overhang, 100.0, wall_height,
+                          "Жёлоб") ||
+        !add_floor_object("downspout", -roof_overhang, 0.0, 90.0, 90.0,
+                          wall_height, 0.0, "Водосточная труба") ||
+        !add_floor_object("downspout", width + roof_overhang, depth, 90.0, 90.0,
+                          wall_height, 0.0, "Водосточная труба")) {
+      result.error = "cannot place gutters";
+      return result;
+    }
+    if (carport &&
+        (!add_floor_object("gutter_y", -carport->width, carport->center_y,
+                           140.0, carport->depth, 100.0,
+                           wall_height - carport->rise, "Жёлоб навеса") ||
+         !add_floor_object("downspout", -carport->width,
+                           carport->center_y + carport->depth / 2.0, 90.0, 90.0,
+                           wall_height - carport->rise, 0.0,
+                           "Труба навеса"))) {
+      result.error = "cannot place carport gutters";
+      return result;
     }
   }
   result.house.levels.push_back(std::move(level));

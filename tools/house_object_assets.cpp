@@ -445,6 +445,7 @@ int main(int argc, char** argv) {
   objects.push_back({"railing", rectangle(4500.0, 1000.0), 50.0});
   objects.push_back({"plinth", rectangle(12000.0, 8000.0), 500.0});
   objects.push_back({"gutter", rectangle(5000.0, 140.0), 100.0});
+  objects.push_back({"gutter_y", rectangle(5000.0, 140.0), 100.0});
   objects.push_back({"downspout", circle(45.0), 3000.0});
   objects.push_back({"gutter_funnel", rectangle(300.0, 300.0), 200.0});
   objects.push_back({"downspout_elbow", sketchcad::Sketch{}, 300.0});
