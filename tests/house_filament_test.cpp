@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QFile>
 #include <QImage>
 #include <QSize>
 #include <QString>
@@ -531,6 +532,24 @@ class HouseFilamentTest : public QObject {
     QVERIFY(!plain.isNull());
     QVERIFY(accent != plain);
     QVERIFY(accent.save(output_dir() + QStringLiteral("/ai-house-accent.png")));
+  }
+
+  void reference_photo_house_fixture_renders() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/photo-house-reference.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(1280, 720));
+    QVERIFY(house.set_render_quality(1));
+    QVERIFY2(house.apply_ai_plan(QString::fromUtf8(file.readAll()),
+                                 QStringLiteral("эталонное фото")),
+             qPrintable(house.ai_error()));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(output_dir() + QStringLiteral("/photo-house-reference.png")));
   }
 
   void controller_renders_ai_house_through_filament() {

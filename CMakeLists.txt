@@ -160,6 +160,8 @@ if(SKETCHCAD_BUILD_APP)
   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_HOUSE)
   add_executable(house_controller_test tests/house_controller_test.cpp)
   target_link_libraries(house_controller_test PRIVATE sketchcad_house Qt6::Test)
+  target_compile_definitions(house_controller_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_controller_test COMMAND house_controller_test)
   set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")

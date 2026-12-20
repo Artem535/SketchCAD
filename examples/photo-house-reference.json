@@ -1,0 +1,40 @@
+{
+  "wall_width": 15000,
+  "wall_height": 3000,
+  "wall_thickness": 250,
+  "house_depth": 10000,
+  "floor_count": 1,
+  "roof_type": "hip",
+  "roof_height": 2200,
+  "roof_overhang": 700,
+  "wall_finish": "plaster",
+  "wall_color": "#eadbc0",
+  "roof_color": "#6b4935",
+  "panel_color": "#eadbc0",
+  "plinth": {"height": 500, "thickness": 90, "color": "#7a6b58"},
+  "chimney": {"x": 7000, "y": 5000, "width": 350, "depth": 350, "height": 450},
+  "terrace": {
+    "side": "front",
+    "offset": 4500,
+    "width": 6000,
+    "depth": 3000,
+    "height": 3000,
+    "columns": 4,
+    "railing": false,
+    "steps": 1
+  },
+  "openings": [
+    {"x": 6100, "y": 0, "width": 2800, "height": 2300},
+    {"x": 10000, "y": 900, "width": 1600, "height": 1400},
+    {"x": 12500, "y": 900, "width": 1500, "height": 1400}
+  ],
+  "openings_left": [
+    {"x": 1500, "y": 900, "width": 1600, "height": 1400},
+    {"x": 4000, "y": 900, "width": 1600, "height": 1400}
+  ],
+  "assumptions": [
+    "Габариты и глубина оценены по перспективе фото; точные размеры неизвестны.",
+    "Скрытые правая и задняя стороны приняты по видимой части и симметричны по отделке.",
+    "Крыльцо принято как фронтальная терраса под свесом; ступенька одна, перил нет."
+  ]
+}

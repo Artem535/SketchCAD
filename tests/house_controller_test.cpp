@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include <QColor>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QTemporaryDir>
@@ -1060,6 +1061,28 @@ class HouseControllerTest : public QObject {
         R"("accent":{"side":"front","finish":"stone","color":"#7a6b5a"}})"));
     QVERIFY(house.ai_error().contains(QStringLiteral("ai_accent_requires_floor")));
     QVERIFY(house.plan_accent_side() == QStringLiteral("front"));
+  }
+
+  void reference_photo_house_fixture_applies() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/photo-house-reference.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray json = file.readAll();
+    HouseController house;
+    QVERIFY2(house.apply_ai_plan(QString::fromUtf8(json),
+                                 QStringLiteral("эталонное фото")),
+             qPrintable(house.ai_error()));
+    QCOMPARE(house.plan_roof_type(), QStringLiteral("hip"));
+    QCOMPARE(house.plan_wall_finish(), QStringLiteral("plaster"));
+    QVERIFY(house.plan_terrace_enabled());
+    QCOMPARE(house.plan_terrace_columns(), 4);
+    QVERIFY(!house.plan_terrace_railing());
+    QCOMPARE(house.plan_terrace_steps(), 1);
+    QVERIFY(house.plan_plinth_enabled());
+    QVERIFY(house.plan_chimney_enabled());
+    QCOMPARE(house.plan_wall_color(), QStringLiteral("#eadbc0"));
+    QCOMPARE(house.plan_roof_color(), QStringLiteral("#6b4935"));
+    QVERIFY(house.error().isEmpty());
   }
 
   void ai_house_plan_builds_rectangular_levels() {
