@@ -923,6 +923,18 @@ const char* object_family_name(sketchcad::HouseObjectFamily family) {
   return "other";
 }
 
+std::optional<sketchcad::PartDefinition> load_house_part(
+    const sketchcad::HouseObjectType& type, const QString& root) {
+  QFile file(QDir(root).filePath(QString::fromStdString(type.source)));
+  if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+  const auto decoded =
+      sketchcad::decode_project(file.readAll().toStdString());
+  if (!std::holds_alternative<sketchcad::ProjectData>(decoded)) return std::nullopt;
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  if (!data.part) return std::nullopt;
+  return *data.part;
+}
+
 std::vector<sketchcad::HouseObjectParameter> file_parameters(
     const sketchcad::HouseObjectType& type, const QString& root) {
   QFile file(QDir(root).filePath(QString::fromStdString(type.source)));
@@ -1385,6 +1397,71 @@ bool HouseController::set_plan_object_override(int index, const QString& name,
   publish();
   emit changed();
   return true;
+}
+
+QVariantList HouseController::plan_object_parameters(int index) const {
+  QVariantList result;
+  if (!impl_ || impl_->active_plan_level < 0 ||
+      impl_->active_plan_level >= static_cast<int>(impl_->plan_levels.size()))
+    return result;
+  const auto& level =
+      impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)];
+  if (index < 0 || index >= static_cast<int>(level.objects.size()))
+    return result;
+  const auto& object = level.objects[static_cast<std::size_t>(index)];
+  const sketchcad::HouseObjectType* type =
+      sketchcad::find_house_object_type(object.type_id);
+  if (!type) return result;
+  auto part = load_house_part(*type, house_object_root());
+  if (!part) return result;
+  for (const auto& [name, expression] : object.parameter_overrides) {
+    const auto parameter = std::find_if(
+        part->parameters.begin(), part->parameters.end(),
+        [&name](const sketchcad::PartParameter& item) {
+          return item.name == name;
+        });
+    if (parameter != part->parameters.end()) parameter->expression = expression;
+  }
+  const auto evaluated = sketchcad::evaluate_parameters(part->parameters);
+  const auto* values = std::get_if<sketchcad::ParameterValues>(&evaluated);
+  if (!values) return result;
+  for (const auto& spec : part->parameter_specs) {
+    QVariantMap parameter;
+    parameter.insert(QStringLiteral("id"), QString::fromStdString(spec.name));
+    parameter.insert(QStringLiteral("label"), QString::fromStdString(spec.label));
+    parameter.insert(QStringLiteral("unit"), QString::fromStdString(spec.unit));
+    parameter.insert(QStringLiteral("favorite"), spec.favorite);
+    parameter.insert(QStringLiteral("group"), QString::fromStdString(spec.group));
+    parameter.insert(QStringLiteral("order"), spec.order);
+    parameter.insert(QStringLiteral("role"),
+                     spec.role == sketchcad::PartParameterRole::kDerived
+                         ? QStringLiteral("derived")
+                         : QStringLiteral("input"));
+    QString type_name;
+    switch (spec.type) {
+      case sketchcad::PartParameterType::kLength: type_name = QStringLiteral("length"); break;
+      case sketchcad::PartParameterType::kNumber: type_name = QStringLiteral("number"); break;
+      case sketchcad::PartParameterType::kInteger: type_name = QStringLiteral("integer"); break;
+      case sketchcad::PartParameterType::kBoolean: type_name = QStringLiteral("boolean"); break;
+      case sketchcad::PartParameterType::kEnum: type_name = QStringLiteral("enum"); break;
+      case sketchcad::PartParameterType::kString: type_name = QStringLiteral("string"); break;
+    }
+    parameter.insert(QStringLiteral("type"), type_name);
+    if (spec.minimum) parameter.insert(QStringLiteral("min"), *spec.minimum);
+    if (spec.maximum) parameter.insert(QStringLiteral("max"), *spec.maximum);
+    const auto value = values->find(spec.name);
+    if (value != values->end()) {
+      parameter.insert(QStringLiteral("value"), value->second);
+      parameter.insert(QStringLiteral("default"), value->second);
+    }
+    const auto override_value = object.parameter_overrides.find(spec.name);
+    parameter.insert(QStringLiteral("override"),
+                     override_value == object.parameter_overrides.end()
+                         ? QString()
+                         : QString::fromStdString(override_value->second));
+    result.append(parameter);
+  }
+  return result;
 }
 
 bool HouseController::add_plan_level() {

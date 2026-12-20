@@ -21,6 +21,37 @@
 class HouseControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void plan_object_parameters_expose_computed_values() {
+    HouseController house;
+    sketchcad::Sketch plan;
+    QVERIFY(plan.create_rectangle({0, 0}, 6000, 4000));
+    house.set_plan_provider([&plan] { return plan; });
+    QVERIFY(house.use_current_sketch_as_plan());
+    QVERIFY(house.add_plan_object(QStringLiteral("window"), 0, 1000.0,
+                                  1400.0, 1200.0, 900.0));
+    QVERIFY(house.set_plan_object_override(0, QStringLiteral("columns"),
+                                           QStringLiteral("3")));
+    const QVariantList parameters = house.plan_object_parameters(0);
+    bool found_computed = false;
+    for (const QVariant& entry : parameters) {
+      const QVariantMap parameter = entry.toMap();
+      if (parameter.value(QStringLiteral("id")).toString() ==
+          QStringLiteral("bars_vertical")) {
+        found_computed = true;
+        QCOMPARE(parameter.value(QStringLiteral("value")).toDouble(), 2.0);
+        QCOMPARE(parameter.value(QStringLiteral("role")).toString(),
+                 QStringLiteral("derived"));
+      }
+      if (parameter.value(QStringLiteral("id")).toString() ==
+          QStringLiteral("columns")) {
+        QCOMPARE(parameter.value(QStringLiteral("override")).toString(),
+                 QStringLiteral("3"));
+        QCOMPARE(parameter.value(QStringLiteral("value")).toDouble(), 3.0);
+      }
+    }
+    QVERIFY(found_computed);
+  }
+
   void plan_object_override_validates_and_clears() {
     HouseController house;
     sketchcad::Sketch plan;

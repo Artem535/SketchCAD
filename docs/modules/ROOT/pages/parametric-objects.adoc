@@ -80,6 +80,13 @@ Issue: https://github.com/Artem535/SketchCAD/issues/315[#315].
 меняет последнее валидное состояние. Enum/string требуют типизированных
 значений и будут подключены вместе с ними.
 
+== Параметры планового объекта для UI
+
+`HouseController.plan_object_parameters(index)` возвращает список
+параметров типа с metadata (label/type/role/favorite/group/order/unit/
+min/max), текущим вычисленным значением и текущим override. Вычисляемые
+значения пересчитываются с учётом overrides.
+
 == Ручная правка overrides
 
 `HouseController.set_plan_object_override(index, name, expression)` меняет
