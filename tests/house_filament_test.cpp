@@ -306,6 +306,31 @@ class HouseFilamentTest : public QObject {
     QVERIFY(image.save(output_dir() + QStringLiteral("/s86-roof.png")));
   }
 
+  void controller_renders_chimney_through_filament() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600,"chimney":{"x":7500,"y":4600,)"
+        R"("width":600,"depth":600,"height":500}})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_chimney_enabled());
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage with_chimney(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!with_chimney.isNull());
+    QVERIFY(house.set_plan_chimney(false, 0, 0, 500, 500, 600));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage without_chimney(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!without_chimney.isNull());
+    QVERIFY(with_chimney != without_chimney);
+    QVERIFY(with_chimney.save(output_dir() + QStringLiteral("/ai-house-chimney.png")));
+  }
+
   void controller_renders_ai_house_through_filament() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

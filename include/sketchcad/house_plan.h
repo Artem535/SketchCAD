@@ -29,6 +29,14 @@ struct HouseWallSpec {
   double y1 = 0.0;
 };
 
+struct HouseChimneySpec {
+  double x = 0.0;
+  double y = 0.0;
+  double width = 500.0;
+  double depth = 500.0;
+  double height = 600.0;
+};
+
 struct HouseFloorSpec {
   double width = 0.0;
   double depth = 0.0;
@@ -55,6 +63,7 @@ struct HousePlanParse {
   // Openings per house side (front/right/back/left), in each wall's local
   // coordinates. Filled from openings/openings_right/back/left.
   std::array<std::vector<FacadeOpening>, 4> house_openings;
+  std::optional<HouseChimneySpec> chimney;
 };
 
 // Parses the set_facade_parameters arguments. Every field is optional; missing

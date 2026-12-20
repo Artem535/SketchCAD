@@ -60,6 +60,12 @@ Rectangle {
         house.set_plan_roof_height(numberText(housePlanRoofHeight))
         house.set_plan_roof_overhang(numberText(housePlanRoofOverhang))
         house.set_plan_slab_thickness(numberText(housePlanSlabThickness))
+        house.set_plan_chimney(housePlanChimney.checked,
+                               numberText(housePlanChimneyX),
+                               numberText(housePlanChimneyY),
+                               numberText(housePlanChimneyWidth),
+                               numberText(housePlanChimneyDepth),
+                               numberText(housePlanChimneyHeight))
     }
 
     function loadFields() {
@@ -89,6 +95,11 @@ Rectangle {
         housePlanRoofHeight.text = String(house.plan_roof_height)
         housePlanRoofOverhang.text = String(house.plan_roof_overhang)
         housePlanSlabThickness.text = String(house.plan_slab_thickness)
+        housePlanChimneyX.text = String(house.plan_chimney_x)
+        housePlanChimneyY.text = String(house.plan_chimney_y)
+        housePlanChimneyWidth.text = String(house.plan_chimney_width)
+        housePlanChimneyDepth.text = String(house.plan_chimney_depth)
+        housePlanChimneyHeight.text = String(house.plan_chimney_height)
     }
 
     Component.onCompleted: loadFields()
@@ -348,6 +359,63 @@ Rectangle {
                         }
                         FormButton {
                             objectName: "housePlanApply"
+                            text: qsTr("Применить")
+                            onClicked: pane.applyPlanFields()
+                        }
+                    }
+                    CheckBox {
+                        id: housePlanChimney
+                        objectName: "housePlanChimney"
+                        visible: house.plan_mode
+                        text: qsTr("Труба")
+                        checked: house.plan_chimney_enabled
+                        font.pixelSize: 12
+                        Layout.leftMargin: 12
+                        onToggled: pane.applyPlanFields()
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 4
+                        TextField {
+                            id: housePlanChimneyX
+                            objectName: "housePlanChimneyX"
+                            width: 54
+                            font.pixelSize: 11
+                            placeholderText: qsTr("X")
+                        }
+                        TextField {
+                            id: housePlanChimneyY
+                            objectName: "housePlanChimneyY"
+                            width: 54
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Y")
+                        }
+                        TextField {
+                            id: housePlanChimneyWidth
+                            objectName: "housePlanChimneyWidth"
+                            width: 54
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Ш")
+                        }
+                        TextField {
+                            id: housePlanChimneyDepth
+                            objectName: "housePlanChimneyDepth"
+                            width: 54
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Г")
+                        }
+                        TextField {
+                            id: housePlanChimneyHeight
+                            objectName: "housePlanChimneyHeight"
+                            width: 54
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Выс")
+                        }
+                        FormButton {
+                            objectName: "housePlanChimneyApply"
                             text: qsTr("Применить")
                             onClicked: pane.applyPlanFields()
                         }

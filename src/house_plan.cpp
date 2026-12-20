@@ -45,6 +45,14 @@ struct ArgsWire {
   rfl::Field<"floor_count", std::optional<int>> floor_count;
   rfl::Field<"roof_height", std::optional<double>> roof_height;
   rfl::Field<"roof_overhang", std::optional<double>> roof_overhang;
+  struct ChimneyWire {
+    double x;
+    double y;
+    double width;
+    double depth;
+    double height;
+  };
+  rfl::Field<"chimney", std::optional<ChimneyWire>> chimney;
   struct WallWire {
     double x0;
     double y0;
@@ -68,7 +76,7 @@ void assign_field(const std::optional<double>& value, double& target) {
 
 std::string house_plan_schema_json() {
   return R"({"tools":[{"name":"set_facade_parameters","parameters":{"type":"object","properties":{)"
-         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_right":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_back":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_left":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"roof_height":{"type":"number","description":"Estimated roof ridge rise above the eave in mm for a single-storey house; omit if not visible"},"roof_overhang":{"type":"number","description":"Estimated roof eave overhang in mm"},"floors":{"type":"array","description":"Optional per-storey footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"walls":{"type":"array","description":"Optional wall centerlines in mm; include the continuous outer rectangle and interior partitions","items":{"type":"object","properties":{"x0":{"type":"number"},"y0":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"}},"required":["x0","y0","x1","y1"],"additionalProperties":false}}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
+         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_right":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_back":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_left":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"roof_height":{"type":"number","description":"Estimated roof ridge rise above the eave in mm for a single-storey house; omit if not visible"},"roof_overhang":{"type":"number","description":"Estimated roof eave overhang in mm"},"chimney":{"type":"object","description":"Optional visible chimney: centre x/y in plan mm, width/depth in mm, height of the top above the ridge in mm","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","depth","height"],"additionalProperties":false},"floors":{"type":"array","description":"Optional per-storey footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"walls":{"type":"array","description":"Optional wall centerlines in mm; include the continuous outer rectangle and interior partitions","items":{"type":"object","properties":{"x0":{"type":"number"},"y0":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"}},"required":["x0","y0","x1","y1"],"additionalProperties":false}}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
 }
 
 std::string house_plan_system_prompt() {
@@ -99,7 +107,11 @@ std::string house_plan_system_prompt() {
          "visible pitched roof, estimate roof_height (ridge rise above the "
          "eave) and roof_overhang in millimetres and pass them as roof_height/"
          "roof_overhang; if the roof is not visible or the house is not "
-         "single-storey, omit them. Do not call any other tool and do "
+         "single-storey, omit them. If a chimney is clearly visible on a "
+         "single-storey house, add chimney {x, y, width, depth, height}: x/y "
+         "are its centre in plan millimetres, width/depth its footprint, and "
+         "height the top above the roof ridge; otherwise omit it. Do not call "
+         "any other tool and do "
          "not write code. After the "
          "tool call, answer with one short sentence describing "
          "the assumptions made from the photo.";
@@ -163,6 +175,16 @@ HousePlanParse parse_house_plan(const std::string& arguments_json) {
   if (parsed->roof_overhang.get()) {
     result.has_roof_overhang = true;
     result.roof_overhang = *parsed->roof_overhang.get();
+  }
+  if (parsed->chimney.get()) {
+    const auto& source = *parsed->chimney.get();
+    HouseChimneySpec chimney;
+    chimney.x = source.x;
+    chimney.y = source.y;
+    chimney.width = source.width;
+    chimney.depth = source.depth;
+    chimney.height = source.height;
+    result.chimney = chimney;
   }
   if (parsed->floors.get()) {
     for (const auto& floor : *parsed->floors.get()) {

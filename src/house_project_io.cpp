@@ -27,6 +27,13 @@ struct WireHouseOpening {
   double width;
   double height;
 };
+struct WireChimney {
+  double x;
+  double y;
+  double width;
+  double depth;
+  double height;
+};
 struct WireHouseConcept {
   bool roof_enabled;
   double roof_height;
@@ -35,6 +42,7 @@ struct WireHouseConcept {
   double slab_thickness;
   bool facade_enabled;
   std::vector<std::vector<WireHouseOpening>> openings;
+  std::optional<WireChimney> chimney;
 };
 struct WireFacadeOpening {
   double x;
@@ -103,7 +111,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 41;
+  wire.version = 42;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -133,6 +141,16 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         return std::nullopt;
     }
   }
+  if (settings.chimney_enabled) {
+    if (!std::isfinite(settings.chimney_x) ||
+        !std::isfinite(settings.chimney_y) ||
+        !std::isfinite(settings.chimney_width) ||
+        !std::isfinite(settings.chimney_depth) ||
+        !std::isfinite(settings.chimney_height) ||
+        !(settings.chimney_width > 0.0) || !(settings.chimney_depth > 0.0) ||
+        !(settings.chimney_height > 0.0))
+      return std::nullopt;
+  }
   WireHouseConcept concept_settings;
   concept_settings.roof_enabled = house.settings.roof_enabled;
   concept_settings.roof_height = house.settings.roof_height;
@@ -146,6 +164,12 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       concept_settings.openings[i].push_back(
           WireHouseOpening{opening.x, opening.y, opening.width, opening.height});
     }
+  }
+  if (settings.chimney_enabled) {
+    concept_settings.chimney = WireChimney{settings.chimney_x, settings.chimney_y,
+                                           settings.chimney_width,
+                                           settings.chimney_depth,
+                                           settings.chimney_height};
   }
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
@@ -208,7 +232,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   WireHouseProject wire = std::move(*parsed);
   if (wire.format != "SketchCAD" ||
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
-       wire.version != 41))
+       wire.version != 41 && wire.version != 42))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -272,6 +296,20 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
         out.height = opening.height;
         house.settings.openings[i].push_back(out);
       }
+    }
+    if (concept_settings.chimney) {
+      const WireChimney& source = *concept_settings.chimney;
+      if (!std::isfinite(source.x) || !std::isfinite(source.y) ||
+          !std::isfinite(source.width) || !std::isfinite(source.depth) ||
+          !std::isfinite(source.height) || !(source.width > 0.0) ||
+          !(source.depth > 0.0) || !(source.height > 0.0))
+        return invalid;
+      house.settings.chimney_enabled = true;
+      house.settings.chimney_x = source.x;
+      house.settings.chimney_y = source.y;
+      house.settings.chimney_width = source.width;
+      house.settings.chimney_depth = source.depth;
+      house.settings.chimney_height = source.height;
     }
   }
   if (wire.house.facade) {

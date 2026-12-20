@@ -763,6 +763,43 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_roof_overhang(), 600.0);
   }
 
+  void ai_house_with_chimney_applies_and_validates() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"roof_height":3200,)"
+        R"("roof_overhang":600,"chimney":{"x":7500,"y":4600,)"
+        R"("width":600,"depth":600,"height":500}})",
+        QStringLiteral("house from the photo")));
+    QVERIFY(house.plan_mode());
+    QVERIFY(house.plan_chimney_enabled());
+    QCOMPARE(house.plan_chimney_x(), 7500.0);
+    QCOMPARE(house.plan_chimney_y(), 4600.0);
+    QCOMPARE(house.plan_chimney_width(), 600.0);
+    QCOMPARE(house.plan_chimney_depth(), 600.0);
+    QCOMPARE(house.plan_chimney_height(), 500.0);
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.viewer_bounds().value(QStringLiteral("max_z")).toDouble() >
+            6700.0);
+
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,)"
+        R"("chimney":{"x":100,"y":100,"width":600,"depth":600,)"
+        R"("height":500}})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_chimney_invalid")));
+    QVERIFY(house.plan_chimney_enabled());
+    QCOMPARE(house.plan_chimney_x(), 7500.0);
+
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":2,)"
+        R"("chimney":{"x":7500,"y":4600,"width":600,"depth":600,)"
+        R"("height":500}})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_chimney_requires_roof")));
+    QVERIFY(house.plan_chimney_enabled());
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

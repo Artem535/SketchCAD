@@ -65,6 +65,21 @@ TEST(HousePlan, ReadsRoofHeightAndOverhang) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsChimneyFromThePhoto) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"chimney":{"x":7500,"y":4600,"width":600,)"
+      R"("depth":600,"height":500}})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.chimney.has_value());
+  EXPECT_DOUBLE_EQ(parsed.chimney->x, 7500.0);
+  EXPECT_DOUBLE_EQ(parsed.chimney->width, 600.0);
+  EXPECT_DOUBLE_EQ(parsed.chimney->height, 500.0);
+  const std::string schema = sketchcad::house_plan_schema_json();
+  EXPECT_NE(schema.find("\"chimney\""), std::string::npos);
+  EXPECT_NE(sketchcad::house_plan_system_prompt().find("chimney"),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

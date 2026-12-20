@@ -42,6 +42,14 @@ struct HouseConceptSettings {
   double slab_thickness = 300.0;
   bool facade_enabled = false;
   std::array<std::vector<FacadeOpening>, 4> openings;
+  // POC chimney on a single-storey rectangular roof. x/y are the centre in
+  // plan coordinates; height is the top above the roof ridge.
+  bool chimney_enabled = false;
+  double chimney_x = 0.0;
+  double chimney_y = 0.0;
+  double chimney_width = 500.0;
+  double chimney_depth = 500.0;
+  double chimney_height = 600.0;
 };
 
 struct HouseFacadeSettings {

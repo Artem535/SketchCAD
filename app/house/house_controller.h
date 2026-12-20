@@ -70,6 +70,12 @@ class HouseController : public QObject {
   Q_PROPERTY(double plan_roof_overhang READ plan_roof_overhang NOTIFY changed)
   Q_PROPERTY(bool plan_slab_enabled READ plan_slab_enabled NOTIFY changed)
   Q_PROPERTY(double plan_slab_thickness READ plan_slab_thickness NOTIFY changed)
+  Q_PROPERTY(bool plan_chimney_enabled READ plan_chimney_enabled NOTIFY changed)
+  Q_PROPERTY(double plan_chimney_x READ plan_chimney_x NOTIFY changed)
+  Q_PROPERTY(double plan_chimney_y READ plan_chimney_y NOTIFY changed)
+  Q_PROPERTY(double plan_chimney_width READ plan_chimney_width NOTIFY changed)
+  Q_PROPERTY(double plan_chimney_depth READ plan_chimney_depth NOTIFY changed)
+  Q_PROPERTY(double plan_chimney_height READ plan_chimney_height NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -140,11 +146,19 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_plan_roof_overhang(double overhang);
   Q_INVOKABLE bool set_plan_slab_enabled(bool enabled);
   Q_INVOKABLE bool set_plan_slab_thickness(double thickness);
+  Q_INVOKABLE bool set_plan_chimney(bool enabled, double x, double y,
+                                    double width, double depth, double height);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
   bool plan_slab_enabled() const { return plan_slab_enabled_; }
   double plan_slab_thickness() const { return plan_slab_thickness_; }
+  bool plan_chimney_enabled() const { return plan_chimney_enabled_; }
+  double plan_chimney_x() const { return plan_chimney_x_; }
+  double plan_chimney_y() const { return plan_chimney_y_; }
+  double plan_chimney_width() const { return plan_chimney_width_; }
+  double plan_chimney_depth() const { return plan_chimney_depth_; }
+  double plan_chimney_height() const { return plan_chimney_height_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -260,6 +274,12 @@ class HouseController : public QObject {
   double plan_roof_overhang_ = 500.0;
   bool plan_slab_enabled_ = false;
   double plan_slab_thickness_ = 300.0;
+  bool plan_chimney_enabled_ = false;
+  double plan_chimney_x_ = 0.0;
+  double plan_chimney_y_ = 0.0;
+  double plan_chimney_width_ = 500.0;
+  double plan_chimney_depth_ = 500.0;
+  double plan_chimney_height_ = 600.0;
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

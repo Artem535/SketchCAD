@@ -902,6 +902,36 @@ bool HouseController::set_plan_slab_thickness(double thickness) {
   return true;
 }
 
+bool HouseController::set_plan_chimney(bool enabled, double x, double y,
+                                        double width, double depth,
+                                        double height) {
+  if (enabled) {
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) ||
+        !std::isfinite(depth) || !std::isfinite(height) ||
+        !(width > 0.0) || !(depth > 0.0) || !(height > 0.0)) {
+      error_ = QStringLiteral("plan_chimney_invalid");
+      emit changed();
+      return false;
+    }
+  }
+  if (plan_chimney_enabled_ == enabled && plan_chimney_x_ == x &&
+      plan_chimney_y_ == y && plan_chimney_width_ == width &&
+      plan_chimney_depth_ == depth && plan_chimney_height_ == height)
+    return true;
+  plan_chimney_enabled_ = enabled;
+  plan_chimney_x_ = x;
+  plan_chimney_y_ = y;
+  plan_chimney_width_ = width;
+  plan_chimney_depth_ = depth;
+  plan_chimney_height_ = height;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_facade_enabled(bool enabled) {
   if (plan_facade_enabled_ == enabled) return true;
   plan_facade_enabled_ = enabled;
@@ -975,6 +1005,12 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.slab_thickness = plan_slab_thickness_;
   project.settings.facade_enabled = plan_facade_enabled_;
   project.settings.openings = house_openings_;
+  project.settings.chimney_enabled = plan_chimney_enabled_;
+  project.settings.chimney_x = plan_chimney_x_;
+  project.settings.chimney_y = plan_chimney_y_;
+  project.settings.chimney_width = plan_chimney_width_;
+  project.settings.chimney_depth = plan_chimney_depth_;
+  project.settings.chimney_height = plan_chimney_height_;
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
   project.facade.shape = shape_.toStdString();
@@ -1011,6 +1047,12 @@ void HouseController::set_house_project(
   plan_slab_thickness_ = candidate.settings.slab_thickness;
   plan_facade_enabled_ = candidate.settings.facade_enabled;
   house_openings_ = candidate.settings.openings;
+  plan_chimney_enabled_ = candidate.settings.chimney_enabled;
+  plan_chimney_x_ = candidate.settings.chimney_x;
+  plan_chimney_y_ = candidate.settings.chimney_y;
+  plan_chimney_width_ = candidate.settings.chimney_width;
+  plan_chimney_depth_ = candidate.settings.chimney_depth;
+  plan_chimney_height_ = candidate.settings.chimney_height;
   params_ = candidate.facade.params;
   batten_type_ = QString::fromStdString(candidate.facade.batten_type);
   if (batten_type_ != QStringLiteral("nfs") &&
@@ -1412,6 +1454,37 @@ void HouseController::build_plan_geometry() {
       }
     }
     builder.Add(component, wall_shape);
+  }
+  if (plan_chimney_enabled_) {
+    if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {
+      error_ = QStringLiteral("plan_chimney_requires_roof");
+      return;
+    }
+    PlanRectangle chimney_envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &chimney_envelope)) {
+      error_ = QStringLiteral("plan_chimney_requires_roof");
+      return;
+    }
+    const double x0 = plan_chimney_x_ - plan_chimney_width_ / 2.0;
+    const double x1 = plan_chimney_x_ + plan_chimney_width_ / 2.0;
+    const double y0 = plan_chimney_y_ - plan_chimney_depth_ / 2.0;
+    const double y1 = plan_chimney_y_ + plan_chimney_depth_ / 2.0;
+    if (x0 < chimney_envelope.x0 || x1 > chimney_envelope.x1 ||
+        y0 < chimney_envelope.y0 || y1 > chimney_envelope.y1) {
+      error_ = QStringLiteral("plan_chimney_invalid");
+      return;
+    }
+    const double eave = level.elevation + level.height;
+    const double top = eave + plan_roof_height_ + plan_chimney_height_;
+    BRepPrimAPI_MakeBox body(gp_Pnt(x0, y0, eave),
+                             plan_chimney_width_, plan_chimney_depth_,
+                             top - eave);
+    builder.Add(component, body.Shape());
+    BRepPrimAPI_MakeBox cap(gp_Pnt(x0 - 40.0, y0 - 40.0, top),
+                            plan_chimney_width_ + 80.0,
+                            plan_chimney_depth_ + 80.0, 80.0);
+    builder.Add(component, cap.Shape());
   }
   impl_->components.push_back(
       CadColoredShape{component, material_color(sketchcad::FacadeBoxKind::kWall)});
@@ -1982,6 +2055,44 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
                      mid_x + 100.0, ridge + 80.0, -(mid_y - 100.0));
     }
   }
+  if (plan_chimney_enabled_) {
+    if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {
+      layout.error = "plan_chimney_requires_roof";
+      return layout;
+    }
+    PlanRectangle chimney_envelope;
+    const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+    if (!rectangular_envelope(level, &chimney_envelope)) {
+      layout.error = "plan_chimney_requires_roof";
+      return layout;
+    }
+    const double x0 = plan_chimney_x_ - plan_chimney_width_ / 2.0;
+    const double x1 = plan_chimney_x_ + plan_chimney_width_ / 2.0;
+    const double y0 = plan_chimney_y_ - plan_chimney_depth_ / 2.0;
+    const double y1 = plan_chimney_y_ + plan_chimney_depth_ / 2.0;
+    if (x0 < chimney_envelope.x0 || x1 > chimney_envelope.x1 ||
+        y0 < chimney_envelope.y0 || y1 > chimney_envelope.y1) {
+      layout.error = "plan_chimney_invalid";
+      return layout;
+    }
+    const double eave = level.elevation + level.height;
+    const double top = eave + plan_roof_height_ + plan_chimney_height_;
+    auto add_chimney_box = [&layout](double xa, double ya, double za,
+                                     double xb, double yb, double zb) {
+      sketchcad::FacadeBox box;
+      box.kind = sketchcad::FacadeBoxKind::kWall;
+      box.x0 = xa;
+      box.x1 = xb;
+      box.y0 = ya;
+      box.y1 = yb;
+      box.z0 = za;
+      box.z1 = zb;
+      layout.boxes.push_back(box);
+    };
+    add_chimney_box(x0, eave, -(y1), x1, top, -(y0));
+    add_chimney_box(x0 - 40.0, top, -(y1 + 40.0), x1 + 40.0, top + 80.0,
+                    -(y0 - 40.0));
+  }
   return layout;
 }
 
@@ -2124,6 +2235,18 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     ai_status_ = QStringLiteral("AI вернул некорректный свес крыши");
     emit changed();
     return false;
+  }
+  if (parsed.chimney) {
+    const sketchcad::HouseChimneySpec& chimney = *parsed.chimney;
+    if (!std::isfinite(chimney.x) || !std::isfinite(chimney.y) ||
+        !std::isfinite(chimney.width) || !std::isfinite(chimney.depth) ||
+        !std::isfinite(chimney.height) || !(chimney.width > 0.0) ||
+        !(chimney.depth > 0.0) || !(chimney.height > 0.0)) {
+      ai_error_ = QStringLiteral("ai_chimney_invalid");
+      ai_status_ = QStringLiteral("AI вернул некорректную трубу");
+      emit changed();
+      return false;
+    }
   }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
@@ -2292,9 +2415,42 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     const int floors = static_cast<int>(levels.size());
     plan_roof_enabled_ = single_floor && first_rectangular;
     plan_slab_enabled_ = single_floor && first_rectangular;
+    if (parsed.chimney) {
+      if (!(single_floor && first_rectangular)) {
+        ai_error_ = QStringLiteral("ai_chimney_requires_roof");
+        ai_status_ = QStringLiteral("Труба пока только для одноэтажной крыши");
+        emit changed();
+        return false;
+      }
+      PlanRectangle chimney_envelope;
+      if (!rectangular_envelope(levels.front(), &chimney_envelope)) {
+        ai_error_ = QStringLiteral("ai_chimney_requires_roof");
+        ai_status_ = QStringLiteral("Труба пока только для одноэтажной крыши");
+        emit changed();
+        return false;
+      }
+      const sketchcad::HouseChimneySpec& chimney = *parsed.chimney;
+      if (chimney.x - chimney.width / 2.0 < chimney_envelope.x0 ||
+          chimney.x + chimney.width / 2.0 > chimney_envelope.x1 ||
+          chimney.y - chimney.depth / 2.0 < chimney_envelope.y0 ||
+          chimney.y + chimney.depth / 2.0 > chimney_envelope.y1) {
+        ai_error_ = QStringLiteral("ai_chimney_invalid");
+        ai_status_ = QStringLiteral("Труба вне контура дома");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor && first_rectangular) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
+    }
+    plan_chimney_enabled_ = parsed.chimney.has_value();
+    if (parsed.chimney) {
+      plan_chimney_x_ = parsed.chimney->x;
+      plan_chimney_y_ = parsed.chimney->y;
+      plan_chimney_width_ = parsed.chimney->width;
+      plan_chimney_depth_ = parsed.chimney->depth;
+      plan_chimney_height_ = parsed.chimney->height;
     }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
@@ -2396,9 +2552,42 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     layout_ = layout;
     plan_roof_enabled_ = single_floor;
     plan_slab_enabled_ = single_floor;
+    if (parsed.chimney) {
+      if (!single_floor) {
+        ai_error_ = QStringLiteral("ai_chimney_requires_roof");
+        ai_status_ = QStringLiteral("Труба пока только для одноэтажной крыши");
+        emit changed();
+        return false;
+      }
+      PlanRectangle chimney_envelope;
+      if (!rectangular_envelope(levels.front(), &chimney_envelope)) {
+        ai_error_ = QStringLiteral("ai_chimney_requires_roof");
+        ai_status_ = QStringLiteral("Труба пока только для одноэтажной крыши");
+        emit changed();
+        return false;
+      }
+      const sketchcad::HouseChimneySpec& chimney = *parsed.chimney;
+      if (chimney.x - chimney.width / 2.0 < chimney_envelope.x0 ||
+          chimney.x + chimney.width / 2.0 > chimney_envelope.x1 ||
+          chimney.y - chimney.depth / 2.0 < chimney_envelope.y0 ||
+          chimney.y + chimney.depth / 2.0 > chimney_envelope.y1) {
+        ai_error_ = QStringLiteral("ai_chimney_invalid");
+        ai_status_ = QStringLiteral("Труба вне контура дома");
+        emit changed();
+        return false;
+      }
+    }
     if (single_floor) {
       if (parsed.has_roof_height) plan_roof_height_ = parsed.roof_height;
       if (parsed.has_roof_overhang) plan_roof_overhang_ = parsed.roof_overhang;
+    }
+    plan_chimney_enabled_ = parsed.chimney.has_value();
+    if (parsed.chimney) {
+      plan_chimney_x_ = parsed.chimney->x;
+      plan_chimney_y_ = parsed.chimney->y;
+      plan_chimney_width_ = parsed.chimney->width;
+      plan_chimney_depth_ = parsed.chimney->depth;
+      plan_chimney_height_ = parsed.chimney->height;
     }
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
@@ -2754,6 +2943,10 @@ QVariantMap HouseController::viewer_bounds() const {
           max_z = std::max(max_z,
                            level.elevation + level.height + plan_roof_height_);
         }
+        if (plan_roof_enabled_ && plan_chimney_enabled_)
+          max_z = std::max(max_z, level.elevation + level.height +
+                                      plan_roof_height_ +
+                                      plan_chimney_height_ + 80.0);
       }
     }
     bounds.insert(QStringLiteral("min_z"), min_z);

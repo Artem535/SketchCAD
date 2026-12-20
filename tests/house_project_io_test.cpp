@@ -154,6 +154,12 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.facade.house_width = 9000.0;
   house.facade.house_depth = 7000.0;
   house.facade.active_wall = 2;
+  house.settings.chimney_enabled = true;
+  house.settings.chimney_x = 7500.0;
+  house.settings.chimney_y = 4600.0;
+  house.settings.chimney_width = 600.0;
+  house.settings.chimney_depth = 600.0;
+  house.settings.chimney_height = 500.0;
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -174,6 +180,9 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_DOUBLE_EQ(result.house->facade.house_width, 9000.0);
   EXPECT_DOUBLE_EQ(result.house->facade.house_depth, 7000.0);
   EXPECT_EQ(result.house->facade.active_wall, 2);
+  EXPECT_TRUE(result.house->settings.chimney_enabled);
+  EXPECT_DOUBLE_EQ(result.house->settings.chimney_x, 7500.0);
+  EXPECT_DOUBLE_EQ(result.house->settings.chimney_height, 500.0);
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {
