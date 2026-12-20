@@ -90,6 +90,15 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Двадцать второй срез: цвета отделки. `wall_color`/`roof_color`/
+  `panel_color` (#RRGGBB) в AI-схеме/промпте, парсере и форме; проверка
+  формата (`ai_color_invalid`/`plan_color_invalid`), отсутствующие поля не
+  сбрасывают текущий цвет. Цвета стали динамическими в OCCT и Filament через
+  переопределение базовых цветов; геометрия/текстуры не менялись. Формат
+  дома v44. Проверки: `HousePlan` 11/11, `HouseProjectIo` round-trip v44,
+  `house_qml_test` (поля/применение), `house_filament_test::controller_renders_finish_colors_through_filament`,
+  полный CTest см. issue #245. Тип материала/библиотека фасадных отделок —
+  следующий срез.
 * Двадцать первый срез: терраса/крыльцо. `terrace` в AI-схеме/промпте
   (side/offset/width/depth/height/columns); контроллер проверяет сторону,
   размеры и контур, только одноэтажный прямоугольный план

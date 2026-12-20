@@ -836,6 +836,30 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.plan_terrace_enabled());
   }
 
+  void ai_house_with_colors_applies_and_validates() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,)"
+        R"("wall_color":"#c8b89a","roof_color":"#4a3b33",)"
+        R"("panel_color":"#e1d2b5"})",
+        QStringLiteral("house from the photo")));
+    QCOMPARE(house.plan_wall_color(), QStringLiteral("#c8b89a"));
+    QCOMPARE(house.plan_roof_color(), QStringLiteral("#4a3b33"));
+    QCOMPARE(house.plan_panel_color(), QStringLiteral("#e1d2b5"));
+    QVERIFY(house.error().isEmpty());
+
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"wall_color":"#zzzzzz"})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_color_invalid")));
+    QCOMPARE(house.plan_wall_color(), QStringLiteral("#c8b89a"));
+    QVERIFY(!house.set_plan_colors(QStringLiteral("#12345"),
+                                   QStringLiteral("#4a3b33"),
+                                   QStringLiteral("#e1d2b5")));
+    QCOMPARE(house.plan_wall_color(), QStringLiteral("#c8b89a"));
+  }
+
   void ai_house_plan_builds_rectangular_levels() {
     HouseController house;
     QVERIFY(house.apply_ai_plan(

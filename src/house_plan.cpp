@@ -62,6 +62,9 @@ struct ArgsWire {
     int columns;
   };
   rfl::Field<"terrace", std::optional<TerraceWire>> terrace;
+  rfl::Field<"wall_color", std::optional<std::string>> wall_color;
+  rfl::Field<"roof_color", std::optional<std::string>> roof_color;
+  rfl::Field<"panel_color", std::optional<std::string>> panel_color;
   struct WallWire {
     double x0;
     double y0;
@@ -83,9 +86,20 @@ void assign_field(const std::optional<double>& value, double& target) {
 
 }  // namespace house_plan_detail
 
+bool is_valid_hex_color(const std::string& value) {
+  if (value.size() != 7 || value[0] != '#') return false;
+  for (std::size_t i = 1; i < value.size(); ++i) {
+    const char c = value[i];
+    const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+                     (c >= 'A' && c <= 'F');
+    if (!hex) return false;
+  }
+  return true;
+}
+
 std::string house_plan_schema_json() {
   return R"({"tools":[{"name":"set_facade_parameters","parameters":{"type":"object","properties":{)"
-         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_right":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_back":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_left":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"roof_height":{"type":"number","description":"Estimated roof ridge rise above the eave in mm for a single-storey house; omit if not visible"},"roof_overhang":{"type":"number","description":"Estimated roof eave overhang in mm"},"chimney":{"type":"object","description":"Optional visible chimney: centre x/y in plan mm, width/depth in mm, height of the top above the ridge in mm","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","depth","height"],"additionalProperties":false},"terrace":{"type":"object","description":"Optional covered terrace: side, offset from the left end of that wall, width along the wall, depth outward, canopy top above the floor, columns 2 or 4","properties":{"side":{"type":"string","enum":["front","right","back","left"]},"offset":{"type":"number"},"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"columns":{"type":"integer","minimum":2,"maximum":4}},"required":["side","offset","width","depth","height","columns"],"additionalProperties":false},"floors":{"type":"array","description":"Optional per-storey footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"walls":{"type":"array","description":"Optional wall centerlines in mm; include the continuous outer rectangle and interior partitions","items":{"type":"object","properties":{"x0":{"type":"number"},"y0":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"}},"required":["x0","y0","x1","y1"],"additionalProperties":false}}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
+         R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_right":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_back":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_left":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"roof_height":{"type":"number","description":"Estimated roof ridge rise above the eave in mm for a single-storey house; omit if not visible"},"roof_overhang":{"type":"number","description":"Estimated roof eave overhang in mm"},"chimney":{"type":"object","description":"Optional visible chimney: centre x/y in plan mm, width/depth in mm, height of the top above the ridge in mm","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","depth","height"],"additionalProperties":false},"terrace":{"type":"object","description":"Optional covered terrace: side, offset from the left end of that wall, width along the wall, depth outward, canopy top above the floor, columns 2 or 4","properties":{"side":{"type":"string","enum":["front","right","back","left"]},"offset":{"type":"number"},"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"columns":{"type":"integer","minimum":2,"maximum":4}},"required":["side","offset","width","depth","height","columns"],"additionalProperties":false},"wall_color":{"type":"string","description":"Estimated wall colour #RRGGBB; omit if not clear"},"roof_color":{"type":"string","description":"Estimated roof colour #RRGGBB; omit if not clear"},"panel_color":{"type":"string","description":"Estimated facade panel colour #RRGGBB; omit if not clear"},"floors":{"type":"array","description":"Optional per-storey footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"walls":{"type":"array","description":"Optional wall centerlines in mm; include the continuous outer rectangle and interior partitions","items":{"type":"object","properties":{"x0":{"type":"number"},"y0":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"}},"required":["x0","y0","x1","y1"],"additionalProperties":false}}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
 }
 
 std::string house_plan_system_prompt() {
@@ -124,7 +138,9 @@ std::string house_plan_system_prompt() {
          "terrace {side, offset, width, depth, height, columns}: side is "
          "front/right/back/left, offset from the left end of that wall, width "
          "along it, depth outward, height to the canopy top above the floor, "
-         "columns 2 or 4; otherwise omit it. Do not call any other tool and do "
+         "columns 2 or 4; otherwise omit it. If the photo clearly shows the "
+         "finish colours, pass wall_color, roof_color and panel_color as "
+         "#RRGGBB; otherwise omit them. Do not call any other tool and do "
          "not write code. After the "
          "tool call, answer with one short sentence describing "
          "the assumptions made from the photo.";
@@ -209,6 +225,18 @@ HousePlanParse parse_house_plan(const std::string& arguments_json) {
     terrace.height = source.height;
     terrace.columns = source.columns;
     result.terrace = terrace;
+  }
+  if (parsed->wall_color.get()) {
+    result.has_wall_color = true;
+    result.wall_color = *parsed->wall_color.get();
+  }
+  if (parsed->roof_color.get()) {
+    result.has_roof_color = true;
+    result.roof_color = *parsed->roof_color.get();
+  }
+  if (parsed->panel_color.get()) {
+    result.has_panel_color = true;
+    result.panel_color = *parsed->panel_color.get();
   }
   if (parsed->floors.get()) {
     for (const auto& floor : *parsed->floors.get()) {

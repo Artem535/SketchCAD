@@ -8,6 +8,12 @@ extern "C" {
 
 // Camera in the renderer's Y-up scene coordinates. A null camera keeps the
 // fixed fallback perspective used by the POC tests.
+typedef struct SketchcadFilamentColors {
+  unsigned int wall;
+  unsigned int roof;
+  unsigned int panel;
+} SketchcadFilamentColors;
+
 typedef struct SketchcadFilamentTriangle {
   int kind;
   double v[3][3];
@@ -51,6 +57,16 @@ int sketchcad_house_filament_render_mesh_quality(
     const SketchcadFilamentTriangle* triangles, int triangle_count,
     int quality, int width, int height, const char* hdri_path,
     const SketchcadFilamentCamera* camera,
+    unsigned char** out_rgba, int* out_width, int* out_height,
+    char* error, int error_capacity);
+
+// Same as above, with optional base-color overrides for wall/panel/roof.
+int sketchcad_house_filament_render_mesh_quality_colors(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    const SketchcadFilamentTriangle* triangles, int triangle_count,
+    int quality, int width, int height, const char* hdri_path,
+    const SketchcadFilamentCamera* camera,
+    const SketchcadFilamentColors* colors,
     unsigned char** out_rgba, int* out_width, int* out_height,
     char* error, int error_capacity);
 

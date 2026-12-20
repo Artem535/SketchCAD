@@ -16,7 +16,8 @@ QImage render_house_filament_image(const sketchcad::FacadeLayout& layout,
                                    int width, int height,
                                    const QString& hdri_path, QString* error,
                                    const SketchcadFilamentCamera* camera,
-                                   int quality) {
+                                   int quality,
+                                   const SketchcadFilamentColors* colors) {
   if (error) error->clear();
   const QString path =
       hdri_path.isEmpty() ? QString::fromUtf8(SKETCHCAD_HDRI_PATH) : hdri_path;
@@ -39,11 +40,11 @@ QImage render_house_filament_image(const sketchcad::FacadeLayout& layout,
         triangle.v[vertex][axis] = source.v[vertex][axis];
     triangles.push_back(triangle);
   }
-  const int ok = sketchcad_house_filament_render_mesh_quality(
+  const int ok = sketchcad_house_filament_render_mesh_quality_colors(
       layout.boxes.data(), static_cast<int>(layout.boxes.size()),
       triangles.data(), static_cast<int>(triangles.size()), quality, width,
-      height, utf8.constData(), camera, &pixels, &out_width, &out_height,
-      message, static_cast<int>(sizeof(message)));
+      height, utf8.constData(), camera, colors, &pixels, &out_width,
+      &out_height, message, static_cast<int>(sizeof(message)));
   if (!ok) {
     if (error) {
       *error = message[0] ? QString::fromUtf8(message)

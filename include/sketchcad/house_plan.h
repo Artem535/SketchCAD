@@ -13,6 +13,7 @@ namespace sketchcad {
 // tools (openai_provider.cpp).
 constexpr const char* kHousePlanTool = "set_facade_parameters";
 
+bool is_valid_hex_color(const std::string& value);
 std::string house_plan_schema_json();
 std::string house_plan_system_prompt();
 
@@ -74,6 +75,12 @@ struct HousePlanParse {
   std::array<std::vector<FacadeOpening>, 4> house_openings;
   std::optional<HouseChimneySpec> chimney;
   std::optional<HouseTerraceSpec> terrace;
+  bool has_wall_color = false;
+  std::string wall_color;
+  bool has_roof_color = false;
+  std::string roof_color;
+  bool has_panel_color = false;
+  std::string panel_color;
 };
 
 // Parses the set_facade_parameters arguments. Every field is optional; missing

@@ -460,7 +460,8 @@ static int render_impl(
     const sketchcad::FacadeBox* boxes, int box_count,
     const SketchcadFilamentTriangle* triangles, int triangle_count,
     int quality, int width, int height, const char* hdri_path,
-    const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
+    const SketchcadFilamentCamera* camera_params,
+    const SketchcadFilamentColors* colors, unsigned char** out_rgba,
     int* out_width, int* out_height, char* error, int error_capacity) {
   if (out_rgba) *out_rgba = nullptr;
   if (out_width) *out_width = 0;
@@ -662,10 +663,12 @@ static int render_impl(
                                    TextureSampler::WrapMode::REPEAT);
       instance->setParameter("baseColorMap", detail_texture, sampler);
       instance->setParameter("normalMap", normal_texture, sampler);
-      instance->setParameter(
-          "baseColor",
-          hex_color(mesh_index == kGroundMesh ? kGroundColor
-                                              : kColors[mesh_index]));
+      uint32_t base_color =
+          mesh_index == kGroundMesh ? kGroundColor : kColors[mesh_index];
+      if (colors && mesh_index == 0) base_color = colors->wall;
+      else if (colors && mesh_index == 3) base_color = colors->panel;
+      else if (colors && mesh_index == 9) base_color = colors->roof;
+      instance->setParameter("baseColor", hex_color(base_color));
       instance->setParameter(
           "roughness", mesh_index == kGroundMesh ? 0.95f
                                                  : kRoughness[mesh_index]);
@@ -953,8 +956,8 @@ extern "C" int sketchcad_house_filament_render(
     unsigned char** out_rgba, int* out_width, int* out_height,
     char* error, int error_capacity) {
   return render_impl(boxes, box_count, nullptr, 0, 1, width, height,
-                     hdri_path, camera_params, out_rgba, out_width, out_height,
-                     error, error_capacity);
+                     hdri_path, camera_params, nullptr, out_rgba, out_width,
+                     out_height, error, error_capacity);
 }
 
 extern "C" int sketchcad_house_filament_render_mesh(
@@ -964,8 +967,8 @@ extern "C" int sketchcad_house_filament_render_mesh(
     const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
     int* out_width, int* out_height, char* error, int error_capacity) {
   return render_impl(boxes, box_count, triangles, triangle_count, 1, width,
-                     height, hdri_path, camera_params, out_rgba, out_width,
-                     out_height, error, error_capacity);
+                     height, hdri_path, camera_params, nullptr, out_rgba,
+                     out_width, out_height, error, error_capacity);
 }
 
 extern "C" int sketchcad_house_filament_render_mesh_quality(
@@ -975,7 +978,19 @@ extern "C" int sketchcad_house_filament_render_mesh_quality(
     const SketchcadFilamentCamera* camera_params, unsigned char** out_rgba,
     int* out_width, int* out_height, char* error, int error_capacity) {
   return render_impl(boxes, box_count, triangles, triangle_count, quality,
-                     width, height, hdri_path, camera_params, out_rgba,
+                     width, height, hdri_path, camera_params, nullptr, out_rgba,
+                     out_width, out_height, error, error_capacity);
+}
+
+extern "C" int sketchcad_house_filament_render_mesh_quality_colors(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    const SketchcadFilamentTriangle* triangles, int triangle_count,
+    int quality, int width, int height, const char* hdri_path,
+    const SketchcadFilamentCamera* camera_params,
+    const SketchcadFilamentColors* colors, unsigned char** out_rgba,
+    int* out_width, int* out_height, char* error, int error_capacity) {
+  return render_impl(boxes, box_count, triangles, triangle_count, quality,
+                     width, height, hdri_path, camera_params, colors, out_rgba,
                      out_width, out_height, error, error_capacity);
 }
 

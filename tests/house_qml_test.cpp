@@ -259,6 +259,16 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_terrace_width(), 5000.0);
     QTRY_COMPARE(house.plan_terrace_depth(), 3000.0);
     QTRY_COMPARE(house.plan_terrace_columns(), 4);
+    QVERIFY(item("housePlanWallColor"));
+    QVERIFY(item("housePlanRoofColor"));
+    QVERIFY(item("housePlanPanelColor"));
+    item("housePlanWallColor")->setProperty("text", QStringLiteral("#c8b89a"));
+    item("housePlanRoofColor")->setProperty("text", QStringLiteral("#4a3b33"));
+    item("housePlanPanelColor")->setProperty("text", QStringLiteral("#e1d2b5"));
+    click("housePlanColorsApply");
+    QTRY_COMPARE(house.plan_wall_color(), QStringLiteral("#c8b89a"));
+    QTRY_COMPARE(house.plan_roof_color(), QStringLiteral("#4a3b33"));
+    QTRY_COMPARE(house.plan_panel_color(), QStringLiteral("#e1d2b5"));
     QVERIFY(item("housePlanFacade"));
     click("housePlanFacade");
     QTRY_VERIFY(house.plan_facade_enabled());

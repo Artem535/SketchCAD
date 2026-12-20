@@ -1,5 +1,7 @@
 #include "house_project_io.h"
 
+#include "sketchcad/house_plan.h"
+
 #include <charconv>
 #include <cmath>
 #include <limits>
@@ -52,6 +54,9 @@ struct WireHouseConcept {
   std::vector<std::vector<WireHouseOpening>> openings;
   std::optional<WireChimney> chimney;
   std::optional<WireTerrace> terrace;
+  std::optional<std::string> wall_color;
+  std::optional<std::string> roof_color;
+  std::optional<std::string> panel_color;
 };
 struct WireFacadeOpening {
   double x;
@@ -120,7 +125,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 43;
+  wire.version = 44;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -197,6 +202,13 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         settings.terrace_depth, settings.terrace_height,
         settings.terrace_columns};
   }
+  if (!sketchcad::is_valid_hex_color(settings.wall_color) ||
+      !sketchcad::is_valid_hex_color(settings.roof_color) ||
+      !sketchcad::is_valid_hex_color(settings.panel_color))
+    return std::nullopt;
+  concept_settings.wall_color = settings.wall_color;
+  concept_settings.roof_color = settings.roof_color;
+  concept_settings.panel_color = settings.panel_color;
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
       house.facade.batten_type != "wood")
@@ -258,7 +270,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   WireHouseProject wire = std::move(*parsed);
   if (wire.format != "SketchCAD" ||
       (wire.version != 38 && wire.version != 39 && wire.version != 40 &&
-       wire.version != 41 && wire.version != 42 && wire.version != 43))
+       wire.version != 41 && wire.version != 42 && wire.version != 43 &&
+       wire.version != 44))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -354,6 +367,21 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       house.settings.terrace_depth = source.depth;
       house.settings.terrace_height = source.height;
       house.settings.terrace_columns = source.columns;
+    }
+    if (concept_settings.wall_color) {
+      if (!sketchcad::is_valid_hex_color(*concept_settings.wall_color))
+        return invalid;
+      house.settings.wall_color = *concept_settings.wall_color;
+    }
+    if (concept_settings.roof_color) {
+      if (!sketchcad::is_valid_hex_color(*concept_settings.roof_color))
+        return invalid;
+      house.settings.roof_color = *concept_settings.roof_color;
+    }
+    if (concept_settings.panel_color) {
+      if (!sketchcad::is_valid_hex_color(*concept_settings.panel_color))
+        return invalid;
+      house.settings.panel_color = *concept_settings.panel_color;
     }
   }
   if (wire.house.facade) {

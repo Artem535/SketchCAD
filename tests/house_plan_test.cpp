@@ -96,6 +96,25 @@ TEST(HousePlan, ReadsTerraceFromThePhoto) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsFinishColors) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"wall_color":"#c8b89a",)"
+      R"("roof_color":"#4a3b33","panel_color":"#e1d2b5"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.has_wall_color);
+  ASSERT_TRUE(parsed.has_roof_color);
+  ASSERT_TRUE(parsed.has_panel_color);
+  EXPECT_EQ(parsed.wall_color, "#c8b89a");
+  EXPECT_EQ(parsed.roof_color, "#4a3b33");
+  EXPECT_EQ(parsed.panel_color, "#e1d2b5");
+  EXPECT_TRUE(sketchcad::is_valid_hex_color("#c8b89a"));
+  EXPECT_FALSE(sketchcad::is_valid_hex_color("#c8b8"));
+  EXPECT_NE(sketchcad::house_plan_schema_json().find("\"wall_color\""),
+            std::string::npos);
+  EXPECT_NE(sketchcad::house_plan_system_prompt().find("wall_color"),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

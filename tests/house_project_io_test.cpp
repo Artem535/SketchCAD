@@ -167,6 +167,9 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.terrace_depth = 3000.0;
   house.settings.terrace_height = 2800.0;
   house.settings.terrace_columns = 4;
+  house.settings.wall_color = "#c8b89a";
+  house.settings.roof_color = "#4a3b33";
+  house.settings.panel_color = "#e1d2b5";
   ProjectData project;
   project.sketch = level.plan;
   project.house = house;
@@ -193,6 +196,9 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_TRUE(result.house->settings.terrace_enabled);
   EXPECT_EQ(result.house->settings.terrace_side, "front");
   EXPECT_DOUBLE_EQ(result.house->settings.terrace_width, 5000.0);
+  EXPECT_EQ(result.house->settings.wall_color, "#c8b89a");
+  EXPECT_EQ(result.house->settings.roof_color, "#4a3b33");
+  EXPECT_EQ(result.house->settings.panel_color, "#e1d2b5");
 }
 
 TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {

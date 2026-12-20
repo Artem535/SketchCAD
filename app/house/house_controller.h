@@ -83,6 +83,9 @@ class HouseController : public QObject {
   Q_PROPERTY(double plan_terrace_depth READ plan_terrace_depth NOTIFY changed)
   Q_PROPERTY(double plan_terrace_height READ plan_terrace_height NOTIFY changed)
   Q_PROPERTY(int plan_terrace_columns READ plan_terrace_columns NOTIFY changed)
+  Q_PROPERTY(QString plan_wall_color READ plan_wall_color NOTIFY changed)
+  Q_PROPERTY(QString plan_roof_color READ plan_roof_color NOTIFY changed)
+  Q_PROPERTY(QString plan_panel_color READ plan_panel_color NOTIFY changed)
  public:
   explicit HouseController(QObject* parent = nullptr);
   ~HouseController() override;
@@ -158,6 +161,9 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_plan_terrace(bool enabled, const QString& side,
                                     double offset, double width, double depth,
                                     double height, int columns);
+  Q_INVOKABLE bool set_plan_colors(const QString& wall_color,
+                                   const QString& roof_color,
+                                   const QString& panel_color);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
@@ -176,6 +182,9 @@ class HouseController : public QObject {
   double plan_terrace_depth() const { return plan_terrace_depth_; }
   double plan_terrace_height() const { return plan_terrace_height_; }
   int plan_terrace_columns() const { return plan_terrace_columns_; }
+  QString plan_wall_color() const { return plan_wall_color_; }
+  QString plan_roof_color() const { return plan_roof_color_; }
+  QString plan_panel_color() const { return plan_panel_color_; }
   Q_INVOKABLE bool clear_plan();
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
@@ -249,6 +258,7 @@ class HouseController : public QObject {
   sketchcad::FacadeLayout visible_layout() const;
   sketchcad::FacadeLayout presentation_layout(
       const sketchcad::FacadeLayout& source) const;
+  QColor material_color(sketchcad::FacadeBoxKind kind) const;
   void ai_finished(quint64 generation, bool ok, const QString& error,
                    const QString& arguments_json, const QString& text);
   void sync_camera_state();
@@ -304,6 +314,9 @@ class HouseController : public QObject {
   double plan_terrace_depth_ = 3000.0;
   double plan_terrace_height_ = 2800.0;
   int plan_terrace_columns_ = 4;
+  QString plan_wall_color_ = QStringLiteral("#b9ad99");
+  QString plan_roof_color_ = QStringLiteral("#a34d3d");
+  QString plan_panel_color_ = QStringLiteral("#d9d0bd");
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

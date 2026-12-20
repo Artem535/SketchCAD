@@ -180,16 +180,18 @@ bool to_filament_camera(const CadCameraState& state,
 }
 #endif
 
-QColor material_color(sketchcad::FacadeBoxKind kind) {
+}  // namespace
+
+QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
   switch (kind) {
     case sketchcad::FacadeBoxKind::kWall:
-      return QColor(QString::fromLatin1(kWallColor));
+      return QColor(plan_wall_color_);
     case sketchcad::FacadeBoxKind::kBatten:
       return QColor(QString::fromLatin1(kBattenColor));
     case sketchcad::FacadeBoxKind::kFraming:
       return QColor(QString::fromLatin1(kFramingColor));
     case sketchcad::FacadeBoxKind::kPanel:
-      return QColor(QString::fromLatin1(kPanelColor));
+      return QColor(plan_panel_color_);
     case sketchcad::FacadeBoxKind::kCorner:
       return QColor(QString::fromLatin1(kCornerColor));
     case sketchcad::FacadeBoxKind::kJProfile:
@@ -201,7 +203,7 @@ QColor material_color(sketchcad::FacadeBoxKind kind) {
     case sketchcad::FacadeBoxKind::kBracket:
       return QColor(QString::fromLatin1(kBracketColor));
     case sketchcad::FacadeBoxKind::kRoof:
-      return QColor(QString::fromLatin1(kRoofColor));
+      return QColor(plan_roof_color_);
     case sketchcad::FacadeBoxKind::kSlab:
       return QColor(QString::fromLatin1(kSlabColor));
     case sketchcad::FacadeBoxKind::kFastener:
@@ -209,6 +211,8 @@ QColor material_color(sketchcad::FacadeBoxKind kind) {
   }
   return Qt::gray;
 }
+
+namespace {
 
 bool assign_parameter(sketchcad::FacadeParams& params, const QString& name,
                       double value) {
@@ -968,6 +972,33 @@ bool HouseController::set_plan_terrace(bool enabled, const QString& side,
   return true;
 }
 
+bool HouseController::set_plan_colors(const QString& wall_color,
+                                      const QString& roof_color,
+                                      const QString& panel_color) {
+  const std::string wall = wall_color.toStdString();
+  const std::string roof = roof_color.toStdString();
+  const std::string panel = panel_color.toStdString();
+  if (!sketchcad::is_valid_hex_color(wall) ||
+      !sketchcad::is_valid_hex_color(roof) ||
+      !sketchcad::is_valid_hex_color(panel)) {
+    error_ = QStringLiteral("plan_color_invalid");
+    emit changed();
+    return false;
+  }
+  if (plan_wall_color_ == wall_color && plan_roof_color_ == roof_color &&
+      plan_panel_color_ == panel_color)
+    return true;
+  plan_wall_color_ = wall_color;
+  plan_roof_color_ = roof_color;
+  plan_panel_color_ = panel_color;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_facade_enabled(bool enabled) {
   if (plan_facade_enabled_ == enabled) return true;
   plan_facade_enabled_ = enabled;
@@ -1054,6 +1085,9 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.terrace_depth = plan_terrace_depth_;
   project.settings.terrace_height = plan_terrace_height_;
   project.settings.terrace_columns = plan_terrace_columns_;
+  project.settings.wall_color = plan_wall_color_.toStdString();
+  project.settings.roof_color = plan_roof_color_.toStdString();
+  project.settings.panel_color = plan_panel_color_.toStdString();
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
   project.facade.shape = shape_.toStdString();
@@ -1103,6 +1137,9 @@ void HouseController::set_house_project(
   plan_terrace_depth_ = candidate.settings.terrace_depth;
   plan_terrace_height_ = candidate.settings.terrace_height;
   plan_terrace_columns_ = candidate.settings.terrace_columns;
+  plan_wall_color_ = QString::fromStdString(candidate.settings.wall_color);
+  plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
+  plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
   params_ = candidate.facade.params;
   batten_type_ = QString::fromStdString(candidate.facade.batten_type);
   if (batten_type_ != QStringLiteral("nfs") &&
@@ -2480,6 +2517,17 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       return false;
     }
   }
+  if ((parsed.has_wall_color &&
+       !sketchcad::is_valid_hex_color(parsed.wall_color)) ||
+      (parsed.has_roof_color &&
+       !sketchcad::is_valid_hex_color(parsed.roof_color)) ||
+      (parsed.has_panel_color &&
+       !sketchcad::is_valid_hex_color(parsed.panel_color))) {
+    ai_error_ = QStringLiteral("ai_color_invalid");
+    ai_status_ = QStringLiteral("AI вернул некорректный цвет отделки");
+    emit changed();
+    return false;
+  }
 
   const bool house_requested = parsed.house_depth != 0.0 ||
                                parsed.floor_count != 0 ||
@@ -2719,6 +2767,12 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_terrace_height_ = parsed.terrace->height;
       plan_terrace_columns_ = parsed.terrace->columns;
     }
+    if (parsed.has_wall_color)
+      plan_wall_color_ = QString::fromStdString(parsed.wall_color);
+    if (parsed.has_roof_color)
+      plan_roof_color_ = QString::fromStdString(parsed.roof_color);
+    if (parsed.has_panel_color)
+      plan_panel_color_ = QString::fromStdString(parsed.panel_color);
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -2891,6 +2945,12 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_terrace_height_ = parsed.terrace->height;
       plan_terrace_columns_ = parsed.terrace->columns;
     }
+    if (parsed.has_wall_color)
+      plan_wall_color_ = QString::fromStdString(parsed.wall_color);
+    if (parsed.has_roof_color)
+      plan_roof_color_ = QString::fromStdString(parsed.roof_color);
+    if (parsed.has_panel_color)
+      plan_panel_color_ = QString::fromStdString(parsed.panel_color);
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -3185,9 +3245,13 @@ bool HouseController::render_filament(const QString& path) {
   QString error;
   SketchcadFilamentCamera camera{};
   const bool has_camera = current_filament_camera(&camera);
+  SketchcadFilamentColors colors{
+      static_cast<unsigned int>(QColor(plan_wall_color_).rgb() & 0xffffff),
+      static_cast<unsigned int>(QColor(plan_roof_color_).rgb() & 0xffffff),
+      static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff)};
   const QImage image = render_house_filament_image(
       visible, render_width_, render_height_, QString(), &error,
-      has_camera ? &camera : nullptr, render_quality_);
+      has_camera ? &camera : nullptr, render_quality_, &colors);
   if (image.isNull()) {
     filament_error_ =
         error.isEmpty() ? QStringLiteral("filament render failed") : error;
@@ -3392,9 +3456,13 @@ bool HouseController::render_preview(const QString& kind) {
         QString error;
         SketchcadFilamentCamera camera{};
         const bool has_camera = current_filament_camera(&camera);
+        SketchcadFilamentColors colors{
+            static_cast<unsigned int>(QColor(plan_wall_color_).rgb() & 0xffffff),
+            static_cast<unsigned int>(QColor(plan_roof_color_).rgb() & 0xffffff),
+            static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff)};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
-            has_camera ? &camera : nullptr, render_quality_);
+            has_camera ? &camera : nullptr, render_quality_, &colors);
         if (image.isNull()) {
           preview_error_ =
               error.isEmpty() ? QStringLiteral("filament render failed") : error;

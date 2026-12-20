@@ -75,6 +75,9 @@ Rectangle {
                                numberText(housePlanTerraceDepth),
                                numberText(housePlanTerraceHeight),
                                Number(housePlanTerraceColumns.text))
+        house.set_plan_colors(housePlanWallColor.text,
+                              housePlanRoofColor.text,
+                              housePlanPanelColor.text)
     }
 
     function loadFields() {
@@ -118,6 +121,9 @@ Rectangle {
         housePlanTerraceDepth.text = String(house.plan_terrace_depth)
         housePlanTerraceHeight.text = String(house.plan_terrace_height)
         housePlanTerraceColumns.text = String(house.plan_terrace_columns)
+        housePlanWallColor.text = house.plan_wall_color
+        housePlanRoofColor.text = house.plan_roof_color
+        housePlanPanelColor.text = house.plan_panel_color
     }
 
     Component.onCompleted: loadFields()
@@ -499,6 +505,39 @@ Rectangle {
                         }
                         FormButton {
                             objectName: "housePlanTerraceApply"
+                            text: qsTr("Применить")
+                            onClicked: pane.applyPlanFields()
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        visible: house.plan_mode
+                        spacing: 4
+                        TextField {
+                            id: housePlanWallColor
+                            objectName: "housePlanWallColor"
+                            width: 86
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Стена #")
+                        }
+                        TextField {
+                            id: housePlanRoofColor
+                            objectName: "housePlanRoofColor"
+                            width: 86
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Кровля #")
+                        }
+                        TextField {
+                            id: housePlanPanelColor
+                            objectName: "housePlanPanelColor"
+                            width: 86
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Панели #")
+                        }
+                        FormButton {
+                            objectName: "housePlanColorsApply"
                             text: qsTr("Применить")
                             onClicked: pane.applyPlanFields()
                         }

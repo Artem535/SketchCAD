@@ -7,6 +7,7 @@ namespace sketchcad {
 struct FacadeLayout;
 }
 struct SketchcadFilamentCamera;
+struct SketchcadFilamentColors;
 
 // Renders a facade layout with Filament to a top-down RGBA8888 image. An empty
 // hdri_path selects the bundled CC0 environment map. On failure returns a null
@@ -17,4 +18,6 @@ QImage render_house_filament_image(const sketchcad::FacadeLayout& layout,
                                    QString* error = nullptr,
                                    const SketchcadFilamentCamera* camera =
                                        nullptr,
-                                   int quality = 1);
+                                   int quality = 1,
+                                   const SketchcadFilamentColors* colors =
+                                       nullptr);
