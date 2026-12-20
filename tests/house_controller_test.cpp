@@ -7,6 +7,8 @@
 #include <QImage>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
 
 #include "plugins/plugin_registry.h"
 #include "house/house_controller.h"
@@ -17,6 +19,34 @@
 class HouseControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void object_library_exposes_plugin_catalog() {
+    HouseController house;
+    const QVariantList library = house.object_library();
+    QVERIFY(!library.isEmpty());
+    QVariantMap window;
+    for (const QVariant& value : library) {
+      const QVariantMap item = value.toMap();
+      if (item.value(QStringLiteral("id")).toString() ==
+          QStringLiteral("window")) {
+        window = item;
+        break;
+      }
+    }
+    QVERIFY(!window.isEmpty());
+    QCOMPARE(window.value(QStringLiteral("title")).toString(),
+             QStringLiteral("Окно"));
+    QCOMPARE(window.value(QStringLiteral("family")).toString(),
+             QStringLiteral("opening"));
+    QCOMPARE(window.value(QStringLiteral("placement")).toString(),
+             QStringLiteral("wall"));
+    QCOMPARE(window.value(QStringLiteral("symbol")).toString(),
+             QStringLiteral("window"));
+    QCOMPARE(window.value(QStringLiteral("builder")).toString(),
+             QStringLiteral("window"));
+    QVERIFY(window.value(QStringLiteral("cuts_opening")).toBool());
+    QVERIFY(!window.value(QStringLiteral("parameters")).toList().isEmpty());
+  }
+
   void plan_levels_add_and_switch() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {

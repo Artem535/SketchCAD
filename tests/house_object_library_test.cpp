@@ -1,0 +1,117 @@
+#include <gtest/gtest.h>
+
+#include <set>
+#include <string>
+
+#include "sketchcad/house_object_library.h"
+
+namespace {
+
+const sketchcad::HouseObjectType* find(const std::string& id) {
+  return sketchcad::find_house_object_type(id);
+}
+
+const sketchcad::HouseObjectParameter* parameter(
+    const sketchcad::HouseObjectType& type, const std::string& id) {
+  for (const auto& value : type.parameters) {
+    if (value.id == id) return &value;
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
+  const auto& library = sketchcad::house_object_library();
+  EXPECT_FALSE(library.empty());
+  std::set<std::string> ids;
+  for (const auto& type : library) {
+    EXPECT_TRUE(ids.insert(type.id).second) << type.id;
+    EXPECT_TRUE(sketchcad::valid_house_object_type(type)) << type.id;
+  }
+  for (const char* id : {"window", "door", "column", "roof", "porch",
+                         "step", "railing", "plinth", "gutter", "downspout",
+                         "chimney", "facade_panels", "facade_plaster",
+                         "facade_brick", "facade_stone", "facade_wood"}) {
+    const auto* type = find(id);
+    ASSERT_NE(type, nullptr) << id;
+    EXPECT_TRUE(sketchcad::valid_house_object_type(*type)) << id;
+  }
+}
+
+TEST(HouseObjectLibrary, WindowAndDoorAreOpeningObjectsOnAWall) {
+  const auto* window = find("window");
+  ASSERT_NE(window, nullptr);
+  EXPECT_EQ(window->family, sketchcad::HouseObjectFamily::kOpening);
+  EXPECT_EQ(window->placement, sketchcad::HouseObjectPlacement::kWall);
+  EXPECT_TRUE(window->cuts_opening);
+  EXPECT_EQ(window->symbol, "window");
+  EXPECT_EQ(window->builder, "window");
+  const auto* width = parameter(*window, "width");
+  ASSERT_NE(width, nullptr);
+  EXPECT_EQ(width->unit, "mm");
+  EXPECT_GT(width->default_value, 0.0);
+
+  const auto* door = find("door");
+  ASSERT_NE(door, nullptr);
+  EXPECT_EQ(door->family, sketchcad::HouseObjectFamily::kOpening);
+  EXPECT_EQ(door->placement, sketchcad::HouseObjectPlacement::kWall);
+  EXPECT_TRUE(door->cuts_opening);
+}
+
+TEST(HouseObjectLibrary, StructureObjectsExposeParametersForThePlan) {
+  const auto* roof = find("roof");
+  ASSERT_NE(roof, nullptr);
+  EXPECT_EQ(roof->family, sketchcad::HouseObjectFamily::kRoof);
+  EXPECT_EQ(roof->placement, sketchcad::HouseObjectPlacement::kRoof);
+  EXPECT_FALSE(roof->cuts_opening);
+  EXPECT_NE(parameter(*roof, "height"), nullptr);
+  EXPECT_NE(parameter(*roof, "overhang"), nullptr);
+
+  const auto* chimney = find("chimney");
+  ASSERT_NE(chimney, nullptr);
+  EXPECT_EQ(chimney->family, sketchcad::HouseObjectFamily::kChimney);
+  EXPECT_NE(parameter(*chimney, "width"), nullptr);
+  EXPECT_NE(parameter(*chimney, "depth"), nullptr);
+  EXPECT_NE(parameter(*chimney, "height"), nullptr);
+
+  const auto* downspout = find("downspout");
+  ASSERT_NE(downspout, nullptr);
+  EXPECT_EQ(downspout->family, sketchcad::HouseObjectFamily::kDrainage);
+  EXPECT_EQ(downspout->placement, sketchcad::HouseObjectPlacement::kFacade);
+}
+
+TEST(HouseObjectLibrary, FinishesAreLibraryObjectsToo) {
+  for (const char* id :
+       {"facade_panels", "facade_plaster", "facade_brick", "facade_stone",
+        "facade_wood"}) {
+    const auto* type = find(id);
+    ASSERT_NE(type, nullptr) << id;
+    EXPECT_EQ(type->family, sketchcad::HouseObjectFamily::kFinish);
+    EXPECT_EQ(type->placement, sketchcad::HouseObjectPlacement::kFacade);
+  }
+}
+
+TEST(HouseObjectLibrary, UnknownTypeIsNotFound) {
+  EXPECT_EQ(find("no-such-house-object"), nullptr);
+  EXPECT_EQ(sketchcad::find_house_object_type(""), nullptr);
+}
+
+TEST(HouseObjectLibrary, InvalidTypeIsRejected) {
+  sketchcad::HouseObjectType type;
+  type.id = "";
+  type.title = "Window";
+  type.symbol = "window";
+  type.builder = "window";
+  EXPECT_FALSE(sketchcad::valid_house_object_type(type));
+
+  type.id = "window";
+  type.builder.clear();
+  EXPECT_FALSE(sketchcad::valid_house_object_type(type));
+
+  type.id = "window";
+  type.builder = "window";
+  type.parameters.push_back(
+      sketchcad::HouseObjectParameter{"width", "mm", -1.0, 0.0});
+  EXPECT_FALSE(sketchcad::valid_house_object_type(type));
+}

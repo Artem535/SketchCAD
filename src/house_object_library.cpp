@@ -1,0 +1,155 @@
+#include "sketchcad/house_object_library.h"
+
+#include <cmath>
+#include <set>
+
+namespace sketchcad {
+namespace {
+
+HouseObjectParameter parameter(const char* id, const char* unit, double value,
+                               double minimum = 0.0) {
+  return HouseObjectParameter{id, unit, value, minimum};
+}
+
+HouseObjectType type(const char* id, const char* title,
+                     HouseObjectFamily family, HouseObjectPlacement placement,
+                     const char* symbol, const char* builder,
+                     bool cuts_opening = false) {
+  HouseObjectType value;
+  value.id = id;
+  value.title = title;
+  value.family = family;
+  value.placement = placement;
+  value.symbol = symbol;
+  value.builder = builder;
+  value.cuts_opening = cuts_opening;
+  return value;
+}
+
+std::vector<HouseObjectType> make_library() {
+  std::vector<HouseObjectType> library;
+
+  HouseObjectType window = type("window", "Окно", HouseObjectFamily::kOpening,
+                                HouseObjectPlacement::kWall, "window", "window",
+                                true);
+  window.parameters = {parameter("width", "mm", 1400.0),
+                       parameter("height", "mm", 1200.0),
+                       parameter("sill", "mm", 900.0)};
+  library.push_back(window);
+
+  HouseObjectType door = type("door", "Дверь", HouseObjectFamily::kOpening,
+                              HouseObjectPlacement::kWall, "door", "door", true);
+  door.parameters = {parameter("width", "mm", 2400.0),
+                     parameter("height", "mm", 2100.0)};
+  library.push_back(door);
+
+  HouseObjectType column =
+      type("column", "Колонна", HouseObjectFamily::kColumn,
+           HouseObjectPlacement::kFloorPlan, "column", "column");
+  column.parameters = {parameter("width", "mm", 250.0),
+                       parameter("depth", "mm", 250.0),
+                       parameter("height", "mm", 3000.0)};
+  library.push_back(column);
+
+  HouseObjectType roof = type("roof", "Кровля", HouseObjectFamily::kRoof,
+                              HouseObjectPlacement::kRoof, "roof", "hip_roof");
+  roof.parameters = {parameter("height", "mm", 2800.0),
+                     parameter("overhang", "mm", 700.0)};
+  library.push_back(roof);
+
+  HouseObjectType porch = type("porch", "Крыльцо", HouseObjectFamily::kPorch,
+                               HouseObjectPlacement::kFloorPlan, "porch",
+                               "porch");
+  porch.parameters = {parameter("width", "mm", 4500.0),
+                      parameter("depth", "mm", 2500.0),
+                      parameter("height", "mm", 3000.0)};
+  library.push_back(porch);
+
+  HouseObjectType step = type("step", "Ступень", HouseObjectFamily::kPorch,
+                              HouseObjectPlacement::kFloorPlan, "step", "step");
+  step.parameters = {parameter("width", "mm", 4500.0),
+                     parameter("depth", "mm", 300.0)};
+  library.push_back(step);
+
+  HouseObjectType railing = type("railing", "Перила", HouseObjectFamily::kPorch,
+                                 HouseObjectPlacement::kFloorPlan, "railing",
+                                 "railing");
+  railing.parameters = {parameter("height", "mm", 1000.0)};
+  library.push_back(railing);
+
+  HouseObjectType plinth =
+      type("plinth", "Цоколь", HouseObjectFamily::kStructure,
+           HouseObjectPlacement::kHouse, "plinth", "plinth");
+  plinth.parameters = {parameter("height", "mm", 500.0),
+                       parameter("thickness", "mm", 90.0)};
+  library.push_back(plinth);
+
+  HouseObjectType gutter = type("gutter", "Жёлоб", HouseObjectFamily::kDrainage,
+                                HouseObjectPlacement::kRoof, "gutter", "gutter");
+  gutter.parameters = {parameter("width", "mm", 140.0)};
+  library.push_back(gutter);
+
+  HouseObjectType downspout =
+      type("downspout", "Водосточная труба", HouseObjectFamily::kDrainage,
+           HouseObjectPlacement::kFacade, "downspout", "downspout");
+  downspout.parameters = {parameter("diameter", "mm", 90.0)};
+  library.push_back(downspout);
+
+  HouseObjectType chimney =
+      type("chimney", "Дымоход", HouseObjectFamily::kChimney,
+           HouseObjectPlacement::kRoof, "chimney", "chimney");
+  chimney.parameters = {parameter("width", "mm", 500.0),
+                        parameter("depth", "mm", 500.0),
+                        parameter("height", "mm", 800.0)};
+  library.push_back(chimney);
+
+  for (const auto& finish :
+       {std::pair<const char*, const char*>("facade_panels", "Фасад: панели"),
+        std::pair<const char*, const char*>("facade_plaster",
+                                             "Фасад: штукатурка"),
+        std::pair<const char*, const char*>("facade_brick", "Фасад: кирпич"),
+        std::pair<const char*, const char*>("facade_stone", "Фасад: камень"),
+        std::pair<const char*, const char*>("facade_wood", "Фасад: дерево")}) {
+    HouseObjectType finish_type =
+        type(finish.first, finish.second, HouseObjectFamily::kFinish,
+             HouseObjectPlacement::kFacade, "finish", "wall_finish");
+    finish_type.parameters = {parameter("thickness", "mm", 300.0),
+                              parameter("module", "mm", 1200.0)};
+    library.push_back(finish_type);
+  }
+
+  return library;
+}
+
+}  // namespace
+
+const std::vector<HouseObjectType>& house_object_library() {
+  static const std::vector<HouseObjectType> library = make_library();
+  return library;
+}
+
+const HouseObjectType* find_house_object_type(std::string_view id) {
+  if (id.empty()) return nullptr;
+  for (const HouseObjectType& type : house_object_library()) {
+    if (type.id == id) return &type;
+  }
+  return nullptr;
+}
+
+bool valid_house_object_type(const HouseObjectType& type) {
+  if (type.id.empty() || type.title.empty() || type.symbol.empty() ||
+      type.builder.empty())
+    return false;
+  std::set<std::string> parameter_ids;
+  for (const HouseObjectParameter& parameter : type.parameters) {
+    if (parameter.id.empty() || parameter.unit.empty() ||
+        !std::isfinite(parameter.default_value) ||
+        !std::isfinite(parameter.min_value) ||
+        parameter.default_value < parameter.min_value ||
+        !parameter_ids.insert(parameter.id).second)
+      return false;
+  }
+  return true;
+}
+
+}  // namespace sketchcad

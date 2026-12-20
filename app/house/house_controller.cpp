@@ -41,6 +41,7 @@
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #endif
+#include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
 #include "sketchcad/sketch_profile.h"
 
@@ -632,6 +633,65 @@ QVariantMap HouseController::parameters() const {
   map.insert(QStringLiteral("house_width"), house_width_);
   map.insert(QStringLiteral("house_depth"), house_depth_);
   return map;
+}
+
+namespace {
+
+const char* object_family_name(sketchcad::HouseObjectFamily family) {
+  switch (family) {
+    case sketchcad::HouseObjectFamily::kOpening: return "opening";
+    case sketchcad::HouseObjectFamily::kColumn: return "column";
+    case sketchcad::HouseObjectFamily::kRoof: return "roof";
+    case sketchcad::HouseObjectFamily::kPorch: return "porch";
+    case sketchcad::HouseObjectFamily::kStructure: return "structure";
+    case sketchcad::HouseObjectFamily::kDrainage: return "drainage";
+    case sketchcad::HouseObjectFamily::kChimney: return "chimney";
+    case sketchcad::HouseObjectFamily::kFinish: return "finish";
+    case sketchcad::HouseObjectFamily::kOther: return "other";
+  }
+  return "other";
+}
+
+const char* object_placement_name(sketchcad::HouseObjectPlacement placement) {
+  switch (placement) {
+    case sketchcad::HouseObjectPlacement::kWall: return "wall";
+    case sketchcad::HouseObjectPlacement::kFloorPlan: return "floor";
+    case sketchcad::HouseObjectPlacement::kRoof: return "roof";
+    case sketchcad::HouseObjectPlacement::kFacade: return "facade";
+    case sketchcad::HouseObjectPlacement::kHouse: return "house";
+  }
+  return "floor";
+}
+
+}  // namespace
+
+QVariantList HouseController::object_library() const {
+  QVariantList result;
+  for (const sketchcad::HouseObjectType& type :
+       sketchcad::house_object_library()) {
+    QVariantMap item;
+    item.insert(QStringLiteral("id"), QString::fromStdString(type.id));
+    item.insert(QStringLiteral("title"), QString::fromStdString(type.title));
+    item.insert(QStringLiteral("family"),
+                QString::fromLatin1(object_family_name(type.family)));
+    item.insert(QStringLiteral("placement"),
+                QString::fromLatin1(object_placement_name(type.placement)));
+    item.insert(QStringLiteral("symbol"), QString::fromStdString(type.symbol));
+    item.insert(QStringLiteral("builder"), QString::fromStdString(type.builder));
+    item.insert(QStringLiteral("cuts_opening"), type.cuts_opening);
+    QVariantList parameters;
+    for (const sketchcad::HouseObjectParameter& parameter : type.parameters) {
+      QVariantMap value;
+      value.insert(QStringLiteral("id"), QString::fromStdString(parameter.id));
+      value.insert(QStringLiteral("unit"), QString::fromStdString(parameter.unit));
+      value.insert(QStringLiteral("default"), parameter.default_value);
+      value.insert(QStringLiteral("min"), parameter.min_value);
+      parameters.append(value);
+    }
+    item.insert(QStringLiteral("parameters"), parameters);
+    result.append(item);
+  }
+  return result;
 }
 
 QVariantList HouseController::openings() const {
