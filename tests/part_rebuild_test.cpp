@@ -210,6 +210,20 @@ TEST(PartRebuild, ParameterSpecsEnforceRangeAndIntegerConstraints) {
   EXPECT_FALSE(valid_part_definition(part));
 }
 
+TEST(PartRebuild, IndependentBoxBodiesFormCompound) {
+  PartDefinition part{
+      {{1, PartBoxPrimitive{0, {0, 0, 0}, {5, 5, 5}}},
+       {2, PartBoxPrimitive{0, {20, 0, 0}, {5, 5, 5}}}}};
+  EXPECT_TRUE(valid_part_definition(part));
+  const auto result = rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<PartBuild>(result));
+  const auto& body = std::get<PartBuild>(result).body;
+  EXPECT_NEAR(body.volume, 2000.0, 1e-6);
+  EXPECT_NEAR(body.bounds[0], -5.0, 1e-6);
+  EXPECT_NEAR(body.bounds[3], 25.0, 1e-6);
+  EXPECT_EQ(std::get<PartBuild>(result).bodies.size(), 2u);
+}
+
 TEST(PartRebuild, ParameterBindingTracksBoxDimensionsAndCenter) {
   PartDefinition part{
       {{1, PartBoxPrimitive{0, {0, 0, 0}, {10, 5, 2}}}}, {{"w", "10"}}};

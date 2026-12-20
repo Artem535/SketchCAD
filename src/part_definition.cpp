@@ -490,7 +490,7 @@ bool valid_part_definition(const PartDefinition& definition) {
       duplicable[f.id] = false;
     } else if (const auto* box = std::get_if<PartBoxPrimitive>(&f.operation)) {
       const bool starts = box->body == 0 && !box->cut;
-      if ((starts ? !tips.empty() : !tips.contains(box->body)) ||
+      if ((starts ? false : !tips.contains(box->body)) ||
           !finite3(box->center) || !positive3(box->half_extents) ||
           !proportions_ok(box->half_extents, 50) ||
           !rotation_ok(box->rotation))

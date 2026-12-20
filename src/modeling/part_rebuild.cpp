@@ -1165,24 +1165,23 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         result.body = std::move(*candidate);
         commit_body(shell->body);
       } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
-        const bool first = bodies.empty();
-        if (first ? (box->body != 0 || box->cut)
-                  : target_body(box->body) == nullptr)
+        const bool starts = box->body == 0 && !box->cut;
+        if (!starts && target_body(box->body) == nullptr)
           return fail(PartError::kInvalidReference);
-        if (!first) result.body = *target_body(box->body);
+        if (!starts) result.body = *target_body(box->body);
         const auto tool = primitive_shape(*box);
         if (!tool) return fail(PartError::kKernelFailure);
-        auto next = first ? inspect_solid(*tool)
-                          : boolean_body(result.body, *tool, box->cut);
+        auto next = starts ? inspect_solid(*tool)
+                           : boolean_body(result.body, *tool, box->cut);
         if (!next)
-          return fail(first ? PartError::kInvalidSolid
-                            : PartError::kKernelFailure);
-        if (!first && box->cut &&
+          return fail(starts ? PartError::kInvalidSolid
+                             : PartError::kKernelFailure);
+        if (!starts && box->cut &&
             result.body.volume - next->volume <=
                 std::max(1e-6, result.body.volume * 1e-10))
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*next);
-        commit_body(first ? 0 : box->body);
+        commit_body(starts ? 0 : box->body);
       } else if (const auto* ellipsoid =
                      std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
         const bool first = bodies.empty();
