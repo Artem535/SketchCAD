@@ -11,6 +11,7 @@
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #include "sketchcad/facade_layout.h"
+#include "sketchcad/house_declarative.h"
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
 
@@ -589,6 +590,27 @@ class HouseFilamentTest : public QObject {
         output_dir() + QStringLiteral("/photo-house-l-comparison.png"));
     QVERIFY(!comparison.isNull());
     QVERIFY(comparison.width() > comparison.height());
+  }
+
+  void declarative_gable_carport_house_renders() {
+    QFile source(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                 QStringLiteral("/examples/photo-house-gable-carport.house"));
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto compiled =
+        sketchcad::compile_house_declaration(source.readAll().toStdString());
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(1280, 720));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(output_dir() +
+                       QStringLiteral("/photo-house-declarative.png")));
   }
 
   void reference_gable_carport_house_renders() {

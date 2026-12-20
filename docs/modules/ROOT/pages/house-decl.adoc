@@ -1,0 +1,58 @@
+= Декларативная сборка дома
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/331[#331].
+Связано с xref:parametric-objects.adoc[] и xref:house-plan-pipeline.adoc[].
+
+== Назначение
+
+Дом описывается не набором заранее подобранных box-объектов, а
+семантическими Declarations: footprint, walls, roof, windows, chimney,
+carport, plinth. Компилятор строит из них обычный `HouseProject` с планом
+и плановыми объектами — каждый объект остаётся отдельным `.sketchcad`-файлом
+из библиотеки и пересчитывается по своим параметрам.
+
+== Формат
+
+Строки, `#` — комментарий. Поддерживаются команды:
+
+----
+house "gable-carport"
+units mm
+footprint 9000 10000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 2200 overhang 700
+colors wall #f5f1e8 roof #6f6a64 trim #f0ede6
+plinth 500
+window front 1600 1500 1200 900 columns 2 rows 2 layers 2
+window front 5600 1500 1200 900 columns 2 rows 2 layers 2
+chimney 4500 6500 500 500 2600 700 200
+carport left 4500 6000 4000 600 4
+----
+
+* `window` создаёт `window`, `window_trim`, `window_sill`, `glazing` с
+  overrides `columns`, `rows`, `glazing_layers`.
+* `carport left` создаёт площадку, кровлю навеса и колонны; позиции
+  распределяются по глубине.
+* `roof gable` создаёт `roof_gable`; `ridge y` — направление конька.
+* `plinth` и `chimney` создают файловые объекты, а не процедурную подгонку.
+
+== Компиляция
+
+`compile_house_declaration()` возвращает `HouseProject`. CLI
+`house_decl_compile input.house output.sketchcad` сохраняет результат в
+обычный проект, который открывается доменным плагином.
+
+== Ограничения MVP
+
+* Поддержаны только gable-крыша с коньком вдоль Y и навес слева.
+* Атрибуты advanced/overrides можно править после компиляции обычным
+  способом.
+* Пиксельное сравнение с фото не является критерием: критерий — семантика
+  Declarations и пересчёт из параметров.
+
+== Проверки
+
+* `HouseProjectIo.CompilesDeclarativeGableCarportHouse`;
+* `house_filament_test` — декларативный дом компилируется и рендерится;
+* полный CTest и Antora.

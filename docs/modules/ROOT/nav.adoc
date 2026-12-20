@@ -83,6 +83,7 @@
 ** xref:view-cube.adoc[Виджет камеры (ViewCube)]
 ** xref:house-plan.adoc[Дом: план этажа и этажи]
 ** xref:house-plan-pipeline.adoc[Дом: plan-first pipeline]
+** xref:house-decl.adoc[Дом: декларативная сборка]
 ** xref:house-plan-facade.adoc[Дом: фасад на плане]
 ** xref:house-ai-plan.adoc[Дом: ИИ по чертежу]
 ** xref:house-concept.adoc[Дом: цифровой концепт]

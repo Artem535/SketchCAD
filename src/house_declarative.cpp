@@ -1,0 +1,486 @@
+#include "sketchcad/house_declarative.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "sketchcad/house_plan.h"
+#include "sketchcad/sketch.h"
+
+namespace sketchcad {
+namespace {
+
+struct WindowSpec {
+  std::string side;
+  double offset = 0.0;
+  double width = 0.0;
+  double height = 0.0;
+  double sill = 0.0;
+  int columns = 2;
+  int rows = 2;
+  int layers = 2;
+};
+
+struct ChimneySpec {
+  double x = 0.0;
+  double y = 0.0;
+  double width = 0.0;
+  double depth = 0.0;
+  double height = 0.0;
+  double cap_width = 0.0;
+  double cap_height = 0.0;
+};
+
+struct CarportSpec {
+  std::string side;
+  double width = 0.0;
+  double depth = 0.0;
+  double center_y = 0.0;
+  double rise = 0.0;
+  int columns = 0;
+};
+
+bool parse_number(const std::string& token, double& value) {
+  std::istringstream stream(token);
+  if (!(stream >> value)) return false;
+  char rest = 0;
+  if (stream >> rest) return false;
+  return std::isfinite(value);
+}
+
+bool parse_int(const std::string& token, int& value) {
+  std::istringstream stream(token);
+  if (!(stream >> value)) return false;
+  char rest = 0;
+  if (stream >> rest) return false;
+  return true;
+}
+
+std::vector<std::string> split_words(const std::string& line) {
+  std::istringstream stream(line);
+  std::vector<std::string> words;
+  std::string word;
+  while (stream >> word) words.push_back(word);
+  return words;
+}
+
+std::string error_at(int line, const char* message) {
+  return "house declaration line " + std::to_string(line) + ": " + message;
+}
+
+double coordinate(const PlanWall& wall, bool x, int which) {
+  return x ? (which == 0 ? wall.start.x : wall.end.x)
+           : (which == 0 ? wall.start.y : wall.end.y);
+}
+
+bool same_segment(const PlanWall& wall, double x0, double y0, double x1,
+                  double y1) {
+  const auto close = [](double a, double b) { return std::abs(a - b) < 1e-6; };
+  const bool forward = close(wall.start.x, x0) && close(wall.start.y, y0) &&
+                       close(wall.end.x, x1) && close(wall.end.y, y1);
+  const bool reverse = close(wall.start.x, x1) && close(wall.start.y, y1) &&
+                       close(wall.end.x, x0) && close(wall.end.y, y0);
+  return forward || reverse;
+}
+
+int wall_index_for_side(const HouseWalls& walls, const std::string& side,
+                        double width, double depth) {
+  double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  if (side == "front") {
+    x0 = 0; y0 = 0; x1 = width; y1 = 0;
+  } else if (side == "right") {
+    x0 = width; y0 = 0; x1 = width; y1 = depth;
+  } else if (side == "back") {
+    x0 = width; y0 = depth; x1 = 0; y1 = depth;
+  } else if (side == "left") {
+    x0 = 0; y0 = depth; x1 = 0; y1 = 0;
+  } else {
+    return -1;
+  }
+  for (std::size_t index = 0; index < walls.walls.size(); ++index)
+    if (same_segment(walls.walls[index], x0, y0, x1, y1))
+      return static_cast<int>(index);
+  return -1;
+}
+
+bool positive(double value) { return std::isfinite(value) && value > 0.0; }
+
+}  // namespace
+
+HouseDeclarationResult compile_house_declaration(std::string_view text) {
+  HouseDeclarationResult result;
+  double width = 0.0;
+  double depth = 0.0;
+  bool has_footprint = false;
+  double wall_height = 3000.0;
+  double wall_thickness = 200.0;
+  std::string wall_finish = "plaster";
+  std::string wall_color = "#f5f1e8";
+  std::string roof_color = "#6f6a64";
+  std::string trim_color = "#f0ede6";
+  bool has_roof = false;
+  std::string roof_type = "gable";
+  std::string roof_ridge = "y";
+  double roof_rise = 2200.0;
+  double roof_overhang = 700.0;
+  bool has_plinth = false;
+  double plinth_height = 500.0;
+  std::vector<WindowSpec> windows;
+  std::optional<ChimneySpec> chimney;
+  std::optional<CarportSpec> carport;
+
+  std::istringstream input{std::string(text)};
+  std::string line;
+  int line_number = 0;
+  while (std::getline(input, line)) {
+    ++line_number;
+    const auto comment = line.find('#');
+    if (comment != std::string::npos) line.erase(comment);
+    const auto words = split_words(line);
+    if (words.empty() || words.front() == "{" || words.front() == "}") continue;
+    const std::string& command = words.front();
+    if (command == "house" || command == "units") {
+      continue;
+    }
+    if (command == "footprint") {
+      if (words.size() != 3 || !parse_number(words[1], width) ||
+          !parse_number(words[2], depth) || !positive(width) ||
+          !positive(depth)) {
+        result.error = error_at(line_number, "footprint needs width and depth");
+        return result;
+      }
+      has_footprint = true;
+      continue;
+    }
+    if (command == "walls") {
+      if (words.size() < 3) {
+        result.error = error_at(line_number, "walls needs properties");
+        return result;
+      }
+      for (std::size_t index = 1; index + 1 < words.size(); index += 2) {
+        if (words[index] == "height") {
+          if (!parse_number(words[index + 1], wall_height) ||
+              !positive(wall_height)) {
+            result.error = error_at(line_number, "invalid wall height");
+            return result;
+          }
+        } else if (words[index] == "thickness") {
+          if (!parse_number(words[index + 1], wall_thickness) ||
+              !positive(wall_thickness)) {
+            result.error = error_at(line_number, "invalid wall thickness");
+            return result;
+          }
+        } else if (words[index] == "finish") {
+          wall_finish = words[index + 1];
+        } else {
+          result.error = error_at(line_number, "unknown walls property");
+          return result;
+        }
+      }
+      continue;
+    }
+    if (command == "roof") {
+      if (words.size() < 2 || words[1] != "gable") {
+        result.error = error_at(line_number, "only gable roof is supported");
+        return result;
+      }
+      has_roof = true;
+      for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
+        if (words[index] == "ridge") {
+          roof_ridge = words[index + 1];
+          if (roof_ridge != "y") {
+            result.error = error_at(line_number, "only ridge y is supported");
+            return result;
+          }
+        } else if (words[index] == "rise") {
+          if (!parse_number(words[index + 1], roof_rise) ||
+              !positive(roof_rise)) {
+            result.error = error_at(line_number, "invalid roof rise");
+            return result;
+          }
+        } else if (words[index] == "overhang") {
+          if (!parse_number(words[index + 1], roof_overhang) ||
+              roof_overhang < 0.0) {
+            result.error = error_at(line_number, "invalid roof overhang");
+            return result;
+          }
+        } else {
+          result.error = error_at(line_number, "unknown roof property");
+          return result;
+        }
+      }
+      continue;
+    }
+    if (command == "colors") {
+      for (std::size_t index = 1; index + 1 < words.size(); index += 2) {
+        if (words[index] == "wall") wall_color = words[index + 1];
+        else if (words[index] == "roof") roof_color = words[index + 1];
+        else if (words[index] == "trim") trim_color = words[index + 1];
+        else {
+          result.error = error_at(line_number, "unknown color property");
+          return result;
+        }
+      }
+      continue;
+    }
+    if (command == "plinth") {
+      if (words.size() != 2 || !parse_number(words[1], plinth_height) ||
+          !positive(plinth_height)) {
+        result.error = error_at(line_number, "plinth needs height");
+        return result;
+      }
+      has_plinth = true;
+      continue;
+    }
+    if (command == "window") {
+      if (words.size() < 6) {
+        result.error = error_at(line_number, "window needs side and four sizes");
+        return result;
+      }
+      WindowSpec window;
+      window.side = words[1];
+      if (!parse_number(words[2], window.offset) ||
+          !parse_number(words[3], window.width) ||
+          !parse_number(words[4], window.height) ||
+          !parse_number(words[5], window.sill) || window.offset < 0.0 ||
+          !positive(window.width) || !positive(window.height) ||
+          window.sill < 0.0) {
+        result.error = error_at(line_number, "invalid window sizes");
+        return result;
+      }
+      for (std::size_t index = 6; index + 1 < words.size(); index += 2) {
+        if (words[index] == "columns") {
+          if (!parse_int(words[index + 1], window.columns) ||
+              window.columns < 2 || window.columns > 8) {
+            result.error = error_at(line_number, "invalid window columns");
+            return result;
+          }
+        } else if (words[index] == "rows") {
+          if (!parse_int(words[index + 1], window.rows) || window.rows < 2 ||
+              window.rows > 8) {
+            result.error = error_at(line_number, "invalid window rows");
+            return result;
+          }
+        } else if (words[index] == "layers") {
+          if (!parse_int(words[index + 1], window.layers) ||
+              window.layers < 1 || window.layers > 3) {
+            result.error = error_at(line_number, "invalid glazing layers");
+            return result;
+          }
+        } else {
+          result.error = error_at(line_number, "unknown window property");
+          return result;
+        }
+      }
+      windows.push_back(std::move(window));
+      continue;
+    }
+    if (command == "chimney") {
+      if (words.size() != 8) {
+        result.error = error_at(line_number,
+                                "chimney needs x y width depth height capWidth capHeight");
+        return result;
+      }
+      ChimneySpec value;
+      if (!parse_number(words[1], value.x) || !parse_number(words[2], value.y) ||
+          !parse_number(words[3], value.width) ||
+          !parse_number(words[4], value.depth) ||
+          !parse_number(words[5], value.height) ||
+          !parse_number(words[6], value.cap_width) ||
+          !parse_number(words[7], value.cap_height) ||
+          !positive(value.width) || !positive(value.depth) ||
+          !positive(value.height) || !positive(value.cap_width) ||
+          !positive(value.cap_height)) {
+        result.error = error_at(line_number, "invalid chimney");
+        return result;
+      }
+      chimney = value;
+      continue;
+    }
+    if (command == "carport") {
+      if (words.size() != 7 || words[1] != "left") {
+        result.error = error_at(line_number,
+                                "carport needs: left width depth centerY rise columns");
+        return result;
+      }
+      CarportSpec value;
+      if (!parse_number(words[2], value.width) ||
+          !parse_number(words[3], value.depth) ||
+          !parse_number(words[4], value.center_y) ||
+          !parse_number(words[5], value.rise) ||
+          !parse_int(words[6], value.columns) || !positive(value.width) ||
+          !positive(value.depth) || !positive(value.rise) ||
+          value.columns < 1) {
+        result.error = error_at(line_number, "invalid carport");
+        return result;
+      }
+      carport = value;
+      continue;
+    }
+    result.error = error_at(line_number, "unknown command");
+    return result;
+  }
+  if (!has_footprint) {
+    result.error = "house declaration needs footprint";
+    return result;
+  }
+
+  Sketch plan;
+  const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+    const auto a = plan.create_point(Position{x0, y0});
+    const auto b = plan.create_point(Position{x1, y1});
+    if (!a || !b) return false;
+    return plan.create_line(*a, *b).has_value();
+  };
+  if (!add_line(0, 0, width, 0) || !add_line(width, 0, width, depth) ||
+      !add_line(width, depth, 0, depth) || !add_line(0, depth, 0, 0)) {
+    result.error = "cannot create footprint plan";
+    return result;
+  }
+  HouseLevel level;
+  level.plan = plan;
+  level.height = wall_height;
+  level.wall_thickness = wall_thickness;
+  const HouseWalls walls = build_level_walls(level);
+  if (!walls.ok()) {
+    result.error = "footprint walls invalid: " + walls.error;
+    return result;
+  }
+  HouseConceptSettings& settings = result.house.settings;
+  settings.wall_color = wall_color;
+  settings.roof_color = roof_color;
+  settings.trim_color = trim_color;
+  settings.wall_finish = wall_finish;
+  settings.panel_color = wall_color;
+  settings.roof_enabled = has_roof;
+  settings.roof_type = roof_type;
+  settings.roof_height = roof_rise;
+  settings.roof_overhang = roof_overhang;
+  settings.plinth_enabled = false;
+  settings.chimney_enabled = false;
+
+  const auto add_wall_object = [&](const std::string& type, const std::string& side,
+                                   double offset, double object_width,
+                                   double object_height, double object_sill,
+                                   const std::string& label,
+                                   const std::map<std::string, std::string>& overrides = {}) {
+    const int wall = wall_index_for_side(walls, side, width, depth);
+    if (wall < 0) return false;
+    HousePlanObject object;
+    object.type_id = type;
+    object.wall = wall;
+    object.offset = offset;
+    object.width = object_width;
+    object.height = object_height;
+    object.sill = object_sill;
+    object.label = label;
+    object.parameter_overrides = overrides;
+    if (!valid_house_plan_object(object)) return false;
+    level.objects.push_back(std::move(object));
+    return true;
+  };
+  const auto add_floor_object = [&](const std::string& type, double x, double y,
+                                    double object_width, double object_depth,
+                                    double object_height, double object_sill,
+                                    const std::string& label) {
+    HousePlanObject object;
+    object.type_id = type;
+    object.wall = -1;
+    object.x = x;
+    object.y = y;
+    object.width = object_width;
+    object.height = object_height;
+    object.depth = object_depth;
+    object.sill = object_sill;
+    object.label = label;
+    if (!valid_house_plan_object(object)) return false;
+    level.objects.push_back(std::move(object));
+    return true;
+  };
+  for (const WindowSpec& window : windows) {
+    const auto overrides = std::map<std::string, std::string>{
+        {"columns", std::to_string(window.columns)},
+        {"rows", std::to_string(window.rows)}};
+    if (!add_wall_object("window", window.side, window.offset, window.width,
+                         window.height, window.sill, "Окно", overrides) ||
+        !add_wall_object("window_trim", window.side, window.offset - 50.0,
+                         window.width + 100.0, window.height + 100.0,
+                         window.sill - 50.0, "Наличник") ||
+        !add_wall_object("window_sill", window.side, window.offset - 50.0,
+                         window.width + 100.0, 100.0, window.sill - 50.0,
+                         "Подоконник") ||
+        !add_wall_object("glazing", window.side, window.offset, window.width,
+                         window.height, window.sill, "Стеклопакет",
+                         {{"glazing_layers", std::to_string(window.layers)}})) {
+      result.error = "cannot place window object";
+      return result;
+    }
+  }
+  if (has_roof &&
+      !add_floor_object("roof_gable", width / 2.0, depth / 2.0,
+                        width + 2.0 * roof_overhang,
+                        depth + 2.0 * roof_overhang, roof_rise, wall_height,
+                        "Двускатная кровля")) {
+    result.error = "cannot place roof object";
+    return result;
+  }
+  if (has_plinth &&
+      !add_floor_object("plinth", width / 2.0, depth / 2.0, width, depth,
+                        plinth_height, -plinth_height, "Цоколь")) {
+    result.error = "cannot place plinth object";
+    return result;
+  }
+  if (chimney) {
+    if (!add_floor_object("chimney", chimney->x, chimney->y, chimney->width,
+                          chimney->depth, chimney->height, wall_height,
+                          "Труба") ||
+        !add_floor_object("chimney_cap", chimney->x, chimney->y,
+                          chimney->cap_width, chimney->cap_width,
+                          chimney->cap_height, wall_height + chimney->height,
+                          "Колпак трубы")) {
+      result.error = "cannot place chimney objects";
+      return result;
+    }
+  }
+  if (carport) {
+    if (!add_floor_object("porch", -carport->width / 2.0, carport->center_y,
+                          carport->width, carport->depth, 200.0, -200.0,
+                          "Площадка навеса") ||
+        !add_floor_object("carport_roof", -carport->width / 2.0,
+                          carport->center_y, carport->width, carport->depth,
+                          carport->rise, wall_height - carport->rise,
+                          "Кровля навеса")) {
+      result.error = "cannot place carport objects";
+      return result;
+    }
+    if (carport->rise >= wall_height) {
+      result.error = "carport rise exceeds wall height";
+      return result;
+    }
+    const double column_x = -carport->width + 180.0;
+    for (int index = 0; index < carport->columns; ++index) {
+      const double t = carport->columns == 1
+                           ? 0.5
+                           : static_cast<double>(index) /
+                                 static_cast<double>(carport->columns - 1);
+      const double y = carport->center_y - carport->depth / 2.0 +
+                       t * carport->depth;
+      if (!add_floor_object("column", column_x, y, 180.0, 180.0,
+                            wall_height - carport->rise, 0.0, "Колонна навеса")) {
+        result.error = "cannot place carport column";
+        return result;
+      }
+    }
+  }
+  result.house.levels.push_back(std::move(level));
+  result.house.active_level = 0;
+  result.ok = true;
+  return result;
+}
+
+}  // namespace sketchcad

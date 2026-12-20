@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
 
+#include "sketchcad/house_declarative.h"
 #include "sketchcad/house_levels.h"
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
@@ -13,6 +15,8 @@ namespace {
 
 using sketchcad::HouseLevel;
 using sketchcad::HousePlanObject;
+using sketchcad::compile_house_declaration;
+using sketchcad::valid_house_plan_object;
 using sketchcad::HouseProject;
 using sketchcad::decode_project;
 using sketchcad::encode_project;
@@ -28,6 +32,48 @@ Sketch plan_with_line() {
   EXPECT_TRUE(a && b);
   if (a && b) EXPECT_TRUE(plan.create_line(*a, *b));
   return plan;
+}
+
+TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
+  std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
+                     "/examples/photo-house-gable-carport.house");
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto result = compile_house_declaration(bytes);
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_EQ(result.house.levels.size(), 1u);
+  EXPECT_EQ(result.house.settings.roof_type, "gable");
+  EXPECT_TRUE(result.house.settings.roof_enabled);
+  const auto& objects = result.house.levels.front().objects;
+  const auto count = [&objects](const char* type) {
+    return std::count_if(objects.begin(), objects.end(),
+                         [type](const HousePlanObject& object) {
+                           return object.type_id == type;
+                         });
+  };
+  EXPECT_EQ(count("window"), 2);
+  EXPECT_EQ(count("window_trim"), 2);
+  EXPECT_EQ(count("window_sill"), 2);
+  EXPECT_EQ(count("glazing"), 2);
+  EXPECT_EQ(count("roof_gable"), 1);
+  EXPECT_EQ(count("plinth"), 1);
+  EXPECT_EQ(count("chimney"), 1);
+  EXPECT_EQ(count("chimney_cap"), 1);
+  EXPECT_EQ(count("porch"), 1);
+  EXPECT_EQ(count("carport_roof"), 1);
+  EXPECT_EQ(count("column"), 4);
+  for (const HousePlanObject& object : objects)
+    EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  EXPECT_EQ(std::get<ProjectData>(decoded).house->levels.front().objects.size(),
+            objects.size());
 }
 
 TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {

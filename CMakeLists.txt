@@ -10,7 +10,8 @@ add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model
             src/constraint_diagnostics.cpp src/drag.cpp
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
             src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp src/sketch_fill.cpp src/gear_generator.cpp
-            src/assembly_solver.cpp src/facade_layout.cpp src/house_plan.cpp src/house_levels.cpp src/house_project_io.cpp src/house_object_library.cpp)
+            src/assembly_solver.cpp src/facade_layout.cpp src/house_plan.cpp src/house_levels.cpp src/house_project_io.cpp src/house_object_library.cpp
+            src/house_declarative.cpp)
 target_include_directories(sketchcad_core PUBLIC include)
 target_link_libraries(sketchcad_core PRIVATE Ceres::ceres reflectcpp::reflectcpp)
 enable_testing()
@@ -18,6 +19,8 @@ find_package(GTest REQUIRED)
 include(GoogleTest)
 add_executable(house_object_assets tools/house_object_assets.cpp)
 target_link_libraries(house_object_assets PRIVATE sketchcad_core)
+add_executable(house_decl_compile tools/house_decl_compile.cpp)
+target_link_libraries(house_decl_compile PRIVATE sketchcad_core)
 
 add_executable(sketch_test tests/sketch_test.cpp)
 target_link_libraries(sketch_test PRIVATE sketchcad_core GTest::gtest_main)
@@ -35,6 +38,7 @@ endforeach()
 
 target_compile_definitions(house_object_library_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(project_io_test PRIVATE PROJECT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+target_compile_definitions(house_project_io_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(recovery_io_test PRIVATE RECOVERY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 
 option(SKETCHCAD_BUILD_MODELING "Build experimental OCCT modeling" OFF)
