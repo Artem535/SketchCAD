@@ -90,6 +90,14 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
   (`build/nfs-profile-full-ctest.log`), Filament house 3/3
   (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
   крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Тридцать шестой срез: цвет карнизов и водостоков. `trim_color` (#RRGGBB,
+  default #f0ede6) в AI/проекте v52/UI; карнизные планки вынесены из
+  кровельного компонента в `kGutter`, водостоки тоже `kGutter`; коньковая
+  планка остаётся цветом крыши. Эталонный пример обновлён: `trim_color`
+  #f0ede6, `gutter` true, белые карнизы/трубы на рендере. Проверки:
+  `HousePlan` 20/20, `ai_house_trim_color_applies_and_validates`,
+  `HouseProjectIo` v52, `house_qml_test`, `house_filament_test`, полный
+  CTest см. issue #260. Труба пока цветом стены.
 * Тридцать пятый срез: эталонный пример по фото. В
   `examples/photo-house-reference.json` — ручной AI-совместимый план:
   15000×10000, один этаж, вальмовая крыша, светлая штукатурка, цоколь,

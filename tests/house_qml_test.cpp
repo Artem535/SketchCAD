@@ -276,6 +276,10 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_wall_color(), QStringLiteral("#c8b89a"));
     QTRY_COMPARE(house.plan_roof_color(), QStringLiteral("#4a3b33"));
     QTRY_COMPARE(house.plan_panel_color(), QStringLiteral("#e1d2b5"));
+    QVERIFY(item("housePlanTrimColor"));
+    item("housePlanTrimColor")->setProperty("text", QStringLiteral("#f0ede6"));
+    click("housePlanColorsApply");
+    QTRY_COMPARE(house.plan_trim_color(), QStringLiteral("#f0ede6"));
     QVERIFY(item("housePlanRoofType"));
     QMetaObject::invokeMethod(item("housePlanRoofType"), "activated",
                               Q_ARG(int, 1));

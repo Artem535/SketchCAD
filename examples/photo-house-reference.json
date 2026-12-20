@@ -11,6 +11,8 @@
   "wall_color": "#eadbc0",
   "roof_color": "#6b4935",
   "panel_color": "#eadbc0",
+  "trim_color": "#f0ede6",
+  "gutter": true,
   "plinth": {"height": 500, "thickness": 90, "color": "#7a6b58"},
   "chimney": {"x": 7000, "y": 5000, "width": 350, "depth": 350, "height": 450},
   "terrace": {

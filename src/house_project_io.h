@@ -10,8 +10,8 @@ namespace sketchcad {
 // concept settings (v39), facade parameters (v40), shape/active-wall state
 // (v41), chimney (v42), terrace (v43), finish colours (v44), wall finish (v45),
 // photo assumptions (v46), roof type (v47), plinth (v48), gutters (v49) and
-// terrace railing/steps (v50) and accent wall (v51). Each plan is embedded as
-// a serialized sketch project.
+// terrace railing/steps (v50), accent wall (v51) and trim colour (v52). Each
+// plan is embedded as a serialized sketch project.
 ProjectDecodeResult decode_house_project(yyjson_val* root);
 std::optional<std::string> encode_house_project(const ProjectData& project);
 

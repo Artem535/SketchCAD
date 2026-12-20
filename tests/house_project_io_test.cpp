@@ -172,6 +172,7 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   house.settings.wall_color = "#c8b89a";
   house.settings.roof_color = "#4a3b33";
   house.settings.panel_color = "#e1d2b5";
+  house.settings.trim_color = "#f0ede6";
   house.settings.wall_finish = "plaster";
   house.settings.assumptions = {"Скрытые стороны условны", "Глубина оценена"};
   house.settings.roof_type = "gable";
@@ -214,6 +215,7 @@ TEST(HouseProjectIo, RoundTripsFacadeSettings) {
   EXPECT_EQ(result.house->settings.wall_color, "#c8b89a");
   EXPECT_EQ(result.house->settings.roof_color, "#4a3b33");
   EXPECT_EQ(result.house->settings.panel_color, "#e1d2b5");
+  EXPECT_EQ(result.house->settings.trim_color, "#f0ede6");
   EXPECT_EQ(result.house->settings.wall_finish, "plaster");
   ASSERT_EQ(result.house->settings.assumptions.size(), 2u);
   EXPECT_EQ(result.house->settings.assumptions[0], "Скрытые стороны условны");

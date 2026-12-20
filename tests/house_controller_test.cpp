@@ -114,7 +114,7 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.set_plan_roof_enabled(true));
     QVERIFY(house.plan_roof_enabled());
     QVERIFY(house.error().isEmpty());
-    QCOMPARE(house.component_count(), 2);
+    QCOMPARE(house.component_count(), 3);
     QVERIFY(house.set_plan_roof_enabled(false));
     QCOMPARE(house.component_count(), 1);
 
@@ -207,9 +207,9 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.error().isEmpty());
     QCOMPARE(house.component_count(), 2);
     QVERIFY(house.set_plan_roof_enabled(true));
-    QCOMPARE(house.component_count(), 3);
+    QCOMPARE(house.component_count(), 4);
     QVERIFY(house.set_plan_slab_enabled(false));
-    QCOMPARE(house.component_count(), 2);
+    QCOMPARE(house.component_count(), 3);
 
     QVERIFY(house.add_plan_level());
     QVERIFY(house.set_plan_slab_enabled(true));
@@ -1083,6 +1083,21 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_wall_color(), QStringLiteral("#eadbc0"));
     QCOMPARE(house.plan_roof_color(), QStringLiteral("#6b4935"));
     QVERIFY(house.error().isEmpty());
+  }
+
+  void ai_house_trim_color_applies_and_validates() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"trim_color":"#f0ede6"})",
+        QStringLiteral("house from the photo")));
+    QCOMPARE(house.plan_trim_color(), QStringLiteral("#f0ede6"));
+    QVERIFY(!house.set_plan_trim_color(QStringLiteral("#fff")));
+    QCOMPARE(house.error(), QStringLiteral("plan_trim_color_invalid"));
+    QVERIFY(!house.apply_ai_plan(
+        R"({"wall_width":15000,"wall_height":3000,"wall_thickness":200,)"
+        R"("house_depth":9200,"floor_count":1,"trim_color":"bad"})"));
+    QVERIFY(house.ai_error().contains(QStringLiteral("ai_color_invalid")));
   }
 
   void ai_house_plan_builds_rectangular_levels() {

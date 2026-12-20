@@ -16,6 +16,7 @@ typedef struct SketchcadFilamentColors {
   unsigned int plinth;
   unsigned int accent;
   int accent_finish;
+  unsigned int trim;
 } SketchcadFilamentColors;
 
 typedef struct SketchcadFilamentTriangle {

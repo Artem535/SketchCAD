@@ -99,6 +99,8 @@ struct HousePlanParse {
   std::string panel_color;
   bool has_wall_finish = false;
   std::string wall_finish;
+  bool has_trim_color = false;
+  std::string trim_color;
   bool has_assumptions = false;
   std::vector<std::string> assumptions;
   bool has_roof_type = false;

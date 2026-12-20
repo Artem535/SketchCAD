@@ -717,6 +717,7 @@ static int render_impl(
       else if (colors && mesh_index == 9) base_color = colors->roof;
       else if (colors && mesh_index == 15) base_color = colors->plinth;
       else if (colors && mesh_index == 17) base_color = colors->accent;
+      else if (colors && mesh_index == 16) base_color = colors->trim;
       instance->setParameter("baseColor", hex_color(base_color));
       instance->setParameter(
           "roughness", mesh_index == kGroundMesh ? 0.95f

@@ -204,6 +204,16 @@ TEST(HousePlan, ReadsAccentWall) {
             std::string::npos);
 }
 
+TEST(HousePlan, ReadsTrimColor) {
+  const auto parsed = sketchcad::parse_house_plan(
+      R"({"house_depth":9200,"trim_color":"#f0ede6"})");
+  ASSERT_TRUE(parsed.ok) << parsed.error;
+  ASSERT_TRUE(parsed.has_trim_color);
+  EXPECT_EQ(parsed.trim_color, "#f0ede6");
+  EXPECT_NE(sketchcad::house_plan_schema_json().find("\"trim_color\""),
+            std::string::npos);
+}
+
 TEST(HousePlan, ReadsOpeningsForAllHouseSides) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"openings":[{"x":100,"y":900,"width":1000,"height":1200}],)"

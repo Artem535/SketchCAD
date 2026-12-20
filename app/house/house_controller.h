@@ -98,6 +98,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QString plan_accent_side READ plan_accent_side NOTIFY changed)
   Q_PROPERTY(QString plan_accent_finish READ plan_accent_finish NOTIFY changed)
   Q_PROPERTY(QString plan_accent_color READ plan_accent_color NOTIFY changed)
+  Q_PROPERTY(QString plan_trim_color READ plan_trim_color NOTIFY changed)
   Q_PROPERTY(bool plan_plinth_enabled READ plan_plinth_enabled NOTIFY changed)
   Q_PROPERTY(double plan_plinth_height READ plan_plinth_height NOTIFY changed)
   Q_PROPERTY(double plan_plinth_thickness READ plan_plinth_thickness NOTIFY changed)
@@ -186,6 +187,7 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_plan_colors(const QString& wall_color,
                                    const QString& roof_color,
                                    const QString& panel_color);
+  Q_INVOKABLE bool set_plan_trim_color(const QString& trim_color);
   Q_INVOKABLE bool set_plan_wall_finish(const QString& finish);
   Q_INVOKABLE bool set_plan_assumptions(const QString& text);
   Q_INVOKABLE bool set_plan_roof_type(const QString& type);
@@ -225,6 +227,7 @@ class HouseController : public QObject {
   QString plan_accent_side() const { return plan_accent_side_; }
   QString plan_accent_finish() const { return plan_accent_finish_; }
   QString plan_accent_color() const { return plan_accent_color_; }
+  QString plan_trim_color() const { return plan_trim_color_; }
   bool plan_plinth_enabled() const { return plan_plinth_enabled_; }
   double plan_plinth_height() const { return plan_plinth_height_; }
   double plan_plinth_thickness() const { return plan_plinth_thickness_; }
@@ -303,6 +306,7 @@ class HouseController : public QObject {
   std::vector<sketchcad::FacadeBox> plan_opening_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_plinth_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_gutter_boxes() const;
+  std::vector<sketchcad::FacadeBox> plan_roof_fascia_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_terrace_detail_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_accent_boxes() const;
   sketchcad::FacadeLayout plan_facade_layout() const;
@@ -377,6 +381,7 @@ class HouseController : public QObject {
   QString plan_accent_side_ = QStringLiteral("none");
   QString plan_accent_finish_ = QStringLiteral("stone");
   QString plan_accent_color_ = QStringLiteral("#8a8175");
+  QString plan_trim_color_ = QStringLiteral("#f0ede6");
   bool plan_plinth_enabled_ = false;
   double plan_plinth_height_ = 500.0;
   double plan_plinth_thickness_ = 80.0;

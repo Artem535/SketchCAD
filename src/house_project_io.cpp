@@ -72,6 +72,7 @@ struct WireHouseConcept {
   std::optional<std::string> roof_color;
   std::optional<std::string> panel_color;
   std::optional<std::string> wall_finish;
+  std::optional<std::string> trim_color;
   std::optional<std::vector<std::string>> assumptions;
   std::optional<std::string> roof_type;
   std::optional<bool> gutter;
@@ -143,7 +144,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
-  wire.version = 51;
+  wire.version = 52;
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -263,6 +264,8 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       settings.wall_finish != "wood")
     return std::nullopt;
   concept_settings.wall_finish = settings.wall_finish;
+  if (!sketchcad::is_valid_hex_color(settings.trim_color)) return std::nullopt;
+  concept_settings.trim_color = settings.trim_color;
   if (settings.assumptions.size() > 16) return std::nullopt;
   for (const std::string& assumption : settings.assumptions) {
     if (assumption.size() > 500) return std::nullopt;
@@ -336,7 +339,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 41 && wire.version != 42 && wire.version != 43 &&
        wire.version != 44 && wire.version != 45 && wire.version != 46 &&
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
-       wire.version != 50 && wire.version != 51))
+       wire.version != 50 && wire.version != 51 && wire.version != 52))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -484,6 +487,11 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
           finish != "stone" && finish != "wood")
         return invalid;
       house.settings.wall_finish = finish;
+    }
+    if (concept_settings.trim_color) {
+      if (!sketchcad::is_valid_hex_color(*concept_settings.trim_color))
+        return invalid;
+      house.settings.trim_color = *concept_settings.trim_color;
     }
     if (concept_settings.assumptions) {
       if (concept_settings.assumptions->size() > 16) return invalid;

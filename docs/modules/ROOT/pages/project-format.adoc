@@ -334,7 +334,7 @@ UI latency are unverified. No autosave/crash recovery (F02) is implemented. A de
 revision may reach UINT64_MAX on the final permitted edit and then fail save/further editing; ordinary revisions
 cannot approach this boundary in practice. No legacy format migration is claimed before a previous schema exists.
 
-== House projects (version 51)
+== House projects (version 52)
 
 A project that owns a house floor-plan set uses the root shape below. The
 previous sketch and part versions remain readable; files without `house` keep
@@ -343,13 +343,13 @@ settings), version 40 (facade settings), version 41 (shape/active-wall state),
 version 42 (chimney), version 43 (terrace), version 44 (finish colours) and
 version 45 (wall finish), version 46 (photo assumptions) and version 47 (roof
 type), version 48 (plinth) and version 49 (gutters), version 50 (terrace railing/steps) and version 51
-(accent wall) remain readable.
+(accent wall) and version 52 (trim colour) remain readable.
 
 [source,json]
 ----
 {
   "format": "SketchCAD",
-  "version": 51,
+  "version": 52,
   "revision": "0",
   "house": {
     "active": 0,
@@ -381,6 +381,7 @@ type), version 48 (plinth) and version 49 (gutters), version 50 (terrace railing
       "wall_color": "#b9ad99",
       "roof_color": "#a34d3d",
       "panel_color": "#d9d0bd",
+      "trim_color": "#f0ede6",
       "wall_finish": "panels",
       "assumptions": ["Скрытые стороны и размеры приняты условно"],
       "roof_type": "hip",
@@ -436,9 +437,10 @@ type), version 48 (plinth) and version 49 (gutters), version 50 (terrace railing
   `plinth` (height, thickness, colour); version 49 adds `gutter` (boolean,
   default false); version 50 adds terrace `railing` (boolean, default false)
   and `steps` (0..3, default 0); version 51 adds `accent` (side, finish,
-  colour). Older versions use the default palette, `panels`, the default
-  assumption line, `hip`, no plinth, no gutter, no terrace railings/steps and
-  no accent.
+  colour); version 52 adds `trim_color` for fascia and gutters. Older versions
+  use the default palette, `panels`, the default assumption line, `hip`, no
+  plinth, no gutter, no terrace railings/steps, no accent and the default
+  trim colour.
 * `house.facade` (v40) stores `type` (`nfs`/`wood`) and all
   `FacadeParams` dimensions including wall-plane openings; v41 adds
   `shape` (`wall`/`house`), `house_width`, `house_depth` and `active_wall`.

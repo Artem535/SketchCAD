@@ -80,6 +80,7 @@ Rectangle {
         house.set_plan_colors(housePlanWallColor.text,
                               housePlanRoofColor.text,
                               housePlanPanelColor.text)
+        house.set_plan_trim_color(housePlanTrimColor.text)
         house.set_plan_assumptions(housePlanAssumptions.text)
         house.set_plan_plinth(housePlanPlinth.checked,
                               numberText(housePlanPlinthHeight),
@@ -142,6 +143,7 @@ Rectangle {
         housePlanWallColor.text = house.plan_wall_color
         housePlanRoofColor.text = house.plan_roof_color
         housePlanPanelColor.text = house.plan_panel_color
+        housePlanTrimColor.text = house.plan_trim_color
         housePlanAssumptions.text = house.plan_assumptions
         housePlanPlinthHeight.text = String(house.plan_plinth_height)
         housePlanPlinthThickness.text = String(house.plan_plinth_thickness)
@@ -583,6 +585,13 @@ Rectangle {
                             width: 86
                             font.pixelSize: 11
                             placeholderText: qsTr("Панели #")
+                        }
+                        TextField {
+                            id: housePlanTrimColor
+                            objectName: "housePlanTrimColor"
+                            width: 86
+                            font.pixelSize: 11
+                            placeholderText: qsTr("Карниз #")
                         }
                         FormButton {
                             objectName: "housePlanColorsApply"

@@ -223,7 +223,7 @@ QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
     case sketchcad::FacadeBoxKind::kPlinth:
       return QColor(plan_plinth_color_);
     case sketchcad::FacadeBoxKind::kGutter:
-      return QColor(QString::fromLatin1(kGutterColor));
+      return QColor(plan_trim_color_);
     case sketchcad::FacadeBoxKind::kAccent:
       return QColor(plan_accent_color_);
   }
@@ -467,16 +467,6 @@ TopoDS_Compound hip_roof_shape(const PlanRectangle& rectangle, double thickness,
     BRepPrimAPI_MakeBox primitive(gp_Pnt(x0, y0, z0), dx, dy, dz);
     builder.Add(roof, primitive.Shape());
   };
-  constexpr double kFascia = 220.0;
-  constexpr double kFasciaThickness = 80.0;
-  add_trim_box(ex0, ey0, eave_z - kFascia, ex1 - ex0, kFasciaThickness,
-               kFascia);
-  add_trim_box(ex0, ey1 - kFasciaThickness, eave_z - kFascia, ex1 - ex0,
-               kFasciaThickness, kFascia);
-  add_trim_box(ex0, ey0, eave_z - kFascia, kFasciaThickness, ey1 - ey0,
-               kFascia);
-  add_trim_box(ex1 - kFasciaThickness, ey0, eave_z - kFascia,
-               kFasciaThickness, ey1 - ey0, kFascia);
   if (width >= depth) {
     const double ymid = (ey0 + ey1) / 2.0;
     const double x_left = ex0 + depth / 2.0;
@@ -542,16 +532,6 @@ TopoDS_Compound gable_roof_shape(const PlanRectangle& rectangle,
     BRepPrimAPI_MakeBox primitive(gp_Pnt(x0, y0, z0), dx, dy, dz);
     builder.Add(roof, primitive.Shape());
   };
-  constexpr double kFascia = 220.0;
-  constexpr double kFasciaThickness = 80.0;
-  add_trim_box(ex0, ey0, eave_z - kFascia, ex1 - ex0, kFasciaThickness,
-               kFascia);
-  add_trim_box(ex0, ey1 - kFasciaThickness, eave_z - kFascia, ex1 - ex0,
-               kFasciaThickness, kFascia);
-  add_trim_box(ex0, ey0, eave_z - kFascia, kFasciaThickness, ey1 - ey0,
-               kFascia);
-  add_trim_box(ex1 - kFasciaThickness, ey0, eave_z - kFascia,
-               kFasciaThickness, ey1 - ey0, kFascia);
   if (width >= depth) {
     const double ymid = (ey0 + ey1) / 2.0;
     add_trim_box(ex0, ymid - 100.0, ridge_z - 50.0, ex1 - ex0, 200.0, 130.0);
@@ -1085,6 +1065,22 @@ bool HouseController::set_plan_terrace(bool enabled, const QString& side,
   return true;
 }
 
+bool HouseController::set_plan_trim_color(const QString& trim_color) {
+  if (!sketchcad::is_valid_hex_color(trim_color.toStdString())) {
+    error_ = QStringLiteral("plan_trim_color_invalid");
+    emit changed();
+    return false;
+  }
+  if (plan_trim_color_ == trim_color) return true;
+  plan_trim_color_ = trim_color;
+  if (impl_->plan_mode) {
+    rebuild_geometry();
+    publish();
+  }
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_plan_colors(const QString& wall_color,
                                       const QString& roof_color,
                                       const QString& panel_color) {
@@ -1337,6 +1333,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.wall_color = plan_wall_color_.toStdString();
   project.settings.roof_color = plan_roof_color_.toStdString();
   project.settings.panel_color = plan_panel_color_.toStdString();
+  project.settings.trim_color = plan_trim_color_.toStdString();
   project.settings.wall_finish = plan_wall_finish_.toStdString();
   project.settings.roof_type = plan_roof_type_.toStdString();
   project.settings.plinth_enabled = plan_plinth_enabled_;
@@ -1404,6 +1401,7 @@ void HouseController::set_house_project(
   plan_wall_color_ = QString::fromStdString(candidate.settings.wall_color);
   plan_roof_color_ = QString::fromStdString(candidate.settings.roof_color);
   plan_panel_color_ = QString::fromStdString(candidate.settings.panel_color);
+  plan_trim_color_ = QString::fromStdString(candidate.settings.trim_color);
   plan_wall_finish_ = QString::fromStdString(candidate.settings.wall_finish);
   plan_roof_type_ = QString::fromStdString(candidate.settings.roof_type);
   plan_plinth_enabled_ = candidate.settings.plinth_enabled;
@@ -2180,6 +2178,30 @@ void HouseController::build_plan_geometry() {
     builder.Add(overall, roof);
     impl_->overall = overall;
   }
+  if (plan_roof_enabled_ && impl_->plan_levels.size() == 1) {
+    TopoDS_Compound fascia;
+    builder.MakeCompound(fascia);
+    bool has_fascia = false;
+    for (const sketchcad::FacadeBox& box : plan_roof_fascia_boxes()) {
+      const DisplayBox display = to_z_up(box);
+      if (!(display.x1 - display.x0 > 1e-6) ||
+          !(display.y1 - display.y0 > 1e-6) ||
+          !(display.z1 - display.z0 > 1e-6))
+        continue;
+      BRepPrimAPI_MakeBox primitive(
+          gp_Pnt(display.x0, display.y0, display.z0),
+          display.x1 - display.x0, display.y1 - display.y0,
+          display.z1 - display.z0);
+      builder.Add(fascia, primitive.Shape());
+      has_fascia = true;
+    }
+    if (has_fascia) {
+      impl_->components.push_back(
+          CadColoredShape{fascia, material_color(sketchcad::FacadeBoxKind::kGutter)});
+      impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kGutter);
+      builder.Add(overall, fascia);
+    }
+  }
   error_.clear();
 }
 
@@ -2550,6 +2572,40 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_terrace_detail_boxes() c
       }
     }
   }
+  return result;
+}
+
+std::vector<sketchcad::FacadeBox> HouseController::plan_roof_fascia_boxes() const {
+  std::vector<sketchcad::FacadeBox> result;
+  if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) return result;
+  const sketchcad::HouseLevel& level = impl_->plan_levels.front();
+  PlanRectangle envelope;
+  if (!rectangular_envelope(level, &envelope)) return result;
+  const double half = level.wall_thickness / 2.0;
+  const double ex0 = envelope.x0 - half - plan_roof_overhang_;
+  const double ex1 = envelope.x1 + half + plan_roof_overhang_;
+  const double ey0 = envelope.y0 - half - plan_roof_overhang_;
+  const double ey1 = envelope.y1 + half + plan_roof_overhang_;
+  const double eave = level.elevation + level.height;
+  constexpr double kFascia = 220.0;
+  constexpr double kFasciaThickness = 80.0;
+  auto add = [&result](double x0, double x1, double y0, double y1, double z0,
+                       double z1) {
+    if (!(x1 > x0) || !(y1 > y0) || !(z1 > z0)) return;
+    sketchcad::FacadeBox box;
+    box.kind = sketchcad::FacadeBoxKind::kGutter;
+    box.x0 = x0;
+    box.x1 = x1;
+    box.y0 = z0;
+    box.y1 = z1;
+    box.z0 = -y1;
+    box.z1 = -y0;
+    result.push_back(box);
+  };
+  add(ex0, ex1, ey0, ey0 + kFasciaThickness, eave - kFascia, eave);
+  add(ex0, ex1, ey1 - kFasciaThickness, ey1, eave - kFascia, eave);
+  add(ex0, ex0 + kFasciaThickness, ey0, ey1, eave - kFascia, eave);
+  add(ex1 - kFasciaThickness, ex1, ey0, ey1, eave - kFascia, eave);
   return result;
 }
 
@@ -3051,17 +3107,6 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       box.z1 = z1;
       layout.boxes.push_back(box);
     };
-    // Fascia boards under the four eaves give the roof a visible thickness.
-    constexpr double kFascia = 220.0;
-    constexpr double kFasciaThickness = 80.0;
-    add_roof_box(ex0, eave - kFascia, -(ey0 + kFasciaThickness), ex1, eave,
-                 -ey0);
-    add_roof_box(ex0, eave - kFascia, -ey1, ex1, eave,
-                 -(ey1 - kFasciaThickness));
-    add_roof_box(ex0, eave - kFascia, -ey1, ex0 + kFasciaThickness, eave,
-                 -ey0);
-    add_roof_box(ex1 - kFasciaThickness, eave - kFascia, -ey1, ex1, eave,
-                 -ey0);
     // Ridge cap along the actual ridge (or a small cap for a square plan).
     if (width >= depth) {
       const double ymid = (ey0 + ey1) / 2.0;
@@ -3180,16 +3225,6 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
       box.z1 = z1;
       layout.boxes.push_back(box);
     };
-    constexpr double kFascia = 220.0;
-    constexpr double kFasciaThickness = 80.0;
-    add_roof_box(ex0, eave - kFascia, -(ey0 + kFasciaThickness), ex1, eave,
-                 -ey0);
-    add_roof_box(ex0, eave - kFascia, -ey1, ex1, eave,
-                 -(ey1 - kFasciaThickness));
-    add_roof_box(ex0, eave - kFascia, -ey1, ex0 + kFasciaThickness, eave,
-                 -ey0);
-    add_roof_box(ex1 - kFasciaThickness, eave - kFascia, -ey1, ex1, eave,
-                 -ey0);
     if (width >= depth) {
       add_roof_box(ex0, ridge - 50.0, -(mid_y + 100.0), ex1, ridge + 80.0,
                    -(mid_y - 100.0));
@@ -3198,6 +3233,8 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
                    ridge + 80.0, -ey0);
     }
   }
+  for (const sketchcad::FacadeBox& box : plan_roof_fascia_boxes())
+    layout.boxes.push_back(box);
   if (plan_chimney_enabled_) {
     if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {
       layout.error = "plan_chimney_requires_roof";
@@ -3490,7 +3527,9 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       (parsed.has_roof_color &&
        !sketchcad::is_valid_hex_color(parsed.roof_color)) ||
       (parsed.has_panel_color &&
-       !sketchcad::is_valid_hex_color(parsed.panel_color))) {
+       !sketchcad::is_valid_hex_color(parsed.panel_color)) ||
+      (parsed.has_trim_color &&
+       !sketchcad::is_valid_hex_color(parsed.trim_color))) {
     ai_error_ = QStringLiteral("ai_color_invalid");
     ai_status_ = QStringLiteral("AI вернул некорректный цвет отделки");
     emit changed();
@@ -3843,6 +3882,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_roof_color_ = QString::fromStdString(parsed.roof_color);
     if (parsed.has_panel_color)
       plan_panel_color_ = QString::fromStdString(parsed.panel_color);
+    if (parsed.has_trim_color)
+      plan_trim_color_ = QString::fromStdString(parsed.trim_color);
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -4091,6 +4132,8 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
       plan_roof_color_ = QString::fromStdString(parsed.roof_color);
     if (parsed.has_panel_color)
       plan_panel_color_ = QString::fromStdString(parsed.panel_color);
+    if (parsed.has_trim_color)
+      plan_trim_color_ = QString::fromStdString(parsed.trim_color);
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
@@ -4432,7 +4475,8 @@ bool HouseController::render_filament(const QString& path) {
           ? 1
           : (plan_accent_finish_ == QStringLiteral("stone")
                  ? 2
-                 : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0))};
+                 : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0)),
+      static_cast<unsigned int>(QColor(plan_trim_color_).rgb() & 0xffffff)};
   const QImage image = render_house_filament_image(
       visible, render_width_, render_height_, QString(), &error,
       has_camera ? &camera : nullptr, render_quality_, &colors);
@@ -4655,7 +4699,8 @@ bool HouseController::render_preview(const QString& kind) {
                 ? 1
                 : (plan_accent_finish_ == QStringLiteral("stone")
                        ? 2
-                       : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0))};
+                       : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0)),
+            static_cast<unsigned int>(QColor(plan_trim_color_).rgb() & 0xffffff)};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
             has_camera ? &camera : nullptr, render_quality_, &colors);
