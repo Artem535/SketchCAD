@@ -27,6 +27,9 @@ TEST(HousePlan, AgentPromptAllowsIterativeTools) {
   EXPECT_NE(prompt.find("step by step"), std::string::npos);
   EXPECT_EQ(prompt.find("exactly once"), std::string::npos);
   EXPECT_EQ(prompt.find("Do not call any other tool"), std::string::npos);
+  EXPECT_NE(prompt.find("footprint polygon"), std::string::npos);
+  EXPECT_NE(prompt.find("set_house_declaration"), std::string::npos);
+  EXPECT_NE(prompt.find("set_facade_parameters"), std::string::npos);
 }
 
 TEST(HousePlan, ReadsOptionalHouseDimensionsAndFloors) {

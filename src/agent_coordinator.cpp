@@ -70,8 +70,11 @@ std::string AgentCoordinator::system_prompt() {
          "rebuild it; ask only for the named repair and preserve correct "
          "fields. Do not include the final photograph in a house_delegate "
          "goal; call photo_render separately after the house is accepted. "
-         "If a delegate fails, pass its error into a focused repair request "
-         "and retry before giving up. If the user only wants to navigate, "
+         "For a U/L/composite/reference plan, tell the house delegate to use "
+         "house-decl with footprint polygon/roof_segment rather than the "
+         "rectangular plan tool. If a delegate fails, pass its error into a "
+         "focused repair request and retry before giving up. If the user only "
+         "wants to navigate, "
          "call workspace_open. If no tool is needed, answer briefly. Never "
          "claim that a part preview was applied: the user must press Apply. "
          "After a delegate result, summarize what happened and name any "
@@ -283,7 +286,10 @@ CoordinatorResult AgentCoordinator::run(int max_steps) {
 
   result.ok = completed && !unresolved_failure;
   result.done = completed;
-  if (!completed) result.step_limit_reached = true;
+  if (!completed) {
+    result.step_limit_reached = true;
+    if (result.errors.empty()) result.errors.push_back("coordinator_step_limit");
+  }
   return result;
 }
 

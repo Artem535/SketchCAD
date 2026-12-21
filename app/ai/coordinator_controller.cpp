@@ -174,7 +174,10 @@ void CoordinatorController::worker_finished(quint64 generation, bool ok,
   streaming_text_.clear();
   error_ = error;
   text_ = text;
-  status_ = ok ? QStringLiteral("Готово") : QStringLiteral("Ошибка координатора");
+  status_ = ok ? QStringLiteral("Готово")
+               : (error == QStringLiteral("coordinator_step_limit")
+                      ? QStringLiteral("Координатор не завершил задачу")
+                      : QStringLiteral("Ошибка координатора"));
   emit changed();
   emit finished(generation, ok, error, text);
 }

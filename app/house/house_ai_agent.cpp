@@ -90,8 +90,8 @@ constexpr const char* kScriptObjectPrompt =
 
 constexpr const char* kAgentPrompt =
     "Work step by step. All provided tools are available from the first "
-    "step. Use set_facade_parameters to set or change any plan or detail "
-    "field: provided fields replace previous values and omitted fields are "
+    "step. Use set_facade_parameters only for a rectangular plan or focused "
+    "facade/plan fields: provided fields replace previous values and omitted fields are "
     "kept. Use place_house_object for typed library objects, "
     "place_house_script_object for custom scripted geometry, and "
     "set_house_declaration for a complete house-decl replacement. After a "
@@ -103,9 +103,13 @@ constexpr const char* kAgentPrompt =
     "not stop after the plan: compare the latest snapshot with the request "
     "and add the missing details. When the house is complete and the last "
     "snapshot matches the request, reply with a short summary and no tool "
-    "calls (DONE). Treat the last accepted house as the baseline: use "
-    "set_facade_parameters for focused field changes and only use "
-    "set_house_declaration when a replacement is really needed. Never "
+    "calls (DONE). For a U/L/composite plan never use set_facade_parameters: "
+    "it only represents a rectangular outline; use set_house_declaration with "
+    "footprint polygon, wall-index openings, roof_segment and scene commands. "
+    "Treat the last accepted house as the baseline: for a rectangular plan "
+    "use set_facade_parameters for focused field changes and only use "
+    "set_house_declaration when a replacement is really needed; for a polygon "
+    "plan keep using set_house_declaration. Never "
     "replace an already matching house with optional restyling. If an error "
     "names one field, fix that field and preserve everything else.";
 

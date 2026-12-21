@@ -53,6 +53,26 @@ TEST(AgentCoordinatorTest, DeclaresOnlyHighLevelTools) {
   EXPECT_EQ(schema.find("feature_extrude"), std::string::npos);
 }
 
+
+TEST(AgentCoordinatorTest, StepLimitReportsExplicitError) {
+  ProviderResponse call;
+  call.calls = {{"workspace_open", "{\"workspace\":\"house\"}"}};
+  ScriptedProvider provider({call, call, call});
+  AgentCoordinator coordinator(
+      provider, "build a house", {},
+      [](const std::string&, std::string*) { return true; },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      });
+  const CoordinatorResult result = coordinator.run(2);
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(result.step_limit_reached);
+  ASSERT_FALSE(result.errors.empty());
+  EXPECT_EQ(result.errors.front(), "coordinator_step_limit");
+}
 TEST(AgentCoordinatorTest, DelegatesHouseRequestAndReportsResult) {
   ScriptedProvider provider({delegate_response("house_delegate", "build house"),
                              final_response("House is ready")});

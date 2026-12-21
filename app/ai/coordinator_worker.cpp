@@ -413,7 +413,7 @@ void CoordinatorWorker::run(
           return ok;
         });
   }
-  const auto outcome = coordinator.run(8);
+  const auto outcome = coordinator.run(16);
   result_text = QString::fromStdString(outcome.text);
   QString error;
   if (!outcome.ok && !outcome.errors.empty())

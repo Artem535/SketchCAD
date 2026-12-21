@@ -92,3 +92,17 @@ Issue: https://github.com/Artem535/SketchCAD/issues/384[#384].
 * Нереализуемые для polygon roof/porch/carport дают явную ошибку, а не
   молчаливый bbox-результат.
 * Документация и prompt перечисляют новый синтаксис.
+
+== Маршрутизация ИИ: plan-mode vs house-decl
+
+`set_facade_parameters` описывает только прямоугольный контур; его
+автоматическая hip-крыша строится по bounds. Поэтому для U/L и составных
+планов house-агент обязан вызывать `set_house_declaration` с
+`footprint polygon` и явными `roof_segment`/`stoop wall`/`scene`. Базовый
+plan-prompt прямо запрещает использовать `set_facade_parameters` для
+не-прямоугольного референса.
+
+Координатор ограничивает число шагов; при исчерпании лимита он обязан
+вернуть явную ошибку `coordinator_step_limit`, а не общий
+`coordinator_failed`. Рабочий лимит координатора — 16 шагов, чтобы
+успевать: делегат дома → проверка → финальный `photo_render`.
