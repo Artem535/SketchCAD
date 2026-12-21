@@ -1233,6 +1233,10 @@ class HouseControllerTest : public QObject {
     QVERIFY(house.error().isEmpty());
     QVERIFY(house.set_plan_wall_finish(QStringLiteral("panels")));
     QVERIFY(house.plan_facade_enabled());
+    QVERIFY(house.set_plan_wall_finish(QStringLiteral("siding")));
+    QCOMPARE(house.plan_wall_finish(), QStringLiteral("siding"));
+    QVERIFY(!house.plan_facade_enabled());
+    QVERIFY(house.set_plan_wall_finish(QStringLiteral("panels")));
     QVERIFY(!house.set_plan_wall_finish(QStringLiteral("glass")));
     QCOMPARE(house.plan_wall_finish(), QStringLiteral("panels"));
     QCOMPARE(house.error(), QStringLiteral("plan_finish_invalid"));

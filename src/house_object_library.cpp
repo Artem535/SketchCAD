@@ -75,6 +75,14 @@ std::vector<HouseObjectType> make_library() {
                      parameter("height", "mm", 2100.0)};
   library.push_back(door);
 
+  HouseObjectType entry_door =
+      type("entry_door", "Входная дверь", HouseObjectFamily::kOpening,
+           HouseObjectPlacement::kWall, "door", "entry_door", true);
+  entry_door.parameters = {parameter("width", "mm", 1000.0),
+                           parameter("height", "mm", 2100.0),
+                           parameter("thickness", "mm", 80.0)};
+  library.push_back(entry_door);
+
   HouseObjectType column =
       type("column", "Колонна", HouseObjectFamily::kColumn,
            HouseObjectPlacement::kFloorPlan, "column", "column");
@@ -125,6 +133,17 @@ std::vector<HouseObjectType> make_library() {
                              parameter("thickness", "mm", 180.0)};
   library.push_back(roof_gable_x);
 
+  HouseObjectType roof_gable_y =
+      type("roof_gable_y", "Двускатная кровля вдоль Y",
+           HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",
+           "roof_gable_y");
+  roof_gable_y.parameters = {parameter("width", "mm", 9000.0),
+                             parameter("depth", "mm", 10000.0),
+                             parameter("height", "mm", 2800.0),
+                             parameter("overhang", "mm", 450.0),
+                             parameter("thickness", "mm", 180.0)};
+  library.push_back(roof_gable_y);
+
   HouseObjectType roof_gable_carport =
       type("roof_gable_carport", "Двускатная кровля с навесом",
            HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",
@@ -152,17 +171,59 @@ std::vector<HouseObjectType> make_library() {
                       parameter("height", "mm", 3000.0)};
   library.push_back(porch);
 
+  HouseObjectType porch_deck =
+      type("porch_deck", "Площадка крыльца", HouseObjectFamily::kPorch,
+           HouseObjectPlacement::kFloorPlan, "porch", "porch_deck");
+  porch_deck.parameters = {parameter("width", "mm", 3800.0),
+                           parameter("depth", "mm", 2400.0),
+                           parameter("height", "mm", 500.0)};
+  library.push_back(porch_deck);
+
   HouseObjectType step = type("step", "Ступень", HouseObjectFamily::kPorch,
                               HouseObjectPlacement::kFloorPlan, "step", "step");
   step.parameters = {parameter("width", "mm", 4500.0),
                      parameter("depth", "mm", 300.0)};
   library.push_back(step);
 
+  HouseObjectType porch_step =
+      type("porch_step", "Ступень крыльца", HouseObjectFamily::kPorch,
+           HouseObjectPlacement::kFloorPlan, "step", "porch_step");
+  porch_step.parameters = {parameter("width", "mm", 3800.0),
+                           parameter("depth", "mm", 300.0),
+                           parameter("height", "mm", 170.0)};
+  library.push_back(porch_step);
+
   HouseObjectType railing = type("railing", "Перила", HouseObjectFamily::kPorch,
                                  HouseObjectPlacement::kFloorPlan, "railing",
                                  "railing");
   railing.parameters = {parameter("height", "mm", 1000.0)};
   library.push_back(railing);
+
+  HouseObjectType porch_railing =
+      type("porch_railing", "Перила крыльца", HouseObjectFamily::kPorch,
+           HouseObjectPlacement::kFloorPlan, "railing", "porch_railing");
+  porch_railing.parameters = {parameter("length", "mm", 2200.0),
+                              parameter("height", "mm", 1000.0),
+                              parameter("thickness", "mm", 100.0),
+                              parameter("post_width", "mm", 100.0),
+                              parameter("rail_height", "mm", 120.0)};
+  library.push_back(porch_railing);
+
+  HouseObjectType porch_column =
+      type("porch_column", "Колонна крыльца", HouseObjectFamily::kColumn,
+           HouseObjectPlacement::kFloorPlan, "column", "porch_column");
+  porch_column.parameters = {parameter("width", "mm", 220.0),
+                             parameter("depth", "mm", 220.0),
+                             parameter("height", "mm", 2500.0)};
+  library.push_back(porch_column);
+
+  HouseObjectType paving =
+      type("paving", "Отмостка", HouseObjectFamily::kStructure,
+           HouseObjectPlacement::kFloorPlan, "plinth", "paving");
+  paving.parameters = {parameter("width", "mm", 11400.0),
+                       parameter("depth", "mm", 12900.0),
+                       parameter("height", "mm", 80.0)};
+  library.push_back(paving);
 
   HouseObjectType plinth =
       type("plinth", "Цоколь", HouseObjectFamily::kStructure,

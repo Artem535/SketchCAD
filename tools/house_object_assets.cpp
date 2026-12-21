@@ -473,9 +473,16 @@ int main(int argc, char** argv) {
   objects.push_back({"carport_roof", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_carport", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_x", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"roof_gable_y", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"entry_door", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_infill", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_panel", sketchcad::Sketch{}, 0.0});
   objects.push_back({"porch", rectangle(4500.0, 2500.0), 300.0});
+  objects.push_back({"porch_deck", rectangle(3800.0, 2400.0), 500.0});
+  objects.push_back({"porch_step", rectangle(3800.0, 300.0), 170.0});
+  objects.push_back({"porch_column", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"porch_railing", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"paving", rectangle(11400.0, 12900.0), 80.0});
   objects.push_back({"step", rectangle(4500.0, 300.0), 150.0});
   objects.push_back({"railing", rectangle(4500.0, 1000.0), 50.0});
   objects.push_back({"plinth", rectangle(12000.0, 8000.0), 500.0});
@@ -504,6 +511,9 @@ int main(int argc, char** argv) {
       {"chimney_cap", 700.0, 700.0, 200.0, false},
       {"plinth", 12000.0, 8000.0, 500.0, false},
       {"porch", 4500.0, 2500.0, 300.0, false},
+      {"porch_deck", 3800.0, 2400.0, 500.0, false},
+      {"porch_step", 3800.0, 300.0, 170.0, false},
+      {"paving", 11400.0, 12900.0, 80.0, false},
       {"step", 4500.0, 300.0, 150.0, false},
       {"gutter", 5000.0, 140.0, 100.0, false},
       {"gutter_y", 5000.0, 140.0, 100.0, false},
@@ -624,6 +634,89 @@ difference() {
               root, object.id, script,
               {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2600.0},
                {"overhang", 500.0}, {"thickness", 180.0}}))
+        return 1;
+    } else if (object.id == "roof_gable_y") {
+      // Ridge along Y: the outer shell slopes from the eave at z=0 to the
+      // ridge at z=height; subtracting the shifted profile leaves a shell.
+      const std::string script = R"(
+difference() {
+  translate([0,-overhang,0]) rotate([-90,0,0])
+    linear_extrude(height=depth+2*overhang)
+      polygon([[-overhang,0],[width+overhang,0],[width/2,-height]]);
+  translate([0,-overhang,0]) rotate([-90,0,0])
+    linear_extrude(height=depth+2*overhang)
+      polygon([[-overhang,thickness],[width+overhang,thickness],
+               [width/2,-height+thickness]]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2800.0},
+               {"overhang", 450.0}, {"thickness", 180.0}}))
+        return 1;
+    } else if (object.id == "entry_door") {
+      const std::string script = R"(
+difference() {
+  cube([width,height,thickness]);
+  translate([width*0.12,height*0.06,thickness-20])
+    cube([width*0.34,height*0.42,24]);
+  translate([width*0.54,height*0.06,thickness-20])
+    cube([width*0.34,height*0.42,24]);
+  translate([width*0.12,height*0.52,thickness-20])
+    cube([width*0.34,height*0.42,24]);
+  translate([width*0.54,height*0.52,thickness-20])
+    cube([width*0.34,height*0.42,24]);
+  translate([width*0.12,height*0.06,-4])
+    cube([width*0.34,height*0.42,24]);
+  translate([width*0.54,height*0.06,-4])
+    cube([width*0.34,height*0.42,24]);
+  translate([width*0.12,height*0.52,-4])
+    cube([width*0.34,height*0.42,24]);
+  translate([width*0.54,height*0.52,-4])
+    cube([width*0.34,height*0.42,24]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 1000.0}, {"height", 2100.0},
+               {"thickness", 80.0}}))
+        return 1;
+    } else if (object.id == "porch_column") {
+      const std::string script = R"(
+union() {
+  cube([width,depth,height]);
+  translate([-width*0.1,-depth*0.1,0])
+    cube([width*1.2,depth*1.2,120]);
+  translate([-width*0.08,-depth*0.08,height-140])
+    cube([width*1.16,depth*1.16,140]);
+  translate([-width*0.06,-depth*0.06,height*0.5])
+    cube([width*1.12,depth*1.12,70]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 220.0}, {"depth", 220.0}, {"height", 2500.0}}))
+        return 1;
+    } else if (object.id == "porch_railing") {
+      const std::string script = R"(
+union() {
+  translate([-thickness/2,0,height-rail_height])
+    cube([thickness,length,rail_height]);
+  translate([-thickness/2,0,height*0.45])
+    cube([thickness,length,rail_height*0.6]);
+  translate([-thickness/2,0,0])
+    cube([thickness,post_width,height]);
+  translate([-thickness/2,(length-post_width)/2,0])
+    cube([thickness,post_width,height]);
+  translate([-thickness/2,length-post_width,0])
+    cube([thickness,post_width,height]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"length", 2200.0}, {"height", 1000.0},
+               {"thickness", 100.0}, {"post_width", 100.0},
+               {"rail_height", 120.0}}))
         return 1;
     } else if (object.id == "roof_gable_carport") {
       // Ridge along Y. The left slope is one continuous plane that starts at

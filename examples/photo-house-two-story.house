@@ -1,0 +1,22 @@
+# Two-storey house from the reference render: one 5600 mm volume, gable roof
+# with the ridge along Y, corner entrance porch with its own gable canopy,
+# six windows, door, plinth and paving apron.
+house "two-story-house"
+units mm
+view iso_left
+footprint 9000 10500
+walls height 5600 thickness 250 finish siding
+roof gable ridge y rise 2800 overhang 450 thickness 180
+colors wall #ece6d8 roof #7e6d5c trim #efeae0 panel #ece6d8 plinth #7c7b76
+gable front
+gable back
+plinth 500
+paving 1200 80
+window left 1900 900 1600 800
+window left 4000 1200 1600 800
+window left 6200 1900 1600 800
+window front 2500 1200 1700 3400
+window front 6000 1200 1700 3400
+window front 1200 1600 1700 800
+door front 5500 1000 2100 0
+porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 2500 steps 2 railing

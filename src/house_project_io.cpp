@@ -246,7 +246,8 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
          settings.accent_finish != "plaster" &&
          settings.accent_finish != "brick" &&
          settings.accent_finish != "stone" &&
-         settings.accent_finish != "wood") ||
+         settings.accent_finish != "wood" &&
+         settings.accent_finish != "siding") ||
         !sketchcad::is_valid_hex_color(settings.accent_color))
       return std::nullopt;
     concept_settings.accent = WireAccent{settings.accent_side,
@@ -294,7 +295,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
   if (settings.wall_finish != "panels" &&
       settings.wall_finish != "plaster" &&
       settings.wall_finish != "brick" && settings.wall_finish != "stone" &&
-      settings.wall_finish != "wood")
+      settings.wall_finish != "wood" && settings.wall_finish != "siding")
     return std::nullopt;
   concept_settings.wall_finish = settings.wall_finish;
   if (!sketchcad::is_valid_hex_color(settings.trim_color)) return std::nullopt;
@@ -480,7 +481,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
            source.side != "back" && source.side != "left") ||
           (source.finish != "panels" && source.finish != "plaster" &&
            source.finish != "brick" && source.finish != "stone" &&
-           source.finish != "wood") ||
+           source.finish != "wood" && source.finish != "siding") ||
           !sketchcad::is_valid_hex_color(source.color))
         return invalid;
       house.settings.accent_side = source.side;
@@ -542,7 +543,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     if (concept_settings.wall_finish) {
       const std::string& finish = *concept_settings.wall_finish;
       if (finish != "panels" && finish != "plaster" && finish != "brick" &&
-          finish != "stone" && finish != "wood")
+          finish != "stone" && finish != "wood" && finish != "siding")
         return invalid;
       house.settings.wall_finish = finish;
     }

@@ -330,6 +330,14 @@ class HouseQmlTest : public QObject {
                               Q_ARG(int, 0));
     QTRY_COMPARE(house.plan_wall_finish(), QStringLiteral("panels"));
     QTRY_VERIFY(house.plan_facade_enabled());
+    QMetaObject::invokeMethod(item("housePlanFinish"), "activated",
+                              Q_ARG(int, 5));
+    QTRY_COMPARE(house.plan_wall_finish(), QStringLiteral("siding"));
+    QTRY_VERIFY(!house.plan_facade_enabled());
+    QMetaObject::invokeMethod(item("housePlanFinish"), "activated",
+                              Q_ARG(int, 0));
+    QTRY_COMPARE(house.plan_wall_finish(), QStringLiteral("panels"));
+    QTRY_VERIFY(house.plan_facade_enabled());
     house.set_plan_facade_enabled(false);
     QVERIFY(item("housePlanAssumptions"));
     item("housePlanAssumptions")->setProperty(

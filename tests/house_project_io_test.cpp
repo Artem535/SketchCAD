@@ -140,6 +140,78 @@ TEST(HouseProjectIo, CompilesSimpleTwoStoryBaseline) {
     EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
 }
 
+TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
+  std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
+                     "/examples/photo-house-two-story.house");
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto result = compile_house_declaration(bytes);
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_EQ(result.house.levels.size(), 1u);
+  const auto& level = result.house.levels.front();
+  const auto& objects = level.objects;
+  const auto count = [&objects](const char* type) {
+    return std::count_if(objects.begin(), objects.end(),
+                         [type](const HousePlanObject& object) {
+                           return object.type_id == type;
+                         });
+  };
+  EXPECT_EQ(level.height, 5600.0);
+  EXPECT_EQ(result.house.settings.wall_finish, "siding");
+  EXPECT_EQ(result.house.settings.view_preset, "iso_left");
+  EXPECT_EQ(count("roof_gable_y"), 2);
+  EXPECT_EQ(count("gable_panel"), 2);
+  EXPECT_EQ(count("gable_infill"), 1);
+  EXPECT_EQ(count("window"), 6);
+  EXPECT_EQ(count("window_trim"), 6);
+  EXPECT_EQ(count("window_sill"), 6);
+  EXPECT_EQ(count("glazing"), 6);
+  EXPECT_EQ(count("entry_door"), 1);
+  EXPECT_EQ(count("porch_deck"), 1);
+  EXPECT_EQ(count("porch_column"), 2);
+  EXPECT_EQ(count("porch_step"), 2);
+  EXPECT_EQ(count("porch_railing"), 2);
+  EXPECT_EQ(count("paving"), 1);
+  EXPECT_EQ(count("plinth"), 1);
+  EXPECT_EQ(count("roof_gable"), 0);
+  EXPECT_EQ(count("roof_gable_carport"), 0);
+  for (const HousePlanObject& object : objects)
+    EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
+
+  ProjectData project;
+  project.sketch = level.plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  EXPECT_EQ(reloaded.house->settings.wall_finish, "siding");
+  EXPECT_EQ(reloaded.house->levels.front().objects.size(), objects.size());
+  EXPECT_EQ(reloaded.house->levels.front().height, 5600.0);
+}
+
+TEST(HouseProjectIo, CommittedTwoStoryHouseProjectHasAllParts) {
+  std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
+                     "/examples/photo-house-two-story.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& project = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(project.house.has_value());
+  const auto& house = *project.house;
+  EXPECT_EQ(house.settings.wall_finish, "siding");
+  EXPECT_EQ(house.settings.view_preset, "iso_left");
+  ASSERT_EQ(house.levels.size(), 1u);
+  EXPECT_EQ(house.levels.front().height, 5600.0);
+  EXPECT_EQ(house.levels.front().objects.size(), 39u);
+}
+
 TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
   HouseProject house;
   HouseLevel ground;

@@ -95,7 +95,8 @@ Rectangle {
         const accentFinish = housePlanAccentFinish.currentIndex === 0 ? "panels" :
                              housePlanAccentFinish.currentIndex === 1 ? "plaster" :
                              housePlanAccentFinish.currentIndex === 2 ? "brick" :
-                             housePlanAccentFinish.currentIndex === 3 ? "stone" : "wood"
+                             housePlanAccentFinish.currentIndex === 3 ? "stone" :
+                             housePlanAccentFinish.currentIndex === 4 ? "wood" : "siding"
         house.set_plan_accent(accentSide, accentFinish, housePlanAccentColor.text)
     }
 
@@ -158,7 +159,8 @@ Rectangle {
             house.plan_accent_finish === "plaster" ? 1 :
             house.plan_accent_finish === "brick" ? 2 :
             house.plan_accent_finish === "stone" ? 3 :
-            house.plan_accent_finish === "wood" ? 4 : 0
+            house.plan_accent_finish === "wood" ? 4 :
+            house.plan_accent_finish === "siding" ? 5 : 0
         housePlanAccentColor.text = house.plan_accent_color
     }
 
@@ -682,7 +684,8 @@ Rectangle {
                             width: 112
                             font.pixelSize: 11
                             model: [qsTr("Панели"), qsTr("Штукатурка"),
-                                    qsTr("Кирпич"), qsTr("Камень"), qsTr("Дерево")]
+                                    qsTr("Кирпич"), qsTr("Камень"), qsTr("Дерево"),
+                                    qsTr("Сайдинг")]
                             onActivated: pane.applyPlanFields()
                         }
                         TextField {
@@ -737,16 +740,19 @@ Rectangle {
                             Layout.fillWidth: true
                             font.pixelSize: 12
                             model: [qsTr("Панели"), qsTr("Штукатурка"),
-                                    qsTr("Кирпич"), qsTr("Камень"), qsTr("Дерево")]
+                                    qsTr("Кирпич"), qsTr("Камень"), qsTr("Дерево"),
+                                    qsTr("Сайдинг")]
                             currentIndex: house.plan_wall_finish === "plaster" ? 1 :
                                           house.plan_wall_finish === "brick" ? 2 :
                                           house.plan_wall_finish === "stone" ? 3 :
-                                          house.plan_wall_finish === "wood" ? 4 : 0
+                                          house.plan_wall_finish === "wood" ? 4 :
+                                          house.plan_wall_finish === "siding" ? 5 : 0
                             onActivated: (index) => house.set_plan_wall_finish(
                                 index === 1 ? "plaster" :
                                 index === 2 ? "brick" :
                                 index === 3 ? "stone" :
-                                index === 4 ? "wood" : "panels")
+                                index === 4 ? "wood" :
+                                index === 5 ? "siding" : "panels")
                         }
                     }
                     RowLayout {

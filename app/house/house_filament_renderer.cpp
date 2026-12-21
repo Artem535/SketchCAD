@@ -271,6 +271,14 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
           level = (seam < 0.03f ? 0.70f : 0.90f) *
                   (0.84f + 0.10f * grain +
                    0.04f * value_noise(u * 50.0f, v * 50.0f, 127));
+        } else if (finish == 5) {
+          // Siding: horizontal boards with a shadow under each lower edge.
+          const float rows = v * 8.0f;
+          const float fy = rows - std::floor(rows);
+          const float seam = fy < 0.10f ? 0.62f : 1.0f - 0.10f * fy;
+          level = seam * (0.90f +
+                          0.06f * value_noise(u * 6.0f, v * 6.0f, 131) +
+                          0.03f * value_noise(u * 42.0f, v * 42.0f, 137));
         } else {
           // Existing wall: large beige bricks with darker mortar joints.
           const float row = std::floor(v * 4.0f);
@@ -372,7 +380,10 @@ Texture* make_normal_texture(Engine* engine, int kind, bool ground,
   else if (kind == 0 || kind == 17) {
     const int finish = kind == 17 ? accent_finish : wall_finish;
     strength = finish == 1 ? 0.7f
-                           : (finish == 2 ? 2.6f : (finish == 3 ? 1.6f : 3.0f));
+                           : (finish == 2 ? 2.6f
+                                          : (finish == 3 ? 1.6f
+                                                         : (finish == 5 ? 1.8f
+                                                                        : 3.0f)));
   }
   else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
   else if (kind == 3) strength = 1.2f;       // panel grain

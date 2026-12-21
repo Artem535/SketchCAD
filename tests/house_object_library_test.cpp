@@ -36,6 +36,8 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
   for (const char* id : {"window", "window_trim", "window_sill", "door",
                          "glazing", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "gable_infill", "gable_panel", "porch", "step",
+                         "roof_gable_y", "entry_door", "porch_deck", "porch_column",
+                         "porch_step", "porch_railing", "paving",
                          "railing", "plinth", "gutter", "gutter_y", "gutter_funnel",
                          "downspout", "downspout_elbow", "door_trim",
                          "chimney",
@@ -88,6 +90,47 @@ TEST(HouseObjectLibrary, StructureObjectsExposeParametersForThePlan) {
   ASSERT_NE(downspout, nullptr);
   EXPECT_EQ(downspout->family, sketchcad::HouseObjectFamily::kDrainage);
   EXPECT_EQ(downspout->placement, sketchcad::HouseObjectPlacement::kFacade);
+}
+
+TEST(HouseObjectLibrary, TwoStoryHouseObjects) {
+  const auto* roof = find("roof_gable_y");
+  ASSERT_NE(roof, nullptr);
+  EXPECT_EQ(roof->family, sketchcad::HouseObjectFamily::kRoof);
+  EXPECT_EQ(roof->placement, sketchcad::HouseObjectPlacement::kRoof);
+  for (const char* id :
+       {"width", "depth", "height", "overhang", "thickness"}) {
+    EXPECT_NE(parameter(*roof, id), nullptr) << id;
+  }
+
+  const auto* door = find("entry_door");
+  ASSERT_NE(door, nullptr);
+  EXPECT_EQ(door->family, sketchcad::HouseObjectFamily::kOpening);
+  EXPECT_EQ(door->placement, sketchcad::HouseObjectPlacement::kWall);
+  EXPECT_TRUE(door->cuts_opening);
+  EXPECT_NE(parameter(*door, "width"), nullptr);
+  EXPECT_NE(parameter(*door, "height"), nullptr);
+  EXPECT_NE(parameter(*door, "thickness"), nullptr);
+
+  for (const char* id : {"porch_deck", "porch_step", "paving"}) {
+    const auto* type = find(id);
+    ASSERT_NE(type, nullptr) << id;
+    EXPECT_EQ(type->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
+    EXPECT_NE(parameter(*type, "width"), nullptr) << id;
+    EXPECT_NE(parameter(*type, "depth"), nullptr) << id;
+    EXPECT_NE(parameter(*type, "height"), nullptr) << id;
+  }
+
+  const auto* column = find("porch_column");
+  ASSERT_NE(column, nullptr);
+  EXPECT_EQ(column->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
+  for (const char* id : {"width", "depth", "height"})
+    EXPECT_NE(parameter(*column, id), nullptr) << id;
+
+  const auto* railing = find("porch_railing");
+  ASSERT_NE(railing, nullptr);
+  EXPECT_EQ(railing->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
+  for (const char* id : {"length", "height", "post_width", "rail_height"})
+    EXPECT_NE(parameter(*railing, id), nullptr) << id;
 }
 
 TEST(HouseObjectLibrary, FinishesAreLibraryObjectsToo) {

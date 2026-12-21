@@ -93,17 +93,17 @@ view iso_left
 footprint 9000 10500
 walls height 5600 thickness 250 finish siding
 roof gable ridge y rise 2800 overhang 450 thickness 180
-colors wall #ece6d8 roof #6f6154 trim #efeae0 panel #ece6d8 plinth #7c7b76
+colors wall #ece6d8 roof #7e6d5c trim #efeae0 panel #ece6d8 plinth #7c7b76
 gable front
 gable back
 plinth 500
 paving 1200 80
-window left 1700 1000 1600 800
-window left 3800 1500 1600 800
-window left 6100 2200 1600 800
-window front 2300 1400 1500 3500
-window front 5900 1400 1500 3500
-window front 1100 1900 1600 800
+window left 1900 900 1600 800
+window left 4000 1200 1600 800
+window left 6200 1900 1600 800
+window front 2500 1200 1700 3400
+window front 6000 1200 1700 3400
+window front 1200 1600 1700 800
 door front 5500 1000 2100 0
 porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 2500 steps 2 railing
 ----

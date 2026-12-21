@@ -665,6 +665,37 @@ class HouseFilamentTest : public QObject {
                        QStringLiteral("/simple-two-story.png")));
   }
 
+  void two_storey_house_renders_and_compares_with_reference() {
+    QFile source(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                 QStringLiteral("/examples/photo-house-two-story.house"));
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto compiled =
+        sketchcad::compile_house_declaration(source.readAll().toStdString());
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(1280, 720));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QCOMPARE(house.plan_wall_finish(), QStringLiteral("siding"));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(output_dir() +
+                       QStringLiteral("/photo-house-two-story.png")));
+    const QString reference_path =
+        QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+        QStringLiteral("/examples/photo-house-two-story-photo.png");
+    QVERIFY(QFileInfo::exists(reference_path));
+    QVERIFY(house.set_reference_photo(reference_path));
+    QVERIFY2(house.save_reference_comparison(
+                 output_dir() +
+                 QStringLiteral("/photo-house-two-story-comparison.png")),
+             qPrintable(house.preview_error()));
+  }
+
   void reference_gable_carport_house_renders() {
     QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
                QStringLiteral("/examples/photo-house-gable-carport.sketchcad"));

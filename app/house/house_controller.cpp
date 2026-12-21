@@ -81,6 +81,14 @@ constexpr const char* kGutterColor = "#4a4f55";
 constexpr const char* kAccentColor = "#8a8175";
 constexpr const char* kBackgroundColor = "#f0f2f5";
 
+int finish_code(const QString& finish) {
+  if (finish == QStringLiteral("plaster")) return 1;
+  if (finish == QStringLiteral("stone")) return 2;
+  if (finish == QStringLiteral("wood")) return 3;
+  if (finish == QStringLiteral("siding")) return 5;
+  return 0;
+}
+
 void append_ai_plan_objects(
     std::vector<sketchcad::HouseLevel>& levels,
     const std::array<std::vector<sketchcad::FacadeOpening>, 4>& openings) {
@@ -168,6 +176,12 @@ sketchcad::FacadeBoxKind house_object_kind(
       type.id == "window_sill" || type.id == "door_trim")
     return sketchcad::FacadeBoxKind::kDoor;
   if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
+  if (type.id == "porch_deck" || type.id == "porch_step" ||
+      type.id == "porch_railing")
+    return sketchcad::FacadeBoxKind::kDoor;
+  if (type.id == "porch_column")
+    return sketchcad::FacadeBoxKind::kWindowFrame;
+  if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
       return sketchcad::FacadeBoxKind::kDoor;
@@ -1891,7 +1905,8 @@ bool HouseController::set_plan_accent(const QString& side,
        finish != QStringLiteral("plaster") &&
        finish != QStringLiteral("brick") &&
        finish != QStringLiteral("stone") &&
-       finish != QStringLiteral("wood")) ||
+       finish != QStringLiteral("wood") &&
+       finish != QStringLiteral("siding")) ||
       !sketchcad::is_valid_hex_color(color.toStdString())) {
     error_ = QStringLiteral("plan_accent_invalid");
     emit changed();
@@ -1967,7 +1982,8 @@ bool HouseController::set_plan_wall_finish(const QString& finish) {
       finish != QStringLiteral("plaster") &&
       finish != QStringLiteral("brick") &&
       finish != QStringLiteral("stone") &&
-      finish != QStringLiteral("wood")) {
+      finish != QStringLiteral("wood") &&
+      finish != QStringLiteral("siding")) {
     error_ = QStringLiteral("plan_finish_invalid");
     emit changed();
     return false;
@@ -4636,7 +4652,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
   if (parsed.has_wall_finish &&
       parsed.wall_finish != "panels" && parsed.wall_finish != "plaster" &&
       parsed.wall_finish != "brick" && parsed.wall_finish != "stone" &&
-      parsed.wall_finish != "wood") {
+      parsed.wall_finish != "wood" && parsed.wall_finish != "siding") {
     ai_error_ = QStringLiteral("ai_finish_invalid");
     ai_status_ = QStringLiteral("AI вернул некорректную отделку стен");
     emit changed();
@@ -4682,7 +4698,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
          accent.side != "back" && accent.side != "left") ||
         (accent.finish != "panels" && accent.finish != "plaster" &&
          accent.finish != "brick" && accent.finish != "stone" &&
-         accent.finish != "wood") ||
+         accent.finish != "wood" && accent.finish != "siding") ||
         !sketchcad::is_valid_hex_color(accent.color)) {
       ai_error_ = QStringLiteral("ai_accent_invalid");
       ai_status_ = QStringLiteral("AI вернул некорректный акцент стены");
@@ -5696,18 +5712,10 @@ bool HouseController::render_filament(const QString& path) {
       static_cast<unsigned int>(QColor(plan_wall_color_).rgb() & 0xffffff),
       static_cast<unsigned int>(QColor(plan_roof_color_).rgb() & 0xffffff),
       static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff),
-      plan_wall_finish_ == QStringLiteral("plaster")
-          ? 1
-          : (plan_wall_finish_ == QStringLiteral("stone")
-                 ? 2
-                 : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0)),
+      finish_code(plan_wall_finish_),
       static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff),
       static_cast<unsigned int>(QColor(plan_accent_color_).rgb() & 0xffffff),
-      plan_accent_finish_ == QStringLiteral("plaster")
-          ? 1
-          : (plan_accent_finish_ == QStringLiteral("stone")
-                 ? 2
-                 : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0)),
+      finish_code(plan_accent_finish_),
       static_cast<unsigned int>(QColor(plan_trim_color_).rgb() & 0xffffff)};
   const QImage image = render_house_filament_image(
       visible, render_width_, render_height_, QString(), &error,
@@ -5934,18 +5942,10 @@ bool HouseController::render_preview(const QString& kind) {
             static_cast<unsigned int>(QColor(plan_wall_color_).rgb() & 0xffffff),
             static_cast<unsigned int>(QColor(plan_roof_color_).rgb() & 0xffffff),
             static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff),
-            plan_wall_finish_ == QStringLiteral("plaster")
-                ? 1
-                : (plan_wall_finish_ == QStringLiteral("stone")
-                       ? 2
-                       : (plan_wall_finish_ == QStringLiteral("wood") ? 3 : 0)),
+            finish_code(plan_wall_finish_),
             static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff),
             static_cast<unsigned int>(QColor(plan_accent_color_).rgb() & 0xffffff),
-            plan_accent_finish_ == QStringLiteral("plaster")
-                ? 1
-                : (plan_accent_finish_ == QStringLiteral("stone")
-                       ? 2
-                       : (plan_accent_finish_ == QStringLiteral("wood") ? 3 : 0)),
+            finish_code(plan_accent_finish_),
             static_cast<unsigned int>(QColor(plan_trim_color_).rgb() & 0xffffff)};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,

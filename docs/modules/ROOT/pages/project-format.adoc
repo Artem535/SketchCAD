@@ -447,7 +447,8 @@ version 54 (saved view preset), version 55 (typed plan objects) and version 56
   and height above the ridge) and optional `terrace` (side, offset, size,
   canopy height, columns). Version 44 adds `wall_color`/`roof_color`/
   `panel_color` (#RRGGBB); version 45 adds `wall_finish`
-  (`panels`/`plaster`/`brick`/`stone`/`wood`); version 46 adds `assumptions`
+  (`panels`/`plaster`/`brick`/`stone`/`wood`, and the v57 value extension
+  `siding`); version 46 adds `assumptions`
   (up to 16 strings, each at most 500 chars) for hidden sides and other
   assumptions; version 47 adds `roof_type` (`hip`/`gable`); version 48 adds
   `plinth` (height, thickness, colour); version 49 adds `gutter` (boolean,
