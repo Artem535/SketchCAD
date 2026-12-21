@@ -6032,6 +6032,13 @@ bool HouseController::export_render_scene(const QString& path,
   root.insert(QStringLiteral("view_preset"), view_preset_);
   root.insert(QStringLiteral("bounds"), bounds);
   root.insert(QStringLiteral("ground_y"), min_y - 1.0);
+  if (!impl_->plan_walls.empty()) {
+    QJsonArray footprint;
+    for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+      footprint.append(QJsonArray{wall.start.x, wall.start.y});
+    }
+    root.insert(QStringLiteral("footprint"), footprint);
+  }
 #ifdef SKETCHCAD_WITH_FILAMENT
   {
     SketchcadFilamentCamera camera{};

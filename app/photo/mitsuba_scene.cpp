@@ -93,6 +93,7 @@ struct SceneJson {
   std::vector<MaterialJson> materials;
   std::optional<PhotoJson> photo;
   std::optional<CameraJson> camera;
+  std::optional<std::vector<std::vector<double>>> footprint;
   BoundsJson bounds;
   double ground_y = 0.0;
   std::string view_preset;
@@ -279,6 +280,20 @@ void writeShape(QTextStream& out, const Shape& shape) {
     out << "    </transform>\n";
   }
   out << "  </shape>\n";
+}
+
+bool point_inside_polygon(
+    double x, double y, const std::vector<std::pair<double, double>>& polygon) {
+  bool inside = false;
+  const std::size_t count = polygon.size();
+  for (std::size_t i = 0, j = count - 1; i < count; j = i++) {
+    const double xi = polygon[i].first, yi = polygon[i].second;
+    const double xj = polygon[j].first, yj = polygon[j].second;
+    const bool crosses = (yi > y) != (yj > y);
+    if (crosses && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+      inside = !inside;
+  }
+  return inside;
 }
 
 PTri transformTri(const PTri& triangle, double x, double y, double z,
@@ -588,6 +603,15 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
     shapes.push_back(std::move(shape));
   }
 
+  std::vector<std::pair<double, double>> footprint;
+  if (scene.footprint) {
+    for (const std::vector<double>& point : *scene.footprint) {
+      if (point.size() >= 2 && std::isfinite(point[0]) &&
+          std::isfinite(point[1]))
+        footprint.emplace_back(point[0] * 0.001, point[1] * 0.001);
+    }
+  }
+  if (footprint.size() < 3) footprint.clear();
   const double minX = scene.bounds.min[0] * 0.001;
   const double maxX = scene.bounds.max[0] * 0.001;
   const double minY = scene.bounds.min[1] * 0.001;
@@ -649,13 +673,7 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
     int patchIndex = 0;
     struct Region { double x0, x1, y0, y1; };
     const std::vector<Region> regions{{minX - margin, maxX + margin,
-                                       y0 - front, y0 - 0.35},
-                                      {minX - margin, minX - 0.3, y0 - 0.35,
-                                       y1 + 3.0},
-                                      {maxX + 0.3, maxX + margin, y0 - 0.35,
-                                       y1 + 3.0},
-                                      {minX - margin, maxX + margin, y1 + 0.35,
-                                       y1 + back}};
+                                       y0 - front, y1 + back}};
     for (const Region& region : regions) {
       const int countX = std::max(1, static_cast<int>(std::ceil(
                                          (region.x1 - region.x0) / spacing)));
@@ -668,8 +686,12 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
           if (bedOk && x > bedX0 - 0.3 && x < bedX1 + 0.3 && y > bedY0 - 0.3 &&
               y < bedY1 + 0.3)
             continue;
-          if (x > minX - 0.25 && x < maxX + 0.25 && y > y0 - 0.25 && y < y1 + 0.25)
+          if (!footprint.empty()) {
+            if (point_inside_polygon(x, y, footprint)) continue;
+          } else if (x > minX - 0.25 && x < maxX + 0.25 &&
+                     y > y0 - 0.25 && y < y1 + 0.25) {
             continue;
+          }
           const QString& letter = letters[patchIndex % letters.size()];
           const double scale = 1.5 / spacing * (0.94 + 0.08 * unit(rng));
           const double rotation = 2.0 * kPi * unit(rng);

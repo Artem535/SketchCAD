@@ -66,8 +66,12 @@ Issue: https://github.com/Artem535/SketchCAD/issues/384[#384].
   сохраняются в `HousePhotoBrief` (формат v61), экспортируются в scene JSON и
   рендерятся встроенным Mitsuba; координаты — plan-мм, rotation — градусы.
   Пресеты grass/sky/light/trees остаются фоном.
+* Срез 3.2: `HouseController` экспортирует footprint плана (plan-мм);
+  C++ Mitsuba строит траву по сетке вокруг footprint и исключает точки внутри
+  реального контура, а не bounding box. Для U-плана внутренний двор получает
+  траву. Старые scene JSON без footprint сохраняют bbox-поведение.
 * Следующий срез: автоматическое покрытие U/L и composition нескольких
-  фронтонов/пересечений; окружение по реальному footprint.
+  фронтонов/пересечений; пресеты fence/garden всё ещё привязаны к bounds.
 
 === Этап 3: окружение
 

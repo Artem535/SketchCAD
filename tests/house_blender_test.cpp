@@ -81,6 +81,7 @@ class HouseBlenderTest : public QObject {
     QCOMPARE(photo.value(QStringLiteral("trees")).toInt(), 3);
     QCOMPARE(root.value(QStringLiteral("view_preset")).toString(),
              QStringLiteral("photo_left"));
+    QCOMPARE(root.value(QStringLiteral("footprint")).toArray().size(), 4);
     const QJsonObject camera = root.value(QStringLiteral("camera")).toObject();
     QVERIFY(camera.value(QStringLiteral("eye")).isArray());
     QVERIFY(camera.value(QStringLiteral("eye")).toArray().size() == 3);
@@ -149,6 +150,48 @@ class HouseBlenderTest : public QObject {
     QCOMPARE(image.height(), 360);
   }
 
+
+
+  void polygon_footprint_and_roof_segments_render() {
+#ifdef SKETCHCAD_WITH_MITSUBA_EMBED
+    const auto compiled = sketchcad::compile_house_declaration(R"(
+house "u-photo"
+units mm
+footprint polygon 0 0 4000 0 4000 3000 7000 3000 7000 0 11000 0 11000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+window wall 0 500 1200 1200 900
+window wall 2 500 1200 1200 900
+door wall 4 500 1000 2100 0
+stoop wall 4 offset 500 width 2000 depth 1200 top 300 thickness 150 steps 3
+roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 1500 overhang 450
+)");
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    const QString path =
+        output_dir() + QStringLiteral("/photo-u-house.json");
+    QString error;
+    QVERIFY2(house.export_render_scene(path, &error), qPrintable(error));
+    QFile scene(path);
+    QVERIFY(scene.open(QIODevice::ReadOnly));
+    const QJsonObject root = QJsonDocument::fromJson(scene.readAll()).object();
+    QCOMPARE(root.value(QStringLiteral("footprint")).toArray().size(), 8);
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
+    const QString data = house.render_photo_image(path, 640, 360, 128);
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    QVERIFY(data.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes = QByteArray::fromBase64(
+        data.mid(data.indexOf(',') + 1).toLatin1());
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+    image.save(output_dir() + QStringLiteral("/photo-u-house.png"));
+#else
+    QSKIP("mitsuba-embedded was not compiled into this build");
+#endif
+  }
 
   void explicit_scene_objects_are_exported_and_rendered() {
 #ifdef SKETCHCAD_WITH_MITSUBA_EMBED

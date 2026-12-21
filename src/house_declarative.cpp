@@ -1288,8 +1288,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
               segment.rise, wall_height, "Кровля",
               {{"width", parameter_text(full_width)},
                {"depth", parameter_text(full_depth)},
-               {"height", parameter_text(segment.rise)},
-               {"overhang", parameter_text(segment.overhang)}})) {
+               {"height", parameter_text(segment.rise)}})) {
         result.error = "cannot place roof segment";
         return result;
       }
