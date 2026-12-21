@@ -95,6 +95,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("gable_panel"), 1);
   EXPECT_EQ(count("gable_band"), 1);
   EXPECT_EQ(count("gable_infill"), 0);
+  EXPECT_EQ(count("entry_door"), 1);
   EXPECT_EQ(count("plinth"), 1);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);
@@ -117,7 +118,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(main_roof->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_roof->parameter_overrides.at("thickness"), "140");
   EXPECT_EQ(main_roof->parameter_overrides.at("center"), "0");
-  EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "2300");
+  EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "2600");
   const auto main_trim = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "roof_trim_gable_carport";
@@ -128,7 +129,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(main_trim->parameter_overrides.at("height"), "1500");
   EXPECT_EQ(main_trim->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_trim->parameter_overrides.at("thickness"), "140");
-  EXPECT_EQ(main_trim->parameter_overrides.at("carport_width"), "2300");
+  EXPECT_EQ(main_trim->parameter_overrides.at("carport_width"), "2600");
   EXPECT_EQ(main_trim->parameter_overrides.at("drop"), "60");
   EXPECT_EQ(main_trim->parameter_overrides.at("board"), "60");
   EXPECT_EQ(main_trim->parameter_overrides.at("protrusion"), "20");
@@ -138,9 +139,9 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
         return object.type_id == "porch";
       });
   ASSERT_NE(carport_floor, objects.end());
-  EXPECT_DOUBLE_EQ(carport_floor->width, 2300.0);
-  EXPECT_DOUBLE_EQ(carport_floor->depth, 7000.0);
-  EXPECT_DOUBLE_EQ(carport_floor->x, -1150.0);
+  EXPECT_DOUBLE_EQ(carport_floor->width, 2600.0);
+  EXPECT_DOUBLE_EQ(carport_floor->depth, 7200.0);
+  EXPECT_DOUBLE_EQ(carport_floor->x, -1300.0);
   EXPECT_DOUBLE_EQ(carport_floor->y, 5000.0);
   EXPECT_DOUBLE_EQ(carport_floor->height, 80.0);
   EXPECT_DOUBLE_EQ(carport_floor->sill, -500.0);
@@ -159,11 +160,17 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
       EXPECT_DOUBLE_EQ(object.width, 160.0);
       EXPECT_DOUBLE_EQ(object.depth, 160.0);
       EXPECT_DOUBLE_EQ(object.sill, 30.0);
-      EXPECT_GT(object.height, 1600.0);
+      EXPECT_GT(object.height, 1500.0);
     }
     if (object.type_id == "downspout") {
       EXPECT_DOUBLE_EQ(object.sill, -500.0);
       EXPECT_GT(object.height, 2000.0);
+    }
+    if (object.type_id == "entry_door") {
+      EXPECT_DOUBLE_EQ(object.offset, 4500.0);
+      EXPECT_DOUBLE_EQ(object.width, 1000.0);
+      EXPECT_DOUBLE_EQ(object.height, 2100.0);
+      EXPECT_DOUBLE_EQ(object.sill, 0.0);
     }
   }
   ProjectData project;
@@ -261,6 +268,7 @@ TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
   EXPECT_EQ(count("porch_step"), 2);
   EXPECT_EQ(count("porch_railing"), 2);
   EXPECT_EQ(count("paving"), 1);
+  EXPECT_EQ(count("entry_door"), 1);
   EXPECT_EQ(count("plinth"), 1);
   EXPECT_EQ(count("roof_gable"), 0);
   EXPECT_EQ(count("roof_gable_carport"), 0);

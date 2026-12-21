@@ -1,6 +1,7 @@
 #include "house_filament_abi.h"
 
 #include <filament/Camera.h>
+#include <filament/ColorGrading.h>
 #include <filament/Engine.h>
 #include <filament/IndirectLight.h>
 #include <filament/IndexBuffer.h>
@@ -15,6 +16,7 @@
 #include <filament/SwapChain.h>
 #include <filament/Texture.h>
 #include <filament/TextureSampler.h>
+#include <filament/ToneMapper.h>
 #include <filament/TransformManager.h>
 #include <filament/View.h>
 #include <filament/Viewport.h>
@@ -56,9 +58,9 @@ constexpr int kKindCount = 18;
 constexpr int kGroundMesh = 18;
 constexpr int kMeshCount = 19;
 constexpr int kMaxDimension = 8192;
-constexpr float kEnvironmentIntensity = 45000.0f;
-constexpr float kSunIntensity = 60000.0f;
-constexpr float kFillIntensity = 18000.0f;
+constexpr float kEnvironmentIntensity = 38000.0f;
+constexpr float kSunIntensity = 70000.0f;
+constexpr float kFillIntensity = 16000.0f;
 
 const uint32_t kColors[kKindCount] = {
     0xb9ad99,  // wall
@@ -485,6 +487,7 @@ struct SceneState {
   Material* material = nullptr;
   Skybox* skybox = nullptr;
   IndirectLight* indirect = nullptr;
+  ColorGrading* color_grading = nullptr;
   Texture* equirect = nullptr;
   Texture* environment = nullptr;
   Texture* reflections = nullptr;
@@ -529,6 +532,7 @@ struct SceneState {
     if (swap_chain) engine->destroy(swap_chain);
     if (scene) engine->destroy(scene);
     if (view) engine->destroy(view);
+    if (color_grading) engine->destroy(color_grading);
     if (renderer) engine->destroy(renderer);
     if (material) engine->destroy(material);
     Engine::destroy(&engine);
@@ -663,6 +667,23 @@ static int render_impl(
       return 0;
     }
     state.view->setPostProcessingEnabled(quality > 0);
+    if (quality > 0) {
+      // Soft, contact-hardening sun shadows instead of hard PCF edges.
+      state.view->setShadowType(ShadowType::PCSS);
+      // A filmic response keeps the white plaster from clipping and adds a
+      // little contrast and colour separation to the warm materials.
+      FilmicToneMapper tone_mapper;
+      state.color_grading = ColorGrading::Builder()
+                                .quality(ColorGrading::QualityLevel::HIGH)
+                                .toneMapper(&tone_mapper)
+                                .contrast(1.04f)
+                                .saturation(1.04f)
+                                .vibrance(1.08f)
+                                .build(*state.engine);
+      if (state.color_grading) {
+        state.view->setColorGrading(state.color_grading);
+      }
+    }
     View::AmbientOcclusionOptions ambient;
     ambient.enabled = quality > 0;
     ambient.aoType = View::AmbientOcclusionOptions::AmbientOcclusionType::SAO;
@@ -886,6 +907,8 @@ static int render_impl(
     LightManager::ShadowOptions shadow_options;
     shadow_options.mapSize =
         quality == 0 ? 1024 : (quality >= 2 ? 4096 : 2048);
+    shadow_options.shadowBulbRadius = 0.035f;
+    shadow_options.penumbraScale = 1.1f;
     LightManager::Builder(LightManager::Type::DIRECTIONAL)
         .color({1.0f, 0.94f, 0.84f})
         .intensity(kSunIntensity)
@@ -912,7 +935,7 @@ static int render_impl(
     state.camera_entity = entity_manager.create();
     state.has_camera = true;
     Camera* camera = state.engine->createCamera(state.camera_entity);
-    camera->setExposure(16.0f, 1.0f / 200.0f, 100.0f);
+    camera->setExposure(16.0f, 1.0f / 220.0f, 100.0f);
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
     if (camera_params) {
       camera->lookAt(

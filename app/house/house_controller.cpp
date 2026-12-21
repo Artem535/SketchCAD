@@ -185,6 +185,8 @@ sketchcad::FacadeBoxKind house_object_kind(
   if (type.id == "roof_trim_gable_y" || type.id == "roof_trim_lean_to" ||
       type.id == "roof_trim_gable_carport" || type.id == "gable_band")
     return sketchcad::FacadeBoxKind::kGutter;
+  if (type.id == "entry_door")
+    return sketchcad::FacadeBoxKind::kRoof;
   if (type.id == "chimney" || type.id == "window_curtain")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   switch (type.family) {

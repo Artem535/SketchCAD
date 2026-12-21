@@ -14,4 +14,5 @@ plinth 500
 window front 650 1400 1600 700 frame 110 columns 2 rows 1 layers 2 curtain
 window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2 curtain
 chimney 1900 7000 600 600 2300 900 240
-carport left 2300 7000 5000 4
+door left 4500 1000 2100 0
+carport left 2600 7200 5000 4
