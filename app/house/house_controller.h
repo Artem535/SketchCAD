@@ -300,6 +300,10 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_batten_type(const QString& type);
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
+  // Writes a neutral geometry/material/camera-description JSON for an
+  // external renderer (Blender/Cycles spike). Returns false with `error` when
+  // the current visible layout is empty or cannot be written.
+  bool export_render_scene(const QString& path, QString* error = nullptr);
   Q_INVOKABLE bool save_reference_comparison(const QString& path);
   Q_INVOKABLE bool set_reference_photo(const QString& path);
   Q_INVOKABLE void clear_reference_photo();
