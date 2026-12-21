@@ -99,6 +99,7 @@
 ** xref:house-photo-model.adoc[Дом: фотография → модель]
 ** xref:parametric-objects.adoc[Параметрические объекты и декларативный дом]
 ** xref:ai-chat.adoc[Единый AI-чат]
+** xref:ai-coordinator.adoc[Общий AI-координатор]
 ** xref:part-parameters.adoc[Named parameters and formulas]
 ** xref:part-feature-parameters.adoc[Редактирование параметров операций]
 ** xref:part-feature-reorder.adoc[Перемещение операций в дереве]
