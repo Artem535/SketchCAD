@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 
+#include <atomic>
 #include <string>
 
 #include "sketchcad/ai_provider.h"
@@ -20,6 +21,8 @@ class CoordinatorWorker : public QObject {
  public:
   CoordinatorWorker(HouseController* house, PartController* part,
                     MaterialsController* materials);
+  void begin_run() { cancelled_.store(false); }
+  void request_cancel() { cancelled_.store(true); }
   Q_INVOKABLE void run(const QString& goal, const QString& image_path,
                        quint64 generation, const QString& base_url,
                        const QString& model, const QString& api_key,
@@ -40,4 +43,5 @@ class CoordinatorWorker : public QObject {
   HouseController* house_;
   PartController* part_;
   MaterialsController* materials_;
+  std::atomic<bool> cancelled_{false};
 };

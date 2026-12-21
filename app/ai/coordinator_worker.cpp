@@ -153,6 +153,10 @@ void CoordinatorWorker::run(
        &reasoning_effort](
           const QString& delegate_goal) -> sketchcad::CoordinatorDelegateResult {
     sketchcad::CoordinatorDelegateResult result;
+    if (cancelled_.load()) {
+      result.error = "ai_cancelled";
+      return result;
+    }
     if (!house_) {
       result.error = "house controller unavailable";
       return result;
@@ -160,6 +164,11 @@ void CoordinatorWorker::run(
     HouseAiWorker worker;
     worker.set_apply_provider(
         [this](const sketchcad::house_ai::HouseAiState& state) {
+          if (cancelled_.load()) {
+            sketchcad::house_ai::HouseAiApplyResult result;
+            result.error = "ai_cancelled";
+            return result;
+          }
           return apply_house(house_, state);
         });
     bool ok = false;
@@ -175,6 +184,10 @@ void CoordinatorWorker::run(
         });
     worker.run(delegate_goal, image_path, generation, base_url, model, api_key,
                reasoning_effort);
+    if (cancelled_.load()) {
+      result.error = "ai_cancelled";
+      return result;
+    }
     result.ok = ok;
     result.summary = text.toStdString();
     if (!ok) {
@@ -189,6 +202,10 @@ void CoordinatorWorker::run(
        &api_key](const QString& delegate_goal)
           -> sketchcad::CoordinatorDelegateResult {
     sketchcad::CoordinatorDelegateResult result;
+    if (cancelled_.load()) {
+      result.error = "ai_cancelled";
+      return result;
+    }
     if (!part_) {
       result.error = "part controller unavailable";
       return result;
@@ -206,6 +223,10 @@ void CoordinatorWorker::run(
       result.error = part_result.errors.isEmpty()
                          ? "part_agent_failed"
                          : part_result.errors.join(QStringLiteral("; ")).toStdString();
+      return result;
+    }
+    if (cancelled_.load()) {
+      result.error = "ai_cancelled";
       return result;
     }
     bool preview_ok = false;
@@ -264,6 +285,10 @@ void CoordinatorWorker::run(
     coordinator.set_photo_provider(
         [this, generation](int width, int height, int samples,
                           std::string* error) -> bool {
+          if (cancelled_.load()) {
+            if (error) *error = "ai_cancelled";
+            return false;
+          }
           const QString scene_path =
               QDir(QDir::tempPath())
                   .filePath(QStringLiteral("sketchcad-coordinator-photo-%1.json")
@@ -279,6 +304,11 @@ void CoordinatorWorker::run(
           if (!exported) {
             if (error) *error = "cannot export the house scene";
             QFile::remove(scene_path);
+            return false;
+          }
+          if (cancelled_.load()) {
+            QFile::remove(scene_path);
+            if (error) *error = "ai_cancelled";
             return false;
           }
           const QString image =

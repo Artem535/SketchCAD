@@ -75,6 +75,7 @@ void CoordinatorController::run(const QString& goal, const QString& image_path) 
   const QString reasoning = settings_ ? settings_->reasoning_effort() : QString();
   generation_++;
   running_ = true;
+  worker_->begin_run();
   error_.clear();
   text_.clear();
   photo_url_.clear();
@@ -125,6 +126,7 @@ void CoordinatorController::run(const QString& goal, const QString& image_path) 
 
 void CoordinatorController::cancel() {
   if (!running_) return;
+  worker_->request_cancel();
   generation_++;
   running_ = false;
   status_ = QStringLiteral("Запрос отменён");
