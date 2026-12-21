@@ -1,0 +1,17 @@
+# LuxCore v0 spike
+
+Python API prototype of the second photo backend. It needs no Blender but does
+need a separate venv with `pyluxcore`:
+
+```sh
+python3 -m venv build/luxcore-venv
+build/luxcore-venv/bin/pip install -r tools/luxcore/requirements.txt
+build/luxcore-venv/bin/python tools/luxcore/render_house_scene.py \
+  --scene build/filament/blender/photo-house-gable-carport-scene.json \
+  --output build/luxcore/photo-house-gable-carport-luxcore.png \
+  --seconds 12 --width 960 --height 540 --assets-root assets
+```
+
+The scene JSON comes from `HouseController::export_render_scene()` or from the
+Blender test. This slice renders the house, flat materials, ground and HDRI sky;
+environment, PBR maps and a C++/Qt backend are next.
