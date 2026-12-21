@@ -78,6 +78,38 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(progress >= 2);
     QVERIFY(tokens >= 3);
   }
+
+    void usesHouseDeclarationTool() {
+      FakeHouseProvider provider;
+      sketchcad::ProviderResponse plan;
+      plan.text = QStringLiteral("script-plan").toStdString();
+      const std::string declaration =
+          "house \"simple\"\nunits mm\nfootprint 9000 10000\n"
+          "walls height 5600 thickness 250 finish plaster\n"
+          "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
+          "gable left\ngable right\n";
+      const QJsonObject declaration_args{
+          {QStringLiteral("declaration"),
+           QString::fromStdString(declaration)}};
+      plan.calls = {sketchcad::ProviderToolCall{
+          "set_house_declaration",
+          QJsonDocument(declaration_args).toJson(QJsonDocument::Compact)
+              .toStdString(),
+          "declaration_call"}};
+      provider.responses.push_back(plan);
+      int progress = 0;
+      sketchcad::house_ai::HouseAiAgent agent(
+          provider, "simple house", {}, [&progress](const sketchcad::AgentStep&) {
+            ++progress;
+          });
+      const auto result = agent.run(3);
+      QVERIFY(result.ok);
+      QVERIFY(result.declaration.find("roof gable ridge x") != std::string::npos);
+      QCOMPARE(provider.requests.size(), 1u);
+      QVERIFY(provider.requests[0].tool_schema_json.find(
+                  "set_house_declaration") != std::string::npos);
+      QVERIFY(progress >= 1);
+    }
 };
 
 QTEST_MAIN(HouseAiAgentTest)

@@ -21,7 +21,7 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
     emit finished(generation, false,
                   QStringLiteral("AI key is not configured. Open settings to "
                                  "enter the key."),
-                  QString(), QString());
+                  QString(), QString(), QString());
     return;
   }
   std::vector<std::string> images;
@@ -33,13 +33,13 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
     if (!file.open(QIODevice::ReadOnly)) {
       emit finished(generation, false,
                     QStringLiteral("Cannot read the attached image"), QString(),
-                    QString());
+                    QString(), QString());
       return;
     }
     if (file.size() > 8 * 1024 * 1024) {
       emit finished(generation, false,
                     QStringLiteral("Attached image is larger than 8 MiB"),
-                    QString(), QString());
+                    QString(), QString(), QString());
       return;
     }
     const QFileInfo info(local_path);
@@ -53,14 +53,14 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
       emit finished(generation, false,
                     QStringLiteral("Unsupported image format (use PNG, JPEG, "
                                    "WebP or BMP)"),
-                    QString(), QString());
+                    QString(), QString(), QString());
       return;
     }
     QImageReader reader(local_path);
     if (!reader.canRead()) {
       emit finished(generation, false,
                     QStringLiteral("The attached file is not a readable image"),
-                    QString(), QString());
+                    QString(), QString(), QString());
       return;
     }
     const QByteArray bytes = file.readAll();
@@ -128,12 +128,13 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
     const QString error = result.errors.empty()
                               ? QStringLiteral("ai_agent_failed")
                               : QString::fromStdString(result.errors.front());
-    emit finished(generation, false, error, QString(),
+    emit finished(generation, false, error, QString(), QString(),
                   QString::fromStdString(result.text));
     return;
   }
   emit finished(generation, true, QString(),
                 QString::fromStdString(result.arguments_json),
+                QString::fromStdString(result.declaration),
                 QString::fromStdString(result.text));
 
 }

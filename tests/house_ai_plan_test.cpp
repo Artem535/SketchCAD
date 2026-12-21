@@ -68,6 +68,13 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
   }
 
+  void planSchemaOffersHouseDeclarationTool() {
+    const QString schema = QString::fromStdString(
+        sketchcad::house_ai::house_plan_tool_schema_json());
+    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
+  }
+
   void rendersTopDownPlanWithWalls() {
     QJsonObject floor;
     floor[QStringLiteral("width")] = 12000.0;

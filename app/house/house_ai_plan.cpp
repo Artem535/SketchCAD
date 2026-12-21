@@ -53,6 +53,34 @@ QJsonObject plan_only_json(const QJsonObject& arguments) {
   return plan;
 }
 
+QJsonObject house_declaration_tool() {
+  QJsonObject properties;
+  properties.insert(
+      QStringLiteral("declaration"),
+      QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                  {QStringLiteral("description"),
+                   QStringLiteral("Complete house-decl text; replaces the whole house")}});
+  QJsonObject parameters;
+  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
+  parameters.insert(QStringLiteral("properties"), properties);
+  parameters.insert(QStringLiteral("required"),
+                    QJsonArray{QStringLiteral("declaration")});
+  parameters.insert(QStringLiteral("additionalProperties"), false);
+  return QJsonObject{
+      {QStringLiteral("name"),
+       QString::fromLatin1(kHouseDeclarationTool)},
+      {QStringLiteral("parameters"), parameters}};
+}
+
+QJsonObject base_plan_schema_like_details() {
+  QJsonParseError error;
+  const QJsonDocument base = QJsonDocument::fromJson(
+      QByteArray::fromStdString(house_plan_schema_json()), &error);
+  if (error.error != QJsonParseError::NoError || !base.isObject())
+    return {};
+  return base.object();
+}
+
 std::string details_tool_schema_json() {
   QJsonParseError error;
   const QJsonDocument base =
@@ -86,6 +114,15 @@ std::string details_tool_schema_json() {
   tool.insert(QStringLiteral("name"), QString::fromLatin1(kHousePlanObjectTool));
   tool.insert(QStringLiteral("parameters"), parameters);
   tools.append(tool);
+  tools.append(house_declaration_tool());
+  root.insert(QStringLiteral("tools"), tools);
+  return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
+}
+
+std::string house_plan_tool_schema_json() {
+  QJsonObject root = base_plan_schema_like_details();
+  QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
+  tools.append(house_declaration_tool());
   root.insert(QStringLiteral("tools"), tools);
   return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }

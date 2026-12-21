@@ -14,6 +14,8 @@ struct HouseAiAgentResult {
   bool done = false;
   std::string text;
   std::string arguments_json;
+  // Complete house-decl text when the model chose set_house_declaration.
+  std::string declaration;
   std::vector<std::string> errors;
   int steps = 0;
 };

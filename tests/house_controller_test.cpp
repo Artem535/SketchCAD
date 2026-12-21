@@ -906,6 +906,26 @@ class HouseControllerTest : public QObject {
     QCOMPARE(image.pixelColor(960, 540), QColor(QStringLiteral("#d9d0bd")));
   }
 
+  void ai_house_declaration_compiles_and_applies() {
+    HouseController house;
+    const QString declaration = QStringLiteral(
+        "house \"simple\"\n"
+        "units mm\n"
+        "footprint 9000 10000\n"
+        "walls height 5600 thickness 250 finish plaster\n"
+        "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
+        "gable left\ngable right\n");
+    QSignalSpy applied(&house, &HouseController::ai_applied);
+    QVERIFY(house.apply_ai_declaration(declaration, QStringLiteral("script")));
+    QVERIFY(house.error().isEmpty());
+    QCOMPARE(applied.count(), 1);
+    QCOMPARE(house.plan_objects().size(), 3);
+    QVERIFY(!house.apply_ai_declaration(
+        QStringLiteral("house \"broken\"\n"), QString()));
+    QVERIFY(!house.ai_error().isEmpty());
+    QCOMPARE(applied.count(), 1);
+  }
+
   void ai_plan_applies_valid_parameters_and_keeps_last_valid_on_failure() {
     HouseController house;
     QSignalSpy applied(&house, &HouseController::ai_applied);

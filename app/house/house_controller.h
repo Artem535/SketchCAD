@@ -266,7 +266,8 @@ class HouseController : public QObject {
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
   std::optional<sketchcad::HouseProject> house_project();
-  void set_house_project(const std::optional<sketchcad::HouseProject>& project);
+  void set_house_project(const std::optional<sketchcad::HouseProject>& project,
+                         bool use_plan_provider = true);
 
   // Applies all values atomically: on a rule violation the error key is shown
   // and the last valid parameters, layout and geometry stay untouched.
@@ -311,6 +312,10 @@ class HouseController : public QObject {
   // the worker result and by tests.
   bool apply_ai_plan(const QString& arguments_json,
                      const QString& text = QString());
+  // Applies a complete house-decl AI result after compiling it. Invalid
+  // declarations leave the current house unchanged.
+  bool apply_ai_declaration(const QString& declaration,
+                            const QString& text = QString());
 
   // Deterministic front elevation without OpenGL (used by the PNG render and
   // by tests). Returns a null image when no valid layout exists.
@@ -347,7 +352,8 @@ class HouseController : public QObject {
       const sketchcad::FacadeLayout& source) const;
   QColor material_color(sketchcad::FacadeBoxKind kind) const;
   void ai_finished(quint64 generation, bool ok, const QString& error,
-                   const QString& arguments_json, const QString& text);
+                   const QString& arguments_json, const QString& declaration,
+                   const QString& text);
   void sync_camera_state();
   bool current_filament_camera(SketchcadFilamentCamera* camera);
   bool preset_filament_camera(SketchcadFilamentCamera* camera) const;

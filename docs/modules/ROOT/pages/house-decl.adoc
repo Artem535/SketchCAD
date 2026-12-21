@@ -69,6 +69,82 @@ carport left 3000 7000 5000 4
 `gable_infill`; свес задаётся `overhang`. Это база для последующего
 наращивания деталей.
 
+== AI и декларативный скрипт
+
+Домовый AI может использовать house-decl как отдельный инструмент
+`set_house_declaration`: модель передаёт полный текст Declarations, приложение
+компилирует его через `compile_house_declaration` и заменяет дом только после
+успешной проверки. Инструмент доступен в обоих этапах `HouseAiAgent`
+(план и детали); в ответе модель получает ошибку компиляции и может
+исправить текст. Это не часть OpenSCAD-скриптов деталей: AI дома создаёт
+именно декларативный дом, а не произвольные `PartScriptBody`.
+
+== Двухэтажный дом по рендеру
+
+Цель этого этапа — `examples/photo-house-two-story.house`: двухэтажный дом
+с приложенного рендера `examples/photo-house-two-story-photo.png`. Простой
+двухэтажный эталон остаётся базой, а цель добавляет отделку, окна, дверь,
+крыльцо с собственной двускатной кровлей, цоколь и отмостку:
+
+----
+house "two-story-house"
+units mm
+view iso_left
+footprint 9000 10500
+walls height 5600 thickness 250 finish siding
+roof gable ridge y rise 2800 overhang 450 thickness 180
+colors wall #ece6d8 roof #6f6154 trim #efeae0 panel #ece6d8 plinth #7c7b76
+gable front
+gable back
+plinth 500
+paving 1200 80
+window left 1700 1000 1600 800
+window left 3800 1500 1600 800
+window left 6100 2200 1600 800
+window front 2300 1400 1500 3500
+window front 5900 1400 1500 3500
+window front 1100 1900 1600 800
+door front 5500 1000 2100 0
+porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 2500 steps 2 railing
+----
+
+Семантика эталона:
+
+* `finish siding` — горизонтальная обшивка; коды рендерера: 0 кирпич/панели,
+  1 штукатурка, 2 камень, 3 дерево, 5 сайдинг. Значение допустимо в проекте,
+  контроллере и списке отделок без изменения версии формата.
+* `roof gable ridge y ...` без навеса создаёт `roof_gable_y` с параметрами
+  `width`, `depth`, `height`, `overhang`, `thickness`. Конёк вдоль X
+  по-прежнему даёт `roof_gable_x`. Оба фронтона закрываются `gable front` и
+  `gable back`.
+* `door side offset width height sill` создаёт `entry_door`: глухая дверь с
+  филёнками, проём режется стеной (`cuts_opening`).
+* `porch front offset width depth top thickness column_height steps [railing]`:
+  площадка `porch_deck` (верх `top`, толщина `thickness`), две колонны
+  `porch_column` 220×220 у передних углов от `top` до `top+column_height`,
+  `steps` ступеней `porch_step` (подступенок `(top-ground)/(steps+1)`, проступь
+  300, низ на `ground`), две боковые стойки `porch_railing` при `railing`,
+  кровля крыльца `roof_gable_y` (конёк `width/5`, свес 180, толщина 100) и
+  фронтон `gable_panel`. `ground` — низ цоколя, если цоколь задан, иначе 0.
+* `paving margin thickness` — один прямоугольник отмостки размером
+  footprint+2×margin; верх на `ground`, низ на `thickness` ниже.
+* Новые файловые объекты: `roof_gable_y`, `entry_door`, `porch_deck`,
+  `porch_column`, `porch_step`, `porch_railing`, `paving`. Все они
+  параметрические и пересчитываются из своих `.sketchcad`-файлов.
+* Цвета: `window_trim`, `entry_door` и дерево крыльца (`porch_deck`,
+  `porch_step`, `porch_railing`) — цвет двери; колонны крыльца — цвет рамы
+  окна; отмостка — цвет цоколя; фронтоны — `panel`, в эталоне он равен
+  цвету стен.
+
+Ограничения эталона: два этажа представлены одним уровнем 5600 мм; крыльцо
+поддерживается только спереди; свес кровли одинаков со всех сторон; отмостка
+не имеет швов и рисунка; окна используют существующий библиотечный объект.
+
+Проверки: `HouseProjectIo.CompilesTwoStoryHouseFromReference`,
+`HouseObjectLibrary.TwoStoryHouseObjects`, `house_filament_test` —
+рендер эталона и сравнение с изображением, полный CTest и Antora. Пиксельное
+совпадение не является критерием.
+
 == Компиляция
 
 `compile_house_declaration()` возвращает `HouseProject`. CLI
@@ -77,7 +153,7 @@ carport left 3000 7000 5000 4
 
 == Ограничения MVP
 
-* Поддержаны только gable-крыша с коньком вдоль Y и навес слева.
+* Поддержаны только gable-крыша с коньком вдоль X или Y и навес слева.
 * Кровля с навесом — один файловый объект `roof_gable_carport`; параметры
   `center`/`overhang`/`thickness` доступны из плана.
 * Атрибуты advanced/overrides можно править после компиляции обычным

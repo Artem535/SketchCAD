@@ -52,6 +52,7 @@
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #endif
+#include "sketchcad/house_declarative.h"
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
 #include "sketchcad/parameters.h"
@@ -2102,13 +2103,15 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
 }
 
 void HouseController::set_house_project(
-    const std::optional<sketchcad::HouseProject>& project) {
+    const std::optional<sketchcad::HouseProject>& project,
+    bool use_plan_provider) {
   if (!project || project->levels.empty() || project->active_level >= project->levels.size()) {
     if (impl_->plan_mode) clear_plan();
     return;
   }
   sketchcad::HouseProject candidate = *project;
-  if (plan_provider_ && candidate.active_level < candidate.levels.size()) {
+  if (use_plan_provider && plan_provider_ &&
+      candidate.active_level < candidate.levels.size()) {
     candidate.levels[candidate.active_level].plan = plan_provider_();
   }
   const sketchcad::HouseWalls walls =
@@ -4399,6 +4402,7 @@ void HouseController::cancel_ai() {
 void HouseController::ai_finished(quint64 generation, bool ok,
                                   const QString& error,
                                   const QString& arguments_json,
+                                  const QString& declaration,
                                   const QString& text) {
   if (generation != ai_generation_) return;
   ai_running_ = false;
@@ -4409,7 +4413,10 @@ void HouseController::ai_finished(quint64 generation, bool ok,
     emit changed();
     return;
   }
-  apply_ai_plan(arguments_json, text);
+  if (!declaration.trimmed().isEmpty())
+    apply_ai_declaration(declaration, text);
+  else
+    apply_ai_plan(arguments_json, text);
 }
 
 namespace {
@@ -4525,6 +4532,37 @@ void append_ai_roof_object(std::vector<sketchcad::HouseLevel>& levels,
 }
 
 }  // namespace
+
+bool HouseController::apply_ai_declaration(const QString& declaration,
+                                           const QString& text) {
+  ai_text_ = text;
+  const auto compiled =
+      sketchcad::compile_house_declaration(declaration.toStdString());
+  if (!compiled.ok) {
+    ai_error_ = QString::fromStdString("ai_invalid_house_declaration: " +
+                                       compiled.error);
+    ai_status_ = QStringLiteral("AI вернул некорректную декларацию дома");
+    emit changed();
+    return false;
+  }
+  ai_error_.clear();
+  set_house_project(compiled.house, false);
+  if (!error_.isEmpty()) {
+    ai_error_ = error_;
+    ai_status_ = QStringLiteral("Не удалось применить декларацию дома");
+    emit changed();
+    return false;
+  }
+  if (plan_loader_) {
+    impl_->suppress_plan_refresh = true;
+    plan_loader_(compiled.house.levels.front().plan);
+    impl_->suppress_plan_refresh = false;
+  }
+  ai_status_ = QStringLiteral("Дом из декларации применён");
+  emit ai_applied();
+  emit changed();
+  return true;
+}
 
 bool HouseController::apply_ai_plan(const QString& arguments_json,
                                     const QString& text) {

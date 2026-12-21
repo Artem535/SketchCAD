@@ -31,5 +31,6 @@ class HouseAiWorker : public QObject {
   void token(quint64 generation, const QString& content,
              const QString& reasoning);
   void finished(quint64 generation, bool ok, const QString& error,
-                const QString& arguments_json, const QString& text);
+                const QString& arguments_json, const QString& declaration,
+                const QString& text);
 };

@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "house/house_ai_plan.h"
+#include "sketchcad/house_declarative.h"
 #include "sketchcad/house_plan.h"
 
 namespace sketchcad::house_ai {
@@ -22,7 +23,7 @@ constexpr const char* kPlanStagePrompt =
     "openings, terrace, plinth, accent, colours, finishes, gutters, chimney, "
     "or assumptions yet; they will be requested after the plan image is shown "
     "to you. Call set_facade_parameters exactly once with the plan fields "
-    "only.";
+    "only, or choose set_house_declaration with a complete declaration. ";
 constexpr const char* kDetailsStagePrompt =
     "You are in stage 2 of a plan-first house workflow. The plan geometry is "
     "fixed and was rendered as the attached top-down plan image. Add the "
@@ -33,7 +34,27 @@ constexpr const char* kDetailsStagePrompt =
     "call place_house_object with type_id, wall (-1 for floor/site), and the "
     "placement fields. After each call the app applies the details and sends "
     "an updated plan image. When the house is complete, answer DONE without "
-    "calling a tool.";
+    "calling a tool. You may instead call set_house_declaration to replace the "
+    "whole house with a complete declaration; a compile error is returned as "
+    "feedback.";
+
+constexpr const char* kDeclarationPrompt =
+    "Alternatively call set_house_declaration exactly once with "
+    "{\"declaration\":\"<complete house-decl text>\"}. This is a complete "
+    "replacement house, not a patch. Use it when the user asks for a "
+    "declarative/script house or when the whole house is simpler to state "
+    "directly. house-decl is line-based: house \"name\"; units mm; "
+    "footprint W D; walls height H thickness T finish plaster; "
+    "roof gable ridge x|y rise R overhang OH center C thickness T; "
+    "gable left|right|front|back; window side offset width height sill "
+    "columns C rows R layers L; carport left width depth centerY columns; "
+    "colors wall #rrggbb roof #rrggbb trim #rrggbb panel #rrggbb plinth "
+    "#rrggbb; plinth H; gutters; chimney x y width depth height capWidth "
+    "capHeight; view iso|iso_left. Example: house \"simple\"\nunits mm\n"
+    "footprint 9000 10000\nwalls height 5600 thickness 250 finish plaster\n"
+    "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
+    "gable left\ngable right\n. Do not call other tools together with "
+    "set_house_declaration.";
 
 void report(const sketchcad::AgentProgress& progress, int step,
             const std::string& tool, const std::string& arguments, bool ok,
@@ -75,7 +96,9 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
   report(progress_, 0, "plan", "stage 1: build plan", true);
   sketchcad::ProviderRequest plan_request =
       sketchcad::build_house_plan_request(goal_, images_);
-  plan_request.system_prompt = kPlanStagePrompt;
+  plan_request.tool_schema_json = house_plan_tool_schema_json();
+  plan_request.system_prompt =
+      std::string(kPlanStagePrompt) + "\n" + kDeclarationPrompt;
   if (token_callback_) {
     plan_request.stream_callback = [this](const sketchcad::ProviderStreamEvent& event) {
       token_callback_(event.content, event.reasoning);
@@ -90,11 +113,42 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
     return result;
   }
   const sketchcad::ProviderToolCall* plan_call = nullptr;
+  const sketchcad::ProviderToolCall* declaration_call = nullptr;
   for (const sketchcad::ProviderToolCall& call : plan_response.calls) {
-    if (call.name == sketchcad::kHousePlanTool) {
+    if (call.name == kHouseDeclarationTool) {
+      declaration_call = &call;
+    } else if (call.name == sketchcad::kHousePlanTool) {
       plan_call = &call;
-      break;
     }
+  }
+  if (declaration_call) {
+    QJsonParseError declaration_error;
+    const QJsonDocument declaration_doc = QJsonDocument::fromJson(
+        QByteArray::fromStdString(declaration_call->arguments_json),
+        &declaration_error);
+    const QString declaration =
+        declaration_error.error == QJsonParseError::NoError &&
+                declaration_doc.isObject()
+            ? declaration_doc.object().value(QStringLiteral("declaration")).toString()
+            : QString();
+    if (declaration.trimmed().isEmpty()) {
+      fail(result, "ai_invalid_house_declaration", plan_response.text);
+      return result;
+    }
+    const auto compiled =
+        sketchcad::compile_house_declaration(declaration.toStdString());
+    if (!compiled.ok) {
+      fail(result, "ai_invalid_house_declaration: " + compiled.error,
+           plan_response.text);
+      return result;
+    }
+    result.ok = true;
+    result.done = true;
+    result.declaration = declaration.toStdString();
+    result.text = plan_response.text;
+    result.steps = 1;
+    result.arguments_json.clear();
+    return result;
   }
   if (!plan_call) {
     fail(result, "ai_no_tool_call", plan_response.text);
@@ -151,7 +205,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
     sketchcad::ProviderRequest details_request{
         goal_, "{}", details_tool_schema_json(), feedback, history,
         request_images};
-    details_request.system_prompt = kDetailsStagePrompt;
+    details_request.system_prompt =
+        std::string(kDetailsStagePrompt) + "\n" + kDeclarationPrompt;
     if (token_callback_) {
       details_request.stream_callback = [this](
           const sketchcad::ProviderStreamEvent& event) {
@@ -191,8 +246,48 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
       tool.tool_call_id = call.id;
       bool step_ok = false;
       if (call.name != sketchcad::kHousePlanTool &&
-          call.name != kHousePlanObjectTool) {
+          call.name != kHousePlanObjectTool &&
+          call.name != kHouseDeclarationTool) {
         tool.content = R"({"ok":false,"error":"unknown_tool"})";
+      } else if (call.name == kHouseDeclarationTool) {
+        QJsonParseError declaration_error;
+        const QJsonDocument declaration_doc = QJsonDocument::fromJson(
+            QByteArray::fromStdString(call.arguments_json),
+            &declaration_error);
+        const QString declaration =
+            declaration_error.error == QJsonParseError::NoError &&
+                    declaration_doc.isObject()
+                ? declaration_doc.object()
+                      .value(QStringLiteral("declaration"))
+                      .toString()
+                : QString();
+        if (declaration.trimmed().isEmpty()) {
+          tool.content =
+              R"({"ok":false,"error":"invalid_house_declaration"})";
+        } else {
+          const auto compiled =
+              sketchcad::compile_house_declaration(declaration.toStdString());
+          if (!compiled.ok) {
+            QJsonObject error{{QStringLiteral("ok"), false},
+                              {QStringLiteral("error"),
+                               QStringLiteral("house_declaration_compile_failed")},
+                              {QStringLiteral("message"),
+                               QString::fromStdString(compiled.error)}};
+            tool.content = QJsonDocument(error)
+                               .toJson(QJsonDocument::Compact)
+                               .toStdString();
+          } else {
+            QJsonObject ok{{QStringLiteral("ok"), true}};
+            tool.content = QJsonDocument(ok).toJson(QJsonDocument::Compact).toStdString();
+            report(progress_, step + 1, call.name, call.arguments_json, true);
+            result.ok = true;
+            result.done = true;
+            result.declaration = declaration.toStdString();
+            result.arguments_json.clear();
+            result.text = last_text;
+            return result;
+          }
+        }
       } else {
         QJsonParseError detail_error;
         const QJsonDocument detail_doc = QJsonDocument::fromJson(

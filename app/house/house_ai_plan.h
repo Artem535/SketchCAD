@@ -9,11 +9,15 @@
 namespace sketchcad::house_ai {
 
 constexpr const char* kHousePlanObjectTool = "place_house_object";
+constexpr const char* kHouseDeclarationTool = "set_house_declaration";
 
 // Keeps only plan geometry/roof fields. Details are requested in later steps.
 QJsonObject plan_only_json(const QJsonObject& arguments);
 
-// Details schema: set_facade_parameters plus typed library object placement.
+// Plan-stage schema: set_facade_parameters plus the complete house-decl tool.
+std::string house_plan_tool_schema_json();
+
+// Details schema: set_facade_parameters, typed library objects and house-decl.
 std::string details_tool_schema_json();
 
 // Adds detail fields that are not part of the authoritative plan geometry.
