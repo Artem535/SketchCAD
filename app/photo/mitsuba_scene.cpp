@@ -788,7 +788,7 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
   out << "<scene version=\"3.9.1\">\n";
   out << "  <integrator type=\"path\"><integer name=\"max_depth\" value=\"8\"/></integrator>\n";
   const double centerX = (minX + maxX) / 2.0;
-  const double centerZ = (-scene.bounds.min[2] * 0.001 + -scene.bounds.max[2] * 0.001) / 2.0;
+  const double centerZ = (scene.bounds.min[2] * 0.001 + scene.bounds.max[2] * 0.001) / 2.0;
   const double radius = std::max(
       1.0, std::sqrt(std::pow(maxX - minX, 2) + std::pow(maxY - minY, 2) +
                          std::pow(-scene.bounds.min[2] * 0.001 -
@@ -804,14 +804,14 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
       scene.camera->target.size() >= 3 && scene.camera->up.size() >= 3 &&
       std::isfinite(scene.camera->fov_y) && scene.camera->fov_y > 1.0;
   if (hasCamera) {
-    // The scene is Y-up; Mitsuba uses Z-up.
+    // The scene is Y-up and in millimetres; Mitsuba uses metres and Z-up.
     const CameraJson& camera = *scene.camera;
-    originX = camera.eye[0];
-    originY = -camera.eye[2];
-    originZ = camera.eye[1];
-    targetX = camera.target[0];
-    targetY = -camera.target[2];
-    targetZ = camera.target[1];
+    originX = camera.eye[0] * 0.001;
+    originY = -camera.eye[2] * 0.001;
+    originZ = camera.eye[1] * 0.001;
+    targetX = camera.target[0] * 0.001;
+    targetY = -camera.target[2] * 0.001;
+    targetZ = camera.target[1] * 0.001;
     upX = camera.up[0];
     upY = -camera.up[2];
     upZ = camera.up[1];

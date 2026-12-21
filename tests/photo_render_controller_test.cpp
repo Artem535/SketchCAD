@@ -50,6 +50,14 @@ class PhotoRenderControllerTest : public QObject {
     QVERIFY(!image.isNull());
     QCOMPARE(image.width(), 640);
     QCOMPARE(image.height(), 360);
+    int non_sky = 0;
+    for (int y = 0; y < image.height(); y += 4) {
+      for (int x = 0; x < image.width(); x += 4) {
+        const QColor pixel = image.pixelColor(x, y);
+        if (pixel.red() > pixel.blue() + 8) ++non_sky;
+      }
+    }
+    QVERIFY2(non_sky > 50, "camera must see the house, not only sky");
     QFile::remove(path);
     Q_UNUSED(changed);
 #else
