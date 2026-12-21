@@ -27,7 +27,15 @@ def parse_args():
     parser.add_argument("--output", required=True)
     parser.add_argument("--width", type=int, default=960)
     parser.add_argument("--height", type=int, default=540)
-    parser.add_argument("--samples", type=int, default=512)
+    parser.add_argument("--samples", type=int, default=1024)
+    parser.add_argument("--grass-margin", type=float, default=6.0,
+                        help="extra grass area around the house, in metres")
+    parser.add_argument("--grass-front", type=float, default=14.0,
+                        help="grass depth in front of the house, in metres")
+    parser.add_argument("--grass-back", type=float, default=4.0,
+                        help="grass depth behind the house, in metres")
+    parser.add_argument("--grass-spacing", type=float, default=1.2,
+                        help="grass patch spacing, in metres")
     parser.add_argument("--assets-root", default="")
     parser.add_argument("--export-xml", default="",
                         help="write the constructed scene as Mitsuba XML instead of rendering")
@@ -367,13 +375,16 @@ def main():
         rng = random.Random(17)
         patch_index = 0
         regions = [
-            (x0 - 4.2, x1 + 4.2, y0 - 10.0, y0 - 0.35),
-            (x0 - 4.2, x0 - 0.3, y0 - 0.35, y1 + 1.0),
-            (x1 + 0.3, x1 + 4.2, y0 - 0.35, y1 + 1.0),
+            (x0 - args.grass_margin, x1 + args.grass_margin,
+             y0 - args.grass_front, y0 - 0.35),
+            (x0 - args.grass_margin, x0 - 0.3, y0 - 0.35, y1 + 3.0),
+            (x1 + 0.3, x1 + args.grass_margin, y0 - 0.35, y1 + 3.0),
+            (x0 - args.grass_margin, x1 + args.grass_margin,
+             y1 + 0.35, y1 + args.grass_back),
         ]
         for x_start, x_end, y_start, y_end in regions:
-            count_x = max(1, int(math.ceil((x_end - x_start) / 1.3)))
-            count_y = max(1, int(math.ceil((y_end - y_start) / 1.3)))
+            count_x = max(1, int(math.ceil((x_end - x_start) / args.grass_spacing)))
+            count_y = max(1, int(math.ceil((y_end - y_start) / args.grass_spacing)))
             for ix in range(count_x):
                 for iy in range(count_y):
                     x = x_start + (ix + 0.5) * (x_end - x_start) / count_x
@@ -383,7 +394,7 @@ def main():
                     if x0 - 0.25 < x < x1 + 0.25 and y0 - 0.25 < y < y1 + 0.25:
                         continue
                     letter = letters[patch_index % len(letters)]
-                    scale = 1.5 / 1.3 * rng.uniform(0.94, 1.02)
+                    scale = 1.5 / args.grass_spacing * rng.uniform(0.94, 1.02)
                     rotation = rng.uniform(0.0, math.tau)
                     for index, entry in enumerate(grass_variants[letter]):
                         merged[letter][index].extend(transform_triangles(
