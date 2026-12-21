@@ -2,6 +2,8 @@
 
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
+#include <BRep_Builder.hxx>
+#include <TopoDS_Compound.hxx>
 #include <Bnd_Box.hxx>
 #include <gp_GTrsf.hxx>
 #include <gp_Mat.hxx>
@@ -18,6 +20,8 @@
 #include "sketchcad/part_definition.h"
 #include "sketchcad/part_rebuild.h"
 #include "sketchcad/project_io.h"
+#include "sketchcad/script_model.h"
+#include "sketchcad/script_rebuild.h"
 
 namespace sketchcad {
 
@@ -98,6 +102,37 @@ HouseObjectBuildResult build_house_object_shape_with_overrides(
   return result;
 }
 
+HouseObjectBuildResult build_script_object(const std::string& script) {
+  HouseObjectBuildResult result;
+  const auto parsed = parse_script(script);
+  if (const auto* failure = std::get_if<ScriptFailure>(&parsed)) {
+    result.error = "custom script parse failed: " + failure->message;
+    return result;
+  }
+  const auto built =
+      build_script_model(std::get<ScriptProgram>(parsed));
+  if (const auto* failure = std::get_if<ScriptFailure>(&built)) {
+    result.error = "custom script build failed: " + failure->message;
+    return result;
+  }
+  const auto& build = std::get<ScriptBuild>(built);
+  if (build.solids.empty()) {
+    result.error = "custom script produced no solids";
+    return result;
+  }
+  if (build.solids.size() == 1) {
+    result.shape = build.solids.front();
+  } else {
+    BRep_Builder builder;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    for (const TopoDS_Shape& solid : build.solids) builder.Add(compound, solid);
+    result.shape = compound;
+  }
+  result.ok = true;
+  return result;
+}
+
 }  // namespace
 
 HouseObjectBuildResult build_house_object_shape(const HouseObjectType& type,
@@ -122,16 +157,8 @@ HouseObjectBuildResult build_house_object_shape(
     return result;
   }
   if (!object.script.empty()) {
-    const PartDefinition definition{
-        std::vector<PartFeature>{{1, PartScriptBody{object.script, 0}}}};
-    const auto rebuilt = rebuild_part(definition);
-    if (const auto* build = std::get_if<PartBuild>(&rebuilt)) {
-      result.ok = true;
-      result.shape = build->body.shape;
-    } else {
-      result.error = "custom script object rebuild failed";
-      return result;
-    }
+    result = build_script_object(object.script);
+    if (!result.ok) return result;
   } else {
     result = build_house_object_shape_with_overrides(type, root,
                                                      object.parameter_overrides);
@@ -191,16 +218,8 @@ HouseObjectBuildResult build_house_object_shape(
     return result;
   }
   if (!object.script.empty()) {
-    const PartDefinition definition{
-        std::vector<PartFeature>{{1, PartScriptBody{object.script, 0}}}};
-    const auto rebuilt = rebuild_part(definition);
-    if (const auto* build = std::get_if<PartBuild>(&rebuilt)) {
-      result.ok = true;
-      result.shape = build->body.shape;
-    } else {
-      result.error = "custom script object rebuild failed";
-      return result;
-    }
+    result = build_script_object(object.script);
+    if (!result.ok) return result;
   } else {
     result = build_house_object_shape_with_overrides(type, root,
                                                      object.parameter_overrides);

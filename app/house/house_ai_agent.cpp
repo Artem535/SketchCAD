@@ -66,8 +66,9 @@ constexpr const char* kScriptObjectPrompt =
     "\"sill\":...} for floor/site placement, or {\"script\":...,"
     "\"placement\":\"wall\",\"wall\":0,\"offset\":...,\"width\":...,"
     "\"height\":...,\"sill\":...} for wall placement. The script must "
-    "produce exactly one solid and is scaled to the given width/depth/height "
-    "(wall: width/height); use it for custom geometry, not for catalog "
+    "produce one or more solids (all become one compound object) and is "
+    "scaled to the given width/depth/height (wall: width/height); use it for "
+    "custom geometry, not for catalog "
     "windows/doors. The script language is the same OpenSCAD subset used in "
     "the Part editor.";
 
@@ -317,11 +318,10 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
             if (const auto* failure =
                     std::get_if<sketchcad::ScriptFailure>(&built)) {
               script_message = failure->message;
-            } else if (std::get<sketchcad::ScriptBuild>(built).solids.size() ==
-                       1) {
-              script_ok = true;
+            } else if (std::get<sketchcad::ScriptBuild>(built).solids.empty()) {
+              script_message = "script produced no solids";
             } else {
-              script_message = "script must produce exactly one solid";
+              script_ok = true;
             }
           }
           if (!script_ok) {

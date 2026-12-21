@@ -58,7 +58,7 @@ QJsonObject house_script_object_tool() {
   properties.insert(QStringLiteral("script"),
                     QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
                                 {QStringLiteral("description"),
-                                 QStringLiteral("OpenSCAD-subset script for one solid")}});
+                                 QStringLiteral("OpenSCAD-subset script; all produced solids become one object")}});
   properties.insert(
       QStringLiteral("placement"),
       QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},

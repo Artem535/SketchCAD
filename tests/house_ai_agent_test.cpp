@@ -163,6 +163,42 @@ class HouseAiAgentTest : public QObject {
       QCOMPARE(object.value("offset").toDouble(), 1000.0);
     }
 
+    void placesMultiSolidHouseScriptObject() {
+      FakeHouseProvider provider;
+      sketchcad::ProviderResponse plan;
+      plan.calls = {sketchcad::ProviderToolCall{
+          sketchcad::kHousePlanTool,
+          R"({"wall_width":6000,"house_depth":8000,"floor_count":1})",
+          "plan_call"}};
+      provider.responses.push_back(plan);
+      sketchcad::ProviderResponse script;
+      const QJsonObject args{
+          {QStringLiteral("script"),
+           QStringLiteral("cube([1000,1000,1000]);"
+                          " translate([1000,0,0]) cube([1000,1000,1000]);")},
+          {QStringLiteral("placement"), QStringLiteral("floor")},
+          {QStringLiteral("x"), 3000.0},
+          {QStringLiteral("y"), 4000.0},
+          {QStringLiteral("width"), 2000.0},
+          {QStringLiteral("depth"), 1000.0},
+          {QStringLiteral("height"), 1000.0}};
+      script.calls = {sketchcad::ProviderToolCall{
+          "place_house_script_object",
+          QJsonDocument(args).toJson(QJsonDocument::Compact).toStdString(),
+          "script_call"}};
+      provider.responses.push_back(script);
+      sketchcad::ProviderResponse done;
+      done.text = QStringLiteral("DONE").toStdString();
+      done.done = true;
+      provider.responses.push_back(done);
+      sketchcad::house_ai::HouseAiAgent agent(provider, "two blocks", {});
+      const auto result = agent.run(3);
+      QVERIFY(result.ok);
+      const QJsonObject final_json = QJsonDocument::fromJson(
+          QByteArray::fromStdString(result.arguments_json)).object();
+      QCOMPARE(final_json.value("plan_objects").toArray().size(), 1);
+    }
+
     void usesHouseDeclarationTool() {
       FakeHouseProvider provider;
       sketchcad::ProviderResponse plan;
