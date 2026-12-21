@@ -169,7 +169,7 @@ int main(int argc, char** argv) {
         result.snapshot = render.toStdString();
         return result;
       });
-  const auto result = agent.run(steps <= 0 ? 8 : steps);
+  const auto result = agent.run(steps <= 0 ? 12 : steps);
   std::fprintf(stderr, "result ok=%d done=%d steps=%d applied=%d errors=%zu\n",
                result.ok ? 1 : 0, result.done ? 1 : 0, result.steps, applied,
                result.errors.size());
