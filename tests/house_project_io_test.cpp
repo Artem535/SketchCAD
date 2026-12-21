@@ -212,6 +212,39 @@ TEST(HouseProjectIo, CommittedTwoStoryHouseProjectHasAllParts) {
   EXPECT_EQ(house.levels.front().objects.size(), 39u);
 }
 
+TEST(HouseProjectIo, RoundTripsScriptObjectV58) {
+  HouseProject house;
+  HouseLevel ground;
+  ground.name = "1";
+  ground.plan = plan_with_line();
+  ground.height = 3000.0;
+  HousePlanObject object;
+  object.type_id = "script_object";
+  object.wall = -1;
+  object.x = 3000.0;
+  object.y = 4000.0;
+  object.width = 1000.0;
+  object.depth = 1000.0;
+  object.height = 1000.0;
+  object.sill = 0.0;
+  object.script = "cube([1000,1000,1000]);";
+  ground.objects.push_back(object);
+  house.levels.push_back(ground);
+  ProjectData project;
+  project.sketch = ground.plan;
+  project.house = house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":58"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& result = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(result.house.has_value());
+  ASSERT_EQ(result.house->levels.front().objects.size(), 1u);
+  EXPECT_EQ(result.house->levels.front().objects.front().script,
+            "cube([1000,1000,1000]);");
+}
+
 TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
   HouseProject house;
   HouseLevel ground;

@@ -64,6 +64,7 @@ class HouseAiPlanTest : public QObject {
     const QString schema = QString::fromStdString(
         sketchcad::house_ai::details_tool_schema_json());
     QVERIFY(schema.contains(QStringLiteral("place_house_object")));
+    QVERIFY(schema.contains(QStringLiteral("place_house_script_object")));
     QVERIFY(schema.contains(QStringLiteral("type_id")));
     QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
   }

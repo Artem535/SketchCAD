@@ -59,6 +59,8 @@ struct HousePlanObject {
   double depth = 0.0;
   std::string label;
   std::map<std::string, std::string> parameter_overrides;
+  // Per-instance OpenSCAD-subset script for the generic script_object type.
+  std::string script;
 };
 
 struct HouseObjectType {

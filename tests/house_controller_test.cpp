@@ -906,6 +906,25 @@ class HouseControllerTest : public QObject {
     QCOMPARE(image.pixelColor(960, 540), QColor(QStringLiteral("#d9d0bd")));
   }
 
+  void ai_script_object_is_placed_in_plan() {
+    HouseController house;
+    QVERIFY(house.apply_ai_plan(
+        R"({"wall_width":6000,"house_depth":8000,"floor_count":1,)"
+        R"("plan_objects":[{"type_id":"script_object","wall":-1,)"
+        R"("x":3000,"y":4000,"width":1000,"depth":1000,"height":1000,)"
+        R"("sill":0,"script":"cube([1000,1000,1000]);"}]})"));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    bool found_script = false;
+    for (const QVariant& item : house.plan_objects()) {
+      const QVariantMap map = item.toMap();
+      if (map.value(QStringLiteral("type_id")).toString() ==
+          QStringLiteral("script_object"))
+        found_script = true;
+    }
+    QVERIFY(found_script);
+    QVERIFY(house.ai_error().isEmpty());
+  }
+
   void ai_house_declaration_compiles_and_applies() {
     HouseController house;
     const QString declaration = QStringLiteral(

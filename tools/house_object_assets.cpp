@@ -468,6 +468,7 @@ int main(int argc, char** argv) {
   objects.push_back({"door", door_with_muntins(), 80.0});
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
+  objects.push_back({"script_object", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
   objects.push_back({"roof_gable", sketchcad::Sketch{}, 0.0});
   objects.push_back({"carport_roof", sketchcad::Sketch{}, 0.0});
@@ -540,6 +541,11 @@ int main(int argc, char** argv) {
                     {"width", box->width}, {"depth", box->depth},
                     {"height", box->height}};
       if (!write_parametric_script_object(root, object.id, script, defaults))
+        return 1;
+    } else if (object.id == "script_object") {
+      if (!write_parametric_script_object(
+              root, object.id, "cube([width,depth,height]);",
+              {{"width", 1000.0}, {"depth", 1000.0}, {"height", 1000.0}}))
         return 1;
     } else if (object.id == "window") {
       if (!write_parametric_window(root)) return 1;

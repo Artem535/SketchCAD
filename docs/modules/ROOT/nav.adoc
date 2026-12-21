@@ -84,6 +84,7 @@
 ** xref:house-plan.adoc[Дом: план этажа и этажи]
 ** xref:house-plan-pipeline.adoc[Дом: plan-first pipeline]
 ** xref:house-decl.adoc[Дом: декларативная сборка]
+** xref:house-ai-script-objects.adoc[Дом: AI, декларации и скрипты]
 ** xref:parametric-audit.adoc[Параметрическая цель: финальный аудит]
 ** xref:house-plan-facade.adoc[Дом: фасад на плане]
 ** xref:house-ai-plan.adoc[Дом: ИИ по чертежу]

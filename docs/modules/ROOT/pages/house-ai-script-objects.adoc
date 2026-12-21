@@ -1,0 +1,48 @@
+= AI дома: декларации и скриптовые объекты
+
+Связано с xref:house-decl.adoc[] и xref:ai-script-tool.adoc[].
+
+== Декларативный дом
+
+Домовый AI умеет вызывать `set_house_declaration` с полным текстом
+`house-decl`. Приложение компилирует текст через
+`compile_house_declaration`; дом заменяется только после успешной проверки.
+Ошибка компиляции возвращается модели как feedback. Инструмент доступен
+в этапах плана и деталей.
+
+== Кастомные скриптовые объекты
+
+В этапе деталей доступен инструмент `place_house_script_object`:
+
+[source,json]
+----
+{"name":"place_house_script_object","arguments":{
+  "script":"cube([1000,1000,1000]);",
+  "x":3000,"y":4000,"width":1000,"depth":1000,"height":1000,"sill":0
+}}
+----
+
+* `script` — подмножество OpenSCAD, то же, что в Part-редакторе;
+* скрипт обязан дать ровно одно тело;
+* геометрия масштабируется в `width/depth/height` plan-объекта;
+* создаётся plan-объект типа `script_object`, привязанный к скрипту;
+* скрипт хранится в проекте дома (формат v58), переоткрывается и
+  пересчитывается через `PartScriptBody`/OCCT;
+* инструмент предназначен для нестандартной геометрии; окна, двери и
+  типовые элементы берутся из каталога.
+
+Ограничения: один solid на объект; произвольный OpenSCAD (`hull`,
+`minkowski`, `include`, файловый/сетевой доступ) не поддерживается; пока
+поддерживается только floor/site-размещение. AI не проверяет эстетику.
+
+== Проверки
+
+* `HouseAiAgentTest::placesHouseScriptObject`,
+  `HouseAiAgentTest::usesHouseDeclarationTool`;
+* `HouseAiPlanTest::planSchemaOffersHouseDeclarationTool`,
+  `HouseAiPlanTest.detailsSchemaExposesTypedObjectTool`;
+* `HouseControllerTest::ai_script_object_is_placed_in_plan`,
+  `HouseControllerTest::ai_house_declaration_compiles_and_applies`;
+* `HouseObjectBuilder.ScriptObjectUsesPerPlanScript`;
+* `HouseProjectIo.RoundTripsScriptObjectV58`;
+* полный CTest и Antora.

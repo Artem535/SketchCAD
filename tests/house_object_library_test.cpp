@@ -35,7 +35,7 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
   }
   for (const char* id : {"window", "window_trim", "window_sill", "door",
                          "glazing", "column", "roof", "roof_gable",
-                         "carport_roof", "roof_gable_carport", "roof_gable_x", "gable_infill", "gable_panel", "porch", "step",
+                         "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "gable_infill", "gable_panel", "porch", "step",
                          "roof_gable_y", "entry_door", "porch_deck", "porch_column",
                          "porch_step", "porch_railing", "paving",
                          "railing", "plinth", "gutter", "gutter_y", "gutter_funnel",

@@ -11,7 +11,10 @@
 
 #include "house/house_ai_plan.h"
 #include "sketchcad/house_declarative.h"
+#include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
+#include "sketchcad/script_model.h"
+#include "sketchcad/script_rebuild.h"
 
 namespace sketchcad::house_ai {
 namespace {
@@ -55,6 +58,14 @@ constexpr const char* kDeclarationPrompt =
     "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
     "gable left\ngable right\n. Do not call other tools together with "
     "set_house_declaration.";
+
+constexpr const char* kScriptObjectPrompt =
+    "To add one custom house object, call place_house_script_object with "
+    "{\"script\":\"<OpenSCAD-subset script>\",\"x\":...,\"y\":...,"
+    "\"width\":...,\"depth\":...,\"height\":...,\"sill\":...}. The "
+    "script must produce exactly one solid and is scaled to width/depth/height; "
+    "use it for custom geometry, not for catalog windows/doors. The script "
+    "language is the same OpenSCAD subset used in the Part editor.";
 
 void report(const sketchcad::AgentProgress& progress, int step,
             const std::string& tool, const std::string& arguments, bool ok,
@@ -206,7 +217,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
         goal_, "{}", details_tool_schema_json(), feedback, history,
         request_images};
     details_request.system_prompt =
-        std::string(kDetailsStagePrompt) + "\n" + kDeclarationPrompt;
+        std::string(kDetailsStagePrompt) + "\n" + kDeclarationPrompt + "\n" +
+        kScriptObjectPrompt;
     if (token_callback_) {
       details_request.stream_callback = [this](
           const sketchcad::ProviderStreamEvent& event) {
@@ -247,8 +259,75 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
       bool step_ok = false;
       if (call.name != sketchcad::kHousePlanTool &&
           call.name != kHousePlanObjectTool &&
-          call.name != kHouseDeclarationTool) {
+          call.name != kHouseDeclarationTool &&
+          call.name != kHouseScriptObjectTool) {
         tool.content = R"({"ok":false,"error":"unknown_tool"})";
+      } else if (call.name == kHouseScriptObjectTool) {
+        QJsonParseError script_error;
+        const QJsonDocument script_doc = QJsonDocument::fromJson(
+            QByteArray::fromStdString(call.arguments_json), &script_error);
+        const QJsonObject script_object =
+            script_error.error == QJsonParseError::NoError &&
+                    script_doc.isObject()
+                ? script_doc.object()
+                : QJsonObject{};
+        const QString script =
+            script_object.value(QStringLiteral("script")).toString();
+        if (script.trimmed().isEmpty() ||
+            !script_object.value(QStringLiteral("x")).isDouble() ||
+            !script_object.value(QStringLiteral("y")).isDouble() ||
+            !(script_object.value(QStringLiteral("width")).toDouble() > 0.0) ||
+            !(script_object.value(QStringLiteral("depth")).toDouble() > 0.0) ||
+            !(script_object.value(QStringLiteral("height")).toDouble() > 0.0)) {
+          tool.content =
+              R"({"ok":false,"error":"invalid_script_object_placement"})";
+        } else {
+          bool script_ok = false;
+          std::string script_message = "script did not build";
+          const auto parsed = sketchcad::parse_script(script.toStdString());
+          if (const auto* failure =
+                  std::get_if<sketchcad::ScriptFailure>(&parsed)) {
+            script_message = failure->message;
+          } else {
+            const auto built = sketchcad::build_script_model(
+                std::get<sketchcad::ScriptProgram>(parsed));
+            if (const auto* failure =
+                    std::get_if<sketchcad::ScriptFailure>(&built)) {
+              script_message = failure->message;
+            } else if (std::get<sketchcad::ScriptBuild>(built).solids.size() ==
+                       1) {
+              script_ok = true;
+            } else {
+              script_message = "script must produce exactly one solid";
+            }
+          }
+          if (!script_ok) {
+            QJsonObject error{{QStringLiteral("ok"), false},
+                              {QStringLiteral("error"),
+                               QStringLiteral("script_object_invalid")},
+                              {QStringLiteral("message"),
+                               QString::fromStdString(script_message)}};
+            tool.content = QJsonDocument(error)
+                               .toJson(QJsonDocument::Compact)
+                               .toStdString();
+          } else {
+            QJsonObject object = script_object;
+            object.insert(QStringLiteral("type_id"),
+                          QStringLiteral("script_object"));
+            object.insert(QStringLiteral("wall"), -1);
+            if (!object.contains(QStringLiteral("sill")))
+              object.insert(QStringLiteral("sill"), 0.0);
+            QJsonArray objects =
+                merged.value(QStringLiteral("plan_objects")).toArray();
+            objects.append(object);
+            merged.insert(QStringLiteral("plan_objects"), objects);
+            QJsonObject ok{{QStringLiteral("ok"), true}};
+            tool.content = QJsonDocument(ok).toJson(QJsonDocument::Compact)
+                               .toStdString();
+            step_ok = true;
+            applied = true;
+          }
+        }
       } else if (call.name == kHouseDeclarationTool) {
         QJsonParseError declaration_error;
         const QJsonDocument declaration_doc = QJsonDocument::fromJson(

@@ -108,6 +108,7 @@ struct ArgsWire {
     std::optional<double> y;
     std::optional<double> depth;
     std::optional<std::string> label;
+    std::optional<std::string> script;
   };
   rfl::Field<"floors", std::optional<std::vector<FloorWire>>> floors;
   rfl::Field<"plan_objects", std::optional<std::vector<PlanObjectWire>>> plan_objects;
@@ -389,6 +390,7 @@ HousePlanParse parse_house_plan(const std::string& arguments_json) {
       if (source.y) object.y = *source.y;
       if (source.depth) object.depth = *source.depth;
       if (source.label) object.label = *source.label;
+      if (source.script) object.script = *source.script;
       result.plan_objects.push_back(std::move(object));
     }
   }

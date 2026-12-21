@@ -125,6 +125,34 @@ TEST(HouseObjectBuilder, RoofDoesNotIntersectGableOrColumns) {
   EXPECT_NEAR(overlap(roof.shape, column.shape), 0.0, 1.0);
 }
 
+TEST(HouseObjectBuilder, ScriptObjectUsesPerPlanScript) {
+  const auto* type = sketchcad::find_house_object_type("script_object");
+  ASSERT_NE(type, nullptr);
+  sketchcad::HousePlanObject object;
+  object.type_id = "script_object";
+  object.wall = -1;
+  object.x = 3000.0;
+  object.y = 4000.0;
+  object.width = 1000.0;
+  object.depth = 1000.0;
+  object.height = 1000.0;
+  object.sill = 0.0;
+  object.script = "cube([1000,1000,1000]);";
+  const auto result =
+      sketchcad::build_house_object_shape(*type, kRoot, object, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, 2500.0, 1.0);
+  EXPECT_NEAR(x1, 3500.0, 1.0);
+  EXPECT_NEAR(y0, 3500.0, 1.0);
+  EXPECT_NEAR(y1, 4500.0, 1.0);
+  EXPECT_NEAR(z0, 0.0, 1.0);
+  EXPECT_NEAR(z1, 1000.0, 1.0);
+}
+
 TEST(HouseObjectBuilder, MissingSourceIsAnError) {
   sketchcad::HouseObjectType type = *sketchcad::find_house_object_type("window");
   type.source = "house-objects/does-not-exist.sketchcad";
