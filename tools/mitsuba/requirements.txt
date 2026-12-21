@@ -1,3 +1,4 @@
 mitsuba==3.9.1
 numpy
 trimesh==5.2.5
+pillow

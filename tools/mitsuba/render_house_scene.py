@@ -16,6 +16,7 @@ from pathlib import Path
 import mitsuba as mi
 import numpy as np
 import trimesh
+from PIL import Image
 
 mi.set_variant("scalar_rgb")
 
@@ -26,7 +27,7 @@ def parse_args():
     parser.add_argument("--output", required=True)
     parser.add_argument("--width", type=int, default=960)
     parser.add_argument("--height", type=int, default=540)
-    parser.add_argument("--samples", type=int, default=32)
+    parser.add_argument("--samples", type=int, default=512)
     parser.add_argument("--assets-root", default="")
     parser.add_argument("--export-xml", default="",
                         help="write the constructed scene as Mitsuba XML instead of rendering")
@@ -49,6 +50,30 @@ def color_to_linear(value):
 
 def safe_name(value):
     return re.sub(r"[^A-Za-z0-9_]", "_", value) or "mat"
+def srgb_to_linear_array(values):
+    return np.where(values <= 0.04045, values / 12.92,
+                    ((values + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_srgb_array(values):
+    values = np.clip(values, 0.0, None)
+    return np.where(values <= 0.0031308, values * 12.92,
+                    1.055 * (values ** (1.0 / 2.4)) - 0.055)
+
+
+def tinted_texture(texture, tint, work, name):
+    if texture is None or not Path(texture).exists():
+        return texture
+    if all(abs(float(channel) - 1.0) <= 0.01 for channel in tint[:3]):
+        return texture
+    image = np.asarray(Image.open(texture).convert("RGB"), dtype=np.float64) / 255.0
+    linear = srgb_to_linear_array(image) * np.asarray(tint[:3], dtype=np.float64)
+    encoded = np.clip(linear_to_srgb_array(linear), 0.0, 1.0)
+    output = work / f"tint_{safe_name(name)}.png"
+    Image.fromarray((encoded * 255.0 + 0.5).astype(np.uint8), "RGB").save(output)
+    return output
+
+
 
 
 def write_ply(path, triangles, with_uv):
@@ -279,11 +304,15 @@ def main():
         else:
             albedo = definition.get("albedo", "")
             texture = (assets_root / albedo).resolve() if albedo else None
+            tint = definition.get("tint", [1.0, 1.0, 1.0])
             if texture and texture.exists():
+                texture = tinted_texture(texture, tint, work, "house_" + name)
                 reflectance = {"type": "bitmap", "filename": str(texture),
                                "wrap_mode": "repeat", "raw": False}
             else:
-                reflectance = {"type": "rgb", "value": colors.get(name, [0.5, 0.5, 0.5])}
+                fallback = [colors.get(name, [0.5, 0.5, 0.5])[index] *
+                            float(tint[index]) for index in range(3)]
+                reflectance = {"type": "rgb", "value": fallback}
             bsdf = {"type": "diffuse", "reflectance": reflectance}
         scene_dict["house_" + name] = {
             "type": "ply", "filename": str(ply_path), "bsdf": bsdf}
@@ -444,7 +473,7 @@ def main():
         "type": "envmap", "filename": str((assets_root / "hdri" / hdri_name).resolve()),
         "scale": 1.0}
     scene_dict["sun"] = {
-        "type": "directional", "direction": [0.45, 0.60, -0.68],
+        "type": "directional", "direction": [0.45, -0.60, -0.68],
         "irradiance": {"type": "rgb", "value": [2.5, 2.2, 1.8]}}
 
     if args.export_xml:
