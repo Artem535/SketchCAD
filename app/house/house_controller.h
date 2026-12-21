@@ -312,6 +312,10 @@ class HouseController : public QObject {
   // external renderer (Blender/Cycles spike). Returns false with `error` when
   // the current visible layout is empty or cannot be written.
   bool export_render_scene(const QString& path, QString* error = nullptr);
+  // Renders the exported scene through the external Blender photo backend.
+  // Returns a data URL, or an empty string when Blender is not configured.
+  // Used on the AI worker thread for photo feedback.
+  QString render_photo_snapshot(const QString& scene_path) const;
   Q_INVOKABLE bool save_reference_comparison(const QString& path);
   Q_INVOKABLE bool set_reference_photo(const QString& path);
   Q_INVOKABLE void clear_reference_photo();
@@ -452,6 +456,7 @@ class HouseController : public QObject {
   QString plan_plinth_color_ = QStringLiteral("#6f6a60");
   bool plan_gutter_enabled_ = false;
   std::map<std::string, std::string> plan_material_assignments_;
+  std::optional<sketchcad::HousePhotoBrief> plan_photo_brief_;
   QString view_preset_ = QStringLiteral("iso");
   QStringList plan_assumptions_{
       QStringLiteral("Скрытые стороны и недостающие размеры восстановлены по "

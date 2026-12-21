@@ -2,6 +2,7 @@
 
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,16 @@ struct PlanWall {
 // Concept settings of the house (stage 4). They are display/design state, not
 // a construction project. The project stores facade parameters separately
 // (HouseProject::facade), also as a visual POC.
+struct HousePhotoBrief {
+  std::string sky = "partly_cloudy";
+  std::string light = "daylight";
+  std::string grass = "mixed";
+  int trees = 3;
+  bool fence = true;
+  bool garden = true;
+  std::string environment = "garden";
+};
+
 struct HouseConceptSettings {
   bool roof_enabled = false;
   double roof_height = 2500.0;
@@ -84,6 +95,7 @@ struct HouseConceptSettings {
   // Material library assignments: slot id -> material id. Empty means the
   // legacy colour/finish rendering for that slot.
   std::map<std::string, std::string> material_assignments;
+  std::optional<HousePhotoBrief> photo_brief;
   bool gutter_enabled = false;
   // Explicit assumptions for hidden sides/dimensions from a single photo.
   std::vector<std::string> assumptions{

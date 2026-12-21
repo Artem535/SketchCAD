@@ -99,7 +99,7 @@ QJsonObject house_declaration_tool() {
       QStringLiteral("declaration"),
       QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
                   {QStringLiteral("description"),
-                   QStringLiteral("Complete house-decl text; replaces the whole house")}});
+                   QStringLiteral("Complete house-decl text; replaces the whole house. May include photo sky/light/grass/trees/fence/garden/environment commands for the scene.")}});
   QJsonObject parameters;
   parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
   parameters.insert(QStringLiteral("properties"), properties);

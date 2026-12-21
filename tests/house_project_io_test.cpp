@@ -57,6 +57,10 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(result.house.settings.material_assignments.at("window_frame"),
             "white_paint");
   EXPECT_EQ(result.house.settings.plinth_color, "#b09f86");
+  ASSERT_TRUE(result.house.settings.photo_brief.has_value());
+  EXPECT_EQ(result.house.settings.photo_brief->sky, "partly_cloudy");
+  EXPECT_EQ(result.house.settings.photo_brief->light, "golden");
+  EXPECT_EQ(result.house.settings.photo_brief->trees, 3);
   const auto& objects = result.house.levels.front().objects;
   const auto count = [&objects](const char* type) {
     return std::count_if(objects.begin(), objects.end(),
@@ -318,12 +322,16 @@ material unknown_slot plaster_beige
 }
 
 TEST(HouseProjectIo, RoundTripsMaterialAssignmentsV59) {
-  std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
-                     "/examples/photo-house-gable-carport.house");
-  ASSERT_TRUE(file);
-  const std::string bytes((std::istreambuf_iterator<char>(file)),
-                          std::istreambuf_iterator<char>());
-  const auto result = compile_house_declaration(bytes);
+  const auto result = compile_house_declaration(R"(
+house "materials-v59"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+material wall plaster_beige
+material roof roof_gray
+material window_frame white_paint
+)");
+  ASSERT_TRUE(result.ok) << result.error;
   ASSERT_TRUE(result.ok) << result.error;
   ProjectData project;
   project.sketch = result.house.levels.front().plan;
@@ -339,7 +347,60 @@ TEST(HouseProjectIo, RoundTripsMaterialAssignmentsV59) {
             "roof_gray");
   EXPECT_EQ(reloaded.house->settings.material_assignments.at("window_frame"),
             "white_paint");
-  EXPECT_EQ(reloaded.house->settings.material_assignments.size(), 9u);
+  EXPECT_EQ(reloaded.house->settings.material_assignments.size(), 3u);
+}
+
+TEST(HouseProjectIo, CompilesPhotoBriefAndRoundTripsV60) {
+  const auto result = compile_house_declaration(R"(
+house "photo-brief"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+photo sky clear
+photo light golden
+photo grass olive
+photo trees 4
+photo fence off
+photo garden off
+photo environment garden
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.settings.photo_brief.has_value());
+  const sketchcad::HousePhotoBrief& brief = *result.house.settings.photo_brief;
+  EXPECT_EQ(brief.sky, "clear");
+  EXPECT_EQ(brief.light, "golden");
+  EXPECT_EQ(brief.grass, "olive");
+  EXPECT_EQ(brief.trees, 4);
+  EXPECT_FALSE(brief.fence);
+  EXPECT_FALSE(brief.garden);
+  EXPECT_EQ(brief.environment, "garden");
+
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":60"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  ASSERT_TRUE(reloaded.house->settings.photo_brief.has_value());
+  EXPECT_EQ(reloaded.house->settings.photo_brief->trees, 4);
+  EXPECT_EQ(reloaded.house->settings.photo_brief->sky, "clear");
+}
+
+TEST(HouseProjectIo, RejectsInvalidPhotoBrief) {
+  const auto result = compile_house_declaration(R"(
+house "bad-photo"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+photo trees 9
+)");
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("photo trees"), std::string::npos);
+  EXPECT_FALSE(result.house.settings.photo_brief.has_value());
 }
 
 TEST(HouseProjectIo, GableWallIsInfillWhileGableFrontStaysPanel) {

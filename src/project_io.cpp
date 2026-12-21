@@ -294,7 +294,8 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
           format_version != 52 && format_version != 53 &&
           format_version != 54 && format_version != 55 &&
           format_version != 56 && format_version != 57 &&
-          format_version != 58 && format_version != 59)
+          format_version != 58 && format_version != 59 &&
+          format_version != 60)
         return ProjectError::kUnsupportedVersion;
       return decode_house_project(root);
     }

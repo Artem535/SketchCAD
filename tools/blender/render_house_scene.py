@@ -667,7 +667,8 @@ def build_fence(collection, start, end, ground, material, name, along_x):
     return obj
 
 
-def add_environment(scene, scene_data, collection, assets_root, environment_root):
+def add_environment(scene, scene_data, collection, assets_root, environment_root,
+                    photo=None):
     report = {
         "environment": "garden",
         "grass_pbr": (Path(environment_root) / "lawn" / "albedo.jpg").exists()
@@ -718,6 +719,13 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
 
     shrub_variants = [obj for obj in shrub_objects if "shrub_02_" in obj.name]
     wide_shrubs = [obj for obj in shrub01_objects if "shrub_01_" in obj.name]
+    grass_choice = (photo or {}).get("grass", "mixed")
+    variant_letters = {"lush": "a", "olive": "b", "dry": "c", "dark": "d"}
+    if grass_choice in variant_letters:
+        wanted = variant_letters[grass_choice]
+        grass_sources = [source for source, letter in
+                         zip(grass_sources, ("a", "b", "c", "d"))
+                         if letter == wanted]
     report["grass_variants"] = len(grass_sources)
     print("ENV imported grass variants", len(grass_sources),
           "tree", tree_source.name if tree_source else "-",
@@ -729,6 +737,8 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
     bed_y0 = y0 - 1.45
     bed_y1 = y0 - 0.15
     bed_ok = bed_x1 - bed_x0 > 1.0 and bed_y1 - bed_y0 > 0.5
+    if photo is not None and not photo.get("garden", True):
+        bed_ok = False
 
     soil_material = None
     if bed_ok:
@@ -790,11 +800,16 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
         report["grass_blades"] = report["grass_patches"] * grass_blades_per_patch
 
     # 3D background trees give real shadows and hide the horizon.
-    if tree_source is not None:
-        for x, y, scale, rotation in [
-                (x0 - 4.5, y1 + 0.6, 2.0, 1.7),
-                (x1 + 2.8, y1 + 2.6, 2.35, 0.4),
-                (x1 + 0.4, y1 + 5.5, 2.55, 2.6)]:
+    tree_limit = (photo or {}).get("trees", 3)
+    if tree_source is not None and tree_limit > 0:
+        tree_specs = [
+            (x0 - 4.5, y1 + 0.6, 2.0, 1.7),
+            (x1 + 2.8, y1 + 2.6, 2.35, 0.4),
+            (x1 + 0.4, y1 + 5.5, 2.55, 2.6),
+            (x0 - 1.0, y1 + 4.0, 2.15, 0.9),
+            (x1 + 4.2, y1 + 1.2, 2.0, 2.0),
+        ]
+        for x, y, scale, rotation in tree_specs[:int(tree_limit)]:
             instance_environment_object(
                 tree_source, env_collection, (x, y, ground), scale, rotation)
             report["tree_instances"] += 1
@@ -846,11 +861,12 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
         ("fence_right", (x1 + 3.4, y0 - 2.2), (x1 + 3.4, y1 + 1.2), False),
         ("fence_back", (x0 - 2.0, y1 + 2.2), (x1 + 3.4, y1 + 2.2), True),
     ]
-    for name, start, end, along_x in fence_specs:
-        fence = build_fence(env_collection, start, end, ground, white, name,
-                            along_x)
-        if fence is not None:
-            report["fence_segments"] += 1
+    if photo is None or photo.get("fence", True):
+        for name, start, end, along_x in fence_specs:
+            fence = build_fence(env_collection, start, end, ground, white, name,
+                                along_x)
+            if fence is not None:
+                report["fence_segments"] += 1
     report["shrub_instances"] += report["shrubs"]
     return report
 
@@ -993,6 +1009,35 @@ def main():
     with open(args.scene, "r", encoding="utf-8") as handle:
         scene_data = json.load(handle)
 
+    photo = scene_data.get("photo")
+    if not isinstance(photo, dict):
+        photo = None
+    if photo is not None:
+        environment = photo.get("environment")
+        if environment in ("garden", "none"):
+            args.environment = environment
+        sky = photo.get("sky")
+        hdri_files = {
+            "partly_cloudy": "kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+            "clear": "kloofendal_43d_clear_puresky_4k.hdr",
+        }
+        if sky in hdri_files:
+            args.hdri = str(Path(args.assets_root) / "hdri" /
+                            hdri_files[sky])
+        light = photo.get("light")
+        if light == "daylight":
+            args.sun_energy = 2.6
+            args.world_strength = 0.5
+            args.exposure = -0.15
+        elif light == "golden":
+            args.sun_energy = 2.3
+            args.world_strength = 0.45
+            args.exposure = -0.10
+        elif light == "overcast":
+            args.sun_energy = 1.2
+            args.world_strength = 0.7
+            args.exposure = -0.05
+
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     collection = bpy.data.collections.new("house")
@@ -1008,7 +1053,7 @@ def main():
     report = {"environment": args.environment}
     if args.environment == "garden":
         report = add_environment(scene, scene_data, collection, args.assets_root,
-                                 environment_root)
+                                 environment_root, photo)
     setup_sun(scene, scene_data, collection, args.sun_energy)
     setup_fill(scene, scene_data, collection, args.fill_energy)
     setup_camera(scene, scene_data, collection)

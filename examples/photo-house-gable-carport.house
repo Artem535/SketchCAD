@@ -25,3 +25,11 @@ material trim white_paint
 material window_frame white_paint
 material glass glass_clear
 material wood_frame wood_honey
+
+photo sky partly_cloudy
+photo light golden
+photo grass mixed
+photo trees 3
+photo fence on
+photo garden on
+photo environment garden

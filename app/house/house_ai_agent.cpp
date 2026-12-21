@@ -36,8 +36,16 @@ constexpr const char* kDeclarationPrompt =
     "capHeight; view iso|iso_left. Example: house \"simple\"\nunits mm\n"
     "footprint 9000 10000\nwalls height 5600 thickness 250 finish plaster\n"
     "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
-    "gable left\ngable right\n. Do not call other tools together with "
-    "set_house_declaration.";
+    "gable left\ngable right\n. Photo/scene commands (optional, the reference "
+    "image decides them): photo sky partly_cloudy|clear; photo light "
+    "daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo "
+    "trees 0..8; photo fence on|off; photo garden on|off; photo environment "
+    "garden|none. Add them after the house commands when the scene is visible "
+    "in the reference; if unsure omit them and list assumptions. When the "
+    "scene has a photo brief and Blender is available, the latest image is the "
+    "actual Blender photo render; compare it with the reference and revise "
+    "the house/photo commands. Otherwise it is the 3D preview. Do not call "
+    "other tools together with set_house_declaration.";
 
 constexpr const char* kScriptObjectPrompt =
     "To add one custom house object, call place_house_script_object with "
