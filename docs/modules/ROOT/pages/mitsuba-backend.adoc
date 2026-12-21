@@ -77,3 +77,21 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
 * Пока XML/PLY-конвертация остаётся Python; C++-процесс рендера уже не
   зависит от Python. Следующий шаг — заменить конвертер и подключить
   `MitsubaPhotoRenderBackend` к C++-библиотеке вместо QProcess.
+
+== C++ backend в приложении
+
+* Добавлен optional CMake-флаг `SKETCHCAD_BUILD_MITSUBA_EMBED=ON` с путями
+  `SKETCHCAD_MITSUBA_SOURCE`/`SKETCHCAD_MITSUBA_BUILD`. Он собирает
+  `sketchcad_mitsuba_embed` и линкует Mitsuba C++ в `sketchcad_house`.
+* `SKETCHCAD_PHOTO_BACKEND=mitsuba-embedded` — новый backend:
+  `app/photo/mitsuba_embed.cpp` рендерит XML в PNG через Mitsuba C++ API
+  внутри процесса, а не через внешний Python-рендерер.
+* Пока XML/PLY-сцену для него готовит существующий Python-конвертер
+  (`render_house_scene.py --export-xml`), поэтому Python-процесс для
+  конвертации ещё остаётся; это следующий шаг замены.
+* `house_blender_test` — 9/9, включая
+  `mitsuba_embedded_photo_snapshot_renders_through_controller`;
+  `sketchcad --smoke` проходит.
+* C++ embed требует флаги компиляции Mitsuba (в том числе `-march=native`)
+  и source build с JIT/Dr.Jit-правками; чистая воспроизводимая сборка ещё
+  не оформлена.

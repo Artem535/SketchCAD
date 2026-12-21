@@ -47,7 +47,10 @@ option(SKETCHCAD_BUILD_APP "Build Qt Quick app" ON)
 option(SKETCHCAD_BUILD_3D_SPIKE "Build experimental Linux GLX viewer" OFF)
 option(SKETCHCAD_BUILD_FILAMENT "Build optional Filament desktop house renderer" OFF)
 option(SKETCHCAD_BUILD_BLENDER_SPIKE "Build optional Blender/Cycles house render spike" OFF)
+option(SKETCHCAD_BUILD_MITSUBA_EMBED "Link Mitsuba 3 C++ into the house photo backend" OFF)
 set(SKETCHCAD_BLENDER_EXECUTABLE "" CACHE FILEPATH "Blender executable for the optional Cycles spike")
+set(SKETCHCAD_MITSUBA_SOURCE "" CACHE PATH "Mitsuba 3 source tree for the optional C++ embed backend")
+set(SKETCHCAD_MITSUBA_BUILD "" CACHE PATH "Mitsuba 3 source build directory for the optional C++ embed backend")
 set(SKETCHCAD_FILAMENT_ROOT "" CACHE PATH "Filament SDK root (filament-v1.82.0-linux)")
 set(SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR "" CACHE PATH "Optional libc++ include directory")
 set(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR "" CACHE PATH "Optional libc++ library directory")
@@ -221,6 +224,57 @@ if(SKETCHCAD_BUILD_APP)
  target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
  if(TARGET sketchcad_house)
   target_link_libraries(sketchcad_house PUBLIC sketchcad_ai_http sketchcad_settings)
+ endif()
+ if(SKETCHCAD_BUILD_MITSUBA_EMBED)
+  if(NOT TARGET sketchcad_house)
+   message(FATAL_ERROR "SKETCHCAD_BUILD_MITSUBA_EMBED requires the house target (modeling build)")
+  endif()
+  if(NOT SKETCHCAD_MITSUBA_SOURCE OR NOT SKETCHCAD_MITSUBA_BUILD)
+   message(FATAL_ERROR "SKETCHCAD_BUILD_MITSUBA_EMBED requires SKETCHCAD_MITSUBA_SOURCE and SKETCHCAD_MITSUBA_BUILD")
+  endif()
+  find_package(ZLIB REQUIRED)
+  add_library(sketchcad_mitsuba_embed STATIC app/photo/mitsuba_embed.cpp app/photo/mitsuba_embed.h)
+  target_compile_features(sketchcad_mitsuba_embed PRIVATE cxx_std_17)
+  target_compile_definitions(sketchcad_mitsuba_embed PRIVATE MI_ENABLE_EMBREE=1 LITTLE_ENDIAN)
+  target_include_directories(sketchcad_mitsuba_embed PRIVATE
+   "${CMAKE_CURRENT_SOURCE_DIR}/app"
+   "${SKETCHCAD_MITSUBA_SOURCE}/include"
+   "${SKETCHCAD_MITSUBA_BUILD}/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/tinyformat"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/embree/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/nanobind/ext/robin_map/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/struct-jit/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/ext/drjit-core/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/ext/drjit-core/ext/lz4"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/ext/drjit-core/ext/nanothread/include")
+  target_compile_options(sketchcad_mitsuba_embed PRIVATE
+   -O3 -DNDEBUG -fPIE -fvisibility=default -march=native
+   -Wall -Wextra -Wno-unused-local-typedefs -fno-math-errno
+   -ffp-contract=fast -fno-trapping-math -mtls-dialect=gnu2
+   -Wdouble-promotion -fno-strict-aliasing)
+  set_target_properties(sketchcad_mitsuba_embed PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_link_libraries(sketchcad_mitsuba_embed PRIVATE
+   Qt6::Core
+   "${SKETCHCAD_MITSUBA_BUILD}/libmitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libpugixml.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libpng-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libjpeg-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIlmImf-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libImath-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libHalf-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIexMath-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIlmThread-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIex-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libstruct-jit.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/ext/drjit/drjit/libdrjit-extra.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/ext/drjit/drjit/libdrjit-core.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libnanothread.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libembree3.so"
+   ZLIB::ZLIB dl m)
+  target_link_libraries(sketchcad_house PUBLIC sketchcad_mitsuba_embed)
+  target_compile_definitions(sketchcad_house PUBLIC SKETCHCAD_WITH_MITSUBA_EMBED=1)
+  message(STATUS "Mitsuba 3 C++ embed enabled: ${SKETCHCAD_MITSUBA_BUILD}")
  endif()
  if(SKETCHCAD_BUILD_FILAMENT)
   if(NOT TARGET sketchcad_house)

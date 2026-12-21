@@ -4,8 +4,10 @@
 Mitsuba 3 API (`parser::parse_file` + `Integrator::render`). It proves the
 source-built `scalar_rgb` library/plugins work from a standalone C++ program.
 
-This is not yet wired into the SketchCAD CMake target: the scene XML and PLY
-files are currently produced by `tools/mitsuba/render_house_scene.py`:
+The same renderer is available in the application with
+`-DSKETCHCAD_BUILD_MITSUBA_EMBED=ON -DSKETCHCAD_MITSUBA_SOURCE=... -DSKETCHCAD_MITSUBA_BUILD=...`
+and `SKETCHCAD_PHOTO_BACKEND=mitsuba-embedded`. Scene XML and PLY are still
+produced by `tools/mitsuba/render_house_scene.py`:
 
 ```sh
 build/mitsuba-venv/bin/python tools/mitsuba/render_house_scene.py \
