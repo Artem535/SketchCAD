@@ -172,6 +172,9 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
     QVERIFY(!QString::fromStdString(provider.requests.front().system_prompt)
                  .contains(QStringLiteral("exactly once")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("photo sky partly_cloudy")));
+    QVERIFY(schema.contains(QStringLiteral("photo sky")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);
     for (const auto& request : provider.requests) {
@@ -295,12 +298,18 @@ class HouseAiAgentTest : public QObject {
         "house \"simple\"\nunits mm\nfootprint 9000 10000\n"
         "walls height 5600 thickness 250 finish plaster\n"
         "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
-        "gable left\ngable right\n";
+        "gable left\ngable right\n"
+        "photo sky clear\nphoto light golden\nphoto grass olive\n"
+        "photo trees 4\nphoto fence off\nphoto garden on\n"
+        "photo environment garden\n";
     const std::string valid_b =
         "house \"simple\"\nunits mm\nfootprint 8000 9000\n"
         "walls height 5600 thickness 250 finish plaster\n"
         "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
-        "gable left\ngable right\n";
+        "gable left\ngable right\n"
+        "photo sky clear\nphoto light golden\nphoto grass olive\n"
+        "photo trees 4\nphoto fence off\nphoto garden on\n"
+        "photo environment garden\n";
     FakeHouseProvider provider;
     provider.responses.push_back(
         declaration_response("house \"broken\"\n", "broken_decl"));
@@ -460,7 +469,10 @@ class HouseAiAgentTest : public QObject {
         "house \"simple\"\nunits mm\nfootprint 9000 10000\n"
         "walls height 5600 thickness 250 finish plaster\n"
         "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
-        "gable left\ngable right\n";
+        "gable left\ngable right\n"
+        "photo sky clear\nphoto light golden\nphoto grass olive\n"
+        "photo trees 4\nphoto fence off\nphoto garden on\n"
+        "photo environment garden\n";
     provider.responses.push_back(declaration_response(declaration, "decl"));
     provider.responses.push_back(done_response());
     provider.responses.push_back(done_response());
@@ -474,6 +486,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.declaration.find("roof gable ridge x") !=
             std::string::npos);
     QVERIFY(result.arguments_json.empty());
+    QVERIFY(result.declaration.find("photo sky clear") != std::string::npos);
     QCOMPARE(provider.requests.size(), 3u);
     QVERIFY(provider.requests.front().tool_schema_json.find(
                 "set_house_declaration") != std::string::npos);

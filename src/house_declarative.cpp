@@ -218,6 +218,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<PorchSpec> porch;
   std::optional<PavingSpec> paving;
   std::map<std::string, std::string> material_assignments;
+  std::optional<HousePhotoBrief> photo_brief;
 
   std::istringstream input{std::string(text)};
   std::string line;
@@ -532,6 +533,71 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       paving = value;
       continue;
     }
+    if (command == "photo") {
+      if (words.size() != 3) {
+        result.error = error_at(line_number, "photo needs key and value");
+        return result;
+      }
+      HousePhotoBrief value = photo_brief.value_or(HousePhotoBrief{});
+      const std::string& key = words[1];
+      const std::string& setting = words[2];
+      if (key == "sky") {
+        if (setting != "partly_cloudy" && setting != "clear") {
+          result.error = error_at(line_number,
+                                  "photo sky must be partly_cloudy or clear");
+          return result;
+        }
+        value.sky = setting;
+      } else if (key == "light") {
+        if (setting != "daylight" && setting != "golden" &&
+            setting != "overcast") {
+          result.error = error_at(line_number,
+                                  "photo light must be daylight, golden or overcast");
+          return result;
+        }
+        value.light = setting;
+      } else if (key == "grass") {
+        if (setting != "mixed" && setting != "lush" &&
+            setting != "olive" && setting != "dry" && setting != "dark") {
+          result.error = error_at(
+              line_number, "photo grass must be mixed, lush, olive, dry or dark");
+          return result;
+        }
+        value.grass = setting;
+      } else if (key == "trees") {
+        double count = 0.0;
+        if (!parse_number(setting, count) || count < 0.0 || count > 8.0 ||
+            std::floor(count) != count) {
+          result.error = error_at(line_number,
+                                  "photo trees must be an integer 0..8");
+          return result;
+        }
+        value.trees = static_cast<int>(count);
+      } else if (key == "fence" || key == "garden") {
+        if (setting != "on" && setting != "off") {
+          result.error = error_at(
+              line_number,
+              key == "fence" ? "photo fence must be on or off"
+                             : "photo garden must be on or off");
+          return result;
+        }
+        const bool enabled = setting == "on";
+        if (key == "fence") value.fence = enabled;
+        else value.garden = enabled;
+      } else if (key == "environment") {
+        if (setting != "garden" && setting != "none") {
+          result.error = error_at(line_number,
+                                  "photo environment must be garden or none");
+          return result;
+        }
+        value.environment = setting;
+      } else {
+        result.error = error_at(line_number, "unknown photo key");
+        return result;
+      }
+      photo_brief = value;
+      continue;
+    }
     if (command == "material") {
       if (words.size() != 3) {
         result.error = error_at(line_number, "material needs slot and id");
@@ -703,6 +769,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.plinth_color = plinth_color;
   settings.chimney_enabled = false;
   settings.material_assignments = material_assignments;
+  settings.photo_brief = photo_brief;
 
   const auto add_wall_object = [&](const std::string& type, const std::string& side,
                                    double offset, double object_width,

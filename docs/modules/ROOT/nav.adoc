@@ -83,6 +83,7 @@
 ** xref:materials-plugin.adoc[Плагин «Материалы»]
 ** xref:photo-environment.adoc[Фото-окружение: сад и трава]
 ** xref:photo-realism.adoc[Фотореализм v1: небо, деревья, трава]
+** xref:ai-photo-brief.adoc[ИИ: дом и сцена по изображению]
 ** xref:render-workspace.adoc[Вкладка «Рендер»]
 ** xref:view-cube.adoc[Виджет камеры (ViewCube)]
 ** xref:house-plan.adoc[Дом: план этажа и этажи]

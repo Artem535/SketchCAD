@@ -2080,6 +2080,7 @@ bool HouseController::clear_plan() {
   impl_->active_plan_level = 0;
   impl_->plan_walls.clear();
   plan_material_assignments_.clear();
+  plan_photo_brief_.reset();
   error_.clear();
   preview_error_.clear();
   rebuild_geometry();
@@ -2171,6 +2172,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   for (const QString& line : plan_assumptions_)
     project.settings.assumptions.push_back(line.toStdString());
   project.settings.material_assignments = plan_material_assignments_;
+  project.settings.photo_brief = plan_photo_brief_;
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
   project.facade.shape = shape_.toStdString();
@@ -2247,6 +2249,7 @@ void HouseController::set_house_project(
   for (const std::string& line : candidate.settings.assumptions)
     plan_assumptions_.append(QString::fromStdString(line));
   plan_material_assignments_ = candidate.settings.material_assignments;
+  plan_photo_brief_ = candidate.settings.photo_brief;
   params_ = candidate.facade.params;
   batten_type_ = QString::fromStdString(candidate.facade.batten_type);
   if (batten_type_ != QStringLiteral("nfs") &&
@@ -6029,6 +6032,21 @@ bool HouseController::export_render_scene(const QString& path,
   }
   root.insert(QStringLiteral("materials"), materials);
   root.insert(QStringLiteral("kind_materials"), kind_materials);
+  if (plan_photo_brief_) {
+    QJsonObject photo;
+    photo.insert(QStringLiteral("sky"),
+                 QString::fromStdString(plan_photo_brief_->sky));
+    photo.insert(QStringLiteral("light"),
+                 QString::fromStdString(plan_photo_brief_->light));
+    photo.insert(QStringLiteral("grass"),
+                 QString::fromStdString(plan_photo_brief_->grass));
+    photo.insert(QStringLiteral("trees"), plan_photo_brief_->trees);
+    photo.insert(QStringLiteral("fence"), plan_photo_brief_->fence);
+    photo.insert(QStringLiteral("garden"), plan_photo_brief_->garden);
+    photo.insert(QStringLiteral("environment"),
+                 QString::fromStdString(plan_photo_brief_->environment));
+    root.insert(QStringLiteral("photo"), photo);
+  }
   QSaveFile file(path);
   if (!file.open(QIODevice::WriteOnly)) {
     if (error) *error = QStringLiteral("cannot write render scene: ") + path;

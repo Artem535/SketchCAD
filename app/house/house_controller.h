@@ -452,6 +452,7 @@ class HouseController : public QObject {
   QString plan_plinth_color_ = QStringLiteral("#6f6a60");
   bool plan_gutter_enabled_ = false;
   std::map<std::string, std::string> plan_material_assignments_;
+  std::optional<sketchcad::HousePhotoBrief> plan_photo_brief_;
   QString view_preset_ = QStringLiteral("iso");
   QStringList plan_assumptions_{
       QStringLiteral("Скрытые стороны и недостающие размеры восстановлены по "

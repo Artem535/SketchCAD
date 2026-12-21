@@ -48,6 +48,15 @@ struct WireHouseOpening {
   double width;
   double height;
 };
+struct WirePhotoBrief {
+  std::string sky;
+  std::string light;
+  std::string grass;
+  int trees;
+  bool fence;
+  bool garden;
+  std::string environment;
+};
 struct WireAccent {
   std::string side;
   std::string finish;
@@ -98,6 +107,7 @@ struct WireHouseConcept {
   std::optional<std::string> roof_type;
   std::optional<bool> gutter;
   std::optional<std::map<std::string, std::string>> materials;
+  std::optional<WirePhotoBrief> photo;
 };
 struct WireFacadeOpening {
   double x;
@@ -174,7 +184,10 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       has_script = has_script || !object.script.empty();
     }
   const bool has_materials = !house.settings.material_assignments.empty();
-  wire.version = has_materials ? 59 : (has_script ? 58 : (has_overrides ? 57 : 56));
+  const bool has_photo = house.settings.photo_brief.has_value();
+  wire.version = has_photo ? 60 : (has_materials ? 59
+                                               : (has_script ? 58
+                                                             : (has_overrides ? 57 : 56)));
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -330,6 +343,21 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     }
     concept_settings.materials = std::move(assignments);
   }
+  if (settings.photo_brief) {
+    const HousePhotoBrief& brief = *settings.photo_brief;
+    if ((brief.sky != "partly_cloudy" && brief.sky != "clear") ||
+        (brief.light != "daylight" && brief.light != "golden" &&
+         brief.light != "overcast") ||
+        (brief.grass != "mixed" && brief.grass != "lush" &&
+         brief.grass != "olive" && brief.grass != "dry" &&
+         brief.grass != "dark") ||
+        brief.trees < 0 || brief.trees > 8 ||
+        (brief.environment != "garden" && brief.environment != "none"))
+      return std::nullopt;
+    concept_settings.photo = WirePhotoBrief{brief.sky, brief.light, brief.grass,
+                                            brief.trees, brief.fence,
+                                            brief.garden, brief.environment};
+  }
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
       house.facade.batten_type != "wood")
@@ -397,7 +425,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
        wire.version != 53 && wire.version != 54 && wire.version != 55 &&
        wire.version != 56 && wire.version != 57 && wire.version != 58 &&
-       wire.version != 59))
+       wire.version != 59 && wire.version != 60))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -576,6 +604,21 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
           return invalid;
         house.settings.material_assignments[slot] = material;
       }
+    }
+    if (concept_settings.photo) {
+      const WirePhotoBrief& photo = *concept_settings.photo;
+      if ((photo.sky != "partly_cloudy" && photo.sky != "clear") ||
+          (photo.light != "daylight" && photo.light != "golden" &&
+           photo.light != "overcast") ||
+          (photo.grass != "mixed" && photo.grass != "lush" &&
+           photo.grass != "olive" && photo.grass != "dry" &&
+           photo.grass != "dark") ||
+          photo.trees < 0 || photo.trees > 8 ||
+          (photo.environment != "garden" && photo.environment != "none"))
+        return invalid;
+      house.settings.photo_brief = HousePhotoBrief{
+          photo.sky, photo.light, photo.grass, photo.trees, photo.fence,
+          photo.garden, photo.environment};
     }
     if (concept_settings.trim_color) {
       if (!sketchcad::is_valid_hex_color(*concept_settings.trim_color))

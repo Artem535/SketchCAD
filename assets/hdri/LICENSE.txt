@@ -29,3 +29,11 @@ License: CC0 1.0 Universal (public domain dedication)
 License text: https://creativecommons.org/publicdomain/zero/1.0/
 Poly Haven license: https://polyhaven.com/license
 Downloaded: 2026-12-21
+
+Kloofendal 43d Clear (Pure Sky) (HDRI, 4K panorama)
+Source: https://polyhaven.com/a/kloofendal_43d_clear_puresky
+Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/kloofendal_43d_clear_puresky_4k.hdr
+License: CC0 1.0 Universal (public domain dedication)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+Poly Haven license: https://polyhaven.com/license
+Downloaded: 2026-12-21

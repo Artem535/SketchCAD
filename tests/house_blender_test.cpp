@@ -73,6 +73,12 @@ class HouseBlenderTest : public QObject {
     QCOMPARE(root.value(QStringLiteral("kind_materials")).toArray().at(0).toString(),
              QStringLiteral("plaster_beige"));
     QVERIFY(root.value(QStringLiteral("bounds")).isObject());
+    const QJsonObject photo = root.value(QStringLiteral("photo")).toObject();
+    QCOMPARE(photo.value(QStringLiteral("sky")).toString(),
+             QStringLiteral("partly_cloudy"));
+    QCOMPARE(photo.value(QStringLiteral("light")).toString(),
+             QStringLiteral("golden"));
+    QCOMPARE(photo.value(QStringLiteral("trees")).toInt(), 3);
     QCOMPARE(root.value(QStringLiteral("view_preset")).toString(),
              QStringLiteral("photo_left"));
   }
@@ -81,6 +87,7 @@ class HouseBlenderTest : public QObject {
     const QString root = QStringLiteral(SKETCHCAD_SOURCE_DIR) + "/assets/";
     for (const QString& file : {
              "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+             "hdri/kloofendal_43d_clear_puresky_4k.hdr",
              "environment/lawn/albedo.jpg",
              "environment/lawn/normal.jpg",
              "environment/lawn/roughness.jpg",
