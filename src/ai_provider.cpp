@@ -16,7 +16,11 @@
 #include <vector>
 
 namespace sketchcad {
-namespace {
+// Named (not anonymous) so reflect-cpp wire types have external linkage:
+// Clang rejects the library's constructibility probe through std::optional for
+// internal-linkage types. The using-directive keeps the rest of this file
+// unchanged; the namespace name is unique to this translation unit.
+namespace ai_provider_detail {
 
 bool valid_length(double value) {
   return std::isfinite(value) && value > 1e-5 && value <= 1e6;
@@ -443,7 +447,9 @@ WireObservation to_wire(const ModelObservation& observation) {
   return wire;
 }
 
-}  // namespace
+}  // namespace ai_provider_detail
+
+using namespace ai_provider_detail;
 
 ToolParseResult parse_tool_call(std::string_view name,
                                 std::string_view arguments_json) {

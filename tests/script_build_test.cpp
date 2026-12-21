@@ -345,5 +345,229 @@ TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
   EXPECT_NE(bytes.find("name=\"Silver\" displaycolor=\"#E8E6E3FF\""),
             std::string::npos);
 }
+
+bool rejected(std::string_view code) {
+  const auto parsed = parse_script(code);
+  if (!std::holds_alternative<ScriptProgram>(parsed)) return true;
+  return std::holds_alternative<ScriptFailure>(
+      build_script_model(std::get<ScriptProgram>(parsed)));
+}
+
+TEST(ScriptBuild, ExtrudesSquarePolygonAndCircleProfiles) {
+  const auto square = build("linear_extrude(height=5) square([10,10]);");
+  ASSERT_EQ(square.solids.size(), std::size_t(1));
+  EXPECT_NEAR(square.volume, 500.0, 1e-6);
+  const auto circle = build("linear_extrude(height=5) circle(d=10);");
+  EXPECT_NEAR(circle.volume, std::numbers::pi_v<double> * 25.0 * 5.0, 1e-2);
+  const auto polygon = build(R"(
+linear_extrude(height=5) polygon([[0,0],[10,0],[10,10],[0,10]]);
+)");
+  EXPECT_NEAR(polygon.volume, 500.0, 1e-6);
+}
+
+TEST(ScriptBuild, LinearExtrudeScaleTapers) {
+  const auto result =
+      build("linear_extrude(height=10, scale=0.5) square([10,10]);");
+  ASSERT_EQ(result.solids.size(), std::size_t(1));
+  const double expected = 10.0 / 3.0 * (100.0 + 25.0 +
+                                        std::sqrt(100.0 * 25.0));
+  EXPECT_NEAR(result.volume, expected, 1e-3);
+  EXPECT_NEAR(result.bounds[2], 0.0, 1e-6);
+  EXPECT_NEAR(result.bounds[5], 10.0, 1e-6);
+  EXPECT_TRUE(rejected("linear_extrude(height=5, scale=0) square([10,10]);"));
+}
+
+TEST(ScriptBuild, ExtrudesProfileWithHoleAndCenter) {
+  const auto with_hole = build(R"(
+linear_extrude(height=5) difference() {
+  square([20,20]);
+  translate([10,10]) circle(d=10);
+}
+)");
+  ASSERT_EQ(with_hole.solids.size(), std::size_t(1));
+  EXPECT_NEAR(with_hole.volume,
+              (20.0 * 20.0 - std::numbers::pi_v<double> * 25.0) * 5.0, 1e-1);
+  const auto centered =
+      build("linear_extrude(height=5, center=true) square([10,10]);");
+  EXPECT_NEAR(centered.bounds[2], -2.5, 1e-6);
+  EXPECT_NEAR(centered.bounds[5], 2.5, 1e-6);
+}
+
+TEST(ScriptBuild, ExtrudesTransformedAndUnionedProfiles) {
+  const auto moved =
+      build("linear_extrude(height=5) translate([10,0]) square([10,10]);");
+  EXPECT_NEAR(moved.bounds[0], 10.0, 1e-6);
+  EXPECT_NEAR(moved.bounds[3], 20.0, 1e-6);
+  const auto rotated =
+      build("linear_extrude(height=5) rotate([0,0,90]) square([10,20]);");
+  EXPECT_NEAR(rotated.bounds[0], -20.0, 1e-6);
+  EXPECT_NEAR(rotated.bounds[3], 0.0, 1e-6);
+  const auto disjoint = build(R"(
+linear_extrude(height=5) union() {
+  square([10,10]);
+  translate([20,0,0]) square([10,10]);
+}
+)");
+  EXPECT_EQ(disjoint.solids.size(), std::size_t(2));
+}
+
+TEST(ScriptBuild, RejectsUsing2DOutsideExtrudeAndBad2DTransforms) {
+  EXPECT_TRUE(rejected("square([10,10]);"));
+  EXPECT_TRUE(rejected("linear_extrude(height=5) cube([10,10,10]);"));
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) translate([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) rotate([0,90,0]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "difference() { cube([10,10,10]); square([5,5]); }"));
+}
+
+TEST(ScriptBuild, RevolvesProfilesFullHalfAndTouchingAxis) {
+  const auto full = build(R"(
+rotate_extrude(angle=360) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(full.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0,
+              1e-1);
+  const auto half = build(R"(
+rotate_extrude(angle=180) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(half.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0 /
+                  2.0,
+              1e-1);
+  const auto cylinder = build("rotate_extrude() square([10,20]);");
+  EXPECT_NEAR(cylinder.volume,
+              std::numbers::pi_v<double> * 10.0 * 10.0 * 20.0, 1e-1);
+}
+
+TEST(ScriptBuild, RevolvesProfileWithHoleAnd2DTransform) {
+  const auto hollow = build(R"(
+rotate_extrude() difference() {
+  translate([10,0]) square([20,20]);
+  translate([15,5]) square([10,10]);
+}
+)");
+  EXPECT_NEAR(hollow.volume,
+              std::numbers::pi_v<double> *
+                  ((30.0 * 30.0 - 10.0 * 10.0) * 20.0 -
+                   (25.0 * 25.0 - 15.0 * 15.0) * 10.0),
+              1e-1);
+  const auto rotated = build(R"(
+rotate_extrude() rotate([0,0,-90]) translate([10,0]) square([5,10]);
+)");
+  EXPECT_NEAR(rotated.volume, std::numbers::pi_v<double> * 10.0 * 10.0 * 5.0,
+              1e-1);
+}
+
+TEST(ScriptBuild, RejectsInvalidRotateExtrudeGeometry) {
+  EXPECT_TRUE(rejected("rotate_extrude() cube([10,10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() translate([-5,0]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() translate([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() rotate([90,0,0]) square([10,10]);"));
+}
+
+TEST(ScriptBuild, ChamfersAndFilletsAllEdges) {
+  const auto chamfer = build("chamfer(2) cube([20,20,20]);");
+  EXPECT_LT(chamfer.volume, 8000);
+  EXPECT_GT(chamfer.volume, 7000);
+  EXPECT_NEAR(chamfer.bounds[0], 0.0, 1e-6);
+  EXPECT_NEAR(chamfer.bounds[3], 20.0, 1e-6);
+  const auto fillet = build("fillet(2) cube([20,20,20]);");
+  EXPECT_LT(fillet.volume, 8000);
+  EXPECT_GT(fillet.volume, 7000);
+  const auto smaller_chamfer = build("chamfer(1) cube([20,20,20]);");
+  EXPECT_GT(smaller_chamfer.volume, chamfer.volume);
+  const auto smaller_fillet = build("fillet(1) cube([20,20,20]);");
+  EXPECT_GT(smaller_fillet.volume, fillet.volume);
+}
+
+TEST(ScriptBuild, RejectsBadEdgeToolChildren) {
+  EXPECT_TRUE(rejected("chamfer(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("fillet(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("chamfer(100) cube([20,20,20]);"));
+  EXPECT_TRUE(rejected("fillet(100) cube([20,20,20]);"));
+}
+
+TEST(ScriptBuild, MirrorsCubesAndComposesWithTransforms) {
+  const auto mirrored = build(R"(
+mirror([1,0,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(mirrored.volume, 1000.0, 1e-6);
+  EXPECT_NEAR(mirrored.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(mirrored.bounds[3], -20.0, 1e-6);
+  const auto two_d = build(R"(
+mirror([1,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(two_d.bounds[0], -30.0, 1e-6);
+  const auto grouped = build(R"(
+mirror([1,0,0]) {
+  cube([10,10,10]);
+  translate([20,0,0]) cube([10,10,10]);
+}
+)");
+  EXPECT_NEAR(grouped.volume, 2000.0, 1e-6);
+  EXPECT_NEAR(grouped.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(grouped.bounds[3], 0.0, 1e-6);
+  const auto composed = build(R"(
+translate([100,0,0]) mirror([1,0,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(composed.bounds[0], 70.0, 1e-6);
+  EXPECT_NEAR(composed.bounds[3], 80.0, 1e-6);
+}
+
+TEST(ScriptBuild, RejectsInvalidMirrorGeometry) {
+  EXPECT_TRUE(rejected("mirror([0,0,0]) cube([10,10,10]);"));
+  EXPECT_TRUE(rejected("mirror([1,0,0]) square([10,10]);"));
+}
+
+
+TEST(ScriptBuild, ShellHollowsCubesAndOpensSelectedSide) {
+  const auto top = build("shell(2) cube([20,20,20]);");
+  EXPECT_NEAR(top.volume, 3392.0, 1e-2);
+  EXPECT_NEAR(top.bounds[0], 0.0, 1e-6);
+  EXPECT_NEAR(top.bounds[3], 20.0, 1e-6);
+  EXPECT_NEAR(top.bounds[5], 20.0, 1e-6);
+  const auto bottom = build(
+      "shell(thickness=2, opening=\"bottom\") cube([20,20,20]);");
+  EXPECT_NEAR(bottom.volume, 3392.0, 1e-2);
+  const auto front = build(
+      "shell(2, \"front\") cube([20,20,20]);");
+  EXPECT_NEAR(front.volume, 3392.0, 1e-2);
+}
+
+TEST(ScriptBuild, RejectsBadShellChildrenAndSizes) {
+  EXPECT_TRUE(rejected("shell(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("shell(100) cube([20,20,20]);"));
+}
+
+
+TEST(ScriptBuild, Mirrors2DProfilesInExtrudeAndRevolve) {
+  const auto extruded = build(R"(
+linear_extrude(height=5) mirror([1,0,0]) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(extruded.volume, 1000.0, 1e-6);
+  EXPECT_NEAR(extruded.bounds[0], -20.0, 1e-6);
+  EXPECT_NEAR(extruded.bounds[3], -10.0, 1e-6);
+  const auto revolved = build(R"(
+rotate_extrude(angle=360) mirror([0,1,0]) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(revolved.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0,
+              1e-1);
+  EXPECT_NEAR(revolved.bounds[2], -20.0, 1e-6);
+  EXPECT_NEAR(revolved.bounds[5], 0.0, 1e-6);
+}
+
+TEST(ScriptBuild, RejectsOutOfPlane2DMirror) {
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) mirror([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude(angle=360) mirror([1,0,1]) square([10,10]);"));
+}
+
 }  // namespace
 }  // namespace sketchcad

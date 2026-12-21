@@ -11,7 +11,11 @@
 #include <QString>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
 #include <GeomAbs_CurveType.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <Geom_Plane.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
@@ -19,14 +23,24 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Wire.hxx>
+#include <TopAbs.hxx>
+#include <TopLoc_Location.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <numbers>
+#include <set>
+#include <tuple>
 #include <vector>
 
 #include "sketchcad/model_builder.h"
@@ -46,6 +60,73 @@ struct ProjectedView {
   std::vector<QPolygonF> hidden;
   QRectF bounds;
 };
+
+struct AutoGeometry {
+  // Plane coordinates with a face normal along X/Y/Z.
+  std::array<std::vector<double>, 3> planes;
+  struct Cylinder {
+    int axis = 0;  // 0 = X, 1 = Y, 2 = Z
+    double radius = 0;
+    bool full = false;
+    std::array<double, 3> center{};
+    std::array<double, 3> sample{};
+  };
+  std::vector<Cylinder> cylinders;
+};
+
+int axis_index(const gp_Dir& direction) {
+  if (std::abs(direction.X()) > 0.999) return 0;
+  if (std::abs(direction.Y()) > 0.999) return 1;
+  if (std::abs(direction.Z()) > 0.999) return 2;
+  return -1;
+}
+
+AutoGeometry collect_auto_geometry(const TopoDS_Shape& shape) {
+  AutoGeometry result;
+  if (shape.IsNull()) return result;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face face = TopoDS::Face(it.Current());
+    TopLoc_Location location;
+    const Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+    if (surface.IsNull()) continue;
+    if (const Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast(surface)) {
+      gp_Pln geometry = plane->Pln().Transformed(location.Transformation());
+      gp_Dir normal = geometry.Axis().Direction();
+      if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+      const int axis = axis_index(normal);
+      if (axis < 0) continue;
+      result.planes[static_cast<std::size_t>(axis)].push_back(
+          geometry.Location().Coord(axis + 1));
+      continue;
+    }
+    if (const Handle(Geom_CylindricalSurface) cylinder =
+            Handle(Geom_CylindricalSurface)::DownCast(surface)) {
+      double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+      BRepTools::UVBounds(face, u1, u2, v1, v2);
+      gp_Cylinder geometry = cylinder->Cylinder();
+      geometry.Transform(location.Transformation());
+      const int axis = axis_index(geometry.Axis().Direction());
+      if (axis < 0) continue;
+      const gp_Pnt centre = geometry.Axis().Location();
+      gp_Pnt sample = surface->Value((u1 + u2) / 2.0, (v1 + v2) / 2.0);
+      sample.Transform(location.Transformation());
+      result.cylinders.push_back(
+          {axis, geometry.Radius(),
+           std::abs(u2 - u1) >= 1.5 * std::numbers::pi_v<double>,
+           {centre.X(), centre.Y(), centre.Z()},
+           {sample.X(), sample.Y(), sample.Z()}});
+    }
+  }
+  for (auto& planes : result.planes) {
+    std::sort(planes.begin(), planes.end());
+    planes.erase(std::unique(planes.begin(), planes.end(),
+                             [](double a, double b) {
+                               return std::abs(a - b) < 1e-4;
+                             }),
+                 planes.end());
+  }
+  return result;
+}
 
 QPolygonF sample_edge(const TopoDS_Edge& edge) {
   BRepAdaptor_Curve curve(edge);
@@ -318,6 +399,148 @@ QString gost_number(double value) {
   return text.replace('.', ',');
 }
 
+struct ChainSegment {
+  int axis = 0;
+  double value = 0;
+};
+
+struct AxisChain {
+  int axis = 0;
+  std::vector<double> coordinates;
+};
+
+// Feature planes and the projected axes of cylindrical elements give the
+// coordinate chain of an axis. A two-plane chain equal to the overall bound is
+// left to the overall dimension; a hole's centre position still contributes
+// when it falls between them.
+std::vector<AxisChain> axis_chains(const AutoGeometry& geometry,
+                                   const std::array<double, 6>& bounds) {
+  std::vector<AxisChain> result;
+  for (int axis = 0; axis < 3; ++axis) {
+    std::vector<double> coordinates =
+        geometry.planes[static_cast<std::size_t>(axis)];
+    for (const auto& cylinder : geometry.cylinders) {
+      if (cylinder.axis == axis) continue;
+      coordinates.push_back(cylinder.center[static_cast<std::size_t>(axis)]);
+    }
+    coordinates.erase(
+        std::remove_if(coordinates.begin(), coordinates.end(),
+                       [&](double value) {
+                         return value <
+                                    bounds[static_cast<std::size_t>(axis)] -
+                                        1e-4 ||
+                                value >
+                                    bounds[static_cast<std::size_t>(axis + 3)] +
+                                        1e-4;
+                       }),
+        coordinates.end());
+    std::sort(coordinates.begin(), coordinates.end());
+    coordinates.erase(std::unique(coordinates.begin(), coordinates.end(),
+                                  [](double a, double b) {
+                                    return std::abs(a - b) < 1e-4;
+                                  }),
+                      coordinates.end());
+    if (coordinates.size() < 2) continue;
+    if (coordinates.size() == 2 &&
+        std::abs(coordinates.front() -
+                 bounds[static_cast<std::size_t>(axis)]) < 1e-4 &&
+        std::abs(coordinates.back() -
+                 bounds[static_cast<std::size_t>(axis + 3)]) < 1e-4)
+      continue;
+    result.push_back({axis, std::move(coordinates)});
+  }
+  return result;
+}
+
+std::vector<ChainSegment> chain_segments(const AutoGeometry& geometry,
+                                         const std::array<double, 6>& bounds) {
+  std::vector<ChainSegment> result;
+  for (const auto& chain : axis_chains(geometry, bounds)) {
+    for (std::size_t index = 1; index < chain.coordinates.size(); ++index) {
+      const double value =
+          chain.coordinates[index] - chain.coordinates[index - 1];
+      if (value > 1e-5) result.push_back({chain.axis, value});
+    }
+  }
+  return result;
+}
+
+struct CylinderGroup {
+  int view = 0;
+  bool full = false;
+  double radius = 0;
+  int count = 0;
+  AutoGeometry::Cylinder representative;
+};
+
+std::vector<CylinderGroup> cylinder_groups(const AutoGeometry& geometry) {
+  std::map<std::tuple<int, int, long long>, CylinderGroup> groups;
+  for (const auto& cylinder : geometry.cylinders) {
+    // A cylinder is seen as a circle only in the view whose normal is its axis.
+    const int view = cylinder.axis == 0 ? 2 : cylinder.axis == 1 ? 0 : 1;
+    const auto key = std::make_tuple(
+        view, cylinder.full ? 1 : 0,
+        static_cast<long long>(std::llround(cylinder.radius * 1000.0)));
+    auto found = groups.find(key);
+    if (found == groups.end()) {
+      found = groups
+                  .emplace(key, CylinderGroup{view, cylinder.full,
+                                              cylinder.radius, 0, cylinder})
+                  .first;
+    }
+    ++found->second.count;
+  }
+  std::vector<CylinderGroup> result;
+  result.reserve(groups.size());
+  for (auto& entry : groups) result.push_back(std::move(entry.second));
+  return result;
+}
+
+std::array<double, 2> projected_point(int view,
+                                      const std::array<double, 3>& point) {
+  if (view == 0) return {point[0], point[2]};
+  if (view == 1) return {point[0], point[1]};
+  return {point[1], point[2]};
+}
+
+QPointF projector_screen(const ProjectedView& view, const QRectF& box,
+                         double scale, const std::array<double, 2>& point) {
+  const QPointF center = view.bounds.center();
+  return {box.center().x() + (point[0] - center.x()) * scale,
+          box.center().y() - (point[1] - center.y()) * scale};
+}
+
+std::string view_name(int view) {
+  if (view == 0) return "front";
+  if (view == 1) return "top";
+  return "right";
+}
+
+std::vector<DrawingAutoDimension> build_auto_dimensions(
+    const AutoGeometry& geometry, const std::array<double, 6>& bounds) {
+  std::vector<DrawingAutoDimension> result;
+  static constexpr std::array<const char*, 3> kAxisNames{"X", "Y", "Z"};
+  for (const auto& segment : chain_segments(geometry, bounds)) {
+    const int view = segment.axis == 2 ? 0 : 1;
+    const QString text = gost_number(segment.value);
+    result.push_back({std::string("linear"), kAxisNames[segment.axis],
+                      text.toStdString(), segment.value, view_name(view), 1});
+  }
+  for (const auto& group : cylinder_groups(geometry)) {
+    const bool diameter = group.full;
+    const double value =
+        diameter ? 2.0 * group.radius : group.radius;
+    QString text = diameter ? QStringLiteral("Ø") : QStringLiteral("R");
+    if (group.count > 1)
+      text = QString::number(group.count) + QStringLiteral("×") + text;
+    text += gost_number(value);
+    result.push_back({diameter ? "diameter" : "radius",
+                      diameter ? "diameter" : "radius", text.toStdString(),
+                      value, view_name(group.view), group.count});
+  }
+  return result;
+}
+
 void draw_local_horizontal_dimension(QPainter& painter,
                                      const QPointF& left_vertex,
                                      const QPointF& right_vertex,
@@ -371,6 +594,103 @@ void draw_local_vertical_dimension(QPainter& painter,
   painter.rotate(-90);
   painter.setFont(font);
   painter.drawText(QRectF(-40, -11, 80, 22), Qt::AlignCenter, text);
+  painter.restore();
+}
+
+void draw_auto_dimensions(QPainter& painter, const TopoDS_Shape& shape,
+                          const std::array<double, 6>& bounds,
+                          const std::array<ProjectedView, 3>& views,
+                          const std::array<QRectF, 3>& boxes, double scale,
+                          std::vector<std::string>& dimensions) {
+  const AutoGeometry geometry = collect_auto_geometry(shape);
+  QFont font;
+  font.setPixelSize(14);
+  painter.save();
+  painter.setFont(font);
+
+  // Feature chains: unique planar-face and cylindrical-axis coordinates.
+  for (const auto& chain : axis_chains(geometry, bounds)) {
+    const int axis = chain.axis;
+    const auto& coordinates = chain.coordinates;
+    const int view_index = axis == 2 ? 0 : 1;
+    const ProjectedView& view = views[static_cast<std::size_t>(view_index)];
+    const QRectF& box = boxes[static_cast<std::size_t>(view_index)];
+    const QPointF center = view.bounds.center();
+    const double bottom = box.center().y() + view.bounds.height() / 2.0 * scale;
+    const double left = box.center().x() - view.bounds.width() / 2.0 * scale;
+    const bool horizontal = axis == 0;
+    std::map<double, double> screen_coordinates;
+    for (double value : coordinates) {
+      if (horizontal)
+        screen_coordinates[value] =
+            box.center().x() + (value - center.x()) * scale;
+      else
+        screen_coordinates[value] =
+            box.center().y() - (value - center.y()) * scale;
+    }
+    for (std::size_t index = 1; index < coordinates.size(); ++index) {
+      const double value = coordinates[index] - coordinates[index - 1];
+      if (value <= 1e-5) continue;
+      const QString text = gost_number(value);
+      if (horizontal) {
+        const double first = screen_coordinates[coordinates[index - 1]];
+        const double second = screen_coordinates[coordinates[index]];
+        const double dimension_y = bottom + 80.0;
+        draw_local_horizontal_dimension(
+            painter, QPointF(first, bottom), QPointF(second, bottom),
+            dimension_y, text, font);
+      } else {
+        const double first = screen_coordinates[coordinates[index - 1]];
+        const double second = screen_coordinates[coordinates[index]];
+        const double dimension_x = left - 88.0;
+        draw_local_vertical_dimension(
+            painter, QPointF(left, second), QPointF(left, first),
+            dimension_x, text, font);
+      }
+      dimensions.push_back(text.toStdString());
+    }
+  }
+
+  // Cylindrical elements: one grouped callout per view, kind and radius.
+  for (const auto& group : cylinder_groups(geometry)) {
+    const ProjectedView& view = views[static_cast<std::size_t>(group.view)];
+    const QRectF& box = boxes[static_cast<std::size_t>(group.view)];
+    const auto projected_center =
+        projected_point(group.view, group.representative.center);
+    const QPointF center = projector_screen(view, box, scale, projected_center);
+    const double radius = std::max(1.0, group.radius * scale);
+    QPointF sample;
+    if (group.full) {
+      sample = QPointF(center.x() + radius * 0.70710678,
+                       center.y() - radius * 0.70710678);
+    } else {
+      sample = projector_screen(
+          view, box, scale,
+          projected_point(group.view, group.representative.sample));
+    }
+    QPointF direction = sample - center;
+    if (std::hypot(direction.x(), direction.y()) < 1e-6)
+      direction = QPointF(1.0, -1.0);
+    direction /= std::hypot(direction.x(), direction.y());
+    const QPointF leader_end = sample + direction * 28.0;
+    const QPointF text_anchor = sample + direction * 34.0;
+    painter.setPen(QPen(kDimension, 1.1));
+    painter.drawLine(sample, leader_end);
+    draw_arrow_head(painter, sample, center, 8.0);
+    QString text = group.full ? QStringLiteral("Ø") : QStringLiteral("R");
+    const double value = group.full ? 2.0 * group.radius : group.radius;
+    if (group.count > 1)
+      text = QString::number(group.count) + QStringLiteral("×") + text;
+    text += gost_number(value);
+    const QRectF text_rect(
+        direction.x() >= -0.2 ? text_anchor.x() - 4.0 : text_anchor.x() - 96.0,
+        text_anchor.y() - 11.0, 100.0, 22.0);
+    painter.drawText(text_rect,
+                     (direction.x() >= -0.2 ? Qt::AlignLeft : Qt::AlignRight) |
+                         Qt::AlignVCenter,
+                     text);
+    dimensions.push_back(text.toStdString());
+  }
   painter.restore();
 }
 
@@ -522,6 +842,8 @@ std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
       return std::nullopt;
     std::vector<std::string> notes;
     std::vector<std::string> view_dimensions;
+    const AutoGeometry auto_geometry = collect_auto_geometry(build.body.shape);
+    const auto auto_dimensions = build_auto_dimensions(auto_geometry, bounds);
     for (const auto& dimension :
          collect_dimensions(definition, {}, bounds)) {
       if (dimension.kind == "overall_x" || dimension.kind == "overall_y" ||
@@ -615,6 +937,10 @@ std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
         bounds[3], bounds[1], bounds[4], "X", "Y", dim_font, true);
     draw_diamond_dimensions(painter, definition, build, ortho_scale, front_box,
                             top_box, right_box, view_dimensions);
+    const std::array<ProjectedView, 3> visible_views{front, top, right};
+    const std::array<QRectF, 3> visible_boxes{front_box, top_box, right_box};
+    draw_auto_dimensions(painter, build.body.shape, bounds, visible_views,
+                         visible_boxes, ortho_scale, view_dimensions);
     draw_title_block(painter, sheet, title_box, bounds, base_font);
     if (!notes.empty()) {
       const int visible = std::min<int>(6, static_cast<int>(notes.size()));
@@ -625,21 +951,30 @@ std::optional<PartDrawing> render_part_drawing(const PartDefinition& definition,
       draw_feature_dimensions(painter, notes_box, notes, base_font);
     }
     painter.end();
-    return PartDrawing{image, bounds, notes, view_dimensions};
+    return PartDrawing{image, bounds, notes, view_dimensions, auto_dimensions};
   } catch (const Standard_Failure&) {
     return std::nullopt;
   }
 }
 
 std::optional<std::string> render_part_drawing_data_url(
-    const PartDefinition& definition, int width, int height) {
+    const PartDefinition& definition, int width, int height,
+    std::vector<DrawingAutoDimension>* auto_dimensions) {
   const auto drawing = render_part_drawing(definition, width, height);
   if (!drawing) return std::nullopt;
+  if (auto_dimensions) *auto_dimensions = drawing->auto_dimensions;
   QByteArray bytes;
   QBuffer buffer(&bytes);
   if (!buffer.open(QIODevice::WriteOnly)) return std::nullopt;
   if (!drawing->image.save(&buffer, "PNG")) return std::nullopt;
   return "data:image/png;base64," + bytes.toBase64().toStdString();
+}
+
+std::vector<DrawingAutoDimension> collect_part_auto_dimensions(
+    const PartDefinition& definition) {
+  const auto drawing = render_part_drawing(definition, 800, 600);
+  return drawing ? drawing->auto_dimensions
+                 : std::vector<DrawingAutoDimension>{};
 }
 
 }  // namespace sketchcad

@@ -59,6 +59,71 @@ Dialog {
                         placeholderText: "module part() { ... }\npart();"
                     }
                 }
+                Rectangle {
+                    objectName: "scriptParametersPanel"
+                    visible: dialog.controller.parameters.length > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(
+                        196, 38 + dialog.controller.parameters.length * 42)
+                    radius: 8
+                    color: dialog.appTheme.surface2
+                    border.color: dialog.appTheme.line
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+                        Label {
+                            text: qsTr("Параметры")
+                            color: dialog.appTheme.ink
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                        }
+                        Flickable {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentWidth: width
+                            contentHeight: scriptParameterColumn.implicitHeight
+                            clip: true
+                            ColumnLayout {
+                                id: scriptParameterColumn
+                                width: parent.width
+                                spacing: 4
+                                Repeater {
+                                    model: dialog.controller.parameters
+                                    delegate: RowLayout {
+                                        required property var modelData
+                                        width: scriptParameterColumn.width
+                                        spacing: 6
+                                        Label {
+                                            text: modelData.name + " ="
+                                            color: dialog.appTheme.ink
+                                            Layout.preferredWidth: 84
+                                            elide: Text.ElideRight
+                                        }
+                                        TextField {
+                                            objectName: "scriptParameter_" + modelData.name
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: modelData.expression
+                                            font.family: "monospace"
+                                            inputMethodHints: Qt.ImhNoPredictiveText
+                                            selectByMouse: true
+                                            onEditingFinished:
+                                                dialog.controller.set_parameter(
+                                                    modelData.name, text)
+                                        }
+                                        Label {
+                                            text: Number(modelData.value).toFixed(2)
+                                            color: dialog.appTheme.muted
+                                            Layout.preferredWidth: 68
+                                            horizontalAlignment: Text.AlignRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 Label {
                     objectName: "scriptStatus"
                     text: dialog.controller.status
@@ -191,6 +256,13 @@ Dialog {
             font.pixelSize: 12
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
+        }
+    }
+
+    Connections {
+        target: dialog.controller
+        function onCode_changed() {
+            codeArea.text = dialog.controller.code
         }
     }
 

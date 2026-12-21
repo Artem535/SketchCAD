@@ -194,12 +194,79 @@ class Parser {
       ++position_;
     }
     const std::string reference(text_.substr(begin, position_ - begin));
+    std::size_t lookahead = position_;
+    while (lookahead < text_.size() && ascii_space(text_[lookahead])) ++lookahead;
+    if (lookahead < text_.size() && text_[lookahead] == '(') {
+      position_ = lookahead + 1;
+      return function(reference);
+    }
     const auto found = values_.find(reference);
     if (found == values_.end()) {
       remember(ParameterError::kUnknownName, reference);
       return 0;
     }
     return found->second;
+  }
+
+  double function(const std::string& name) {
+    std::vector<double> arguments;
+    skip_space();
+    if (peek() == ')') {
+      ++position_;
+    } else {
+      while (!failure_) {
+        arguments.push_back(expression());
+        skip_space();
+        if (peek() == ',') {
+          ++position_;
+          continue;
+        }
+        if (peek() == ')') {
+          ++position_;
+          break;
+        }
+        remember(ParameterError::kSyntax);
+        break;
+      }
+    }
+    if (failure_) return 0;
+    if (name == "ceil" || name == "floor" || name == "round" ||
+        name == "abs") {
+      if (arguments.size() != 1) {
+        remember(ParameterError::kSyntax);
+        return 0;
+      }
+      double value = arguments.front();
+      if (name == "ceil") value = std::ceil(value);
+      else if (name == "floor") value = std::floor(value);
+      else if (name == "round") value = std::round(value);
+      else value = std::abs(value);
+      check_finite(value);
+      return value;
+    }
+    if (name == "min" || name == "max") {
+      if (arguments.empty()) {
+        remember(ParameterError::kSyntax);
+        return 0;
+      }
+      double value = arguments.front();
+      for (double argument : arguments)
+        value = name == "min" ? std::min(value, argument)
+                              : std::max(value, argument);
+      check_finite(value);
+      return value;
+    }
+    if (name == "clamp") {
+      if (arguments.size() != 3) {
+        remember(ParameterError::kSyntax);
+        return 0;
+      }
+      const double low = std::min(arguments[1], arguments[2]);
+      const double high = std::max(arguments[1], arguments[2]);
+      return std::min(std::max(arguments[0], low), high);
+    }
+    remember(ParameterError::kUnknownName, name);
+    return 0;
   }
 
   std::string_view text_;
@@ -229,7 +296,13 @@ void collect_references(std::string_view expression,
               expression[position] == '_')) {
         ++position;
       }
-      references.emplace_back(expression.substr(begin, position - begin));
+      std::size_t lookahead = position;
+      while (lookahead < expression.size() &&
+             ascii_space(expression[lookahead]))
+        ++lookahead;
+      if (lookahead >= expression.size() || expression[lookahead] != '(') {
+        references.emplace_back(expression.substr(begin, position - begin));
+      }
       continue;
     }
     ++position;
@@ -300,6 +373,30 @@ std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
     if (auto failed = visit(name)) return *failed;
   }
   return values;
+}
+
+std::optional<ParameterFailure> validate_parameter_values(
+    const std::vector<PartParameterSpec>& specs,
+    const ParameterValues& values) {
+  for (const auto& spec : specs) {
+    const auto found = values.find(spec.name);
+    if (found == values.end())
+      return ParameterFailure{ParameterError::kUnknownName, spec.name, {}};
+    const double value = found->second;
+    if (!std::isfinite(value))
+      return ParameterFailure{ParameterError::kNotFinite, spec.name, {}};
+    if (spec.type == PartParameterType::kInteger &&
+        value != std::floor(value))
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+    if (spec.type == PartParameterType::kBoolean && value != 0.0 &&
+        value != 1.0)
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+    if (spec.minimum && value < *spec.minimum)
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+    if (spec.maximum && value > *spec.maximum)
+      return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
+  }
+  return std::nullopt;
 }
 
 std::variant<double, ParameterFailure> evaluate_expression(

@@ -13,12 +13,15 @@
 
 #include "json_strict.h"
 #include "part_project_io.h"
+#include "house_project_io.h"
 #include "sketchcad/part_feature.h"
 #include "sketchcad/sketch_profile.h"
 #include "sketchcad/solver.h"
 
 namespace sketchcad {
-namespace {
+// Named (not anonymous) so reflect-cpp wire types have external linkage on
+// Clang/Android as well as GCC. The namespace name is unique per source file.
+namespace project_io_detail {
 // Persistence never repairs derived arc caches: bound contacts must already
 // coincide with the stored arc endpoints within the geometric length tolerance.
 bool valid_bound_arc_endpoints(const Sketch& sketch) {
@@ -249,7 +252,9 @@ bool constraint_shape(yyjson_val* c, unsigned version) {
                                                         {"along", T::kNumber},
                                                         {"angle", T::kNumber}});
 }
-}  // namespace
+}  // namespace project_io_detail
+
+using namespace project_io_detail;
 
 ProjectDecodeResult decode_project(std::string_view bytes) {
   if (bytes.size() > kProjectMaxBytes) return ProjectError::kTooLarge;
@@ -274,9 +279,24 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     // part by accident.
     const bool has_features = yyjson_obj_get(root, "features") != nullptr;
     if (has_features) {
-      if (format_version < 4 || format_version > 33)
+      if (format_version < 4 || format_version > 39)
         return ProjectError::kUnsupportedVersion;
       return decode_part_project(root);
+    }
+    if (yyjson_obj_get(root, "house") != nullptr) {
+      if (format_version != 38 && format_version != 39 &&
+          format_version != 40 && format_version != 41 &&
+          format_version != 42 && format_version != 43 &&
+          format_version != 44 && format_version != 45 &&
+          format_version != 46 && format_version != 47 &&
+          format_version != 48 && format_version != 49 &&
+          format_version != 50 && format_version != 51 &&
+          format_version != 52 && format_version != 53 &&
+          format_version != 54 && format_version != 55 &&
+          format_version != 56 && format_version != 57 &&
+          format_version != 58)
+        return ProjectError::kUnsupportedVersion;
+      return decode_house_project(root);
     }
     if (format_version < 1 || format_version > 4)
       return ProjectError::kUnsupportedVersion;
@@ -423,6 +443,7 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
 
 std::optional<std::string> encode_project(const ProjectData& project) {
   try {
+    if (project.house) return encode_house_project(project);
     if (project.part) return encode_part_project(project);
     // Undo can restore a pre-promotion sketch while retaining consumed feature
     // IDs. Persist that watermark without changing the in-memory history.

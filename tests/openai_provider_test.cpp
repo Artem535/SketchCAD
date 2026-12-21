@@ -1,5 +1,7 @@
 #include "sketchcad/openai_provider.h"
 
+#include "sketchcad/house_plan.h"
+
 #include <gtest/gtest.h>
 
 #include <map>
@@ -71,6 +73,23 @@ TEST(OpenAiCompatibleProvider, BuildsRequestAndParsesMultipleToolCalls) {
   // The plate goal retrieves the plate few-shot example.
   EXPECT_NE(transport.body.find("Example: plate"), std::string::npos);
   EXPECT_EQ(transport.body.find("sk-test-secret"), std::string::npos);
+}
+
+TEST(OpenAiCompatibleProvider, UsesRequestLocalToolSchemaAndSystemPrompt) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"key", "model", "https://gateway.example/v1",
+                                ""};
+  OpenAiCompatibleProvider provider(config, transport);
+  ProviderRequest custom = request();
+  custom.tool_schema_json = sketchcad::house_plan_schema_json();
+  custom.system_prompt = "You are SketchCAD's facade planner.";
+  const auto response = provider.complete(custom);
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_NE(transport.body.find("set_facade_parameters"), std::string::npos);
+  EXPECT_NE(transport.body.find("facade planner"), std::string::npos);
+  EXPECT_EQ(transport.body.find("sketch_create"), std::string::npos);
+  EXPECT_NE(transport.body.find("\"wall_width\""), std::string::npos);
 }
 
 TEST(OpenAiCompatibleProvider, ReplaysAssistantReasoningAndSkipsEmptyHistory) {

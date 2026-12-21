@@ -11,8 +11,11 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
+#include <vector>
 
+#include "cad_colored_shape.h"
 #include "sketchcad/assembly_geometry.h"
 #include "sketchcad/assembly_solver.h"
 #include "sketchcad/document.h"
@@ -25,6 +28,7 @@ class CadView;
 struct AssemblyModelCacheEntry {
   TopoDS_Shape shape;
   std::array<double, 6> bounds{};
+  std::optional<QColor> color;
   QString error;
 };
 
@@ -37,11 +41,13 @@ struct AssemblyGeometrySnapshot {
   QStringList conflicts;
   std::map<std::string, AssemblyModelCacheEntry> models;
   std::map<std::string, sketchcad::StlImportResult> stls;
+  std::vector<CadColoredShape> colors;
 };
 
 class PartController : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool has_extrusion READ has_extrusion NOTIFY changed)
+  Q_PROPERTY(bool can_add_gear READ can_add_gear NOTIFY changed)
   Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
   Q_PROPERTY(bool can_confirm READ can_confirm NOTIFY changed)
   Q_PROPERTY(double height READ height NOTIFY changed)
@@ -72,6 +78,7 @@ class PartController : public QObject {
   explicit PartController(SketchController&, QObject* parent = nullptr);
   ~PartController() override;
   bool has_extrusion() const;
+  bool can_add_gear() const;
   // A body may start from a solid primitive, without a base extrusion.
   bool has_body() const;
   bool previewing() const { return previewing_; }
@@ -88,6 +95,7 @@ class PartController : public QObject {
   QString preview_kind() const {
     if (preview_ai_) return "ai";
     if (preview_fillet_) return "fillet";
+    if (preview_chamfer_) return "chamfer";
     if (preview_cut_) return preview_bounded_cut_ ? "cut_depth" : "cut";
     return "extrusion";
   }
@@ -115,6 +123,9 @@ class PartController : public QObject {
   QVariantList selected_edges() const;
   Q_INVOKABLE bool add_top_sketch();
   Q_INVOKABLE bool add_base_sketch(const QString& plane);
+  Q_INVOKABLE bool add_gear(int teeth, double module, double face_width,
+                            double bore_diameter, double hub_diameter,
+                            double hub_protrusion);
   Q_INVOKABLE bool add_body_sketch(const QString& face,
                                    const QString& body = QString());
   Q_INVOKABLE bool add_helix(double radius, double pitch, double height,
@@ -167,8 +178,26 @@ class PartController : public QObject {
                                        const QString& face = QString());
   Q_INVOKABLE bool set_text_parameters(const QString& id, const QString& text,
                                        double height);
+  Q_INVOKABLE bool set_fillet_radius(const QString& id, double radius);
+  Q_INVOKABLE bool set_chamfer_distance(const QString& id, double distance);
+  Q_INVOKABLE bool set_shell_parameters(const QString& id, double thickness,
+                                        int opening);
   // Creates a sketch on a world plane reported by CadView::face_picked.
   Q_INVOKABLE bool add_fixed_plane_sketch(const QVariantList& plane);
+  Q_INVOKABLE bool add_offset_plane_sketch(const QVariantList& plane,
+                                           double offset);
+  Q_INVOKABLE bool add_mid_plane_sketch(const QVariantList& first,
+                                        const QVariantList& second);
+  Q_INVOKABLE bool add_face_plane_sketch(const QVariantList& plane,
+                                         double offset, const QString& body);
+  Q_INVOKABLE bool add_through_hole(const QVariantList& plane, double diameter,
+                                    double offset_x, double offset_y,
+                                    const QString& body);
+  Q_INVOKABLE bool add_body_mirror(int axis, const QString& body);
+  Q_INVOKABLE bool add_body_pattern(int count_x, int count_y, double step_x,
+                                    double step_y, const QString& body);
+  Q_INVOKABLE bool add_shell(double thickness, int opening,
+                             const QString& body);
   Q_INVOKABLE bool edit_sketch(const QString& id);
   Q_INVOKABLE bool begin_cut(const QString& id);
   Q_INVOKABLE bool begin_cut_depth(const QString& id, const QVariant& depth);
@@ -186,17 +215,23 @@ class PartController : public QObject {
   Q_INVOKABLE bool import_script_all(const QString& script, int solids);
   Q_INVOKABLE bool remove_parameter(const QString& name);
   Q_INVOKABLE bool remove_feature(const QString& id);
+  Q_INVOKABLE bool move_feature(const QString& id, int direction);
   Q_INVOKABLE bool begin_preview();
   Q_INVOKABLE bool begin_fillet(double radius,
                                 const QString& body = QString());
   Q_INVOKABLE bool begin_fillet_edges(const QVariantList& edges);
+  Q_INVOKABLE bool begin_chamfer(double distance,
+                                 const QString& body = QString());
+  Q_INVOKABLE bool begin_chamfer_edges(const QVariantList& edges);
   Q_INVOKABLE bool toggle_edge(const QVariantList& reference);
   Q_INVOKABLE void clear_edges();
   Q_INVOKABLE bool begin_selected_fillet();
+  Q_INVOKABLE bool begin_selected_chamfer();
   // Preview a complete scripted/AI definition without committing it.
   bool begin_ai_preview(const sketchcad::PartDefinition& definition,
                         std::string label = "AI build");
   Q_INVOKABLE bool preview_fillet(double radius);
+  Q_INVOKABLE bool preview_chamfer(double distance);
   Q_INVOKABLE bool preview_height(const QVariant& height);
   Q_INVOKABLE bool set_extrusion_direction(bool inward);
   Q_INVOKABLE bool enter_assembly_mode();
@@ -289,6 +324,7 @@ class PartController : public QObject {
   bool preview_ai_ = false;
   std::string preview_label_;
   bool preview_fillet_ = false;
+  bool preview_chamfer_ = false;
   double input_cut_depth_ = 1;
   bool extrusion_reversed_ = false;
   std::optional<sketchcad::PartDefinition> candidate_definition_;
@@ -302,6 +338,7 @@ class PartController : public QObject {
   std::vector<std::uint64_t> assembly_violated_;
   std::vector<std::uint64_t> assembly_dependent_;
   std::optional<TopoDS_Shape> assembly_shape_;
+  std::vector<CadColoredShape> assembly_colored_components_;
   std::map<std::string, sketchcad::StlImportResult> assembly_stl_cache_;
   std::map<std::string, AssemblyModelCacheEntry> assembly_model_cache_;
   QString project_directory_;
@@ -310,4 +347,8 @@ class PartController : public QObject {
   bool assembly_async_enabled_ = true;
   std::uint64_t assembly_generation_ = 0;
   std::uint64_t assembly_load_revision_ = 0;
+  // Cached geometry-derived drawing dimensions from the last sheet render.
+  mutable QVariantList drawing_auto_dimensions_;
+  mutable qint64 drawing_auto_revision_ = -1;
+
 };
