@@ -1,0 +1,52 @@
+diff --git a/ext/CMakeLists.txt b/ext/CMakeLists.txt
+index 63132cd..6ac9253 100644
+--- a/ext/CMakeLists.txt
++++ b/ext/CMakeLists.txt
+@@ -63,11 +63,6 @@ if (NOT SKBUILD)
+   endif()
+   add_subdirectory(drjit)
+ 
+-  if (NOT MI_ENABLE_JIT)
+-    add_subdirectory(drjit/ext/drjit-core/ext/nanothread)
+-    set_target_properties(nanothread PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/drjit")
+-  endif()
+-
+   set_target_properties(nanothread PROPERTIES FOLDER "drjit")
+ 
+   if (MI_ENABLE_JIT)
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 23ebc9b..31a164d 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -93,13 +93,9 @@ endif()
+ target_link_libraries(mitsuba-core PUBLIC drjit)
+ target_link_libraries(mitsuba-core PRIVATE fast_float)
+ 
+-if (MI_ENABLE_JIT)
+-  target_link_libraries(mitsuba-core PUBLIC drjit-core)
+-endif()
++target_link_libraries(mitsuba-core PUBLIC drjit-core)
+ 
+-if (MI_ENABLE_AUTODIFF)
+-  target_link_libraries(mitsuba-core PUBLIC drjit-extra)
+-endif()
++target_link_libraries(mitsuba-core PUBLIC drjit-extra)
+ 
+ # Python bindings
+ if (MI_ENABLE_PYTHON)
+diff --git a/src/render/CMakeLists.txt b/src/render/CMakeLists.txt
+index 81a82d0..994b2ab 100644
+--- a/src/render/CMakeLists.txt
++++ b/src/render/CMakeLists.txt
+@@ -126,9 +126,8 @@ if (MI_ENABLE_METAL)
+   target_link_libraries(mitsuba-render PRIVATE "-framework Metal" "-framework Foundation")
+ endif()
+ 
+-if (MI_ENABLE_JIT)
+-  target_link_libraries(mitsuba-render PUBLIC drjit-core)
+-endif()
++target_link_libraries(mitsuba-render PUBLIC drjit-core)
++target_link_libraries(mitsuba-render PUBLIC drjit-extra)
+ 
+ # Python bindings
+ if (MI_ENABLE_PYTHON)

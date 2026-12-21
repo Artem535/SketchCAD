@@ -26,3 +26,8 @@ Mitsuba C++ API; the Python script's `--export-xml` produces that XML.
 Optional app build: `SKETCHCAD_BUILD_MITSUBA_EMBED=ON` plus source/build paths;
 `SKETCHCAD_PHOTO_BACKEND=mitsuba-embedded` uses the in-process C++ renderer.
 The Python converter still produces XML/PLY.
+
+Source build for the C++ backend: `tools/mitsuba/build_cpp_source.sh` clones
+Mitsuba 3.9.1, applies the documented no-JIT CMake fixes, and builds
+`scalar_rgb` + plugins. It is still a local patch until a clean JIT/Dr.Jit
+build is available.
