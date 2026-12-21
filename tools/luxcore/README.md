@@ -19,3 +19,8 @@ ground and HDRI sky. Environment and a C++/Qt backend are next.
 C++ adapter: `HouseController::render_photo_snapshot()` selects the backend
 with `SKETCHCAD_PHOTO_BACKEND=luxcore`. Set `SKETCHCAD_LUXCORE_PYTHON` to the
 venv Python when it is not at `build/luxcore-venv/bin/python`.
+
+Environment (v0.3): the script also loads the tree, grass patch, boulder and
+ground/soil assets with `trimesh` and builds the fence procedurally. The
+`photo` block controls trees, grass variant, fence, garden and
+environment=none.
