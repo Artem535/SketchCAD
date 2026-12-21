@@ -174,6 +174,25 @@ TEST(HousePlanWingsTest, StoopOnPolygonWallUsesWallNormal) {
   EXPECT_EQ(steps, 3);
 }
 
+
+TEST(HousePlanWingsTest, ComposesMultipleGableAndHipSegments) {
+  const std::string text = l_house() +
+      "roof_segment gable ridge y x 2500 y 7000 width 5000 depth 6000 "
+      "rise 1800 overhang 300 thickness 180\n"
+      "roof_segment gable ridge y x 7500 y 3000 width 5000 depth 6000 "
+      "rise 1800 overhang 300 thickness 180\n"
+      "roof_segment hip x 7000 y 7000 width 6000 depth 2000 rise 1200 "
+      "overhang 250\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int gables = 0, hips = 0;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "roof_gable_y") ++gables;
+    if (object.type_id == "roof") ++hips;
+  }
+  EXPECT_EQ(gables, 2);
+  EXPECT_EQ(hips, 1);
+}
 TEST(HousePlanWingsTest, ParsesExplicitSceneObjects) {
   const std::string text = u_house() +
       "scene tree x 3000 y -5000 scale 1.2 rotation 30\n"
