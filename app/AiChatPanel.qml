@@ -132,6 +132,8 @@ Rectangle {
         if (text.length === 0) return
         const image = imagePath
         if (pane.coordinatorAvailable) {
+            const history = messagesArray()
+            coordinator.set_conversation(history)
             coordinator.set_workspace(PluginRegistry.active_workspace)
             appendMessage("user", text)
             coordinator.run(text, image)

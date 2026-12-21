@@ -39,6 +39,7 @@ class FakeCoordinator : public QObject {
   QString last_goal;
   QString last_image;
   QString workspace;
+  QVariantList conversation;
 
  public slots:
   void run(const QString& goal, const QString& image) {
@@ -60,6 +61,7 @@ class FakeCoordinator : public QObject {
     emit changed();
   }
   void set_workspace(const QString& value) { workspace = value; }
+  void set_conversation(const QVariantList& value) { conversation = value; }
   void clear() {
     status_.clear();
     error_.clear();
@@ -182,6 +184,10 @@ class CoordinatorQmlTest : public QObject {
     QTRY_VERIFY(coordinator.apply_called);
 
     coordinator.setPreviewing(false, false);
+    goal->setProperty("text", QStringLiteral("измени крышу"));
+    click("aiRun");
+    QTRY_VERIFY(coordinator.run_called);
+    QTRY_COMPARE(coordinator.conversation.size(), 2);
   }
 };
 

@@ -119,10 +119,14 @@ OCCT-модели детали). Координатор понимает зап�
 * `AiChatPanel` при наличии `coordinator` больше не выбирает backend по
   вкладке; старая ветка остаётся только fallback-ом для сборок без
   координатора.
-* Проверка: `agent_coordinator_test` 7/7, `coordinator_qml_test` 3/3,
+* Проверка: `agent_coordinator_test` 9/9, `coordinator_qml_test` 3/3,
   `part_workflow_qml_test` 28/28, `sketchcad --smoke` pass.
   `house_qml_test` падает на не связанном с координатором
   `housePhotoView`; это воспроизводится и на HEAD без этих изменений.
-* Ограничение: история сообщений общая в UI, но координатор пока получает
-  только текущую задачу и результаты делегатов, без предыдущих реплик;
-  материалы и `photo_render` ещё не подключены.
+* Общая история из UI передаётся координатору (`set_conversation` →
+  `AgentCoordinator::set_history`); координатор видит предыдущие реплики.
+* Добавлен `materials_assign` (slot/material_id). Worker передаёт каталог
+  материалов и слоты в observation, а применение идёт через
+  `MaterialsController`.
+* Ограничение: `photo_render` ещё не подключён; отмена не прерывает уже
+  начатое применение house-state; реальный сетевой прогон не выполнялся.

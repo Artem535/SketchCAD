@@ -17,6 +17,7 @@
 #include "ai_key.h"
 #include "house/house_ai_worker.h"
 #include "house/house_controller.h"
+#include "materials/materials_controller.h"
 #include "part_controller.h"
 #include "sketchcad/agent_coordinator.h"
 #include "sketchcad/openai_provider.h"
@@ -115,14 +116,18 @@ sketchcad::house_ai::HouseAiApplyResult apply_house(
 
 }  // namespace
 
-CoordinatorWorker::CoordinatorWorker(HouseController* house, PartController* part)
-    : house_(house), part_(part) {}
+CoordinatorWorker::CoordinatorWorker(HouseController* house,
+                                     PartController* part,
+                                     MaterialsController* materials)
+    : house_(house), part_(part), materials_(materials) {}
 
 void CoordinatorWorker::run(
     const QString& goal, const QString& image_path, quint64 generation,
     const QString& base_url, const QString& model, const QString& api_key,
     const QString& reasoning_effort, const QString& workspace,
-    const sketchcad::PartDefinition& part_context) {
+    const sketchcad::PartDefinition& part_context,
+    const std::vector<sketchcad::ProviderMessage>& history,
+    const QString& material_context) {
   QString image_error;
   const auto image = image_data_url(image_path, &image_error);
   if (!image_error.isEmpty()) {
@@ -237,8 +242,12 @@ void CoordinatorWorker::run(
                   const std::vector<std::string>&) {
         return run_part(QString::fromStdString(delegate_goal));
       },
-      [&current_workspace]() {
-        return "{\"workspace\":\"" + current_workspace.toStdString() + "\"}";
+      [&current_workspace, &material_context]() {
+        const std::string materials = material_context.isEmpty()
+                                          ? std::string("{}")
+                                          : material_context.toStdString();
+        return "{\"workspace\":\"" + current_workspace.toStdString() +
+               "\",\"materials\":" + materials + "}";
       },
       [this, generation](const sketchcad::AgentStep& step) {
         QString line = QStringLiteral("Шаг %1: %2")
@@ -248,6 +257,27 @@ void CoordinatorWorker::run(
           line += QStringLiteral(" — ") + QString::fromStdString(step.error);
         emit progress(generation, line);
       });
+  coordinator.set_history(history);
+  if (materials_) {
+    coordinator.set_materials_provider(
+        [this](const std::string& slot, const std::string& material_id,
+               std::string* error) -> bool {
+          bool ok = false;
+          QString message;
+          QMetaObject::invokeMethod(
+              materials_,
+              [this, &slot, &material_id, &ok, &message]() {
+                ok = materials_->assign(QString::fromStdString(slot),
+                                        QString::fromStdString(material_id));
+                message = materials_->error();
+              },
+              Qt::BlockingQueuedConnection);
+          if (!ok && error)
+            *error = message.isEmpty() ? "material assignment failed"
+                                        : message.toStdString();
+          return ok;
+        });
+  }
   const auto outcome = coordinator.run(8);
   result_text = QString::fromStdString(outcome.text);
   QString error;

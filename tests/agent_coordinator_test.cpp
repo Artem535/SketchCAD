@@ -45,6 +45,7 @@ TEST(AgentCoordinatorTest, DeclaresOnlyHighLevelTools) {
   EXPECT_NE(schema.find("workspace_open"), std::string::npos);
   EXPECT_NE(schema.find("house_delegate"), std::string::npos);
   EXPECT_NE(schema.find("part_delegate"), std::string::npos);
+  EXPECT_NE(schema.find("materials_assign"), std::string::npos);
   EXPECT_EQ(schema.find("set_facade_parameters"), std::string::npos);
   EXPECT_EQ(schema.find("set_house_declaration"), std::string::npos);
   EXPECT_EQ(schema.find("sketch_create"), std::string::npos);
@@ -164,6 +165,64 @@ TEST(AgentCoordinatorTest, RejectsLowLevelTools) {
   EXPECT_TRUE(result.done);
   EXPECT_FALSE(result.errors.empty());
   EXPECT_NE(result.errors[0].find("undeclared"), std::string::npos);
+}
+
+
+TEST(AgentCoordinatorTest, SendsPreviousConversationToProvider) {
+  ScriptedProvider provider({final_response("Continue")});
+  std::vector<ProviderMessage> history;
+  ProviderMessage user;
+  user.role = "user";
+  user.content = "build a house";
+  history.push_back(user);
+  ProviderMessage assistant;
+  assistant.role = "assistant";
+  assistant.content = "house is ready";
+  history.push_back(assistant);
+  AgentCoordinator coordinator(
+      provider, "make the roof red", {},
+      [](const std::string&, std::string*) { return true; },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      });
+  coordinator.set_history(std::move(history));
+  const auto result = coordinator.run();
+  ASSERT_FALSE(provider.requests.empty());
+  ASSERT_EQ(provider.requests[0].history.size(), 2u);
+  EXPECT_EQ(provider.requests[0].history[0].content, "build a house");
+  EXPECT_EQ(provider.requests[0].history[1].content, "house is ready");
+}
+
+TEST(AgentCoordinatorTest, AssignsMaterialThroughHighLevelTool) {
+  ProviderResponse call;
+  call.calls = {{"materials_assign",
+                 R"({"slot":"wall","material_id":"white_paint"})"}};
+  ScriptedProvider provider({call, final_response("Material assigned")});
+  std::string slot;
+  std::string material;
+  AgentCoordinator coordinator(
+      provider, "make the walls white", {},
+      [](const std::string&, std::string*) { return true; },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      });
+  coordinator.set_materials_provider(
+      [&](const std::string& target_slot, const std::string& target_material,
+          std::string*) {
+        slot = target_slot;
+        material = target_material;
+        return true;
+      });
+  const auto result = coordinator.run();
+  EXPECT_TRUE(result.ok);
+  EXPECT_EQ(slot, "wall");
+  EXPECT_EQ(material, "white_paint");
 }
 
 TEST(AgentCoordinatorTest, ReturnsDelegateFailureToCoordinator) {

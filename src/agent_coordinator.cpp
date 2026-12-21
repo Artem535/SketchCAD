@@ -16,6 +16,10 @@ struct WorkspaceOpenArgs {
 struct DelegateArgs {
   std::string goal;
 };
+struct MaterialsArgs {
+  std::string slot;
+  std::string material_id;
+};
 struct CoordinatorToolResult {
   bool ok = false;
   std::string summary;
@@ -27,8 +31,9 @@ struct CoordinatorToolResult {
 
 namespace {
 
-using coordinator_wire::DelegateArgs;
 using coordinator_wire::CoordinatorToolResult;
+using coordinator_wire::DelegateArgs;
+using coordinator_wire::MaterialsArgs;
 using coordinator_wire::WorkspaceOpenArgs;
 
 std::string tool_result_json(const CoordinatorToolResult& result) {
@@ -48,7 +53,8 @@ std::string AgentCoordinator::system_prompt() {
          "directly and you do not receive the low-level house or part "
          "tools. Use workspace_open to switch tabs when needed. Use "
          "house_delegate for a house, facade, material, photo brief or "
-         "scene task, and part_delegate for a sketch or solid part task. "
+         "scene task, part_delegate for a sketch or solid part task, and "
+         "materials_assign for a material slot assignment. "
          "Give the delegate a self-contained goal. Keep house and part "
          "work in separate delegated tasks; do not combine their "
          "instructions in one tool call. Delegate one task at a time and "
@@ -70,7 +76,11 @@ std::string AgentCoordinator::tool_schema_json() {
          "[\"goal\"],\"additionalProperties\":false}},"
          "{\"name\":\"part_delegate\",\"parameters\":{\"type\":\"object\","
          "\"properties\":{\"goal\":{\"type\":\"string\"}},\"required\":"
-         "[\"goal\"],\"additionalProperties\":false}}]}";
+         "[\"goal\"],\"additionalProperties\":false}},"
+         "{\"name\":\"materials_assign\",\"parameters\":{\"type\":\"object\","
+         "\"properties\":{\"slot\":{\"type\":\"string\"},"
+         "\"material_id\":{\"type\":\"string\"}},\"required\":"
+         "[\"slot\",\"material_id\"],\"additionalProperties\":false}}]}";
 }
 
 AgentCoordinator::AgentCoordinator(
@@ -90,7 +100,7 @@ AgentCoordinator::AgentCoordinator(
 CoordinatorResult AgentCoordinator::run(int max_steps) {
   CoordinatorResult result;
   max_steps = std::max(1, max_steps);
-  std::vector<ProviderMessage> history;
+  std::vector<ProviderMessage> history = history_;
   std::vector<std::string> feedback;
   std::string workspace = "unknown";
   bool completed = false;
@@ -154,6 +164,21 @@ CoordinatorResult AgentCoordinator::run(int max_steps) {
             tool_result.ok = true;
             tool_result.summary = "workspace opened: " + target;
           }
+        }
+      } else if (call.name == "materials_assign") {
+        const auto args = rfl::json::read<MaterialsArgs>(call.arguments_json);
+        if (!args || args->slot.empty() || args->material_id.empty()) {
+          tool_result = failure("invalid materials_assign arguments");
+        } else if (!materials_) {
+          tool_result = failure("materials are unavailable");
+        } else if (!materials_(args->slot, args->material_id,
+                               &tool_result.error)) {
+          if (tool_result.error.empty())
+            tool_result.error = "material assignment failed";
+        } else {
+          tool_result.ok = true;
+          tool_result.summary =
+              "assigned " + args->material_id + " to " + args->slot;
         }
       } else if (call.name == "house_delegate" ||
                  call.name == "part_delegate") {

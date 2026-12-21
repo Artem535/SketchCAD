@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
   MaterialsController materials(&house);
   register_materials_plugin(*PluginRegistry::instance());
 #ifdef SKETCHCAD_WITH_COORDINATOR
-  CoordinatorController coordinator(house, part, &ai_settings);
+  CoordinatorController coordinator(house, part, &materials, &ai_settings);
 #endif
 #endif
   const auto sync_project_directory = [&project, &part] {

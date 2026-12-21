@@ -7,6 +7,7 @@
 class AiSettings;
 class CoordinatorWorker;
 class HouseController;
+class MaterialsController;
 class PartController;
 
 // Common application chat controller. It always talks to the coordinator and
@@ -23,6 +24,7 @@ class CoordinatorController : public QObject {
 
  public:
   CoordinatorController(HouseController& house, PartController& part,
+                        MaterialsController* materials,
                         AiSettings* settings = nullptr,
                         QObject* parent = nullptr);
   ~CoordinatorController() override;
@@ -39,6 +41,7 @@ class CoordinatorController : public QObject {
   Q_INVOKABLE void cancel();
   Q_INVOKABLE void apply_part();
   Q_INVOKABLE void set_workspace(const QString& workspace);
+  Q_INVOKABLE void set_conversation(const QVariantList& conversation);
   Q_INVOKABLE void clear();
 
  signals:
@@ -55,7 +58,9 @@ class CoordinatorController : public QObject {
 
   HouseController& house_;
   PartController& part_;
+  MaterialsController* materials_ = nullptr;
   AiSettings* settings_ = nullptr;
+  QVariantList conversation_;
   QThread thread_;
   CoordinatorWorker* worker_ = nullptr;
   quint64 generation_ = 0;

@@ -5,9 +5,11 @@
 
 #include <string>
 
+#include "sketchcad/ai_provider.h"
 #include "sketchcad/part_definition.h"
 
 class HouseController;
+class MaterialsController;
 class PartController;
 
 // Runs the coordinator and its profile agents in one worker thread. House and
@@ -16,13 +18,16 @@ class PartController;
 class CoordinatorWorker : public QObject {
   Q_OBJECT
  public:
-  CoordinatorWorker(HouseController* house, PartController* part);
+  CoordinatorWorker(HouseController* house, PartController* part,
+                    MaterialsController* materials);
   Q_INVOKABLE void run(const QString& goal, const QString& image_path,
                        quint64 generation, const QString& base_url,
                        const QString& model, const QString& api_key,
                        const QString& reasoning_effort,
                        const QString& workspace,
-                       const sketchcad::PartDefinition& part_context);
+                       const sketchcad::PartDefinition& part_context,
+                       const std::vector<sketchcad::ProviderMessage>& history,
+                       const QString& material_context);
 
  signals:
   void progress(quint64 generation, const QString& line);
@@ -33,4 +38,5 @@ class CoordinatorWorker : public QObject {
  private:
   HouseController* house_;
   PartController* part_;
+  MaterialsController* materials_;
 };

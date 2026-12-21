@@ -1,7 +1,11 @@
 #include "coordinator_controller.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaObject>
 #include <QString>
+#include <QVariantList>
 
 #include <utility>
 
@@ -9,14 +13,18 @@
 #include "ai_settings.h"
 #include "coordinator_worker.h"
 #include "house/house_controller.h"
+#include "materials/materials_controller.h"
+#include "sketchcad/ai_provider.h"
 #include "part_controller.h"
 
 CoordinatorController::CoordinatorController(HouseController& house,
                                              PartController& part,
+                                             MaterialsController* materials,
                                              AiSettings* settings,
                                              QObject* parent)
-    : QObject(parent), house_(house), part_(part), settings_(settings) {
-  worker_ = new CoordinatorWorker(&house_, &part_);
+    : QObject(parent), house_(house), part_(part), materials_(materials),
+      settings_(settings) {
+  worker_ = new CoordinatorWorker(&house_, &part_, materials_);
   worker_->moveToThread(&thread_);
   connect(&thread_, &QThread::finished, worker_, &QObject::deleteLater);
   connect(worker_, &CoordinatorWorker::progress, this,
@@ -71,12 +79,43 @@ void CoordinatorController::run(const QString& goal, const QString& image_path) 
   emit changed();
   const quint64 generation = generation_;
   const sketchcad::PartDefinition part_context = part_.current_definition();
+  std::vector<sketchcad::ProviderMessage> history;
+  for (const QVariant& entry : conversation_) {
+    const QVariantMap row = entry.toMap();
+    sketchcad::ProviderMessage message;
+    message.role = row.value(QStringLiteral("role")).toString().toStdString();
+    message.content = row.value(QStringLiteral("text")).toString().toStdString();
+    history.push_back(std::move(message));
+  }
+  QString material_context;
+  if (materials_) {
+    QJsonArray slotRows;
+    for (const QVariant& entry : materials_->surfaceSlots()) {
+      const QVariantMap row = entry.toMap();
+      slotRows.append(QJsonObject{
+          {QStringLiteral("id"), row.value(QStringLiteral("id")).toString()},
+          {QStringLiteral("title"), row.value(QStringLiteral("title")).toString()},
+          {QStringLiteral("material"), row.value(QStringLiteral("material")).toString()}});
+    }
+    QJsonArray catalog;
+    for (const QVariant& entry : materials_->materials()) {
+      const QVariantMap row = entry.toMap();
+      catalog.append(QJsonObject{
+          {QStringLiteral("id"), row.value(QStringLiteral("id")).toString()},
+          {QStringLiteral("title"), row.value(QStringLiteral("title")).toString()}});
+    }
+    material_context = QString::fromUtf8(QJsonDocument(
+        QJsonObject{{QStringLiteral("slots"), slotRows},
+                    {QStringLiteral("catalog"), catalog}}).toJson(QJsonDocument::Compact));
+  }
   QMetaObject::invokeMethod(
       worker_,
       [worker = worker_, goal, image_path, generation, base_url, model, key,
-       reasoning, workspace = workspace_, part_context]() {
+       reasoning, workspace = workspace_, part_context, history,
+       material_context]() {
         worker->run(goal, image_path, generation, base_url, model, key,
-                    reasoning, workspace, part_context);
+                    reasoning, workspace, part_context, history,
+                    material_context);
       },
       Qt::QueuedConnection);
 }
@@ -102,6 +141,10 @@ void CoordinatorController::apply_part() {
 
 void CoordinatorController::set_workspace(const QString& workspace) {
   workspace_ = workspace;
+}
+
+void CoordinatorController::set_conversation(const QVariantList& conversation) {
+  conversation_ = conversation;
 }
 
 void CoordinatorController::clear() {

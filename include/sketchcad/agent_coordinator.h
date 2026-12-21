@@ -20,6 +20,9 @@ using CoordinatorWorkspaceFn =
 using CoordinatorDelegateFn = std::function<CoordinatorDelegateResult(
     const std::string& goal, const std::vector<std::string>& images)>;
 using CoordinatorObservationFn = std::function<std::string()>;
+using CoordinatorMaterialsFn = std::function<bool(
+    const std::string& slot, const std::string& material_id,
+    std::string* error)>;
 
 struct CoordinatorResult {
   bool ok = false;
@@ -42,6 +45,12 @@ class AgentCoordinator {
                    CoordinatorObservationFn observation = {},
                    AgentProgress progress = {});
   CoordinatorResult run(int max_steps = 8);
+  void set_history(std::vector<ProviderMessage> history) {
+    history_ = std::move(history);
+  }
+  void set_materials_provider(CoordinatorMaterialsFn provider) {
+    materials_ = std::move(provider);
+  }
   static std::string system_prompt();
   static std::string tool_schema_json();
 
@@ -54,6 +63,8 @@ class AgentCoordinator {
   CoordinatorDelegateFn part_;
   CoordinatorObservationFn observation_;
   AgentProgress progress_;
+  CoordinatorMaterialsFn materials_;
+  std::vector<ProviderMessage> history_;
 };
 
 }  // namespace sketchcad
