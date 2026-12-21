@@ -27,11 +27,15 @@ constexpr const char* kDeclarationPrompt =
     "again to revise the whole declaration. Use it when the user asks for a "
     "declarative/script house or when the whole house is simpler to state "
     "directly. house-decl is line-based: house \"name\"; units mm; "
-    "footprint W D; walls height H thickness T finish plaster; "
+    "footprint W D or footprint polygon x0 y0 x1 y1 ... (rectilinear closed "
+    "outline for U/L plans; every edge axis-aligned); walls height H "
+    "thickness T finish plaster; "
     "roof gable ridge x|y rise R overhang OH center C thickness T; "
     "gable left|right|front|back; window side offset width height sill "
-    "columns C rows R layers L (columns 2..8, rows 1..8, layers 1..3); "
-    "carport left width depth centerY columns; "
+    "columns C rows R layers L (columns 2..8, rows 1..8, layers 1..3) or "
+    "window wall N offset width height sill for a polygon edge (N is 0-based "
+    "in declared outline order); door side offset width height sill or door "
+    "wall N offset width height sill; carport left width depth centerY columns; "
     "colors wall #rrggbb roof #rrggbb trim #rrggbb panel #rrggbb plinth "
     "#rrggbb; plinth H; gutters; chimney x y width depth height capWidth "
     "capHeight; view iso|iso_left. Example: house \"simple\"\nunits mm\n"
@@ -50,7 +54,10 @@ constexpr const char* kDeclarationPrompt =
     "every already-correct dimension, window, roof, carport column, color and "
     "photo command unless the user explicitly asks to change it. Do not "
     "rewrite a matching house just to make a new snapshot; fix only the "
-    "field named by a concrete error or request.";
+    "field named by a concrete error or request. On footprint polygon, use "
+    "window/door wall N and do not use side forms; roof/porch/carport/gable/"
+    "chimney/paving are not supported on polygon yet, so omit them and state "
+    "that limitation instead of claiming a roof.";
 
 constexpr const char* kScriptObjectPrompt =
     "To add one custom house object, call place_house_script_object with "

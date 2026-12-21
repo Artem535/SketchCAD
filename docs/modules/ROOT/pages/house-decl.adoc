@@ -60,6 +60,15 @@ material wood_frame wood_honey
   `frame 110 columns 2 rows 1 layers 2`: без занавесок, видно остекление.
   Флаг `curtain` по-прежнему добавляет белую занавеску `window_curtain`
   поверх `glazing`; она пока непрозрачная.
+* `footprint polygon x0 y0 x1 y1 ...` задаёт замкнутый прямоугольный
+  (rectilinear) контур для U/L-планов. Прямоугольный `footprint W D` остаётся
+  сахаром. Для polygon-контура проёмы адресуются как
+  `window wall N offset width height sill` и
+  `door wall N offset width height sill`, где `N` — 0-based индекс сегмента
+  в порядке объявления контура. Side-форма окон/дверей для polygon
+  отклоняется. Roof/porch/carport/gable/chimney/paving на polygon пока
+  отклоняются: их прямоугольная семантика неприменима; это следующий этап
+  `house-plan-wings.adoc`.
 * `roof gable ridge y rise H overhang OH thickness T` создаёт основную
   двускатную кровлю `roof_gable_y`; при объединённом навесе (без `separate`)
   создаётся один `roof_gable_carport`, а `center` и `thickness` задают его
