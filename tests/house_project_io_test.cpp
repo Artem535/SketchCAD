@@ -47,9 +47,9 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_TRUE(result.house.settings.roof_enabled);
   EXPECT_EQ(result.house.settings.wall_color, "#f7f4ee");
   EXPECT_EQ(result.house.settings.roof_color, "#6f6a64");
-  EXPECT_EQ(result.house.settings.trim_color, "#f0ede6");
+  EXPECT_EQ(result.house.settings.trim_color, "#ffffff");
   EXPECT_EQ(result.house.settings.panel_color, "#a87545");
-  EXPECT_EQ(result.house.settings.view_preset, "iso_left");
+  EXPECT_EQ(result.house.settings.view_preset, "photo_left");
   EXPECT_EQ(result.house.settings.plinth_color, "#7a6b58");
   const auto& objects = result.house.levels.front().objects;
   const auto count = [&objects](const char* type) {
@@ -116,6 +116,13 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(carport_trim->parameter_overrides.at("drop"), "80");
   EXPECT_EQ(carport_trim->parameter_overrides.at("board"), "50");
   EXPECT_EQ(carport_trim->parameter_overrides.at("protrusion"), "15");
+  EXPECT_EQ(carport_trim->parameter_overrides.at("soffit"), "30");
+  const auto main_trim = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "roof_trim_gable_y";
+      });
+  ASSERT_NE(main_trim, objects.end());
+  EXPECT_EQ(main_trim->parameter_overrides.at("soffit"), "30");
   const auto carport_floor = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "porch";
@@ -142,6 +149,8 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   EXPECT_EQ(std::get<ProjectData>(decoded).house->levels.front().objects.size(),
             objects.size());
+  EXPECT_EQ(std::get<ProjectData>(decoded).house->settings.view_preset,
+            "photo_left");
 }
 
 TEST(HouseProjectIo, RoofOverhangAndCenterReachCombinedRoof) {

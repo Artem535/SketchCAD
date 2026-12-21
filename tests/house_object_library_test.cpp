@@ -142,7 +142,7 @@ TEST(HouseObjectLibrary, RoofTrimObject) {
   EXPECT_EQ(trim->placement, sketchcad::HouseObjectPlacement::kRoof);
   for (const char* id :
        {"width", "depth", "height", "overhang", "thickness", "drop", "board",
-        "protrusion"}) {
+        "protrusion", "soffit"}) {
     EXPECT_NE(parameter(*trim, id), nullptr) << id;
   }
 }
@@ -163,7 +163,7 @@ TEST(HouseObjectLibrary, RoofTrimLeanToObject) {
   EXPECT_EQ(trim->placement, sketchcad::HouseObjectPlacement::kRoof);
   for (const char* id :
        {"width", "depth", "rise", "overhang", "thickness", "drop", "board",
-        "protrusion"}) {
+        "protrusion", "soffit"}) {
     EXPECT_NE(parameter(*trim, id), nullptr) << id;
   }
 }

@@ -92,12 +92,15 @@ constexpr double kPorchRailingRail = 120.0;
 constexpr double kRoofTrimDrop = 100.0;
 constexpr double kRoofTrimBoard = 60.0;
 constexpr double kRoofTrimProtrusion = 20.0;
+constexpr double kRoofTrimSoffit = 30.0;
 constexpr double kPorchTrimDrop = 80.0;
 constexpr double kPorchTrimBoard = 50.0;
 constexpr double kPorchTrimProtrusion = 15.0;
+constexpr double kPorchTrimSoffit = 30.0;
 constexpr double kCarportTrimDrop = 80.0;
 constexpr double kCarportTrimBoard = 50.0;
 constexpr double kCarportTrimProtrusion = 15.0;
+constexpr double kCarportTrimSoffit = 30.0;
 constexpr double kCarportColumnInset = 100.0;
 constexpr double kCarportColumnSize = 160.0;
 
@@ -339,8 +342,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
     if (command == "view") {
       if (words.size() != 2 ||
-          (words[1] != "iso" && words[1] != "iso_left")) {
-        result.error = error_at(line_number, "view must be iso or iso_left");
+          (words[1] != "iso" && words[1] != "iso_left" &&
+           words[1] != "photo_left")) {
+        result.error =
+            error_at(line_number, "view must be iso, iso_left or photo_left");
         return result;
       }
       view_preset = words[1];
@@ -804,7 +809,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"thickness", parameter_text(roof_thickness)},
              {"drop", parameter_text(kRoofTrimDrop)},
              {"board", parameter_text(kRoofTrimBoard)},
-             {"protrusion", parameter_text(kRoofTrimProtrusion)}})) {
+             {"protrusion", parameter_text(kRoofTrimProtrusion)},
+             {"soffit", parameter_text(kRoofTrimSoffit)}})) {
       result.error = "cannot place roof trim object";
       return result;
     }
@@ -926,7 +932,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"thickness", parameter_text(kPorchCanopyThickness)},
              {"drop", parameter_text(kPorchTrimDrop)},
              {"board", parameter_text(kPorchTrimBoard)},
-             {"protrusion", parameter_text(kPorchTrimProtrusion)}})) {
+             {"protrusion", parameter_text(kPorchTrimProtrusion)},
+             {"soffit", parameter_text(kPorchTrimSoffit)}})) {
       result.error = "cannot place porch roof trim";
       return result;
     }
@@ -1043,7 +1050,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                {"thickness", parameter_text(carport->thickness)},
                {"drop", parameter_text(kCarportTrimDrop)},
                {"board", parameter_text(kCarportTrimBoard)},
-               {"protrusion", parameter_text(kCarportTrimProtrusion)}})) {
+               {"protrusion", parameter_text(kCarportTrimProtrusion)},
+               {"soffit", parameter_text(kCarportTrimSoffit)}})) {
         result.error = "cannot place lean-to roof trim";
         return result;
       }

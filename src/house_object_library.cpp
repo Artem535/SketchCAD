@@ -155,7 +155,8 @@ std::vector<HouseObjectType> make_library() {
                                   parameter("thickness", "mm", 180.0),
                                   parameter("drop", "mm", 100.0),
                                   parameter("board", "mm", 60.0),
-                                  parameter("protrusion", "mm", 20.0)};
+                                  parameter("protrusion", "mm", 20.0),
+                                  parameter("soffit", "mm", 30.0)};
   library.push_back(roof_trim_gable_y);
 
   HouseObjectType roof_lean_to =
@@ -180,7 +181,8 @@ std::vector<HouseObjectType> make_library() {
                                   parameter("thickness", "mm", 140.0),
                                   parameter("drop", "mm", 80.0),
                                   parameter("board", "mm", 50.0),
-                                  parameter("protrusion", "mm", 15.0)};
+                                  parameter("protrusion", "mm", 15.0),
+                                  parameter("soffit", "mm", 30.0)};
   library.push_back(roof_trim_lean_to);
 
   HouseObjectType roof_gable_carport =

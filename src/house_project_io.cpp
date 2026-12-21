@@ -561,11 +561,12 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     }
     if (concept_settings.view_preset) {
       const std::string& preset = *concept_settings.view_preset;
-      if (preset != "iso" && preset != "iso_left" && preset != "top" &&
-          preset != "front" && preset != "left" && preset != "right" &&
-          preset != "back" && preset != "frontz" && preset != "backz" &&
-          preset != "backzup" && preset != "bottom" && preset != "lefty" &&
-          preset != "righty" && preset != "isoy")
+      if (preset != "iso" && preset != "iso_left" &&
+          preset != "photo_left" && preset != "top" && preset != "front" &&
+          preset != "left" && preset != "right" && preset != "back" &&
+          preset != "frontz" && preset != "backz" && preset != "backzup" &&
+          preset != "bottom" && preset != "lefty" && preset != "righty" &&
+          preset != "isoy")
         return invalid;
       house.settings.view_preset = preset;
     }

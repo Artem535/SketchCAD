@@ -688,13 +688,24 @@ union() {
     cube([board,depth+2*overhang+2*protrusion,h]);
   translate([width+overhang+protrusion-board,-overhang-protrusion,-h])
     cube([board,depth+2*overhang+2*protrusion,h]);
+  // White soffit layer under the whole roof: it closes the open overhang
+  // between the gable wall and the fascia and gives the eaves a soffit.
+  translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
+    linear_extrude(height=depth+2*overhang+2*protrusion)
+      polygon([[-overhang,thickness+5],
+               [width/2,-height+thickness+5],
+               [width+overhang,thickness+5],
+               [width+overhang,thickness+5+soffit],
+               [width/2,-height+thickness+5+soffit],
+               [-overhang,thickness+5+soffit]]);
 }
 )";
       if (!write_parametric_script_object(
               root, object.id, script,
               {{"width", 7000.0}, {"depth", 9000.0}, {"height", 4000.0},
                {"overhang", 500.0}, {"thickness", 180.0},
-               {"drop", 100.0}, {"board", 60.0}, {"protrusion", 20.0}}))
+               {"drop", 100.0}, {"board", 60.0}, {"protrusion", 20.0},
+               {"soffit", 30.0}}))
         return 1;
     } else if (object.id == "roof_lean_to") {
       // Single-slope shell: low eave at x=0, high side at x=width (house).
@@ -720,13 +731,21 @@ union() {
   translate([0,depth+overhang+protrusion-board,0]) rotate([-90,0,0])
     linear_extrude(height=board)
       polygon([[0,0],[width,-rise],[width,-rise+h],[0,h]]);
+  // White soffit layer under the lean-to roof.
+  translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
+    linear_extrude(height=depth+2*overhang+2*protrusion)
+      polygon([[0,thickness+5],
+               [width,-rise+thickness+5],
+               [width,-rise+thickness+5+soffit],
+               [0,thickness+5+soffit]]);
 }
 )";
       if (!write_parametric_script_object(
               root, object.id, script,
               {{"width", 3350.0}, {"depth", 7000.0}, {"rise", 700.0},
                {"overhang", 350.0}, {"thickness", 140.0},
-               {"drop", 80.0}, {"board", 50.0}, {"protrusion", 15.0}}))
+               {"drop", 80.0}, {"board", 50.0}, {"protrusion", 15.0},
+               {"soffit", 30.0}}))
         return 1;
     } else if (object.id == "entry_door") {
       const std::string script = R"(

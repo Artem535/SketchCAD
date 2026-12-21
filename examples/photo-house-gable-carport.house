@@ -1,12 +1,12 @@
 # Gable house with a separate lean-to carport, derived from the reference photo.
 house "gable-carport"
 units mm
-view iso_left
+view photo_left
 footprint 5640 10000
 walls height 3000 thickness 250 finish plaster
 roof gable ridge y rise 2600 overhang 500 thickness 180
 roof_trim
-colors wall #f7f4ee roof #6f6a64 trim #f0ede6 panel #a87545 plinth #7a6b58
+colors wall #f7f4ee roof #6f6a64 trim #ffffff panel #a87545 plinth #7a6b58
 gable front
 plinth 500
 window front 820 1200 1600 700 columns 2 rows 2 layers 2

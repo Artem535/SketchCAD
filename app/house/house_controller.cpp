@@ -1852,7 +1852,8 @@ bool HouseController::set_plan_assumptions(const QString& text) {
 bool HouseController::set_view_preset(const QString& preset) {
   static const QStringList allowed{
       QStringLiteral("iso"), QStringLiteral("iso_left"),
-      QStringLiteral("top"), QStringLiteral("front"),
+      QStringLiteral("photo_left"), QStringLiteral("top"),
+      QStringLiteral("front"),
       QStringLiteral("left"), QStringLiteral("right"),
       QStringLiteral("back"), QStringLiteral("frontz"),
       QStringLiteral("backz"), QStringLiteral("backzup"),
@@ -5622,8 +5623,9 @@ bool HouseController::preset_filament_camera(
   const bool front_view = view_preset_ == QStringLiteral("front");
   const bool back_view = view_preset_ == QStringLiteral("back");
   const bool elevation_view = front_view || back_view;
+  const bool photo_view = view_preset_ == QStringLiteral("photo_left");
   if (!elevation_view && view_preset_ != QStringLiteral("iso") &&
-      view_preset_ != QStringLiteral("iso_left"))
+      view_preset_ != QStringLiteral("iso_left") && !photo_view)
     return false;
   const QVariantMap bounds = viewer_bounds();
   if (bounds.isEmpty()) return false;
@@ -5653,7 +5655,9 @@ bool HouseController::preset_filament_camera(
                2.0);
   const double pi = 3.14159265358979323846;
   const double azimuth =
-      (view_preset_ == QStringLiteral("iso_left") ? -35.0 : 35.0) * pi / 180.0;
+      ((view_preset_ == QStringLiteral("iso_left") || photo_view) ? -35.0
+                                                                  : 35.0) *
+      pi / 180.0;
   const double elevation = (elevation_view ? 0.0 : 8.0) * pi / 180.0;
   double dx = elevation_view ? 0.0 : std::sin(azimuth) * std::cos(elevation);
   const double dy = std::sin(elevation);
@@ -5661,8 +5665,10 @@ bool HouseController::preset_filament_camera(
                              : std::cos(azimuth) * std::cos(elevation);
   const double fov = 35.0;
   const double distance =
-      (elevation_view ? radius * 3.0
-                      : radius / std::sin(fov * pi / 180.0 / 2.0) * 1.15);
+      (elevation_view
+           ? radius * 3.0
+           : radius / std::sin(fov * pi / 180.0 / 2.0) *
+                 (photo_view ? 0.90 : 1.15));
   const double aspect =
       render_height_ > 0
           ? static_cast<double>(render_width_) / render_height_
@@ -5693,6 +5699,10 @@ bool HouseController::current_filament_camera(
     SketchcadFilamentCamera* camera) {
   if (!camera) return false;
   sync_camera_state();
+  // The photo preset is a render framing; the live viewer intentionally
+  // stays on iso_left, so do not let its camera override the render.
+  if (view_preset_ == QStringLiteral("photo_left"))
+    return preset_filament_camera(camera);
   if (!impl_ || !impl_->last_camera_state.valid)
     return preset_filament_camera(camera);
   return to_filament_camera(impl_->last_camera_state, camera);
