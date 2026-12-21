@@ -34,10 +34,11 @@ def parse_args():
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--samples", type=int, default=64)
-    parser.add_argument("--exposure", type=float, default=0.0)
-    parser.add_argument("--world-strength", type=float, default=0.75)
-    parser.add_argument("--sun-energy", type=float, default=3.5)
+    parser.add_argument("--exposure", type=float, default=-0.25)
+    parser.add_argument("--world-strength", type=float, default=0.6)
+    parser.add_argument("--sun-energy", type=float, default=2.6)
     parser.add_argument("--samples-denoise", action="store_true", default=True)
+    parser.add_argument("--fill-energy", type=float, default=600.0)
     parser.add_argument(
         "--assets-root",
         default=str(Path(__file__).resolve().parents[2] / "assets"))
@@ -582,7 +583,7 @@ def setup_sun(scene, scene_data, collection, energy):
     sun.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
-def setup_fill(scene, scene_data, collection):
+def setup_fill(scene, scene_data, collection, energy):
     bounds = scene_data["bounds"]
     minimum = bounds["min"]
     maximum = bounds["max"]
@@ -593,7 +594,7 @@ def setup_fill(scene, scene_data, collection):
     ))
     position = center + Vector((-6.0, -10.0, 3.0))
     light_data = bpy.data.lights.new("house_fill", type="AREA")
-    light_data.energy = 2200.0
+    light_data.energy = energy
     light_data.shape = "DISK"
     light_data.size = 7.0
     light_data.color = (0.82, 0.9, 1.0)
@@ -623,7 +624,7 @@ def setup_render(scene, args):
     scene.render.filepath = os.path.abspath(args.output)
     try:
         scene.view_settings.view_transform = "AgX"
-        scene.view_settings.look = "AgX - Medium High Contrast"
+        scene.view_settings.look = "AgX - Base Contrast"
     except Exception:
         pass
     scene.view_settings.exposure = args.exposure
@@ -644,7 +645,7 @@ def main():
     build_objects(scene_data, collection, materials)
     add_ground(scene_data, collection, scene_data["ground_y"])
     setup_sun(scene, scene_data, collection, args.sun_energy)
-    setup_fill(scene, scene_data, collection)
+    setup_fill(scene, scene_data, collection, args.fill_energy)
     setup_camera(scene, scene_data, collection)
     bpy.ops.render.render(write_still=True)
     print("SketchCAD Blender render:", os.path.abspath(args.output))

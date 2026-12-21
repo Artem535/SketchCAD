@@ -59,6 +59,14 @@ cmake --build build/blender -j 4
   вычисляет Blender-скрипт по этим данным (тот же ракурс photo_left).
   Координаты — миллиметры, Y вверх, как в Filament-layout. JSON не зависит от
   Qt-рендера и пригоден для другого backend'а.
+== Свет и экспозиция
+
+Цикл рендерит в AgX Base Contrast с экспозицией -0.25, HDRI 0.6, солнцем 2.6
+и мягким area-fill 600 Вт без теней. Это подобрано так, чтобы светлые
+PBR-материалы (штукатурка, брусчатка) не выбивались в белый; параметры
+`--exposure`, `--world-strength`, `--sun-energy`, `--fill-energy` доступны из
+CLI. Прошлый вариант с fill 2200 Вт и солнцем 3.5 давал пересвет.
+
 * `tools/blender/render_house_scene.py` читает JSON, переводит координаты в
   Z-up метры, создаёт по одному mesh-объекту на вид, строит UV и назначает
   PBR-материалы из `materials`/`kind_materials` (albedo/normal/roughness,
