@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <string>
 
 #include "sketchcad/house_declarative.h"
@@ -75,6 +76,65 @@ window front 1000 1200 1200 900
   }
 }
 
+
+TEST(HousePlanWingsTest, RoofSegmentsPlaceHipOverPolygon) {
+  const std::string text = u_house() +
+      "roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 1500 "
+      "overhang 450\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const auto& objects = compiled.house.levels[0].objects;
+  const auto it = std::find_if(objects.begin(), objects.end(), [](const auto& o) {
+    return o.type_id == "roof";
+  });
+  ASSERT_NE(it, objects.end());
+  EXPECT_EQ(it->wall, -1);
+  EXPECT_DOUBLE_EQ(it->x, 5500.0);
+  EXPECT_DOUBLE_EQ(it->y, 4000.0);
+  EXPECT_DOUBLE_EQ(it->width, 11900.0);
+  EXPECT_DOUBLE_EQ(it->depth, 8900.0);
+  EXPECT_DOUBLE_EQ(it->height, 1500.0);
+  EXPECT_DOUBLE_EQ(it->sill, 3000.0);
+}
+
+TEST(HousePlanWingsTest, RoofSegmentsPlaceGableWithRidge) {
+  const std::string text = u_house() +
+      "roof_segment gable ridge y x 5500 y 4000 width 11000 depth 8000 "
+      "rise 1500 overhang 400 thickness 180\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const auto& objects = compiled.house.levels[0].objects;
+  const auto it = std::find_if(objects.begin(), objects.end(), [](const auto& o) {
+    return o.type_id == "roof_gable_y";
+  });
+  ASSERT_NE(it, objects.end());
+  EXPECT_DOUBLE_EQ(it->width, 11800.0);
+  EXPECT_DOUBLE_EQ(it->depth, 8800.0);
+  EXPECT_DOUBLE_EQ(it->height, 1500.0);
+  EXPECT_EQ(it->parameter_overrides.at("width"), "11000");
+  EXPECT_EQ(it->parameter_overrides.at("overhang"), "400");
+}
+
+TEST(HousePlanWingsTest, StoopBuildsDeckAndStepsWithoutCanopy) {
+  const auto compiled = compile_house_declaration(R"(house "stoop"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+stoop front offset 500 width 2000 depth 1200 top 300 thickness 150 steps 3
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int decks = 0, steps = 0, roofs = 0, columns = 0;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "porch_deck") ++decks;
+    if (object.type_id == "porch_step") ++steps;
+    if (object.type_id == "roof_gable_y" || object.type_id == "roof") ++roofs;
+    if (object.type_id == "porch_column") ++columns;
+  }
+  EXPECT_EQ(decks, 1);
+  EXPECT_EQ(steps, 3);
+  EXPECT_EQ(roofs, 0);
+  EXPECT_EQ(columns, 0);
+}
 TEST(HousePlanWingsTest, RejectsOutOfRangeWallIndex) {
   const auto compiled = compile_house_declaration(R"(house "bad"
 units mm
@@ -91,7 +151,9 @@ TEST(HousePlanWingsTest, RejectsRectangleOnlyCommandsOnPolygon) {
        {std::string("roof gable ridge y rise 1000 overhang 400 thickness 180"),
         std::string("porch front offset 1000 width 2000 depth 1200 top 300 "
                     "thickness 150 column_height 2600 steps 3"),
-        std::string("plinth 500")}) {
+        std::string("plinth 500"),
+        std::string("stoop front offset 1000 width 2000 depth 1200 top 300 "
+                    "thickness 150 steps 3")}) {
     const std::string text =
         "house \"p\"\nunits mm\n"
         "footprint polygon 0 0 4000 0 4000 3000 0 3000\n"

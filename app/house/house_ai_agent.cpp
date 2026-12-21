@@ -35,7 +35,12 @@ constexpr const char* kDeclarationPrompt =
     "columns C rows R layers L (columns 2..8, rows 1..8, layers 1..3) or "
     "window wall N offset width height sill for a polygon edge (N is 0-based "
     "in declared outline order); door side offset width height sill or door "
-    "wall N offset width height sill; carport left width depth centerY columns; "
+    "wall N offset width height sill; stoop front offset O width W depth D "
+    "top T thickness T steps N (uncovered steps; rectangle only); "
+    "roof_segment hip x X y Y width W depth D rise R overhang O or "
+    "roof_segment gable ridge x|y x X y Y width W depth D rise R overhang O "
+    "thickness T (explicit roof segment for polygon/complex plans; do not "
+    "combine with roof); carport left width depth centerY columns; "
     "colors wall #rrggbb roof #rrggbb trim #rrggbb panel #rrggbb plinth "
     "#rrggbb; plinth H; gutters; chimney x y width depth height capWidth "
     "capHeight; view iso|iso_left. Example: house \"simple\"\nunits mm\n"
@@ -55,9 +60,10 @@ constexpr const char* kDeclarationPrompt =
     "photo command unless the user explicitly asks to change it. Do not "
     "rewrite a matching house just to make a new snapshot; fix only the "
     "field named by a concrete error or request. On footprint polygon, use "
-    "window/door wall N and do not use side forms; roof/porch/carport/gable/"
-    "chimney/paving are not supported on polygon yet, so omit them and state "
-    "that limitation instead of claiming a roof.";
+    "window/door wall N, do not use side forms, and build the roof from "
+    "roof_segment hip/gable pieces (roof/porch/carport/gable/chimney/paving/"
+    "stoop are not supported on polygon yet); state that limitation rather "
+    "than claiming an unsupported roof.";
 
 constexpr const char* kScriptObjectPrompt =
     "To add one custom house object, call place_house_script_object with "

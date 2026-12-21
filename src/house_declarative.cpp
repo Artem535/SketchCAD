@@ -60,6 +60,18 @@ struct CarportSpec {
   double thickness = 140.0;
 };
 
+struct RoofSegmentSpec {
+  std::string kind;
+  std::string ridge = "y";
+  double x = 0.0;
+  double y = 0.0;
+  double width = 0.0;
+  double depth = 0.0;
+  double rise = 0.0;
+  double overhang = 0.0;
+  double thickness = 180.0;
+};
+
 struct DoorSpec {
   std::string side;
   int wall = -1;
@@ -220,6 +232,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<ChimneySpec> chimney;
   std::optional<CarportSpec> carport;
   std::optional<PorchSpec> porch;
+  std::optional<PorchSpec> stoop;
+  std::vector<RoofSegmentSpec> roof_segments;
   std::optional<PavingSpec> paving;
   std::map<std::string, std::string> material_assignments;
   std::optional<HousePhotoBrief> photo_brief;
@@ -339,6 +353,66 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       }
+      continue;
+    }
+    if (command == "roof_segment") {
+      if (words.size() < 3 ||
+          (words[1] != "hip" && words[1] != "gable")) {
+        result.error = error_at(
+            line_number, "roof_segment needs hip or gable and properties");
+        return result;
+      }
+      RoofSegmentSpec value;
+      value.kind = words[1];
+      bool has_x = false, has_y = false, has_width = false, has_depth = false;
+      bool has_rise = false, has_overhang = false;
+      for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = true;
+        if (name == "x") {
+          parsed = parse_number(token, value.x) && std::isfinite(value.x);
+          has_x = parsed;
+        } else if (name == "y") {
+          parsed = parse_number(token, value.y) && std::isfinite(value.y);
+          has_y = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "rise") {
+          parsed = parse_number(token, value.rise) && positive(value.rise);
+          has_rise = parsed;
+        } else if (name == "overhang") {
+          parsed = parse_number(token, value.overhang) && value.overhang >= 0.0;
+          has_overhang = parsed;
+        } else if (name == "thickness") {
+          parsed = parse_number(token, value.thickness) && positive(value.thickness);
+        } else if (name == "ridge") {
+          if (token != "x" && token != "y") {
+            result.error = error_at(line_number, "roof_segment ridge must be x or y");
+            return result;
+          }
+          value.ridge = token;
+        } else {
+          result.error = error_at(line_number, "unknown roof_segment property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid roof_segment property");
+          return result;
+        }
+      }
+      if (!has_x || !has_y || !has_width || !has_depth || !has_rise ||
+          !has_overhang) {
+        result.error = error_at(
+            line_number,
+            "roof_segment needs x y width depth rise overhang");
+        return result;
+      }
+      roof_segments.push_back(std::move(value));
       continue;
     }
     if (command == "roof") {
@@ -540,6 +614,56 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         }
       }
       doors.push_back(std::move(door));
+      continue;
+    }
+    if (command == "stoop") {
+      if (words.size() < 2 || words[1] != "front") {
+        result.error = error_at(line_number, "only stoop front is supported");
+        return result;
+      }
+      PorchSpec value;
+      value.side = words[1];
+      bool has_offset = false, has_width = false, has_depth = false;
+      bool has_top = false, has_thickness = false, has_steps = false;
+      for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = true;
+        if (name == "offset") {
+          parsed = parse_number(token, value.offset) && value.offset >= 0.0;
+          has_offset = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "top") {
+          parsed = parse_number(token, value.top);
+          has_top = parsed;
+        } else if (name == "thickness") {
+          parsed = parse_number(token, value.thickness) && positive(value.thickness);
+          has_thickness = parsed;
+        } else if (name == "steps") {
+          parsed = parse_int(token, value.steps) && value.steps >= 0 && value.steps <= 10;
+          has_steps = parsed;
+        } else {
+          result.error = error_at(line_number, "unknown stoop property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid stoop property");
+          return result;
+        }
+      }
+      if (!has_offset || !has_width || !has_depth || !has_top ||
+          !has_thickness || !has_steps) {
+        result.error = error_at(
+            line_number,
+            "stoop needs offset width depth top thickness steps");
+        return result;
+      }
+      stoop = std::move(value);
       continue;
     }
     if (command == "porch") {
@@ -824,7 +948,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   if (polygon_footprint &&
       (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
-       has_gutters || carport || porch || chimney || paving || has_plinth)) {
+       has_gutters || carport || porch || stoop || chimney || paving ||
+       has_plinth)) {
     result.error =
         "polygon footprint does not support roof/porch/carport/gable/chimney/"
         "paving yet use walls and wall-index openings";
@@ -887,6 +1012,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       result.error = "door wall index out of range";
       return result;
     }
+  }
+  if (!roof_segments.empty() &&
+      (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
+       has_gutters || carport)) {
+    result.error =
+        "roof_segment cannot be combined with roof/roof_trim/gable/gutters/carport";
+    return result;
   }
   HouseConceptSettings& settings = result.house.settings;
   settings.wall_color = wall_color;
@@ -1060,6 +1192,36 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
+  for (const RoofSegmentSpec& segment : roof_segments) {
+    const double full_width = segment.width + 2.0 * segment.overhang;
+    const double full_depth = segment.depth + 2.0 * segment.overhang;
+    if (segment.kind == "hip") {
+      if (!add_floor_object(
+              "roof", segment.x, segment.y, full_width, full_depth,
+              segment.rise, wall_height, "Кровля",
+              {{"width", parameter_text(full_width)},
+               {"depth", parameter_text(full_depth)},
+               {"height", parameter_text(segment.rise)},
+               {"overhang", parameter_text(segment.overhang)}})) {
+        result.error = "cannot place roof segment";
+        return result;
+      }
+    } else {
+      const std::string type =
+          segment.ridge == "x" ? "roof_gable_x" : "roof_gable_y";
+      if (!add_floor_object(
+              type, segment.x, segment.y, full_width, full_depth,
+              segment.rise, wall_height, "Кровля",
+              {{"width", parameter_text(segment.width)},
+               {"depth", parameter_text(segment.depth)},
+               {"height", parameter_text(segment.rise)},
+               {"overhang", parameter_text(segment.overhang)},
+               {"thickness", parameter_text(segment.thickness)}})) {
+        result.error = "cannot place roof segment";
+        return result;
+      }
+    }
+  }
   if (has_roof_trim) {
     if (!has_roof) {
       result.error = "roof_trim requires a roof";
@@ -1172,6 +1334,45 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"height", parameter_text(thickness)}})) {
       result.error = "cannot place paving object";
       return result;
+    }
+  }
+  if (stoop) {
+    const PorchSpec& value = *stoop;
+    if (value.offset + value.width > width + 1e-6) {
+      result.error = "stoop exceeds the front wall";
+      return result;
+    }
+    if (!(value.top > ground)) {
+      result.error = "stoop top must be above ground";
+      return result;
+    }
+    if (!add_floor_object(
+            "porch_deck", value.offset + value.width / 2.0,
+            -value.depth / 2.0, value.width, value.depth, value.thickness,
+            value.top - value.thickness, "Площадка крыльца",
+            {{"width", parameter_text(value.width)},
+             {"depth", parameter_text(value.depth)},
+             {"height", parameter_text(value.thickness)}})) {
+      result.error = "cannot place stoop deck";
+      return result;
+    }
+    if (value.steps > 0) {
+      const double rise = (value.top - ground) / (value.steps + 1);
+      for (int index = 0; index < value.steps; ++index) {
+        const double step_top = value.top - rise * (index + 1);
+        const double step_height = step_top - ground;
+        if (!add_floor_object(
+                "porch_step", value.offset + value.width / 2.0,
+                -value.depth - kPorchStepRun / 2.0 - index * kPorchStepRun,
+                value.width, kPorchStepRun, step_height, ground,
+                "Ступень крыльца",
+                {{"width", parameter_text(value.width)},
+                 {"depth", parameter_text(kPorchStepRun)},
+                 {"height", parameter_text(step_height)}})) {
+          result.error = "cannot place stoop step";
+          return result;
+        }
+      }
     }
   }
   if (porch) {

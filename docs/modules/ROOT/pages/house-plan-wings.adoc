@@ -51,6 +51,19 @@ Issue: https://github.com/Artem535/SketchCAD/issues/384[#384].
   `porch_deck`/`porch_step`.
 * Quoins/нестандартные детали — через script/catalog objects.
 
+Реализован срез 2.1:
+
+* `roof_segment hip x X y Y width W depth D rise R overhang O` и
+  `roof_segment gable ridge x|y ... thickness T` создают явные roof-объекты
+  (существующие `roof`/`roof_gable_x`/`roof_gable_y`) для polygon и сложных
+  планов. Их нельзя комбинировать с `roof`; автоматическая hip-крыша по
+  U/L-контуру пока не переписана.
+* `stoop front offset ... width ... depth ... top ... thickness ... steps ...`
+  создаёт площадку и ступени без колонн/навеса; пока только для
+  прямоугольного плана.
+* Следующий срез: автоматическое покрытие U/L и composition нескольких
+  фронтонов/пересечений; lean-to; stoop на произвольном сегменте.
+
 === Этап 3: окружение
 
 * Явные placement-объекты: деревья, кусты, дорожки, сегменты забора,
