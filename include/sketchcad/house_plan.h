@@ -18,6 +18,10 @@ constexpr const char* kHousePlanTool = "set_facade_parameters";
 bool is_valid_hex_color(const std::string& value);
 std::string house_plan_schema_json();
 std::string house_plan_system_prompt();
+// System prompt for the iterative house agent: all provided tools are
+// available from the first step, calls may repeat, and errors are corrected
+// from tool feedback instead of a one-shot plan call.
+std::string house_agent_system_prompt();
 
 // Builds a provider request for a facade plan from text and optional image
 // data URLs. The tool schema is request-local; the provider system prompt is

@@ -171,9 +171,8 @@ std::string house_plan_tool_schema_json() {
 QJsonObject merge_detail_json(const QJsonObject& plan,
                               const QJsonObject& details) {
   QJsonObject merged = plan;
-  for (auto it = details.begin(); it != details.end(); ++it) {
-    if (!plan.contains(it.key())) merged.insert(it.key(), it.value());
-  }
+  for (auto it = details.begin(); it != details.end(); ++it)
+    merged.insert(it.key(), it.value());
   return merged;
 }
 

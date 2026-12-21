@@ -136,59 +136,95 @@ std::string house_plan_schema_json() {
          R"("wall_width":{"type":"number","description":"Wall width in mm"},"wall_height":{"type":"number","description":"Wall height in mm"},"wall_thickness":{"type":"number"},"batten_width":{"type":"number"},"batten_depth":{"type":"number"},"max_batten_step":{"type":"number","description":"Batten axis step, at most 400 mm"},"bottom_gap":{"type":"number","description":"At least 30 mm from the ground"},"vent_gap":{"type":"number","description":"At least 50 mm"},"panel_length":{"type":"number"},"panel_height":{"type":"number"},"panel_thickness":{"type":"number"},"row_offset":{"type":"number"},"corner_width":{"type":"number"},"corner_thickness":{"type":"number"},"expansion_gap":{"type":"number","description":"6-10 mm"},"j_profile_size":{"type":"number"},"j_profile_thickness":{"type":"number"},"drip_cap_depth":{"type":"number"},"drip_cap_height":{"type":"number"},"framing_width":{"type":"number","description":"100-150 mm around openings"},"openings":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_right":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_back":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"openings_left":{"type":"array","items":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"],"additionalProperties":false}},"house_depth":{"type":"number","description":"Overall house footprint depth in mm; omit for a flat wall"},"floor_count":{"type":"integer","description":"Number of identical rectangular floors, 1-10; requires house_depth"},"roof_height":{"type":"number","description":"Estimated roof ridge rise above the eave in mm for a single-storey house; omit if not visible"},"roof_overhang":{"type":"number","description":"Estimated roof eave overhang in mm"},"chimney":{"type":"object","description":"Optional visible chimney: centre x/y in plan mm, width/depth in mm, height of the top above the ridge in mm","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","depth","height"],"additionalProperties":false},"terrace":{"type":"object","description":"Optional covered terrace: side, offset from the left end of that wall, width along the wall, depth outward, canopy top above the floor, columns 2 or 4","properties":{"side":{"type":"string","enum":["front","right","back","left"]},"offset":{"type":"number"},"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"columns":{"type":"integer","minimum":2,"maximum":4},"railing":{"type":"boolean","description":"Visible terrace railing; default false"},"steps":{"type":"integer","minimum":0,"maximum":3,"description":"Steps down from the terrace; default 0"},"under_roof":{"type":"boolean","description":"True if the terrace is under the main roof; default false"}},"required":["side","offset","width","depth","height","columns"],"additionalProperties":false},"plinth":{"type":"object","description":"Optional base plinth around the house; height and thickness in mm, colour #RRGGBB","properties":{"height":{"type":"number"},"thickness":{"type":"number"},"color":{"type":"string"}},"required":["height","thickness","color"],"additionalProperties":false},"accent":{"type":"object","description":"Optional accent cladding on one exterior wall","properties":{"side":{"type":"string","enum":["front","right","back","left"]},"finish":{"type":"string","enum":["panels","plaster","brick","stone","wood"]},"color":{"type":"string"}},"required":["side","finish","color"],"additionalProperties":false},"wall_color":{"type":"string","description":"Estimated wall colour #RRGGBB; omit if not clear"},"roof_color":{"type":"string","description":"Estimated roof colour #RRGGBB; omit if not clear"},"panel_color":{"type":"string","description":"Estimated facade panel colour #RRGGBB; omit if not clear"},"wall_finish":{"type":"string","enum":["panels","plaster","brick","stone","wood"],"description":"Estimated wall finish; omit if unclear"},"trim_color":{"type":"string","description":"Estimated colour of fascia and gutters #RRGGBB; omit if unclear"},"assumptions":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":500},"description":"Explicit assumptions for hidden sides, depths and unreadable details; one short sentence per item"},"roof_type":{"type":"string","enum":["hip","gable"],"description":"Visible roof form: hip (four slopes) or gable (two slopes and triangular gable ends); omit if unclear"},"gutter":{"type":"boolean","description":"True if gutters/downspouts are clearly visible; otherwise omit"},"floors":{"type":"array","description":"Optional per-storey footprints; overrides house_depth/floor_count","items":{"type":"object","properties":{"width":{"type":"number"},"depth":{"type":"number"},"height":{"type":"number"},"walls":{"type":"array","description":"Optional wall centerlines in mm; include the continuous outer rectangle and interior partitions","items":{"type":"object","properties":{"x0":{"type":"number"},"y0":{"type":"number"},"x1":{"type":"number"},"y1":{"type":"number"}},"required":["x0","y0","x1","y1"],"additionalProperties":false}}},"required":["width","depth","height"],"additionalProperties":false}}},"required":[],"additionalProperties":false}}]})";
 }
 
-std::string house_plan_system_prompt() {
-  return "You are SketchCAD's facade planner and house-plan reader. You receive "
-         "a photo and/or a text request for a hinged facade or a small house, "
-         "and you call the set_facade_parameters tool exactly once with the best "
-         "plan. All dimensions are millimetres, X runs along the wall from the "
-         "left edge, Y runs up from the ground and openings are rectangular "
-         "holes in that wall plane. If the request or drawing clearly shows a "
-         "rectangular house, set wall_width (overall house width), house_depth "
-         "(overall house depth) and floor_count (identical rectangular floors); "
-         "when the drawing shows storeys with different rectangular footprints, "
-         "set floors to an array of {width, depth, height}; when the drawing "
-         "shows interior partitions, add walls as line segments "
-         "{x0,y0,x1,y1} in mm (a continuous outer rectangle plus interior "
-         "partitions; door gaps are allowed); keep the outer outline "
-         "rectangular. Otherwise omit house_depth, floor_count and floors for "
-         "a flat wall. Use the mounting instruction "
-         "limits: batten axis step at most 400 mm, bottom gap at least 30 mm, "
-         "ventilated gap at least 50 mm, wooden battens at least 45x45 mm, "
-         "expansion gaps 6-10 mm, framing battens 100-150 mm around openings. "
-         "A 6000 x 3000 mm wall is the default when the photo gives no reliable "
-         "scale. Read windows and doors from the photo as openings; if there "
-         "are none, pass an empty openings array. For a single-storey house "
-         "openings describe the front wall; use openings_right, openings_back "
-         "and openings_left for the other exterior walls when visible. For a "
-         "multi-storey house omit openings. For a single-storey house with a "
-         "visible pitched roof, estimate roof_height (ridge rise above the "
-         "eave) and roof_overhang in millimetres and pass them as roof_height/"
-         "roof_overhang; if the roof is not visible or the house is not "
-         "single-storey, omit them. If a chimney is clearly visible on a "
-         "single-storey house, add chimney {x, y, width, depth, height}: x/y "
-         "are its centre in plan millimetres, width/depth its footprint, and "
-         "height the top above the roof ridge; otherwise omit it. If a covered "
-         "terrace/porch is clearly visible on a single-storey house, add "
-         "terrace {side, offset, width, depth, height, columns}: side is "
-         "front/right/back/left, offset from the left end of that wall, width "
-         "along it, depth outward, height to the canopy top above the floor, "
-         "columns 2 or 4; if a railing or steps are visible add railing:true "
-         "and steps 0-3; if the terrace is under the main roof set "
-         "under_roof:true; otherwise omit them. If a base plinth is visible, add "
-         "plinth {height, thickness, color #RRGGBB}. If one wall has a clearly "
-         "different accent finish, add accent {side, finish, color}. If the photo clearly shows the "
-         "finish colours, pass wall_color, roof_color and panel_color as "
-         "#RRGGBB; otherwise omit them. If the wall finish is clear, set "
-         "wall_finish to one of panels/plaster/brick/stone/wood; otherwise "
-         "omit it. Always explain what was assumed for hidden sides, depths "
-         "and unreadable details in assumptions (at most 16 short strings). "
-         "If the roof form is clear, set roof_type to hip or gable; otherwise "
-         "omit it. Set gutter to true only if gutters/downspouts are clearly "
-         "visible; otherwise omit it. Do not call any other tool and do "
-         "not write code. After the "
-         "tool call, answer with one short sentence describing "
-         "the assumptions made from the photo.";
+namespace {
+
+std::string house_plan_prompt(bool iterative) {
+  std::string prompt;
+  if (iterative) {
+    prompt =
+        "You are SketchCAD's facade planner and house-plan reader. You receive "
+        "a photo and/or a text request for a hinged facade or a small house. "
+        "Build the house step by step by calling the provided tools; start "
+        "with set_facade_parameters when you need to set or change the plan. "
+        "All dimensions are millimetres, X runs along the wall from the "
+        "left edge, Y runs up from the ground and openings are rectangular "
+        "holes in that wall plane.";
+  } else {
+    prompt =
+        "You are SketchCAD's facade planner and house-plan reader. You receive "
+        "a photo and/or a text request for a hinged facade or a small house, "
+        "and you call the set_facade_parameters tool exactly once with the best "
+        "plan. All dimensions are millimetres, X runs along the wall from the "
+        "left edge, Y runs up from the ground and openings are rectangular "
+        "holes in that wall plane.";
+  }
+  prompt +=
+        " If the request or drawing clearly shows a "
+        "rectangular house, set wall_width (overall house width), house_depth "
+        "(overall house depth) and floor_count (identical rectangular floors); "
+        "when the drawing shows storeys with different rectangular footprints, "
+        "set floors to an array of {width, depth, height}; when the drawing "
+        "shows interior partitions, add walls as line segments "
+        "{x0,y0,x1,y1} in mm (a continuous outer rectangle plus interior "
+        "partitions; door gaps are allowed); keep the outer outline "
+        "rectangular. Otherwise omit house_depth, floor_count and floors for "
+        "a flat wall. Use the mounting instruction "
+        "limits: batten axis step at most 400 mm, bottom gap at least 30 mm, "
+        "ventilated gap at least 50 mm, wooden battens at least 45x45 mm, "
+        "expansion gaps 6-10 mm, framing battens 100-150 mm around openings. "
+        "A 6000 x 3000 mm wall is the default when the photo gives no reliable "
+        "scale. Read windows and doors from the photo as openings; if there "
+        "are none, pass an empty openings array. For a single-storey house "
+        "openings describe the front wall; use openings_right, openings_back "
+        "and openings_left for the other exterior walls when visible. For a "
+        "multi-storey house omit openings. For a single-storey house with a "
+        "visible pitched roof, estimate roof_height (ridge rise above the "
+        "eave) and roof_overhang in millimetres and pass them as roof_height/"
+        "roof_overhang; if the roof is not visible or the house is not "
+        "single-storey, omit them. If a chimney is clearly visible on a "
+        "single-storey house, add chimney {x, y, width, depth, height}: x/y "
+        "are its centre in plan millimetres, width/depth its footprint, and "
+        "height the top above the roof ridge; otherwise omit it. If a covered "
+        "terrace/porch is clearly visible on a single-storey house, add "
+        "terrace {side, offset, width, depth, height, columns}: side is "
+        "front/right/back/left, offset from the left end of that wall, width "
+        "along it, depth outward, height to the canopy top above the floor, "
+        "columns 2 or 4; if a railing or steps are visible add railing:true "
+        "and steps 0-3; if the terrace is under the main roof set "
+        "under_roof:true; otherwise omit them. If a base plinth is visible, add "
+        "plinth {height, thickness, color #RRGGBB}. If one wall has a clearly "
+        "different accent finish, add accent {side, finish, color}. If the photo clearly shows the "
+        "finish colours, pass wall_color, roof_color and panel_color as "
+        "#RRGGBB; otherwise omit them. If the wall finish is clear, set "
+        "wall_finish to one of panels/plaster/brick/stone/wood; otherwise "
+        "omit it. Always explain what was assumed for hidden sides, depths "
+        "and unreadable details in assumptions (at most 16 short strings). "
+        "If the roof form is clear, set roof_type to hip or gable; otherwise "
+        "omit it. Set gutter to true only if gutters/downspouts are clearly "
+        "visible; otherwise omit it.";
+  if (iterative) {
+    prompt +=
+        " You may call tools repeatedly. Each field you pass replaces the "
+        "previous value and omitted fields are kept. After each call the app "
+        "validates the house, returns errors, and attaches an updated plan "
+        "image and 3D snapshot. Fix errors and continue with the remaining "
+        "work; do not start over. Do not write code in your reply. When the "
+        "house is complete and the last attached snapshot matches the "
+        "request, answer with a short summary and no tool calls (DONE).";
+  } else {
+    prompt +=
+        " Do not call any other tool and do not write code. After the tool "
+        "call, answer with one short sentence describing the assumptions "
+        "made from the photo.";
+  }
+  return prompt;
 }
+
+}  // namespace
+
+std::string house_plan_system_prompt() { return house_plan_prompt(false); }
+
+std::string house_agent_system_prompt() { return house_plan_prompt(true); }
 
 ProviderRequest build_house_plan_request(const std::string& goal,
                                          const std::vector<std::string>& images) {

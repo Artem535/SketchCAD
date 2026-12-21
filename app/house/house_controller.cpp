@@ -836,16 +836,32 @@ HouseController::HouseController(QObject* parent)
     rebuild_geometry();
   }
   ai_worker_ = new HouseAiWorker();
-  ai_worker_->set_snapshot_provider(
-      [this](const std::string& plan_json) -> std::optional<std::string> {
-        std::optional<std::string> result;
+  ai_worker_->set_apply_provider(
+      [this](const sketchcad::house_ai::HouseAiState& state)
+          -> sketchcad::house_ai::HouseAiApplyResult {
+        sketchcad::house_ai::HouseAiApplyResult result;
         QMetaObject::invokeMethod(
             this,
-            [this, plan_json, &result]() {
-              if (!ai_running_) return;
-              if (!apply_ai_plan(QString::fromStdString(plan_json),
-                                 ai_text_))
+            [this, state, &result]() {
+              if (!ai_running_) {
+                result.error = "ai_cancelled";
                 return;
+              }
+              const bool applied =
+                  !state.declaration.empty()
+                      ? apply_ai_declaration(
+                            QString::fromStdString(state.declaration),
+                            ai_text_)
+                      : apply_ai_plan(
+                            QString::fromStdString(state.arguments_json),
+                            ai_text_);
+              if (!applied) {
+                result.error = ai_error_.isEmpty()
+                                   ? std::string("house_apply_failed")
+                                   : ai_error_.toStdString();
+                return;
+              }
+              result.ok = true;
               const int old_width = render_width_;
               const int old_height = render_height_;
               const int old_quality = render_quality_;
@@ -860,8 +876,8 @@ HouseController::HouseController(QObject* parent)
               if (!file.open(QIODevice::ReadOnly)) return;
               const QByteArray bytes = file.readAll();
               if (bytes.isEmpty()) return;
-              result = std::string("data:image/png;base64,") +
-                       bytes.toBase64().toStdString();
+              result.snapshot = std::string("data:image/png;base64,") +
+                                bytes.toBase64().toStdString();
             },
             Qt::BlockingQueuedConnection);
         return result;
@@ -4431,6 +4447,24 @@ void HouseController::plan_ai(const QString& goal, const QString& image_path) {
   ai_running_ = true;
   ai_error_.clear();
   ai_text_.clear();
+  ai_backup_.reset();
+  AiBackup backup;
+  backup.plan_mode = impl_->plan_mode && !impl_->plan_levels.empty();
+  if (backup.plan_mode) {
+    const auto project = house_project();
+    if (project) {
+      backup.project = *project;
+    } else {
+      backup.plan_mode = false;
+    }
+  }
+  backup.facade = params_;
+  backup.shape = shape_;
+  backup.house_width = house_width_;
+  backup.house_depth = house_depth_;
+  backup.openings = house_openings_;
+  backup.active_wall = active_wall_;
+  ai_backup_ = std::move(backup);
   ai_status_ = QStringLiteral("Анализирую фото…");
   emit changed();
   const QString reasoning =
@@ -4447,6 +4481,8 @@ void HouseController::cancel_ai() {
   if (!ai_running_) return;
   ai_generation_++;
   ai_running_ = false;
+  restore_ai_backup();
+  ai_backup_.reset();
   ai_status_ = QStringLiteral("AI отменён");
   emit changed();
 }
@@ -4460,15 +4496,45 @@ void HouseController::ai_finished(quint64 generation, bool ok,
   ai_running_ = false;
   ai_text_ = text;
   if (!ok) {
+    restore_ai_backup();
+    ai_backup_.reset();
     ai_error_ = error;
     ai_status_ = QStringLiteral("AI не смог предложить параметры");
     emit changed();
     return;
   }
-  if (!declaration.trimmed().isEmpty())
-    apply_ai_declaration(declaration, text);
-  else
-    apply_ai_plan(arguments_json, text);
+  const bool applied =
+      !declaration.trimmed().isEmpty()
+          ? apply_ai_declaration(declaration, text)
+          : apply_ai_plan(arguments_json, text);
+  if (!applied) {
+    restore_ai_backup();
+    ai_backup_.reset();
+    if (ai_error_.isEmpty())
+      ai_error_ = QStringLiteral("ai_apply_failed");
+    emit changed();
+    return;
+  }
+  ai_backup_.reset();
+}
+
+void HouseController::restore_ai_backup() {
+  if (!ai_backup_) return;
+  if (ai_backup_->plan_mode) {
+    set_house_project(ai_backup_->project, false);
+    if (plan_loader_ && impl_->plan_mode && !impl_->plan_levels.empty()) {
+      impl_->suppress_plan_refresh = true;
+      plan_loader_(impl_->plan_levels[static_cast<std::size_t>(
+                       impl_->active_plan_level)]
+                       .plan);
+      impl_->suppress_plan_refresh = false;
+    }
+    return;
+  }
+  if (impl_->plan_mode) clear_plan();
+  apply_state(ai_backup_->facade, ai_backup_->shape,
+              ai_backup_->house_width, ai_backup_->house_depth,
+              ai_backup_->openings, ai_backup_->active_wall);
 }
 
 namespace {
