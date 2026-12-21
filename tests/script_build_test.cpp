@@ -14,6 +14,7 @@
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -301,12 +302,16 @@ TEST(ScriptBuild, WritesOneThreeMfObjectPerBody) {
                           std::istreambuf_iterator<char>());
   EXPECT_NE(bytes.find("<object id=\"2\""), std::string::npos);
   EXPECT_NE(bytes.find("<item objectid=\"2\"/>"), std::string::npos);
-  EXPECT_NE(bytes.find("basematerials"), std::string::npos);
-  EXPECT_NE(bytes.find("#3B82F6FF"), std::string::npos);
-  EXPECT_NE(bytes.find("pindex=\"1\""), std::string::npos);
+  EXPECT_EQ(bytes.find("<m:basematerials"), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"3\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:color color=\"#3B82F6FF\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("<m:color color=\"#F5E6C8FF\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("pindex=\"0\""), std::string::npos);
+  EXPECT_NE(bytes.find("p1=\"0\""), std::string::npos);
 }
 
-TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
+TEST(ScriptBuild, ThreeMfGroupsEqualColorsAndWritesObjectNames) {
   BRepPrimAPI_MakeBox first(gp_Pnt(0, 0, 0), 10, 10, 10);
   BRepPrimAPI_MakeBox second(gp_Pnt(20, 0, 0), 10, 10, 10);
   BRepPrimAPI_MakeBox third(gp_Pnt(40, 0, 0), 10, 10, 10);
@@ -335,14 +340,100 @@ TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
       ++result;
     return result;
   };
-  EXPECT_EQ(count("<m:base "), std::size_t(2));
-  EXPECT_EQ(count("pindex=\"0\""), std::size_t(2));
+  EXPECT_EQ(count("<m:colorgroup id=\""), std::size_t(2));
+  EXPECT_EQ(count("<m:color color=\"#1B1F24FF\"/>"), std::size_t(1));
+  EXPECT_EQ(count("<m:color color=\"#E8E6E3FF\"/>"), std::size_t(1));
+  EXPECT_EQ(count("<m:basematerials"), std::size_t(0));
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"5\""), std::string::npos);
+  EXPECT_EQ(count("pid=\"4\""), std::size_t(2));
+  EXPECT_NE(bytes.find("pid=\"5\""), std::string::npos);
+  EXPECT_EQ(count("pindex=\"0\""), std::size_t(3));
+  EXPECT_EQ(count("p1=\"0\""), std::size_t(36));
   EXPECT_NE(bytes.find("name=\"Housing left\""), std::string::npos);
   EXPECT_NE(bytes.find("name=\"L &amp; R\""), std::string::npos);
   EXPECT_NE(bytes.find("name=\"Inlay &amp; stars\""), std::string::npos);
-  EXPECT_NE(bytes.find("name=\"Graphite\" displaycolor=\"#1B1F24FF\""),
+}
+
+TEST(ScriptBuild, WeldsCoincidentVerticesInThreeMfMeshes) {
+  BRepPrimAPI_MakeBox box(10.0, 10.0, 10.0);
+  box.Build();
+  ASSERT_TRUE(box.IsDone());
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-welded.3mf";
+  ASSERT_TRUE(write_3mf(box.Shape(), path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto count = [&](const std::string& needle) {
+    std::size_t result = 0;
+    for (std::size_t at = bytes.find(needle); at != std::string::npos;
+         at = bytes.find(needle, at + 1))
+      ++result;
+    return result;
+  };
+  EXPECT_EQ(count("<vertex "), std::size_t(8));
+  EXPECT_EQ(count("<triangle "), std::size_t(12));
+}
+
+TEST(ScriptBuild, WritesPrintProjectWithPlatesPartsAndExtruders) {
+  BRepPrimAPI_MakeBox body(gp_Pnt(0, 0, 0), 10, 10, 10);
+  BRepPrimAPI_MakeBox inlay(gp_Pnt(0, 0, 0), 5, 5, 5);
+  body.Build();
+  inlay.Build();
+  ASSERT_TRUE(body.IsDone());
+  ASSERT_TRUE(inlay.IsDone());
+  const std::vector<ThreeMfPrintPlate> plates{
+      {"Section",
+       1,
+       {{0, {50, 50, 0}, {0, 0, 0}, "Body", 1},
+        {1, {100, 50, 0}, {0, 0, 0}, "Inlay", 2}}},
+      {"Baffle", 1, {{0, {100, 100, 0}, {0, 0, 0}, "Baffle", 1}}},
+  };
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-print.3mf";
+  ASSERT_TRUE(write_3mf_print_project(
+      {body.Shape(), inlay.Shape()}, plates, 2, 256.0, 256.0, 250.0,
+      R"({"printable_area":["0x0","256x0","256x256","0x256"]})",
+      path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto count = [&](const std::string& needle) {
+    std::size_t result = 0;
+    for (std::size_t at = bytes.find(needle); at != std::string::npos;
+         at = bytes.find(needle, at + 1))
+      ++result;
+    return result;
+  };
+  EXPECT_EQ(bytes.substr(0, 2), "PK");
+  EXPECT_NE(bytes.find("requiredextensions=\"p\""), std::string::npos);
+  EXPECT_NE(bytes.find("p:path=\"/3D/Objects/object_1.model\""),
             std::string::npos);
-  EXPECT_NE(bytes.find("name=\"Silver\" displaycolor=\"#E8E6E3FF\""),
+  EXPECT_NE(bytes.find("p:path=\"/3D/Objects/object_2.model\""),
+            std::string::npos);
+  EXPECT_NE(bytes.find("p:path=\"/3D/Objects/object_3.model\""),
+            std::string::npos);
+  EXPECT_NE(bytes.find("Metadata/model_settings.config"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("Metadata/project_settings.config"),
+            std::string::npos);
+  EXPECT_EQ(count("<plate>"), std::size_t(2));
+  EXPECT_NE(bytes.find("<metadata key=\"plater_id\" value=\"1\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<metadata key=\"plater_id\" value=\"2\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<metadata key=\"plater_name\" value=\"\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<metadata key=\"extruder\" value=\"2\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<object id=\"2\""), std::string::npos);
+  EXPECT_NE(bytes.find("<object id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<item objectid=\"2\""), std::string::npos);
+  EXPECT_NE(bytes.find("<item objectid=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("transform=\"1 0 0 0 1 0 0 0 1 307.2 0 0\""),
             std::string::npos);
 }
 
@@ -567,6 +658,19 @@ TEST(ScriptBuild, RejectsOutOfPlane2DMirror) {
       "linear_extrude(height=5) mirror([0,0,1]) square([10,10]);"));
   EXPECT_TRUE(rejected(
       "rotate_extrude(angle=360) mirror([1,0,1]) square([10,10]);"));
+}
+
+TEST(ScriptBuild, RejectsPrintProjectPartsOutsideTheBed) {
+  BRepPrimAPI_MakeBox box(10.0, 10.0, 10.0);
+  box.Build();
+  ASSERT_TRUE(box.IsDone());
+  const std::vector<ThreeMfPrintPlate> plates{
+      {"Outside", 1, {{0, {300, 0, 0}, {0, 0, 0}, "Body", 1}}}};
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-print-outside.3mf";
+  EXPECT_FALSE(write_3mf_print_project({box.Shape()}, plates, 1, 256.0, 256.0,
+                                       250.0, "{}", path.string()));
+  EXPECT_FALSE(std::filesystem::exists(path));
 }
 
 }  // namespace

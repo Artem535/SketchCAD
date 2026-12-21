@@ -77,8 +77,10 @@ struct GalaxyAssembly {
 std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
     const SpeakerBuildOptions& options);
 
-// Writes galaxy_assembly.sketchcad, galaxy_models/*.sketchcad, the combined
-// galaxy_models.3mf print set and galaxy_models_stl/ with its manifest.
+// Writes galaxy_assembly.sketchcad, galaxy_models/*.sketchcad, the
+// galaxy_models.3mf unique-model set and galaxy_models_stl/ with its manifest.
+// Print plates and the printer profile are project data generated outside
+// SketchCAD, not app code.
 bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
                                      const QString& output_dir, QString* error);
 
