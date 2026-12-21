@@ -127,3 +127,84 @@ apksigner verify --verbose build/android-output/sketchcad-android-arm64-debug.ap
   включён в APK, но реальное сохранение ключа в AndroidKeyStore на
   эмуляторе не проверялось.
 * Part/3D-режим (OCCT) в APK отсутствует.
+
+== Повторная проверка на ветке feat/mitsuba-backend-375
+
+Проверка 2026-12-21, HEAD `97b70d0`, исходники текущей ветки.
+Моделирование/OCCT выключено. vcpkg install-root для `arm64-android` и
+`x64-android` переиспользованы из предыдущего стенда и скопированы в
+`build/android-vcpkg`/`build/android-vcpkg-x86_64`; QtKeychain взят из
+локального кэша (`FETCHCONTENT_SOURCE_DIR_QTKEYCHAIN`). Для Gradle задан
+writable `GRADLE_USER_HOME` — штатный `~/.gradle` в песочнице только для
+чтения, иначе wrapper падает на `.lck`.
+
+[source,shell]
+----
+export ANDROID_SDK_ROOT="$HOME/android/sdk"
+export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
+export JAVA_HOME="$HOME/Soft/jdk-17.0.21.1+2"
+export VCPKG_ROOT="$HOME/Soft/vcpkg"
+export GRADLE_USER_HOME="$PWD/build/gradle-home"
+export PATH="$JAVA_HOME/bin:$PATH"
+"$HOME/Qt/6.12.1/android_x86_64/bin/qt-cmake" -S . -B build/android-x86_64 \
+  -G Ninja -DCMAKE_BUILD_TYPE=Release -DQT_USE_VCPKG=ON \
+  -DVCPKG_TARGET_TRIPLET=x64-android -DVCPKG_HOST_TRIPLET=x64-linux \
+  -DVCPKG_INSTALLED_DIR="$PWD/build/android-vcpkg-x86_64" \
+  -DVCPKG_MANIFEST_INSTALL=OFF \
+  -DQT_HOST_PATH="$HOME/Qt/6.12.1/gcc_64" \
+  -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+  -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+  -DSKETCHCAD_BUILD_MODELING=OFF \
+  -DFETCHCONTENT_SOURCE_DIR_QTKEYCHAIN="$PWD/build/android-deps/qtkeychain-src"
+cmake --build build/android-x86_64 --target apk -j 8
+----
+
+Для arm64 те же флаги с триплетом `arm64-android`, китом
+`android_arm64_v8a` и каталогом `build/android-vcpkg`.
+
+=== Результаты
+
+* `build/android-output/sketchcad-android-x86_64-debug.apk`: 72 758 610 байт,
+  `native-code: 'x86_64'`, SHA-256
+  `2830de79cd0dc709e0b9f9a3f4e832359e1cd96fd97dad3314675caee9ef3f96`.
+* `build/android-output/sketchcad-android-arm64-debug.apk`: 71 972 673 байта,
+  `native-code: 'arm64-v8a'`, SHA-256
+  `372a8d8033b7fab65a46c20901e7633e83c8886c4af83a5eb7cef0bcfd932800`.
+* Оба APK: `apksigner verify` успешен, подпись v3, сертификат
+  `C=US, O=Android, CN=Android Debug`; `aapt2 dump badging` подтверждает
+  пакет `org.qtproject.example.sketchcad`, `minSdkVersion=28`,
+  `targetSdkVersion=37`, activity
+  `org.qtproject.qt.android.bindings.QtActivity`. Логи:
+  `build/android-{x86_64,arm64}-{sign,verify,badging}.log`.
+* `qmlimportscanner` предупреждает о неразрешённых импортах
+  `SketchCAD.Plugins` и `SketchCAD.Spike`; в рантайме `Main.qml` загружается
+  и рисует 2D-оболочку (см. скриншот), импорт `SketchCAD.Plugins` разрешён
+  C++-регистрацией синглтона. Предупреждение не является ошибкой загрузки.
+* x86_64 APK установлен на AVD `sketchcad-spike` (Android 34, x86_64):
+  `adb install -r` успешен, pid живёт, activity находится в resumed,
+  `mCurrentFocus` — `QtActivity`. Скриншот:
+  `build/android-output/sketchcad-x86_64-emulator.png`. Состояние:
+  `build/android-x86_64-smoke-state.log`, logcat:
+  `build/android-x86_64-logcat.txt`.
+* На эмуляторе нет `/dev/kvm`; TCG-загрузка заняла около 9 минут, система
+  временно показывала ANR-диалоги `System UI`/`process system`. После их
+  закрытия приложение работает; это ограничение производительности
+  эмулятора, не падение приложения. Перезапуск с
+  `-gpu swiftshader_indirect` не запускался, потому что уже работал
+  экземпляр с `-gpu guest`, державший `cache.img.qcow2`
+  (`build/android-emulator-tcg-swiftshader.log`).
+
+=== Mitsuba/photo на Android не собраны
+
+Path tracing не входит в Android-сборку: `sketchcad_house` и
+`app/photo/photo_render_backend.cpp` компилируются только при включённом
+modeling (`SKETCHCAD_WITH_HOUSE`), в `build/android-x86_64/build.ninja` их
+ноль целей, в APK нет строк/файлов `mitsuba`, `render_house_scene.py` или
+venv. Backend запускает внешний `build/mitsuba-venv/bin/python` и
+`tools/mitsuba/render_house_scene.py` через `QProcess`, то есть требует
+host-процесс Python/Mitsuba, которого в Android-APK нет. Конфигурация с
+`-DSKETCHCAD_BUILD_MODELING=ON` падает на
+`find_package(OpenCASCADE 8.0.0)` — для Android-триплета OCCT не установлен
+(`build/android-x86_64-modeling-probe.log`). Поэтому Mitsuba, LuxCore,
+Blender и Filament на Android не собраны и не запускались; это не проверка
+path tracing на Android.
