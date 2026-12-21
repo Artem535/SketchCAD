@@ -24,8 +24,9 @@ grass variant, fence, garden and environment=none.
 C++ prototype: `tools/mitsuba/cpp_embed/` renders an XML scene through the
 Mitsuba C++ API; the Python script's `--export-xml` produces that XML.
 Optional app build: `SKETCHCAD_BUILD_MITSUBA_EMBED=ON` plus source/build paths;
-`SKETCHCAD_PHOTO_BACKEND=mitsuba-embedded` uses the in-process C++ renderer.
-The Python converter still produces XML/PLY.
+`SKETCHCAD_PHOTO_BACKEND=mitsuba-embedded` uses the in-process C++ renderer and
+the C++ scene exporter (reflect-cpp + cgltf). The Python script remains a
+standalone converter and powers the separate `mitsuba` backend.
 
 Source build for the C++ backend: `tools/mitsuba/build_cpp_source.sh` clones
 Mitsuba 3.9.1, applies the documented no-JIT CMake fixes, and builds

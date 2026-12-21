@@ -146,18 +146,13 @@ class HouseBlenderTest : public QObject {
 
   void mitsuba_embedded_photo_snapshot_renders_through_controller() {
 #ifdef SKETCHCAD_WITH_MITSUBA_EMBED
-    const QString python = QStringLiteral(SKETCHCAD_SOURCE_DIR) +
-                           QStringLiteral("/build/mitsuba-venv/bin/python");
-    if (!QFileInfo::exists(python)) QSKIP("Mitsuba venv is not installed");
     HouseController house;
     QString error;
     QVERIFY2(compile_gable_carport(&house, &error), qPrintable(error));
     QVERIFY2(house.export_render_scene(scene_path(), &error), qPrintable(error));
     qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
-    qputenv("SKETCHCAD_MITSUBA_PYTHON", python.toUtf8());
     const QString snapshot = house.render_photo_snapshot(scene_path());
     qunsetenv("SKETCHCAD_PHOTO_BACKEND");
-    qunsetenv("SKETCHCAD_MITSUBA_PYTHON");
     QVERIFY(snapshot.startsWith(QStringLiteral("data:image/png;base64,")));
     const QByteArray bytes = QByteArray::fromBase64(
         snapshot.mid(snapshot.indexOf(',') + 1).toLatin1());

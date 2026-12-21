@@ -1,5 +1,6 @@
 #include "photo/photo_render_backend.h"
 
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -13,6 +14,7 @@
 
 #ifdef SKETCHCAD_WITH_MITSUBA_EMBED
 #include "photo/mitsuba_embed.h"
+#include "photo/mitsuba_scene.h"
 #endif
 
 namespace sketchcad::photo {
@@ -214,67 +216,40 @@ class MitsubaPhotoRenderBackend final : public PhotoRenderBackend {
 #ifdef SKETCHCAD_WITH_MITSUBA_EMBED
 class MitsubaEmbeddedPhotoRenderBackend final : public PhotoRenderBackend {
  public:
-  MitsubaEmbeddedPhotoRenderBackend() {
-    python_ = qEnvironmentVariable("SKETCHCAD_MITSUBA_PYTHON").trimmed();
-    script_ = qEnvironmentVariable("SKETCHCAD_MITSUBA_SCRIPT").trimmed();
-    if (python_.isEmpty()) {
-      const QString root = source_root();
-      if (!root.isEmpty())
-        python_ = root + QStringLiteral("/build/mitsuba-venv/bin/python");
-    }
-    if (script_.isEmpty()) {
-      const QString root = source_root();
-      if (!root.isEmpty())
-        script_ = root + QStringLiteral("/tools/mitsuba/render_house_scene.py");
-    }
-  }
-
   QString name() const override { return QStringLiteral("mitsuba-embedded"); }
 
   QString render(const QString& scene_path, const PhotoRenderOptions& options,
                  QString* error) override {
-    if (python_.isEmpty() || !QFileInfo::exists(python_) ||
-        script_.isEmpty() || !QFileInfo::exists(script_)) {
-      if (error) *error = QStringLiteral("Mitsuba Python environment is not configured");
-      return {};
-    }
     QTemporaryDir directory;
     if (!directory.isValid()) {
       if (error) *error = QStringLiteral("cannot create Mitsuba temporary directory");
       return {};
     }
+    if (qEnvironmentVariableIsSet("SKETCHCAD_KEEP_MITSUBA_TEMP")) {
+      directory.setAutoRemove(false);
+      qWarning() << "Mitsuba temp directory:" << directory.path();
+    }
     const QString xml_path = directory.filePath(QStringLiteral("house.xml"));
-    const QString export_path = directory.filePath(QStringLiteral("export.png"));
-    const int samples = std::max(options.samples, 128);
-    QProcess exporter;
-    exporter.start(python_,
-                   {script_, QStringLiteral("--scene"), scene_path,
-                    QStringLiteral("--output"), export_path,
-                    QStringLiteral("--export-xml"), xml_path,
-                    QStringLiteral("--assets-root"),
-                    source_root() + QStringLiteral("/assets"),
-                    QStringLiteral("--width"), QString::number(options.width),
-                    QStringLiteral("--height"), QString::number(options.height),
-                    QStringLiteral("--samples"), QString::number(samples)});
-    if (!exporter.waitForStarted(5000) ||
-        !exporter.waitForFinished(180000) ||
-        exporter.exitStatus() != QProcess::NormalExit ||
-        exporter.exitCode() != 0) {
-      if (error) *error = QStringLiteral("Mitsuba scene export failed");
+    MitsubaSceneOptions scene_options;
+    scene_options.width = options.width;
+    scene_options.height = options.height;
+    scene_options.samples = std::max(options.samples, 128);
+    scene_options.assets_root = source_root() + QStringLiteral("/assets");
+    QString export_error;
+    if (!export_mitsuba_scene(scene_path, xml_path, scene_options, &export_error)) {
+      qWarning() << "Mitsuba scene export failed:" << export_error;
+      if (error) *error = export_error;
       return {};
     }
     const QString image_path = directory.filePath(QStringLiteral("house.png"));
     QString render_error;
     if (!render_mitsuba_xml(xml_path, image_path, &render_error)) {
+      qWarning() << "Mitsuba embedded render failed:" << render_error;
       if (error) *error = render_error;
       return {};
     }
     return image_data_url(image_path, error);
   }
-
- private:
-  QString python_;
-  QString script_;
 };
 #endif
 

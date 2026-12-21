@@ -234,11 +234,14 @@ if(SKETCHCAD_BUILD_APP)
    message(FATAL_ERROR "SKETCHCAD_BUILD_MITSUBA_EMBED requires SKETCHCAD_MITSUBA_SOURCE and SKETCHCAD_MITSUBA_BUILD")
   endif()
   find_package(ZLIB REQUIRED)
-  add_library(sketchcad_mitsuba_embed STATIC app/photo/mitsuba_embed.cpp app/photo/mitsuba_embed.h)
+  add_library(sketchcad_mitsuba_embed STATIC
+    app/photo/mitsuba_embed.cpp app/photo/mitsuba_embed.h
+    app/photo/mitsuba_scene.cpp app/photo/mitsuba_scene.h)
   target_compile_features(sketchcad_mitsuba_embed PRIVATE cxx_std_17)
   target_compile_definitions(sketchcad_mitsuba_embed PRIVATE MI_ENABLE_EMBREE=1 LITTLE_ENDIAN)
   target_include_directories(sketchcad_mitsuba_embed PRIVATE
    "${CMAKE_CURRENT_SOURCE_DIR}/app"
+   "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cgltf"
    "${SKETCHCAD_MITSUBA_SOURCE}/include"
    "${SKETCHCAD_MITSUBA_BUILD}/include"
    "${SKETCHCAD_MITSUBA_SOURCE}/ext/tinyformat"
@@ -256,7 +259,7 @@ if(SKETCHCAD_BUILD_APP)
    -Wdouble-promotion -fno-strict-aliasing)
   set_target_properties(sketchcad_mitsuba_embed PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_link_libraries(sketchcad_mitsuba_embed PRIVATE
-   Qt6::Core
+   Qt6::Core Qt6::Gui reflectcpp::reflectcpp
    "${SKETCHCAD_MITSUBA_BUILD}/libmitsuba.so"
    "${SKETCHCAD_MITSUBA_BUILD}/libpugixml.so"
    "${SKETCHCAD_MITSUBA_BUILD}/libpng-mitsuba.so"

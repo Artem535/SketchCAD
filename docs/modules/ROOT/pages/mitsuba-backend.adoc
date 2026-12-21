@@ -86,9 +86,10 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
 * `SKETCHCAD_PHOTO_BACKEND=mitsuba-embedded` — новый backend:
   `app/photo/mitsuba_embed.cpp` рендерит XML в PNG через Mitsuba C++ API
   внутри процесса, а не через внешний Python-рендерер.
-* Пока XML/PLY-сцену для него готовит существующий Python-конвертер
-  (`render_house_scene.py --export-xml`), поэтому Python-процесс для
-  конвертации ещё остаётся; это следующий шаг замены.
+* Сцену для `mitsuba-embedded` теперь готовит C++-конвертер
+  (`app/photo/mitsuba_scene.cpp`): neutral scene JSON → XML/PLY, без
+  Python-процесса. Python-скрипт остаётся отдельным инструментом и для
+  старого backend `mitsuba`.
 * `house_blender_test` — 8/8, включая
   `mitsuba_embedded_photo_snapshot_renders_through_controller`;
   LuxCore-снимок в этом окружении пропускается (LuxCore venv удалён).
@@ -109,7 +110,7 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
   минимальную XML-сцену, вызывает `render_mitsuba_xml` и проверяет PNG;
   `mitsuba_embed_test` — 3/3.
 * `house_blender_test` — 8/8, включая путь через `HouseController` и
-  Python-экспорт XML; LuxCore-снимок пропускается без venv.
+  C++-экспорт сцены; LuxCore-снимок пропускается без venv.
   `sketchcad --smoke` проходит.
 * `house_blender_test`/`mitsuba_embed_test` требуют предварительно
   собранного Mitsuba source build; обычная desktop-сборка остаётся без
@@ -141,3 +142,20 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
 * OIDN-денойз доступен и как пост-процесс, и внутри
   `mitsuba_embedded` (`SKETCHCAD_OIDN_LIBRARY`); минимальное качество
   embedded-снимка — 128 spp.
+
+
+== C++-конвертер сцены
+
+* `app/photo/mitsuba_scene.cpp` читает `sketchcad-house-scene-v1` через
+  **reflect-cpp** (`rfl::json::read<SceneJson>`).
+* Геометрия дома, материалы, tint, камера, земля, HDRI, солнце, трава,
+  деревья, камни, грядка и ограда перенесены из Python.
+* glTF/GLB окружения читает **cgltf** (MIT, `third_party/cgltf/`), GLB/PLY
+  геометрия пишется в PLY; материалы/текстуры — в Mitsuba XML.
+* `mitsuba-embedded` больше не запускает Python для конвертации: он вызывает
+  `export_mitsuba_scene()` и затем `render_mitsuba_xml()` в одном процессе.
+* Итог: `house_blender_test` — 8/8 (LuxCore skip), `mitsuba_embed_test` —
+  3/3; C++-снимок 640×360 с 128 spp + OIDN проходит.
+* Python-конвертер (`tools/mitsuba/render_house_scene.py`) сохранён для
+  standalone-использования и старого backend `mitsuba`; `/tmp` и путь
+  ассетов для C++-экспортёра задаются через `MitsubaSceneOptions`.
