@@ -99,3 +99,30 @@ OCCT-модели детали). Координатор понимает зап�
   tool-loop; это осознанное решение из-за разных системных промптов и
   моделей состояния.
 * Общий чат по-прежнему не сохраняется в проект и между запусками.
+
+
+== Реализация первого среза
+
+* `CoordinatorController` (`app/ai/coordinator_controller.*`) — QObject,
+  который предоставляется QML как `coordinator`. Он держит один chat-контекст
+  и одну общую историю сообщений в `AiChatPanel`.
+* `CoordinatorWorker` (`app/ai/coordinator_worker.*`) запускает ядро
+  `AgentCoordinator` в рабочем потоке. Для `house_delegate` он вызывает
+  существующий `HouseAiWorker`, для `part_delegate` — существующий `AiWorker`
+  в том же рабочем потоке; их системные промпты и tool-set не меняются.
+* `apply_house` применяет house-state через `HouseController` на GUI-потоке
+  (blocking queued) и возвращает снимок для vision-цикла. Part-результат
+  открывается через `PartController::begin_ai_preview`; применяет его
+  пользователь кнопкой «Применить».
+* `workspace_open` эмитит `workspaceRequested`; QML меняет
+  `PluginRegistry.active_workspace`.
+* `AiChatPanel` при наличии `coordinator` больше не выбирает backend по
+  вкладке; старая ветка остаётся только fallback-ом для сборок без
+  координатора.
+* Проверка: `agent_coordinator_test` 7/7, `coordinator_qml_test` 3/3,
+  `part_workflow_qml_test` 28/28, `sketchcad --smoke` pass.
+  `house_qml_test` падает на не связанном с координатором
+  `housePhotoView`; это воспроизводится и на HEAD без этих изменений.
+* Ограничение: история сообщений общая в UI, но координатор пока получает
+  только текущую задачу и результаты делегатов, без предыдущих реплик;
+  материалы и `photo_render` ещё не подключены.

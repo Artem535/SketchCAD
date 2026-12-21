@@ -21,6 +21,9 @@
 #ifdef SKETCHCAD_WITH_HOUSE
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
+#ifdef SKETCHCAD_WITH_COORDINATOR
+#include "ai/coordinator_controller.h"
+#endif
 #include "materials/materials_controller.h"
 #include "materials/materials_plugin.h"
 #include "plugins/plugin_registry.h"
@@ -95,6 +98,9 @@ int main(int argc, char** argv) {
   register_house_plugin(*PluginRegistry::instance());
   MaterialsController materials(&house);
   register_materials_plugin(*PluginRegistry::instance());
+#ifdef SKETCHCAD_WITH_COORDINATOR
+  CoordinatorController coordinator(house, part, &ai_settings);
+#endif
 #endif
   const auto sync_project_directory = [&project, &part] {
     const QUrl url = project.file_url();
@@ -121,6 +127,9 @@ int main(int argc, char** argv) {
 #ifdef SKETCHCAD_WITH_HOUSE
   engine.rootContext()->setContextProperty("house", &house);
   engine.rootContext()->setContextProperty("materials", &materials);
+#ifdef SKETCHCAD_WITH_COORDINATOR
+  engine.rootContext()->setContextProperty("coordinator", &coordinator);
+#endif
 #endif
 #endif
   engine.load(QUrl("qrc:/Main.qml"));

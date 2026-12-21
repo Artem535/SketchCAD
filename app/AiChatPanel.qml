@@ -5,10 +5,11 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import SketchCAD.Plugins 1.0
 
-// One AI chat for the whole application (ai-chat.adoc). The active workspace
-// picks the backend: House/Render use house.plan_ai, everything else uses the
-// part AiController. The history is a single ListModel and survives workspace
-// switches; Part requests seed AiController with that history.
+// One AI chat for the whole application (ai-chat.adoc, ai-coordinator.adoc).
+// When the common coordinator is available, every request goes to it and it
+// switches workspace / delegates to the house or part agent. The old
+// workspace-based fallback remains for builds without the coordinator. The
+// history is a single ListModel and survives workspace switches.
 Rectangle {
     id: pane
     objectName: "aiPanel"
@@ -31,13 +32,18 @@ Rectangle {
     readonly property color onPrimaryC: theme ? theme.onPrimary : "#ffffff"
     readonly property bool partAvailable: typeof ai !== "undefined"
     readonly property bool houseAvailable: typeof house !== "undefined"
+    readonly property bool coordinatorAvailable: typeof coordinator !== "undefined"
     readonly property string contextId: PluginRegistry.active_workspace
     readonly property bool houseContext: contextId === "house" ||
                                          contextId === "render"
-    readonly property string contextLabel: houseContext ? qsTr("Дом")
-                                                       : qsTr("Деталь")
-    readonly property bool busy: (partAvailable && ai.running) ||
-                                 (houseAvailable && house.ai_running)
+    readonly property string contextLabel: coordinatorAvailable
+                                           ? qsTr("Агент")
+                                           : (houseContext ? qsTr("Дом")
+                                                           : qsTr("Деталь"))
+    readonly property bool busy: coordinatorAvailable
+                                 ? coordinator.running
+                                 : ((partAvailable && ai.running) ||
+                                    (houseAvailable && house.ai_running))
 
     visible: open
     z: 20
@@ -79,13 +85,22 @@ Rectangle {
         aiConversation.positionViewAtEnd()
     }
 
+    function handleCoordinatorFinished(generation, ok, error, text) {
+        if (!pane.coordinatorAvailable) return
+        let reply = text
+        if (!ok && error.length > 0) reply = error
+        if (reply.length > 0) appendMessage("assistant", reply)
+    }
+
     function handlePartChanged() {
+        if (pane.coordinatorAvailable) return
         if (!partSync) return
         syncPartConversation()
         if (!ai.running) partSync = false
     }
 
     function handleHouseChanged() {
+        if (pane.coordinatorAvailable) return
         if (!housePending || !houseAvailable || house.ai_running) return
         housePending = false
         let reply = house.ai_error
@@ -100,8 +115,12 @@ Rectangle {
         lastPartConversation = ""
         partSync = false
         housePending = false
-        if (partAvailable) ai.clear_conversation()
-        if (houseAvailable && house.ai_running) house.cancel_ai()
+        if (pane.coordinatorAvailable) {
+            coordinator.clear()
+        } else {
+            if (partAvailable) ai.clear_conversation()
+            if (houseAvailable && house.ai_running) house.cancel_ai()
+        }
         aiGoal.text = ""
         imagePath = ""
         imageHint = ""
@@ -112,7 +131,11 @@ Rectangle {
         const text = aiGoal.text.trim()
         if (text.length === 0) return
         const image = imagePath
-        if (houseContext) {
+        if (pane.coordinatorAvailable) {
+            coordinator.set_workspace(PluginRegistry.active_workspace)
+            appendMessage("user", text)
+            coordinator.run(text, image)
+        } else if (houseContext) {
             if (!houseAvailable) return
             appendMessage("user", text)
             housePending = true
@@ -164,9 +187,11 @@ Rectangle {
         }
 
         Label {
-            text: pane.houseContext
-                  ? qsTr("Опишите фасад или приложите фото. Параметры применятся сразу.")
-                  : qsTr("Опишите деталь или изменение. Модель покажет предпросмотр до применения.")
+            text: pane.coordinatorAvailable
+                  ? qsTr("Опишите задачу: дом, деталь, сцена или переключение вкладки.")
+                  : (pane.houseContext
+                     ? qsTr("Опишите фасад или приложите фото. Параметры применятся сразу.")
+                     : qsTr("Опишите деталь или изменение. Модель покажет предпросмотр до применения."))
             color: pane.mutedC
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
@@ -191,6 +216,19 @@ Rectangle {
                         Qt.callLater(aiConversation.positionViewAtEnd)
                 }
             }
+            Connections {
+                target: pane.coordinatorAvailable ? coordinator : null
+                function onWorkspaceRequested(workspace) {
+                    PluginRegistry.active_workspace = workspace
+                }
+                function onFinished(generation, ok, error, text) {
+                    pane.handleCoordinatorFinished(generation, ok, error, text)
+                }
+                function onChanged() {
+                    if (coordinator.running)
+                        Qt.callLater(aiConversation.positionViewAtEnd)
+                }
+            }
             ListView {
                 id: aiConversation
                 objectName: "aiConversation"
@@ -201,10 +239,11 @@ Rectangle {
                 onCountChanged: positionViewAtEnd()
                 footer: Label {
                     width: ListView.view.width
-                    visible: (!pane.houseContext && pane.partAvailable &&
-                              ai.streamingText.length > 0) ||
-                             (pane.houseContext && pane.houseAvailable &&
-                              house.ai_running && house.ai_text.length > 0)
+                    visible: !pane.coordinatorAvailable &&
+                             ((!pane.houseContext && pane.partAvailable &&
+                               ai.streamingText.length > 0) ||
+                              (pane.houseContext && pane.houseAvailable &&
+                               house.ai_running && house.ai_text.length > 0))
                     text: pane.houseContext
                           ? (pane.houseAvailable && house.ai_running
                              ? house.ai_text : "")
@@ -241,9 +280,11 @@ Rectangle {
                 anchors.centerIn: parent
                 width: parent.width - 24
                 horizontalAlignment: Text.AlignHCenter
-                text: pane.houseContext
-                      ? qsTr("Начните диалог: опишите фасад или приложите фото.")
-                      : qsTr("Начните диалог: опишите деталь или попросите изменить текущую.")
+                text: pane.coordinatorAvailable
+                      ? qsTr("Начните диалог: дом, деталь, сцена или новая вкладка.")
+                      : (pane.houseContext
+                         ? qsTr("Начните диалог: опишите фасад или приложите фото.")
+                         : qsTr("Начните диалог: опишите деталь или попросите изменить текущую."))
                 color: pane.mutedC
                 wrapMode: Text.WordWrap
             }
@@ -252,9 +293,11 @@ Rectangle {
         Label {
             objectName: "aiStatus"
             visible: text.length > 0
-            text: pane.houseContext
-                  ? (pane.houseAvailable ? house.ai_status : "")
-                  : (pane.partAvailable ? ai.status : "")
+            text: pane.coordinatorAvailable
+                  ? coordinator.status
+                  : (pane.houseContext
+                     ? (pane.houseAvailable ? house.ai_status : "")
+                     : (pane.partAvailable ? ai.status : ""))
             color: pane.mutedC
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -264,9 +307,11 @@ Rectangle {
         Label {
             objectName: "aiError"
             visible: text.length > 0
-            text: pane.houseContext
-                  ? (pane.houseAvailable ? house.ai_error : "")
-                  : (pane.partAvailable ? ai.error : "")
+            text: pane.coordinatorAvailable
+                  ? coordinator.error
+                  : (pane.houseContext
+                     ? (pane.houseAvailable ? house.ai_error : "")
+                     : (pane.partAvailable ? ai.error : ""))
             color: pane.errC
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -387,15 +432,21 @@ Rectangle {
             Button {
                 objectName: "aiCancel"
                 text: qsTr("Отменить")
-                visible: pane.busy ||
-                         (!pane.houseContext && pane.partAvailable && ai.previewing)
+                visible: pane.coordinatorAvailable
+                         ? (coordinator.running || coordinator.previewing)
+                         : (pane.busy ||
+                            (!pane.houseContext && pane.partAvailable && ai.previewing))
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 onClicked: {
-                    if (pane.partAvailable && (ai.running || ai.previewing))
-                        ai.cancel()
-                    if (pane.houseAvailable && house.ai_running)
-                        house.cancel_ai()
+                    if (pane.coordinatorAvailable) {
+                        if (coordinator.running) coordinator.cancel()
+                    } else {
+                        if (pane.partAvailable && (ai.running || ai.previewing))
+                            ai.cancel()
+                        if (pane.houseAvailable && house.ai_running)
+                            house.cancel_ai()
+                    }
                 }
             }
         }
@@ -403,12 +454,15 @@ Rectangle {
         Button {
             objectName: "aiApply"
             text: qsTr("Применить")
-            visible: !pane.houseContext && pane.partAvailable &&
-                     ai.previewing && !ai.running
-            enabled: pane.partAvailable && ai.can_apply
+            visible: pane.coordinatorAvailable
+                     ? coordinator.previewing
+                     : (!pane.houseContext && pane.partAvailable &&
+                        ai.previewing && !ai.running)
+            enabled: pane.coordinatorAvailable ? coordinator.can_apply
+                                               : (pane.partAvailable && ai.can_apply)
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            onClicked: ai.apply()
+            onClicked: pane.coordinatorAvailable ? coordinator.apply_part() : ai.apply()
         }
     }
 

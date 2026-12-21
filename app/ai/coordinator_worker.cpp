@@ -1,0 +1,259 @@
+#include "coordinator_worker.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QMetaObject>
+#include <QString>
+#include <QUrl>
+
+#include <algorithm>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ai_controller.h"
+#include "ai_key.h"
+#include "house/house_ai_worker.h"
+#include "house/house_controller.h"
+#include "part_controller.h"
+#include "sketchcad/agent_coordinator.h"
+#include "sketchcad/openai_provider.h"
+#include "qt_http_transport.h"
+
+namespace {
+
+std::optional<std::string> image_data_url(const QString& image_path,
+                                          QString* error) {
+  if (image_path.trimmed().isEmpty()) return std::nullopt;
+  QString local = image_path;
+  if (local.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive))
+    local = QUrl(local).toLocalFile();
+  QFile file(local);
+  if (!file.open(QIODevice::ReadOnly)) {
+    if (error) *error = QStringLiteral("Cannot read the attached image");
+    return std::nullopt;
+  }
+  if (file.size() > 8 * 1024 * 1024) {
+    if (error) *error = QStringLiteral("Attached image is larger than 8 MiB");
+    return std::nullopt;
+  }
+  const QFileInfo info(local);
+  const QString suffix = info.suffix().toLower();
+  QString mime;
+  if (suffix == QStringLiteral("png")) mime = QStringLiteral("image/png");
+  else if (suffix == QStringLiteral("jpg") || suffix == QStringLiteral("jpeg"))
+    mime = QStringLiteral("image/jpeg");
+  else if (suffix == QStringLiteral("webp")) mime = QStringLiteral("image/webp");
+  else if (suffix == QStringLiteral("bmp")) mime = QStringLiteral("image/bmp");
+  if (mime.isEmpty()) {
+    if (error) *error = QStringLiteral("Unsupported image format");
+    return std::nullopt;
+  }
+  QImageReader reader(local);
+  if (!reader.canRead()) {
+    if (error) *error = QStringLiteral("The attached file is not a readable image");
+    return std::nullopt;
+  }
+  const QByteArray bytes = file.readAll();
+  return "data:" + mime.toStdString() + ";base64," + bytes.toBase64().toStdString();
+}
+
+QString preview_snapshot(HouseController* house) {
+  if (!house) return {};
+  const QUrl url(house->preview_url());
+  if (!url.isLocalFile()) return {};
+  QFile file(url.toLocalFile());
+  if (!file.open(QIODevice::ReadOnly)) return {};
+  const QByteArray bytes = file.readAll();
+  if (bytes.isEmpty()) return {};
+  return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64());
+}
+
+sketchcad::house_ai::HouseAiApplyResult apply_house(
+    HouseController* house, const sketchcad::house_ai::HouseAiState& state) {
+  sketchcad::house_ai::HouseAiApplyResult result;
+  if (!house) {
+    result.error = "house controller unavailable";
+    return result;
+  }
+  QMetaObject::invokeMethod(
+      house,
+      [house, state, &result]() {
+        const bool applied =
+            !state.declaration.empty()
+                ? house->apply_ai_declaration(
+                      QString::fromStdString(state.declaration),
+                      QStringLiteral("AI coordinator"))
+                : house->apply_ai_plan(
+                      QString::fromStdString(state.arguments_json),
+                      QStringLiteral("AI coordinator"));
+        if (!applied) {
+          result.error = house->ai_error().toStdString();
+          if (result.error.empty()) result.error = "house_apply_failed";
+          return;
+        }
+        result.ok = true;
+        const int old_width = house->render_width();
+        const int old_height = house->render_height();
+        const int old_quality = house->render_quality();
+        house->set_render_size(960, 540);
+        house->set_render_quality(0);
+        const bool rendered = house->render_preview(QStringLiteral("filament"));
+        house->set_render_size(old_width, old_height);
+        house->set_render_quality(old_quality);
+        if (rendered) {
+          const QString snapshot = preview_snapshot(house);
+          if (!snapshot.isEmpty())
+            result.snapshot = snapshot.toStdString();
+        }
+      },
+      Qt::BlockingQueuedConnection);
+  return result;
+}
+
+}  // namespace
+
+CoordinatorWorker::CoordinatorWorker(HouseController* house, PartController* part)
+    : house_(house), part_(part) {}
+
+void CoordinatorWorker::run(
+    const QString& goal, const QString& image_path, quint64 generation,
+    const QString& base_url, const QString& model, const QString& api_key,
+    const QString& reasoning_effort, const QString& workspace,
+    const sketchcad::PartDefinition& part_context) {
+  QString image_error;
+  const auto image = image_data_url(image_path, &image_error);
+  if (!image_error.isEmpty()) {
+    emit finished(generation, false, image_error, QString());
+    return;
+  }
+  std::vector<std::string> images;
+  if (image) images.push_back(*image);
+
+  QtHttpTransport transport;
+  const sketchcad::OpenAiCompatibleConfig config{
+      api_key.toStdString(), model.toStdString(), base_url.toStdString(),
+      reasoning_effort.toStdString(), true};
+  sketchcad::OpenAiCompatibleProvider provider(config, transport);
+  QString current_workspace = workspace.isEmpty() ? QStringLiteral("unknown")
+                                                  : workspace;
+  QString result_text;
+
+  const auto run_house =
+      [this, &image_path, generation, &base_url, &model, &api_key,
+       &reasoning_effort](
+          const QString& delegate_goal) -> sketchcad::CoordinatorDelegateResult {
+    sketchcad::CoordinatorDelegateResult result;
+    if (!house_) {
+      result.error = "house controller unavailable";
+      return result;
+    }
+    HouseAiWorker worker;
+    worker.set_apply_provider(
+        [this](const sketchcad::house_ai::HouseAiState& state) {
+          return apply_house(house_, state);
+        });
+    bool ok = false;
+    QString error;
+    QString text;
+    QObject::connect(
+        &worker, &HouseAiWorker::finished, &worker,
+        [&](quint64, bool worker_ok, const QString& worker_error,
+            const QString&, const QString&, const QString& worker_text) {
+          ok = worker_ok;
+          error = worker_error;
+          text = worker_text;
+        });
+    worker.run(delegate_goal, image_path, generation, base_url, model, api_key,
+               reasoning_effort);
+    result.ok = ok;
+    result.summary = text.toStdString();
+    if (!ok) {
+      result.error = error.isEmpty() ? "house_agent_failed"
+                                     : error.toStdString();
+    }
+    return result;
+  };
+
+  const auto run_part =
+      [this, &image_path, generation, &part_context, &base_url, &model,
+       &api_key](const QString& delegate_goal)
+          -> sketchcad::CoordinatorDelegateResult {
+    sketchcad::CoordinatorDelegateResult result;
+    if (!part_) {
+      result.error = "part controller unavailable";
+      return result;
+    }
+    AiWorker worker;
+    AiBuildResult part_result;
+    QObject::connect(
+        &worker, &AiWorker::finished, &worker,
+        [&](quint64, AiBuildResult built) {
+          part_result = std::move(built);
+        });
+    worker.run(delegate_goal, image_path, generation, part_context, QString(),
+               base_url, model, api_key);
+    if (!part_result.ok) {
+      result.error = part_result.errors.isEmpty()
+                         ? "part_agent_failed"
+                         : part_result.errors.join(QStringLiteral("; ")).toStdString();
+      return result;
+    }
+    bool preview_ok = false;
+    QMetaObject::invokeMethod(
+        part_,
+        [this, &part_result, &preview_ok]() {
+          preview_ok = part_->begin_ai_preview(part_result.definition,
+                                               "AI coordinator");
+        },
+        Qt::BlockingQueuedConnection);
+    if (!preview_ok) {
+      result.error = "cannot preview AI part";
+      return result;
+    }
+    result.ok = true;
+    result.preview_pending = true;
+    result.summary = part_result.text.isEmpty()
+                         ? std::string("part preview ready; press Apply")
+                         : part_result.text.toStdString();
+    return result;
+  };
+
+  sketchcad::AgentCoordinator coordinator(
+      provider, goal.toStdString(), images,
+      [this, &current_workspace](const std::string& target,
+                                 std::string*) {
+        current_workspace = QString::fromStdString(target);
+        emit workspaceRequested(current_workspace);
+        return true;
+      },
+      [&run_house](const std::string& delegate_goal,
+                   const std::vector<std::string>&) {
+        return run_house(QString::fromStdString(delegate_goal));
+      },
+      [&run_part](const std::string& delegate_goal,
+                  const std::vector<std::string>&) {
+        return run_part(QString::fromStdString(delegate_goal));
+      },
+      [&current_workspace]() {
+        return "{\"workspace\":\"" + current_workspace.toStdString() + "\"}";
+      },
+      [this, generation](const sketchcad::AgentStep& step) {
+        QString line = QStringLiteral("Шаг %1: %2")
+                           .arg(step.step)
+                           .arg(QString::fromStdString(step.tool));
+        if (!step.ok && !step.error.empty())
+          line += QStringLiteral(" — ") + QString::fromStdString(step.error);
+        emit progress(generation, line);
+      });
+  const auto outcome = coordinator.run(8);
+  result_text = QString::fromStdString(outcome.text);
+  QString error;
+  if (!outcome.ok && !outcome.errors.empty())
+    error = QString::fromStdString(outcome.errors.front());
+  else if (!outcome.ok)
+    error = QStringLiteral("coordinator_failed");
+  emit finished(generation, outcome.ok, error, result_text);
+}

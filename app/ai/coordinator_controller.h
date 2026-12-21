@@ -1,0 +1,67 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QThread>
+
+class AiSettings;
+class CoordinatorWorker;
+class HouseController;
+class PartController;
+
+// Common application chat controller. It always talks to the coordinator and
+// delegates to existing house/part agents; it does not choose an agent by the
+// active workspace.
+class CoordinatorController : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(bool running READ running NOTIFY changed)
+  Q_PROPERTY(QString status READ status NOTIFY changed)
+  Q_PROPERTY(QString error READ error NOTIFY changed)
+  Q_PROPERTY(QString text READ text NOTIFY changed)
+  Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
+  Q_PROPERTY(bool can_apply READ can_apply NOTIFY changed)
+
+ public:
+  CoordinatorController(HouseController& house, PartController& part,
+                        AiSettings* settings = nullptr,
+                        QObject* parent = nullptr);
+  ~CoordinatorController() override;
+
+  bool running() const { return running_; }
+  QString status() const { return status_; }
+  QString error() const { return error_; }
+  QString text() const { return text_; }
+  bool previewing() const;
+  bool can_apply() const;
+
+  Q_INVOKABLE void run(const QString& goal,
+                       const QString& image_path = QString());
+  Q_INVOKABLE void cancel();
+  Q_INVOKABLE void apply_part();
+  Q_INVOKABLE void set_workspace(const QString& workspace);
+  Q_INVOKABLE void clear();
+
+ signals:
+  void changed();
+  void finished(quint64 generation, bool ok, const QString& error,
+                const QString& text);
+  void workspaceRequested(const QString& workspace);
+
+ private:
+  void worker_finished(quint64 generation, bool ok, const QString& error,
+                       const QString& text);
+  void worker_progress(quint64 generation, const QString& line);
+  void worker_workspace(const QString& workspace);
+
+  HouseController& house_;
+  PartController& part_;
+  AiSettings* settings_ = nullptr;
+  QThread thread_;
+  CoordinatorWorker* worker_ = nullptr;
+  quint64 generation_ = 0;
+  bool running_ = false;
+  QString workspace_;
+  QString status_;
+  QString error_;
+  QString text_;
+};

@@ -462,6 +462,16 @@ if(SKETCHCAD_BUILD_APP)
   set_tests_properties(part_snapshot_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
  endif()
+ if(TARGET sketchcad_ai AND TARGET sketchcad_house)
+  add_library(sketchcad_coordinator app/ai/coordinator_controller.cpp
+    app/ai/coordinator_controller.h app/ai/coordinator_worker.cpp
+    app/ai/coordinator_worker.h)
+  target_include_directories(sketchcad_coordinator PUBLIC app/ai)
+  target_link_libraries(sketchcad_coordinator PUBLIC sketchcad_ai
+    sketchcad_house Qt6::Gui)
+  target_link_libraries(sketchcad PRIVATE sketchcad_coordinator)
+  target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_COORDINATOR)
+ endif()
  if(TARGET sketchcad_modeling)
   target_link_libraries(ai_smoke PRIVATE sketchcad_modeling)
   target_compile_definitions(ai_smoke PRIVATE SKETCHCAD_AI_MODELING)
@@ -479,6 +489,14 @@ if(SKETCHCAD_BUILD_APP)
     FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
   add_test(NAME part_workflow_qml_test COMMAND part_workflow_qml_test)
   set_tests_properties(part_workflow_qml_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+  add_executable(coordinator_qml_test tests/coordinator_qml_test.cpp)
+  target_link_libraries(coordinator_qml_test PRIVATE sketchcad_part sketchcad_ai
+    Qt6::QuickControls2 Qt6::Test)
+  qt_add_resources(coordinator_qml_test "coordinator_test_qml" PREFIX "/" BASE app
+    FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+  add_test(NAME coordinator_qml_test COMMAND coordinator_qml_test)
+  set_tests_properties(coordinator_qml_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
  endif()
  add_test(NAME qml_test COMMAND qml_test)
