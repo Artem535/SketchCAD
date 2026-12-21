@@ -84,13 +84,6 @@ struct PavingSpec {
   double thickness = 0.0;
 };
 
-struct PathSpec {
-  double x = 0.0;
-  double y = 0.0;
-  double width = 0.0;
-  double depth = 0.0;
-};
-
 constexpr double kPorchColumnSize = 220.0;
 constexpr double kPorchInset = 100.0;
 constexpr double kPorchCanopyOverhang = 180.0;
@@ -224,7 +217,6 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<CarportSpec> carport;
   std::optional<PorchSpec> porch;
   std::optional<PavingSpec> paving;
-  std::optional<PathSpec> path;
   std::map<std::string, std::string> material_assignments;
 
   std::istringstream input{std::string(text)};
@@ -554,20 +546,6 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         return result;
       }
       material_assignments[words[1]] = words[2];
-      continue;
-    }
-    if (command == "path") {
-      PathSpec value;
-      if (words.size() != 5 || !parse_number(words[1], value.x) ||
-          !parse_number(words[2], value.y) ||
-          !parse_number(words[3], value.width) ||
-          !parse_number(words[4], value.depth) ||
-          !positive(value.width) || !positive(value.depth)) {
-        result.error = error_at(line_number,
-                                "path needs x y width depth");
-        return result;
-      }
-      path = value;
       continue;
     }
     if (command == "gable") {
@@ -985,13 +963,6 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"depth", parameter_text(depth + 2.0 * margin)},
              {"height", parameter_text(thickness)}})) {
       result.error = "cannot place paving object";
-      return result;
-    }
-  }
-  if (path) {
-    if (!add_floor_object("porch", path->x, path->y, path->width,
-                          path->depth, 80.0, ground, "Дорожка")) {
-      result.error = "cannot place path";
       return result;
     }
   }

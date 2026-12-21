@@ -35,7 +35,6 @@ window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
 chimney 1900 7000 600 600 2300 900 240
 door left 4500 1000 2100 0
 carport left 3600 10000 5000 4
-path -300 -1500 6600 3000
 material wall plaster_beige
 material roof roof_gray
 material panel wood_honey
@@ -111,8 +110,7 @@ material wood_frame wood_honey
 стены 3500, двускатная кровля с подъёмом 1500 и свесом 500, деревянный
 фронтон, два окна 1400×1600 с рамой 110 мм, светлый каменный цоколь 500,
 труба с колпаком-грибком, тёмная дверь на левой стене под навесом и навес
-слева 3600×10000 на четырёх колоннах: скат продолжен для машины, площадка доведена до передней и задней граней дома. Перед навесом — мощёная дорожка `path -300 -1500 6600 3000
-material wall plaster_beige
+слева 3600×10000 на четырёх колоннах: скат продолжен для машины, площадка доведена до передней и задней граней дома. Перед навесом — мощёная дорожка `material wall plaster_beige
 material roof roof_gray
 material panel wood_honey
 material plinth stone_beige
@@ -259,10 +257,6 @@ porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 
   xref:materials-plugin.adoc[]). Слоты: `wall`, `roof`, `panel`, `plinth`,
   `slab`, `trim`, `window_frame`, `glass`, `wood_frame`, `accent`. Неизвестный
   слот отклоняется; неизвестный id сохраняется и разрешается при рендере.
-* `path x y width depth` — мощёная площадка/дорожка (объект `porch`,
-  верх на 80 мм выше земли). Координаты `x y` — центр в плане; размеры
-  положительные; дорожка может выходить за контур дома. Эталон использует
-  её для подъезда перед навесом.
 * `paving margin thickness` — один прямоугольник отмостки размером
   footprint+2×margin; верх на `ground`, низ на `thickness` ниже.
 * Новые файловые объекты: `roof_gable_y`, `entry_door`, `porch_deck`,
