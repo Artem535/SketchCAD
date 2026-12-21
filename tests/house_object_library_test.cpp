@@ -34,6 +34,8 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
     EXPECT_TRUE(sketchcad::valid_house_object_type(type)) << type.id;
   }
   for (const char* id : {"window", "window_trim", "window_sill", "door",
+                         "white_window", "white_window_trim", "white_window_sill",
+                         "dark_chimney",
                          "glazing", "window_curtain", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_panel", "porch", "step",
                          "roof_gable_y", "roof_trim_gable_y", "roof_gable_carport",
@@ -144,6 +146,30 @@ TEST(HouseObjectLibrary, WindowCurtainObject) {
   EXPECT_FALSE(curtain->cuts_opening);
   for (const char* id : {"width", "height", "sill"}) {
     EXPECT_NE(parameter(*curtain, id), nullptr) << id;
+  }
+}
+
+TEST(HouseObjectLibrary, WhiteWindowAndDarkChimneyObjects) {
+  const auto* window = find("white_window");
+  ASSERT_NE(window, nullptr);
+  EXPECT_EQ(window->family, sketchcad::HouseObjectFamily::kOpening);
+  EXPECT_TRUE(window->cuts_opening);
+  EXPECT_EQ(window->source, "house-objects/window.sketchcad");
+  const auto* trim = find("white_window_trim");
+  ASSERT_NE(trim, nullptr);
+  EXPECT_EQ(trim->family, sketchcad::HouseObjectFamily::kFinish);
+  EXPECT_EQ(trim->source, "house-objects/window_trim.sketchcad");
+  const auto* sill = find("white_window_sill");
+  ASSERT_NE(sill, nullptr);
+  EXPECT_EQ(sill->family, sketchcad::HouseObjectFamily::kFinish);
+  EXPECT_EQ(sill->source, "house-objects/window_sill.sketchcad");
+  const auto* chimney = find("dark_chimney");
+  ASSERT_NE(chimney, nullptr);
+  EXPECT_EQ(chimney->family, sketchcad::HouseObjectFamily::kChimney);
+  EXPECT_EQ(chimney->placement, sketchcad::HouseObjectPlacement::kRoof);
+  EXPECT_EQ(chimney->source, "house-objects/chimney.sketchcad");
+  for (const char* id : {"width", "depth", "height"}) {
+    EXPECT_NE(parameter(*chimney, id), nullptr) << id;
   }
 }
 

@@ -86,6 +86,7 @@ int finish_code(const QString& finish) {
   if (finish == QStringLiteral("stone")) return 2;
   if (finish == QStringLiteral("wood")) return 3;
   if (finish == QStringLiteral("siding")) return 5;
+  if (finish == QStringLiteral("brick")) return 6;
   return 0;
 }
 
@@ -172,6 +173,9 @@ QString house_object_root() {
 
 sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
+  if (type.id == "white_window" || type.id == "white_window_trim" ||
+      type.id == "white_window_sill")
+    return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "door" || type.id == "window_trim" ||
       type.id == "window_sill" || type.id == "door_trim")
     return sketchcad::FacadeBoxKind::kDoor;
@@ -1871,7 +1875,8 @@ bool HouseController::set_plan_assumptions(const QString& text) {
 bool HouseController::set_view_preset(const QString& preset) {
   static const QStringList allowed{
       QStringLiteral("iso"), QStringLiteral("iso_left"),
-      QStringLiteral("photo_left"), QStringLiteral("top"),
+      QStringLiteral("photo_left"), QStringLiteral("photo_front"),
+      QStringLiteral("top"),
       QStringLiteral("front"),
       QStringLiteral("left"), QStringLiteral("right"),
       QStringLiteral("back"), QStringLiteral("frontz"),
@@ -3565,8 +3570,13 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_roof_fascia_boxes() cons
   const double ey0 = envelope.y0 - half - plan_roof_overhang_;
   const double ey1 = envelope.y1 + half + plan_roof_overhang_;
   const double eave = level.elevation + level.height;
+  const double wx0 = envelope.x0 - half;
+  const double wx1 = envelope.x1 + half;
+  const double wy0 = envelope.y0 - half;
+  const double wy1 = envelope.y1 + half;
   constexpr double kFascia = 220.0;
   constexpr double kFasciaThickness = 80.0;
+  constexpr double kSoffitThickness = 30.0;
   auto add = [&result](double x0, double x1, double y0, double y1, double z0,
                        double z1) {
     if (!(x1 > x0) || !(y1 > y0) || !(z1 > z0)) return;
@@ -3584,6 +3594,13 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_roof_fascia_boxes() cons
   add(ex0, ex1, ey1 - kFasciaThickness, ey1, eave - kFascia, eave);
   add(ex0, ex0 + kFasciaThickness, ey0, ey1, eave - kFascia, eave);
   add(ex1 - kFasciaThickness, ex1, ey0, ey1, eave - kFascia, eave);
+  // White soffit under the overhang: four horizontal strips from the eave
+  // back to the wall faces, just below the roof edge.
+  const double soffit_top = eave - 20.0;
+  add(ex0, ex1, ey0, wy0, soffit_top - kSoffitThickness, soffit_top);
+  add(ex0, ex1, wy1, ey1, soffit_top - kSoffitThickness, soffit_top);
+  add(ex0, wx0, wy0, wy1, soffit_top - kSoffitThickness, soffit_top);
+  add(wx1, ex1, wy0, wy1, soffit_top - kSoffitThickness, soffit_top);
   return result;
 }
 
@@ -3619,10 +3636,14 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_gutter_boxes() const {
   add(ex0, ex1, ey1, ey1 + kWidth, eave - kDepth, eave);
   add(ex0 - kWidth, ex0, ey0 - kWidth, ey1 + kWidth, eave - kDepth, eave);
   add(ex1, ex1 + kWidth, ey0 - kWidth, ey1 + kWidth, eave - kDepth, eave);
-  const double base = level.elevation;
-  add(ex0 - kWidth - 80.0, ex0 - kWidth, ey0 - kWidth - 80.0, ey0 - kWidth,
-      base, eave);
-  add(ex1, ex1 + 80.0, ey1, ey1 + 80.0, base, eave);
+  const double wall_x0 = envelope.x0 - half;
+  const double wall_x1 = envelope.x1 + half;
+  const double wall_y0 = envelope.y0 - half;
+  const double wall_y1 = envelope.y1 + half;
+  const double base =
+      level.elevation - (plan_plinth_enabled_ ? plan_plinth_height_ : 0.0);
+  add(wall_x0 - 80.0, wall_x0, wall_y0 - 80.0, wall_y0, base, eave);
+  add(wall_x1, wall_x1 + 80.0, wall_y0 - 80.0, wall_y0, base, eave);
   return result;
 }
 
@@ -5692,7 +5713,9 @@ bool HouseController::preset_filament_camera(
   const bool front_view = view_preset_ == QStringLiteral("front");
   const bool back_view = view_preset_ == QStringLiteral("back");
   const bool elevation_view = front_view || back_view;
-  const bool photo_view = view_preset_ == QStringLiteral("photo_left");
+  const bool photo_front = view_preset_ == QStringLiteral("photo_front");
+  const bool photo_view =
+      view_preset_ == QStringLiteral("photo_left") || photo_front;
   if (!elevation_view && view_preset_ != QStringLiteral("iso") &&
       view_preset_ != QStringLiteral("iso_left") && !photo_view)
     return false;
@@ -5724,8 +5747,12 @@ bool HouseController::preset_filament_camera(
                2.0);
   const double pi = 3.14159265358979323846;
   const double azimuth =
-      ((view_preset_ == QStringLiteral("iso_left") || photo_view) ? -35.0
-                                                                  : 35.0) *
+      (photo_front
+           ? 0.0
+           : ((view_preset_ == QStringLiteral("iso_left") ||
+               view_preset_ == QStringLiteral("photo_left"))
+                  ? -35.0
+                  : 35.0)) *
       pi / 180.0;
   const double elevation = (elevation_view ? 0.0 : 8.0) * pi / 180.0;
   double dx = elevation_view ? 0.0 : std::sin(azimuth) * std::cos(elevation);
@@ -5733,11 +5760,12 @@ bool HouseController::preset_filament_camera(
   double dz = elevation_view ? (front_view ? 1.0 : -1.0)
                              : std::cos(azimuth) * std::cos(elevation);
   const double fov = 35.0;
+  const double photo_factor = photo_front ? 1.02 : 0.80;
   double distance =
       (elevation_view
            ? radius * 3.0
            : radius / std::sin(fov * pi / 180.0 / 2.0) *
-                 (photo_view ? 0.80 : 1.15));
+                 (photo_view ? photo_factor : 1.15));
   const double aspect =
       render_height_ > 0
           ? static_cast<double>(render_width_) / render_height_
@@ -5751,8 +5779,9 @@ bool HouseController::preset_filament_camera(
   if (photo_view) {
     // Eye-level photo framing: the camera sits 1.6 m above the ground plane
     // and looks slightly up at the house instead of down from a drone view.
-    const double horizontal =
-        radius / std::sin(fov * pi / 180.0 / 2.0) * 0.80;
+    double horizontal =
+        radius / std::sin(fov * pi / 180.0 / 2.0) * photo_factor;
+    if (aspect < 1.0) horizontal /= aspect;
     eye_x = cx + std::sin(azimuth) * horizontal;
     eye_z = cz + std::cos(azimuth) * horizontal;
     eye_y = fy0 + 1600.0;
@@ -5785,7 +5814,8 @@ bool HouseController::current_filament_camera(
   sync_camera_state();
   // The photo preset is a render framing; the live viewer intentionally
   // stays on iso_left, so do not let its camera override the render.
-  if (view_preset_ == QStringLiteral("photo_left"))
+  if (view_preset_ == QStringLiteral("photo_left") ||
+      view_preset_ == QStringLiteral("photo_front"))
     return preset_filament_camera(camera);
   if (!impl_ || !impl_->last_camera_state.valid)
     return preset_filament_camera(camera);

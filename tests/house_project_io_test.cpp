@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -187,6 +188,129 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_TRUE(std::get<ProjectData>(decoded).house->settings.plinth_enabled);
   EXPECT_EQ(std::get<ProjectData>(decoded).house->settings.plinth_color,
             "#b09f86");
+}
+
+TEST(HouseProjectIo, CompilesBrickHipHouseFromReference) {
+  std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
+                     "/examples/photo-house-brick-reference.house");
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto result = compile_house_declaration(bytes);
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_EQ(result.house.levels.size(), 1u);
+  EXPECT_EQ(result.house.settings.roof_type, "hip");
+  EXPECT_TRUE(result.house.settings.roof_enabled);
+  EXPECT_DOUBLE_EQ(result.house.settings.roof_height, 2000.0);
+  EXPECT_DOUBLE_EQ(result.house.settings.roof_overhang, 700.0);
+  EXPECT_EQ(result.house.settings.wall_finish, "brick");
+  EXPECT_EQ(result.house.settings.wall_color, "#57362b");
+  EXPECT_EQ(result.house.settings.roof_color, "#3f4144");
+  EXPECT_EQ(result.house.settings.trim_color, "#f3efe6");
+  EXPECT_EQ(result.house.settings.plinth_color, "#3f4042");
+  EXPECT_EQ(result.house.settings.view_preset, "photo_front");
+  EXPECT_TRUE(result.house.settings.gutter_enabled);
+  const auto& objects = result.house.levels.front().objects;
+  const auto count = [&objects](const char* type) {
+    return std::count_if(objects.begin(), objects.end(),
+                         [type](const HousePlanObject& object) {
+                           return object.type_id == type;
+                         });
+  };
+  EXPECT_EQ(count("white_window"), 4);
+  EXPECT_EQ(count("white_window_trim"), 4);
+  EXPECT_EQ(count("white_window_sill"), 4);
+  EXPECT_EQ(count("window"), 0);
+  EXPECT_EQ(count("glazing"), 4);
+  EXPECT_EQ(count("window_curtain"), 0);
+  EXPECT_EQ(count("entry_door"), 1);
+  EXPECT_EQ(count("porch_deck"), 0);
+  EXPECT_EQ(count("porch_step"), 0);
+  EXPECT_EQ(count("porch"), 4);
+  EXPECT_EQ(count("dark_chimney"), 1);
+  EXPECT_EQ(count("chimney"), 0);
+  EXPECT_EQ(count("chimney_cap"), 1);
+  EXPECT_EQ(count("plinth"), 1);
+  EXPECT_EQ(count("roof_gable_y"), 0);
+  EXPECT_EQ(count("roof_gable_carport"), 0);
+  EXPECT_EQ(count("roof"), 0);
+  EXPECT_EQ(count("gutter_y"), 0);
+  EXPECT_EQ(count("downspout"), 0);
+  const auto large_window = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "white_window" &&
+               std::fabs(object.width - 1200.0) < 1e-6;
+      });
+  ASSERT_NE(large_window, objects.end());
+  EXPECT_DOUBLE_EQ(large_window->offset, 900.0);
+  EXPECT_DOUBLE_EQ(large_window->height, 1700.0);
+  EXPECT_DOUBLE_EQ(large_window->sill, 1000.0);
+  EXPECT_EQ(large_window->parameter_overrides.at("frame_width"), "90");
+  EXPECT_EQ(large_window->parameter_overrides.at("columns"), "4");
+  EXPECT_EQ(large_window->parameter_overrides.at("rows"), "3");
+  const auto narrow_window = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "white_window" &&
+               std::fabs(object.width - 500.0) < 1e-6;
+      });
+  ASSERT_NE(narrow_window, objects.end());
+  EXPECT_EQ(narrow_window->parameter_overrides.at("columns"), "2");
+  EXPECT_EQ(narrow_window->parameter_overrides.at("rows"), "3");
+  const auto door = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "entry_door";
+      });
+  ASSERT_NE(door, objects.end());
+  EXPECT_DOUBLE_EQ(door->offset, 3500.0);
+  EXPECT_DOUBLE_EQ(door->width, 1000.0);
+  EXPECT_DOUBLE_EQ(door->height, 2100.0);
+  const auto landing = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "porch" &&
+               std::fabs(object.depth - 800.0) < 1e-6;
+      });
+  ASSERT_NE(landing, objects.end());
+  EXPECT_DOUBLE_EQ(landing->x, 4000.0);
+  EXPECT_DOUBLE_EQ(landing->y, -400.0);
+  EXPECT_DOUBLE_EQ(landing->width, 1400.0);
+  EXPECT_DOUBLE_EQ(landing->depth, 800.0);
+  EXPECT_DOUBLE_EQ(landing->height, 150.0);
+  EXPECT_DOUBLE_EQ(landing->sill, -150.0);
+  const auto path = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "porch" &&
+               std::fabs(object.depth - 8000.0) < 1e-6;
+      });
+  ASSERT_NE(path, objects.end());
+  EXPECT_DOUBLE_EQ(path->width, 1400.0);
+  EXPECT_DOUBLE_EQ(path->depth, 8000.0);
+  EXPECT_DOUBLE_EQ(path->height, 10.0);
+  EXPECT_DOUBLE_EQ(path->sill, -460.0);
+  EXPECT_DOUBLE_EQ(path->y, -5400.0);
+  const auto chimney = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "dark_chimney";
+      });
+  ASSERT_NE(chimney, objects.end());
+  EXPECT_DOUBLE_EQ(chimney->x, 3200.0);
+  EXPECT_DOUBLE_EQ(chimney->y, 2750.0);
+  EXPECT_DOUBLE_EQ(chimney->width, 550.0);
+  EXPECT_DOUBLE_EQ(chimney->depth, 550.0);
+  EXPECT_DOUBLE_EQ(chimney->height, 2300.0);
+  EXPECT_DOUBLE_EQ(chimney->sill, 3500.0);
+  for (const HousePlanObject& object : objects)
+    EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  EXPECT_EQ(std::get<ProjectData>(decoded).house->settings.roof_type, "hip");
+  EXPECT_EQ(std::get<ProjectData>(decoded).house->settings.view_preset,
+            "photo_front");
+  EXPECT_TRUE(std::get<ProjectData>(decoded).house->settings.gutter_enabled);
 }
 
 TEST(HouseProjectIo, RoofOverhangAndCenterReachCombinedRoof) {

@@ -12,7 +12,7 @@ typedef struct SketchcadFilamentColors {
   unsigned int wall;
   unsigned int roof;
   unsigned int panel;
-  int wall_finish;  // 0 brick, 1 plaster, 2 stone, 3 wood, 4 panels, 5 siding
+  int wall_finish;  // 0 panels, 1 plaster, 2 stone, 3 wood, 5 siding, 6 brick
   unsigned int plinth;
   unsigned int accent;
   int accent_finish;

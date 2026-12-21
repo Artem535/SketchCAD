@@ -282,6 +282,19 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
           level = seam * (0.90f +
                           0.06f * value_noise(u * 6.0f, v * 6.0f, 131) +
                           0.03f * value_noise(u * 42.0f, v * 42.0f, 137));
+        } else if (finish == 6) {
+          // Brick: ~77 mm courses and ~250 mm bricks with recessed mortar.
+          const float rows = v * 13.0f;
+          const int row = static_cast<int>(std::floor(rows));
+          const float fy = rows - std::floor(rows);
+          const float fx =
+              std::fmod(u * 4.0f + static_cast<float>(row & 1) * 0.5f, 1.0f);
+          const bool mortar = fx < 0.04f || fy < 0.10f;
+          level = mortar ? 0.50f
+                         : 0.80f +
+                               0.12f * value_noise(u * 18.0f, v * 18.0f, 301) +
+                               0.06f * value_noise(u * 70.0f, v * 70.0f, 303) +
+                               0.04f * value_noise(u * 5.0f, v * 5.0f, 307);
         } else {
           // Existing wall: large beige bricks with darker mortar joints.
           const float row = std::floor(v * 4.0f);
@@ -418,7 +431,8 @@ Texture* make_normal_texture(Engine* engine, int kind, bool ground,
                            : (finish == 2 ? 2.6f
                                           : (finish == 3 ? 1.6f
                                                          : (finish == 5 ? 1.8f
-                                                                        : 3.0f)));
+                                                                        : (finish == 6 ? 1.2f
+                                                                                       : 3.0f))));
   }
   else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
   else if (kind == 3) strength = 2.0f;       // plank gaps and grain

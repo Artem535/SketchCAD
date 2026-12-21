@@ -644,6 +644,67 @@ class HouseFilamentTest : public QObject {
                        QStringLiteral("/photo-house-declarative-front.png")));
   }
 
+  void declarative_brick_hip_house_renders() {
+    QFile source(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                 QStringLiteral("/examples/photo-house-brick-reference.house"));
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto compiled =
+        sketchcad::compile_house_declaration(source.readAll().toStdString());
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(900, 1350));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.plan_roof_enabled());
+    QCOMPARE(house.plan_roof_type(), QStringLiteral("hip"));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.size(), QSize(900, 1350));
+    QVERIFY(image.save(output_dir() +
+                       QStringLiteral("/photo-house-brick-reference.png")));
+    const QString reference_path =
+        QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+        QStringLiteral("/examples/photo-house-brick-reference-photo.png");
+    QVERIFY(QFileInfo::exists(reference_path));
+    QVERIFY(house.set_reference_photo(reference_path));
+    QVERIFY2(house.save_reference_comparison(
+                 output_dir() +
+                 QStringLiteral("/photo-house-brick-reference-comparison.png")),
+             qPrintable(house.preview_error()));
+    const QImage comparison(
+        output_dir() +
+        QStringLiteral("/photo-house-brick-reference-comparison.png"));
+    QVERIFY(!comparison.isNull());
+  }
+
+  void reference_brick_hip_house_renders() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/photo-house-brick-reference.sketchcad"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto decoded =
+        sketchcad::decode_project(file.readAll().toStdString());
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& project = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(project.house.has_value());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(900, 1350));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(project.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QCOMPARE(house.plan_roof_type(), QStringLiteral("hip"));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(output_dir() +
+                       QStringLiteral("/photo-house-brick-reference-project.png")));
+  }
+
   void simple_two_story_baseline_renders() {
     QFile source(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
                  QStringLiteral("/examples/simple-two-story.house"));

@@ -32,6 +32,7 @@ struct WindowSpec {
   int rows = 2;
   int layers = 2;
   double frame = 50.0;
+  bool white = false;
   bool curtain = false;
 };
 
@@ -43,6 +44,7 @@ struct ChimneySpec {
   double height = 0.0;
   double cap_width = 0.0;
   double cap_height = 0.0;
+  bool dark = false;
 };
 
 struct CarportSpec {
@@ -80,6 +82,14 @@ struct PorchSpec {
 struct PavingSpec {
   double margin = 0.0;
   double thickness = 0.0;
+};
+
+struct EntrySpec {
+  double offset = 0.0;
+  double width = 0.0;
+  double depth = 0.0;
+  int steps = 0;
+  double path = 0.0;
 };
 
 constexpr double kPorchColumnSize = 220.0;
@@ -215,6 +225,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<CarportSpec> carport;
   std::optional<PorchSpec> porch;
   std::optional<PavingSpec> paving;
+  std::optional<EntrySpec> entry;
 
   std::istringstream input{std::string(text)};
   std::string line;
@@ -278,10 +289,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       continue;
     }
     if (command == "roof") {
-      if (words.size() < 2 || words[1] != "gable") {
-        result.error = error_at(line_number, "only gable roof is supported");
+      if (words.size() < 2 || (words[1] != "gable" && words[1] != "hip")) {
+        result.error = error_at(line_number, "only gable or hip roof is supported");
         return result;
       }
+      roof_type = words[1];
       has_roof = true;
       for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
         if (words[index] == "ridge") {
@@ -349,9 +361,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     if (command == "view") {
       if (words.size() != 2 ||
           (words[1] != "iso" && words[1] != "iso_left" &&
-           words[1] != "photo_left")) {
-        result.error =
-            error_at(line_number, "view must be iso, iso_left or photo_left");
+           words[1] != "photo_left" && words[1] != "photo_front")) {
+        result.error = error_at(
+            line_number,
+            "view must be iso, iso_left, photo_left or photo_front");
         return result;
       }
       view_preset = words[1];
@@ -383,6 +396,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         return result;
       }
       for (std::size_t index = 6; index < words.size();) {
+        if (words[index] == "white") {
+          window.white = true;
+          ++index;
+          continue;
+        }
         if (words[index] == "curtain") {
           window.curtain = true;
           ++index;
@@ -517,6 +535,57 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       porch = std::move(value);
       continue;
     }
+    if (command == "entry") {
+      if (words.size() < 2 || words[1] != "front") {
+        result.error = error_at(line_number, "only entry front is supported");
+        return result;
+      }
+      EntrySpec value;
+      bool has_offset = false;
+      bool has_width = false;
+      bool has_depth = false;
+      bool has_steps = false;
+      for (std::size_t index = 2; index < words.size();) {
+        if (index + 1 >= words.size()) {
+          result.error = error_at(line_number, "entry property needs a value");
+          return result;
+        }
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = false;
+        if (name == "offset") {
+          parsed = parse_number(token, value.offset) && value.offset >= 0.0;
+          has_offset = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "steps") {
+          parsed = parse_int(token, value.steps) && value.steps >= 0 &&
+                   value.steps <= 5;
+          has_steps = parsed;
+        } else if (name == "path") {
+          parsed = parse_number(token, value.path) && value.path >= 0.0;
+        } else {
+          result.error = error_at(line_number, "unknown entry property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid entry property");
+          return result;
+        }
+        index += 2;
+      }
+      if (!has_offset || !has_width || !has_depth || !has_steps) {
+        result.error = error_at(
+            line_number, "entry needs: front offset width depth steps [path]");
+        return result;
+      }
+      entry = value;
+      continue;
+    }
     if (command == "paving") {
       PavingSpec value;
       if (words.size() != 3 || !parse_number(words[1], value.margin) ||
@@ -554,9 +623,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       continue;
     }
     if (command == "chimney") {
-      if (words.size() != 8) {
-        result.error = error_at(line_number,
-                                "chimney needs x y width depth height capWidth capHeight");
+      if (words.size() != 8 && words.size() != 9) {
+        result.error = error_at(
+            line_number,
+            "chimney needs x y width depth height capWidth capHeight [dark]");
         return result;
       }
       ChimneySpec value;
@@ -571,6 +641,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           !positive(value.cap_height)) {
         result.error = error_at(line_number, "invalid chimney");
         return result;
+      }
+      if (words.size() == 9) {
+        if (words[8] != "dark") {
+          result.error = error_at(line_number, "unknown chimney property");
+          return result;
+        }
+        value.dark = true;
       }
       chimney = value;
       continue;
@@ -682,6 +759,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.plinth_height = plinth_height;
   settings.plinth_thickness = 80.0;
   settings.plinth_color = plinth_color;
+  settings.gutter_enabled = has_gutters && roof_type == "hip";
   settings.chimney_enabled = false;
 
   const auto add_wall_object = [&](const std::string& type, const std::string& side,
@@ -729,12 +807,18 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         {"columns", parameter_text(window.columns)},
         {"rows", parameter_text(window.rows)},
         {"frame_width", parameter_text(window.frame)}};
-    if (!add_wall_object("window", window.side, window.offset, window.width,
-                         window.height, window.sill, "Окно", overrides) ||
-        !add_wall_object("window_trim", window.side, window.offset - 50.0,
+    const std::string window_type = window.white ? "white_window" : "window";
+    const std::string trim_type =
+        window.white ? "white_window_trim" : "window_trim";
+    const std::string sill_type =
+        window.white ? "white_window_sill" : "window_sill";
+    if (!add_wall_object(window_type, window.side, window.offset,
+                         window.width, window.height, window.sill, "Окно",
+                         overrides) ||
+        !add_wall_object(trim_type, window.side, window.offset - 50.0,
                          window.width + 100.0, window.height + 100.0,
                          window.sill - 50.0, "Наличник") ||
-        !add_wall_object("window_sill", window.side, window.offset - 50.0,
+        !add_wall_object(sill_type, window.side, window.offset - 50.0,
                          window.width + 100.0, 100.0, window.sill - 50.0,
                          "Подоконник")) {
       result.error = "cannot place window object";
@@ -774,7 +858,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   double roof_drop = 0.0;
   if (has_roof) {
-    if (roof_ridge == "x") {
+    if (roof_type == "hip") {
+      // The controller builds the automatic hip roof from the roof settings.
+    } else if (roof_ridge == "x") {
       if (carport) {
         result.error = "carport continuation requires ridge y";
         return result;
@@ -837,6 +923,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       result.error = "roof_trim requires a roof";
       return result;
     }
+    if (roof_type == "hip") {
+      result.error = "roof_trim is not supported with hip roof";
+      return result;
+    }
     if (roof_ridge != "y") {
       result.error = "roof_trim requires ridge y";
       return result;
@@ -893,6 +983,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         return result;
       }
     }
+  }
+  if (roof_type == "hip" && (has_front_gable || !gable_sides.empty())) {
+    result.error = "gable is not supported with hip roof";
+    return result;
   }
   if (has_front_gable) {
     if (!has_roof ||
@@ -1075,10 +1169,54 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
+  if (entry) {
+    if (entry->offset + entry->width > width + 1e-6) {
+      result.error = "entry exceeds the front wall";
+      return result;
+    }
+    if (!add_floor_object("porch", entry->offset + entry->width / 2.0,
+                          -entry->depth / 2.0, entry->width, entry->depth,
+                          150.0, -150.0, "Площадка входа")) {
+      result.error = "cannot place entry landing";
+      return result;
+    }
+    if (entry->steps > 0) {
+      const double rise = (0.0 - ground) / (entry->steps + 1);
+      for (int index = 0; index < entry->steps; ++index) {
+        const double step_top = -rise * (index + 1);
+        const double step_height = step_top - ground;
+        if (!add_floor_object(
+                "porch", entry->offset + entry->width / 2.0,
+                -entry->depth - kPorchStepRun / 2.0 -
+                    index * kPorchStepRun,
+                entry->width, kPorchStepRun, step_height, ground,
+                "Ступень входа",
+                {{"width", parameter_text(entry->width)},
+                 {"depth", parameter_text(kPorchStepRun)},
+                 {"height", parameter_text(step_height)}})) {
+          result.error = "cannot place entry step";
+          return result;
+        }
+      }
+    }
+    if (entry->path > 0.0) {
+      const double path_start =
+          -entry->depth - entry->steps * kPorchStepRun;
+      if (!add_floor_object(
+              "porch", entry->offset + entry->width / 2.0,
+              path_start - entry->path / 2.0, entry->width, entry->path, 10.0,
+              ground - 10.0, "Дорожка")) {
+        result.error = "cannot place entry path";
+        return result;
+      }
+    }
+  }
   if (chimney) {
-    if (!add_floor_object("chimney", chimney->x, chimney->y, chimney->width,
-                          chimney->depth, chimney->height, wall_height,
-                          "Труба") ||
+    const std::string chimney_type =
+        chimney->dark ? "dark_chimney" : "chimney";
+    if (!add_floor_object(chimney_type, chimney->x, chimney->y,
+                          chimney->width, chimney->depth, chimney->height,
+                          wall_height, "Труба") ||
         !add_floor_object("chimney_cap", chimney->x, chimney->y,
                           chimney->cap_width, chimney->cap_width,
                           chimney->cap_height, wall_height + chimney->height,
@@ -1090,6 +1228,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   if (carport) {
     if (!has_roof) {
       result.error = "carport requires a roof";
+      return result;
+    }
+    if (roof_type == "hip") {
+      result.error = "carport is not supported with hip roof";
       return result;
     }
     if (carport->separate) {
@@ -1205,7 +1347,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
-  if (has_gutters) {
+  if (has_gutters && roof_type != "hip") {
     if (!has_roof) {
       result.error = "gutters require a roof";
       return result;

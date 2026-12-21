@@ -45,6 +45,32 @@ std::vector<HouseObjectType> make_library() {
                         parameter("sill", "mm", 900.0)};
   library.push_back(glazing);
 
+  HouseObjectType white_window =
+      type("white_window", "Белое окно", HouseObjectFamily::kOpening,
+           HouseObjectPlacement::kWall, "window", "window", true);
+  white_window.parameters = {parameter("width", "mm", 1400.0),
+                             parameter("height", "mm", 1200.0),
+                             parameter("sill", "mm", 900.0)};
+  library.push_back(white_window);
+
+  HouseObjectType white_window_trim =
+      type("white_window_trim", "Белый наличник окна",
+           HouseObjectFamily::kFinish, HouseObjectPlacement::kWall, "window",
+           "window_trim");
+  white_window_trim.parameters = {parameter("width", "mm", 1600.0),
+                                  parameter("height", "mm", 1300.0),
+                                  parameter("sill", "mm", 850.0)};
+  library.push_back(white_window_trim);
+
+  HouseObjectType white_window_sill =
+      type("white_window_sill", "Белый подоконник",
+           HouseObjectFamily::kFinish, HouseObjectPlacement::kWall, "window",
+           "window_sill");
+  white_window_sill.parameters = {parameter("width", "mm", 1600.0),
+                                  parameter("height", "mm", 100.0),
+                                  parameter("sill", "mm", 800.0)};
+  library.push_back(white_window_sill);
+
   HouseObjectType window_curtain =
       type("window_curtain", "Занавески окна", HouseObjectFamily::kFinish,
            HouseObjectPlacement::kWall, "window", "window_curtain");
@@ -352,6 +378,14 @@ std::vector<HouseObjectType> make_library() {
                         parameter("height", "mm", 800.0)};
   library.push_back(chimney);
 
+  HouseObjectType dark_chimney =
+      type("dark_chimney", "Тёмный дымоход", HouseObjectFamily::kChimney,
+           HouseObjectPlacement::kRoof, "chimney", "chimney");
+  dark_chimney.parameters = {parameter("width", "mm", 500.0),
+                             parameter("depth", "mm", 500.0),
+                             parameter("height", "mm", 800.0)};
+  library.push_back(dark_chimney);
+
   HouseObjectType chimney_cap =
       type("chimney_cap", "Колпак дымохода", HouseObjectFamily::kChimney,
            HouseObjectPlacement::kRoof, "chimney", "chimney_cap");
@@ -392,7 +426,17 @@ std::vector<HouseObjectType> make_library() {
   library.push_back(script_wall_object);
 
   for (HouseObjectType& type : library) {
-    type.source = "house-objects/" + type.id + ".sketchcad";
+    if (type.id == "white_window") {
+      type.source = "house-objects/window.sketchcad";
+    } else if (type.id == "white_window_trim") {
+      type.source = "house-objects/window_trim.sketchcad";
+    } else if (type.id == "white_window_sill") {
+      type.source = "house-objects/window_sill.sketchcad";
+    } else if (type.id == "dark_chimney") {
+      type.source = "house-objects/chimney.sketchcad";
+    } else {
+      type.source = "house-objects/" + type.id + ".sketchcad";
+    }
   }
   return library;
 }

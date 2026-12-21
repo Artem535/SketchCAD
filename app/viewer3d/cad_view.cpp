@@ -111,6 +111,8 @@ bool CadView::set_standard_view(const QString& name) {
   else if (name == QStringLiteral("iso_left")) kind = CommandKind::kViewIsoLeft;
   else if (name == QStringLiteral("photo_left"))
     kind = CommandKind::kViewIsoLeft;
+  else if (name == QStringLiteral("photo_front"))
+    kind = CommandKind::kViewFront;
   else if (name == QStringLiteral("backzup")) kind = CommandKind::kViewBackZUp;
   else if (name == QStringLiteral("bottom")) kind = CommandKind::kViewBottom;
   else if (name == QStringLiteral("frontz")) kind = CommandKind::kViewFrontZ;
@@ -121,7 +123,10 @@ bool CadView::set_standard_view(const QString& name) {
   else if (name == QStringLiteral("isoy")) kind = CommandKind::kViewIsoYUp;
   else return false;
   standard_view_ =
-      name == QStringLiteral("photo_left") ? QStringLiteral("iso_left") : name;
+      name == QStringLiteral("photo_left")
+          ? QStringLiteral("iso_left")
+          : (name == QStringLiteral("photo_front") ? QStringLiteral("front")
+                                                    : name);
   emit changed();
   command(kind);
   return true;

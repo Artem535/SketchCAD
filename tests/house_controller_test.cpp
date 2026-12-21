@@ -2057,6 +2057,8 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.view_preset(), QStringLiteral("iso_left"));
     QVERIFY(house.set_view_preset(QStringLiteral("photo_left")));
     QCOMPARE(house.view_preset(), QStringLiteral("photo_left"));
+    QVERIFY(house.set_view_preset(QStringLiteral("photo_front")));
+    QCOMPARE(house.view_preset(), QStringLiteral("photo_front"));
     QVERIFY(house.set_view_preset(QStringLiteral("iso_left")));
     QVERIFY(!house.set_view_preset(QStringLiteral("sideways")));
     QCOMPARE(house.error(), QStringLiteral("view_preset_invalid"));
