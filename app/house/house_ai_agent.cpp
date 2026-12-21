@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "house/house_ai_plan.h"
+#include "house/house_ai_reference.h"
 #include "sketchcad/house_declarative.h"
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
@@ -31,6 +32,7 @@ House-decl authoring rules (follow exactly):
 5. Not supported: corner quoins/pilasters, covered porch on a polygon, and per-door arbitrary color. State these as assumptions; do not invent commands or claim them.
 6. Add scene tree/shrub/boulder/path/fence/garden only when visible; scene coordinates are plan millimetres.
 7. A declaration replaces the whole house. Preserve every already-correct field and fix only the field named by an error; do not rewrite a matching house.
+8. When syntax or proportions are uncertain, call house_decl_reference with section overview/examples/roofs/openings/materials/limitations/scene; it returns reference text and does not change the house.
 U example:
 house "u"
 units mm
@@ -128,7 +130,9 @@ constexpr const char* kAgentPrompt =
     "not stop after the plan: compare the latest snapshot with the request "
     "and add the missing details. When the house is complete and the last "
     "snapshot matches the request, reply with a short summary and no tool "
-    "calls (DONE). For a U/L/composite plan never use set_facade_parameters: "
+    "calls (DONE). Call house_decl_reference when syntax or roof proportions "
+    "are uncertain; it returns examples/rules without changing the house. "
+    "For a U/L/composite plan never use set_facade_parameters: "
     "it only represents a rectangular outline; use set_house_declaration with "
     "footprint polygon, wall-index openings, roof_segment and scene commands. "
     "Treat the last accepted house as the baseline: for a rectangular plan "
@@ -394,6 +398,7 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       std::string error;
       bool state_changed = false;
       bool provider_attempted = false;
+      std::string reference_text;
       HouseAiState candidate = state;
       std::optional<std::string> candidate_snapshot;
 
@@ -484,6 +489,24 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
             }
           }
         }
+      } else if (call.name == kHouseReferenceTool) {
+        QJsonParseError parse_error;
+        const QJsonDocument document = QJsonDocument::fromJson(
+            QByteArray::fromStdString(call.arguments_json), &parse_error);
+        std::string section = "overview";
+        if (parse_error.error == QJsonParseError::NoError &&
+            document.isObject()) {
+          const QString requested = document.object()
+                                        .value(QStringLiteral("section"))
+                                        .toString();
+          if (!requested.isEmpty()) section = requested.toStdString();
+        }
+        if (!valid_house_decl_reference_section(section)) {
+          error = "unknown_house_reference_section";
+        } else {
+          reference_text = house_decl_reference_text(section);
+          ok = true;
+        }
       } else if (call.name == kHouseDeclarationTool) {
         QJsonParseError parse_error;
         const QJsonDocument document = QJsonDocument::fromJson(
@@ -528,6 +551,10 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       }
 
       QJsonObject tool_content{{QStringLiteral("ok"), ok}};
+      if (!reference_text.empty()) {
+        tool_content.insert(QStringLiteral("reference"),
+                            QString::fromStdString(reference_text));
+      }
       if (!ok) {
         tool_content.insert(QStringLiteral("error"),
                             QString::fromStdString(error));

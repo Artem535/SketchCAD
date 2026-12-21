@@ -10,6 +10,7 @@
 #include <QPen>
 #include <QPolygonF>
 
+#include "house/house_ai_reference.h"
 #include "sketchcad/house_plan.h"
 
 #include <algorithm>
@@ -112,6 +113,28 @@ QJsonObject house_declaration_tool() {
       {QStringLiteral("parameters"), parameters}};
 }
 
+QJsonObject house_reference_tool() {
+  QJsonObject properties;
+  properties.insert(
+      QStringLiteral("section"),
+      QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                  {QStringLiteral("enum"),
+                   QJsonArray{QStringLiteral("overview"), QStringLiteral("examples"),
+                              QStringLiteral("roofs"), QStringLiteral("openings"),
+                              QStringLiteral("materials"),
+                              QStringLiteral("limitations"),
+                              QStringLiteral("scene")}},
+                  {QStringLiteral("description"),
+                   QStringLiteral("Reference section to read. Default overview.")}});
+  QJsonObject parameters;
+  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
+  parameters.insert(QStringLiteral("properties"), properties);
+  parameters.insert(QStringLiteral("additionalProperties"), false);
+  return QJsonObject{
+      {QStringLiteral("name"), QString::fromLatin1(kHouseReferenceTool)},
+      {QStringLiteral("parameters"), parameters}};
+}
+
 QJsonObject base_plan_schema_like_details() {
   QJsonParseError error;
   const QJsonDocument base = QJsonDocument::fromJson(
@@ -156,6 +179,7 @@ std::string details_tool_schema_json() {
   tools.append(tool);
   tools.append(house_script_object_tool());
   tools.append(house_declaration_tool());
+  tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
   return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
@@ -164,6 +188,7 @@ std::string house_plan_tool_schema_json() {
   QJsonObject root = base_plan_schema_like_details();
   QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
   tools.append(house_declaration_tool());
+  tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
   return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }

@@ -1,4 +1,5 @@
 #include "house/house_ai_agent.h"
+#include "house/house_ai_plan.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -116,6 +117,38 @@ bool has_tool_result(const sketchcad::ProviderRequest& request,
 class HouseAiAgentTest : public QObject {
   Q_OBJECT
  private slots:
+
+  void houseDeclarationReferenceToolReturnsExamples() {
+    FakeHouseProvider provider;
+    provider.responses.push_back(response_with_call(make_call(
+        "house_decl_reference",
+        QJsonObject{{QStringLiteral("section"), QStringLiteral("examples")}},
+        "reference_call")));
+    provider.responses.push_back(declaration_response(
+        "house \"r\"\nunits mm\nfootprint 6000 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n",
+        "declaration_call"));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(
+        provider, "house from photo", {});
+    agent.set_apply_provider([](const sketchcad::house_ai::HouseAiState& state) {
+      return validate_state(state);
+    });
+    const auto result = agent.run(20);
+    QVERIFY(result.ok);
+    bool found = false;
+    for (const auto& message : provider.requests[1].history) {
+      if (message.role == "tool" && message.tool_call_id == "reference_call" &&
+          message.content.find("footprint polygon") != std::string::npos &&
+          message.content.find("roof_segment hip") != std::string::npos)
+        found = true;
+    }
+    QVERIFY(found);
+    const QString schema = QString::fromStdString(
+        sketchcad::house_ai::details_tool_schema_json());
+    QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
+  }
   void runsSingleValidatedLoopWithAllTools() {
     FakeHouseProvider provider;
     sketchcad::ProviderResponse plan;

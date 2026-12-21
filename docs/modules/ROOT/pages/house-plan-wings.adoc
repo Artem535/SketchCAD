@@ -125,3 +125,22 @@ plan-prompt прямо запрещает использовать `set_facade_p
   не выдумывать команды.
 * Приведён полный U-пример с `footprint polygon`, `window/door/stoop wall`,
   `roof_segment hip` и `material`-строками.
+
+== Справочник house-decl по запросу
+
+Чтобы не держать весь язык в system prompt, house-агенту доступен
+инструмент `house_decl_reference`. Он не меняет состояние дома и возвращает
+раздел справки:
+
+* `overview` — правила и краткая грамматика;
+* `examples` — полные U, L и multi-gable примеры;
+* `roofs` — `roof_segment`, ограничения auto-roof;
+* `openings` — `window`/`door`/`stoop` по `wall N` и side-формам;
+* `materials` — слоты, `material`-строки, `wood_frame` для двери;
+* `limitations` — что не поддерживается (русты, крытый porch на polygon,
+  цвет двери);
+* `scene` — `scene tree/shrub/boulder/path/fence/garden`.
+
+Агент вызывает справочник перед первой декларацией или при сомнениях в
+синтаксисе. Ответ инструмента содержит только текст раздела и не попадает в
+состояние применённого дома.

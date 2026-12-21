@@ -170,6 +170,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_plugin.cpp app/house/house_plugin.h
     app/house/house_ai_worker.cpp app/house/house_ai_worker.h
     app/house/house_ai_plan.cpp app/house/house_ai_plan.h
+    app/house/house_ai_reference.cpp app/house/house_ai_reference.h
     app/house/house_ai_agent.cpp app/house/house_ai_agent.h
     app/photo/photo_render_backend.cpp app/photo/photo_render_backend.h
     app/photo/photo_render_controller.cpp app/photo/photo_render_controller.h
