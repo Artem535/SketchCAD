@@ -182,6 +182,8 @@ sketchcad::FacadeBoxKind house_object_kind(
   if (type.id == "porch_column")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
+  if (type.id == "roof_trim_gable_y")
+    return sketchcad::FacadeBoxKind::kGutter;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
       return sketchcad::FacadeBoxKind::kDoor;

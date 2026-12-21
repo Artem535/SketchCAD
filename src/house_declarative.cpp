@@ -85,6 +85,12 @@ constexpr double kPorchRailingHeight = 1000.0;
 constexpr double kPorchRailingThickness = 100.0;
 constexpr double kPorchRailingPost = 100.0;
 constexpr double kPorchRailingRail = 120.0;
+constexpr double kRoofTrimDrop = 100.0;
+constexpr double kRoofTrimBoard = 60.0;
+constexpr double kRoofTrimProtrusion = 20.0;
+constexpr double kPorchTrimDrop = 80.0;
+constexpr double kPorchTrimBoard = 50.0;
+constexpr double kPorchTrimProtrusion = 15.0;
 
 bool valid_side(const std::string& side) {
   return side == "front" || side == "right" || side == "back" ||
@@ -183,6 +189,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   bool has_front_gable = false;
   std::vector<std::string> gable_sides;
   bool has_gutters = false;
+  bool has_roof_trim = false;
   double plinth_height = 500.0;
   std::vector<WindowSpec> windows;
   std::vector<DoorSpec> doors;
@@ -311,6 +318,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
     if (command == "gutters") {
       has_gutters = true;
+      continue;
+    }
+    if (command == "roof_trim") {
+      if (words.size() != 1) {
+        result.error = error_at(line_number, "roof_trim takes no arguments");
+        return result;
+      }
+      has_roof_trim = true;
       continue;
     }
     if (command == "view") {
@@ -712,6 +727,35 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
+  if (has_roof_trim) {
+    if (!has_roof) {
+      result.error = "roof_trim requires a roof";
+      return result;
+    }
+    if (roof_ridge != "y" || carport) {
+      result.error = "roof_trim requires ridge y without carport";
+      return result;
+    }
+    const double trim_scale = roof_rise / (roof_rise + roof_thickness);
+    const double trim_height = roof_rise + kRoofTrimDrop * trim_scale;
+    const double trim_sill = wall_height - kRoofTrimDrop * trim_scale;
+    if (!add_floor_object(
+            "roof_trim_gable_y", width / 2.0, depth / 2.0,
+            width + 2.0 * roof_overhang + 2.0 * kRoofTrimProtrusion,
+            depth + 2.0 * roof_overhang + 2.0 * kRoofTrimProtrusion,
+            trim_height, trim_sill, "Трим кровли",
+            {{"width", parameter_text(width)},
+             {"depth", parameter_text(depth)},
+             {"height", parameter_text(roof_rise)},
+             {"overhang", parameter_text(roof_overhang)},
+             {"thickness", parameter_text(roof_thickness)},
+             {"drop", parameter_text(kRoofTrimDrop)},
+             {"board", parameter_text(kRoofTrimBoard)},
+             {"protrusion", parameter_text(kRoofTrimProtrusion)}})) {
+      result.error = "cannot place roof trim object";
+      return result;
+    }
+  }
   if (has_front_gable) {
     if (!has_roof ||
         !add_floor_object(
@@ -808,6 +852,29 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"overhang", parameter_text(kPorchCanopyOverhang)},
              {"thickness", parameter_text(kPorchCanopyThickness)}})) {
       result.error = "cannot place porch canopy";
+      return result;
+    }
+    const double canopy_trim_scale =
+        canopy_rise / (canopy_rise + kPorchCanopyThickness);
+    const double canopy_trim_height =
+        canopy_rise + kPorchTrimDrop * canopy_trim_scale;
+    const double canopy_trim_sill =
+        eave - kPorchTrimDrop * canopy_trim_scale;
+    if (!add_floor_object(
+            "roof_trim_gable_y", value.offset + value.width / 2.0,
+            -value.depth / 2.0,
+            canopy_width + 2.0 * kPorchTrimProtrusion,
+            canopy_depth + 2.0 * kPorchTrimProtrusion, canopy_trim_height,
+            canopy_trim_sill, "Трим крыльца",
+            {{"width", parameter_text(value.width)},
+             {"depth", parameter_text(value.depth)},
+             {"height", parameter_text(canopy_rise)},
+             {"overhang", parameter_text(kPorchCanopyOverhang)},
+             {"thickness", parameter_text(kPorchCanopyThickness)},
+             {"drop", parameter_text(kPorchTrimDrop)},
+             {"board", parameter_text(kPorchTrimBoard)},
+             {"protrusion", parameter_text(kPorchTrimProtrusion)}})) {
+      result.error = "cannot place porch roof trim";
       return result;
     }
     if (!add_floor_object(

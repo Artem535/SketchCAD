@@ -4,19 +4,20 @@
 house "two-story-house"
 units mm
 view iso_left
-footprint 9000 10500
+footprint 7000 9000
 walls height 3000 thickness 250 finish siding
 roof gable ridge y rise 4000 overhang 500 thickness 180
+roof_trim
 colors wall #ece6d8 roof #7e6d5c trim #efeae0 panel #ece6d8 plinth #7c7b76
 gable wall front
 gable wall back
 plinth 500
-paving 1200 80
-window left 1900 900 1600 800
-window left 4000 1200 1600 800
-window left 6200 1900 1600 800
-window front 2600 1200 1600 3100
-window front 5700 1200 1600 3100
-window front 1200 1600 1700 800
-door front 5500 1000 2100 0
-porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 2250 steps 2 railing
+paving 1000 80
+window left 1700 900 1700 800
+window left 3600 1200 1700 800
+window left 5800 1500 1700 800
+window front 2000 1000 1700 3100
+window front 4200 1000 1700 3100
+window front 1300 1300 1700 800
+door front 4200 800 2100 0
+porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 2300 steps 2 railing

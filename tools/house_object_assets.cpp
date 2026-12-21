@@ -476,6 +476,7 @@ int main(int argc, char** argv) {
   objects.push_back({"roof_gable_carport", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_x", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_y", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"roof_trim_gable_y", sketchcad::Sketch{}, 0.0});
   objects.push_back({"entry_door", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_infill", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_panel", sketchcad::Sketch{}, 0.0});
@@ -665,6 +666,33 @@ difference() {
               root, object.id, script,
               {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2800.0},
                {"overhang", 450.0}, {"thickness", 180.0}}))
+        return 1;
+    } else if (object.id == "roof_trim_gable_y") {
+      // Rake boards at both gable ends and eave boards along both eaves.
+      // The top follows the outer roof profile; the band is lowered by
+      // thickness + drop, and protrudes by `protrusion`.
+      const std::string script = R"(
+h = thickness + drop;
+union() {
+  translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
+    linear_extrude(height=board)
+      polygon([[-overhang,0],[width/2,-height],[width+overhang,0],
+               [width+overhang,h],[width/2,-height+h],[-overhang,h]]);
+  translate([0,depth+overhang+protrusion-board,0]) rotate([-90,0,0])
+    linear_extrude(height=board)
+      polygon([[-overhang,0],[width/2,-height],[width+overhang,0],
+               [width+overhang,h],[width/2,-height+h],[-overhang,h]]);
+  translate([-overhang-protrusion,-overhang-protrusion,-h])
+    cube([board,depth+2*overhang+2*protrusion,h]);
+  translate([width+overhang+protrusion-board,-overhang-protrusion,-h])
+    cube([board,depth+2*overhang+2*protrusion,h]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 7000.0}, {"depth", 9000.0}, {"height", 4000.0},
+               {"overhang", 500.0}, {"thickness", 180.0},
+               {"drop", 100.0}, {"board", 60.0}, {"protrusion", 20.0}}))
         return 1;
     } else if (object.id == "entry_door") {
       const std::string script = R"(

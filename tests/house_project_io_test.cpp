@@ -161,6 +161,7 @@ TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
   EXPECT_EQ(result.house.settings.wall_finish, "siding");
   EXPECT_EQ(result.house.settings.view_preset, "iso_left");
   EXPECT_EQ(count("roof_gable_y"), 2);
+  EXPECT_EQ(count("roof_trim_gable_y"), 2);
   EXPECT_EQ(count("gable_panel"), 1);
   EXPECT_EQ(count("gable_infill"), 2);
   EXPECT_EQ(count("window"), 6);
@@ -176,6 +177,17 @@ TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
   EXPECT_EQ(count("plinth"), 1);
   EXPECT_EQ(count("roof_gable"), 0);
   EXPECT_EQ(count("roof_gable_carport"), 0);
+  const auto main_roof = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        if (object.type_id != "roof_gable_y") return false;
+        const auto width = object.parameter_overrides.find("width");
+        return width != object.parameter_overrides.end() &&
+               width->second == "7000";
+      });
+  ASSERT_NE(main_roof, objects.end());
+  EXPECT_EQ(main_roof->parameter_overrides.at("depth"), "9000");
+  EXPECT_EQ(main_roof->parameter_overrides.at("height"), "4000");
+  EXPECT_EQ(main_roof->parameter_overrides.at("overhang"), "500");
   for (const HousePlanObject& object : objects)
     EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
 
@@ -234,7 +246,7 @@ TEST(HouseProjectIo, CommittedTwoStoryHouseProjectHasAllParts) {
   EXPECT_EQ(house.settings.view_preset, "iso_left");
   ASSERT_EQ(house.levels.size(), 1u);
   EXPECT_EQ(house.levels.front().height, 3000.0);
-  EXPECT_EQ(house.levels.front().objects.size(), 39u);
+  EXPECT_EQ(house.levels.front().objects.size(), 41u);
 }
 
 TEST(HouseProjectIo, RoundTripsScriptObjectV58) {

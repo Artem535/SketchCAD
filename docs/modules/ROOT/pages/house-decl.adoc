@@ -90,26 +90,33 @@ carport left 3000 7000 5000 4
 режут его теми же проёмами. `gable front` по-прежнему добавляет отдельную
 деревянную панель (`gable_panel`) для навеса или деревянного фронтона.
 
+Пропорции подобраны по рендеру: footprint 7000×9000, карниз 3000 плюс цоколь
+500, подъём кровли 4000; верхние окна 1000×1700, нижнее 1300×1700, боковые
+900/1200/1500×1700; дверь 800×2100; крыльцо 2900×1900 с колоннами 2300.
+Раньше дом был 9000×10500 с крупными окнами 1200×1700 и крыльцом 3800×2400:
+он получался слишком широким и низким относительно рендера.
+
 ----
 house "two-story-house"
 units mm
 view iso_left
-footprint 9000 10500
+footprint 7000 9000
 walls height 3000 thickness 250 finish siding
 roof gable ridge y rise 4000 overhang 500 thickness 180
+roof_trim
 colors wall #ece6d8 roof #7e6d5c trim #efeae0 panel #ece6d8 plinth #7c7b76
 gable wall front
 gable wall back
 plinth 500
-paving 1200 80
-window left 1900 900 1600 800
-window left 4000 1200 1600 800
-window left 6200 1900 1600 800
-window front 2600 1200 1600 3100
-window front 5700 1200 1600 3100
-window front 1200 1600 1700 800
-door front 5500 1000 2100 0
-porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 2250 steps 2 railing
+paving 1000 80
+window left 1700 900 1700 800
+window left 3600 1200 1700 800
+window left 5800 1500 1700 800
+window front 2000 1000 1700 3100
+window front 4200 1000 1700 3100
+window front 1300 1300 1700 800
+door front 4200 800 2100 0
+porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 2300 steps 2 railing
 ----
 
 Семантика эталона:
@@ -138,6 +145,16 @@ porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 
   смещением через ряд, карта нормалей 1.6. Это общая текстура домов, а не
   параметр декларации: прежние 14 рядов и 9 табов на метр на наклонной
   кровле давали мелкий муар вместо читаемой черепицы.
+* `roof_trim` добавляет для двускатной кровли с коньком вдоль Y файловый
+  объект `roof_trim_gable_y`: лобовые доски по двум скатам и карнизные
+  доски по свесам, выступающие за кровлю на `protrusion` и опущенные ниже
+  оболочки на `drop`. Верх трима выровнен с внешней поверхностью кровли,
+  поэтому трим закрывает открытый торец оболочки и щель свеса. Параметры:
+  `width`, `depth`, `height`, `overhang`, `thickness`, `drop` (100),
+  `board` (60), `protrusion` (20). Крыльцо получает такой же трим для своей
+  кровли автоматически (`drop` 80, `board` 50, `protrusion` 15). Цвет трима —
+  `trim` (лобовые/карнизные доски), а не цвет кровли.
+* `roof_trim` поддерживается только без навеса (`ridge y`).
 * `door side offset width height sill` создаёт `entry_door`: глухая дверь с
   филёнками, проём режется стеной (`cuts_opening`).
 * `porch front offset width depth top thickness column_height steps [railing]`:
@@ -161,15 +178,17 @@ porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 
 отдельного этажа; верхние окна режут `gable_infill`, но не создают
 самостоятельного уровня; крыльцо поддерживается только спереди; свес кровли
 одинаков со всех сторон; отмостка не имеет швов и рисунка; окна используют
-существующий библиотечный объект.
+существующий библиотечный объект (белые переплёты не моделируются);
+подшивка свеса отдельным софитом не выделена — трим закрывает лобовые и
+карнизные доски.
 
 Проверки: `HouseProjectIo.CompilesTwoStoryHouseFromReference`,
 `HouseProjectIo.CommittedTwoStoryHouseProjectHasAllParts`,
 `HouseObjectLibrary.TwoStoryHouseObjects`,
 `HouseControllerTest.gable_infill_is_part_of_wall_and_receives_upper_window`,
 `HouseControllerTest.file_gable_roof_suppresses_auto_plan_roof`,
-`house_filament_test` — рендер эталона и сравнение с изображением, полный
-CTest и Antora. Пиксельное совпадение не является критерием.
+`HouseObjectLibrary.RoofTrimObject`, `house_filament_test` — рендер эталона и
+сравнение с изображением, полный CTest и Antora. Пиксельное совпадение не является критерием.
 
 == AI и кастомные скриптовые объекты
 

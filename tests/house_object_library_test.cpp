@@ -36,7 +36,8 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
   for (const char* id : {"window", "window_trim", "window_sill", "door",
                          "glazing", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_panel", "porch", "step",
-                         "roof_gable_y", "entry_door", "porch_deck", "porch_column",
+                         "roof_gable_y", "roof_trim_gable_y", "entry_door",
+                         "porch_deck", "porch_column",
                          "porch_step", "porch_railing", "paving",
                          "railing", "plinth", "gutter", "gutter_y", "gutter_funnel",
                          "downspout", "downspout_elbow", "door_trim",
@@ -131,6 +132,18 @@ TEST(HouseObjectLibrary, TwoStoryHouseObjects) {
   EXPECT_EQ(railing->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
   for (const char* id : {"length", "height", "post_width", "rail_height"})
     EXPECT_NE(parameter(*railing, id), nullptr) << id;
+}
+
+TEST(HouseObjectLibrary, RoofTrimObject) {
+  const auto* trim = find("roof_trim_gable_y");
+  ASSERT_NE(trim, nullptr);
+  EXPECT_EQ(trim->family, sketchcad::HouseObjectFamily::kFinish);
+  EXPECT_EQ(trim->placement, sketchcad::HouseObjectPlacement::kRoof);
+  for (const char* id :
+       {"width", "depth", "height", "overhang", "thickness", "drop", "board",
+        "protrusion"}) {
+    EXPECT_NE(parameter(*trim, id), nullptr) << id;
+  }
 }
 
 TEST(HouseObjectLibrary, FinishesAreLibraryObjectsToo) {
