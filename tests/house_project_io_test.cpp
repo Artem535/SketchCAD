@@ -86,7 +86,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("gable_band"), 1);
   EXPECT_EQ(count("gable_infill"), 0);
   EXPECT_EQ(count("entry_door"), 1);
-  EXPECT_DOUBLE_EQ(result.house.levels.front().height, 3200.0);
+  EXPECT_DOUBLE_EQ(result.house.levels.front().height, 3500.0);
   EXPECT_EQ(count("plinth"), 1);
   const auto plinth = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
@@ -97,7 +97,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_DOUBLE_EQ(plinth->depth, 10250.0);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);
-  EXPECT_EQ(count("porch"), 1);
+  EXPECT_EQ(count("porch"), 2);
   EXPECT_EQ(count("carport_roof"), 0);
   EXPECT_EQ(count("column"), 4);
   EXPECT_EQ(count("column_base"), 4);
@@ -116,7 +116,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(main_roof->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_roof->parameter_overrides.at("thickness"), "140");
   EXPECT_EQ(main_roof->parameter_overrides.at("center"), "0");
-  EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "3000");
+  EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "3600");
   const auto main_trim = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "roof_trim_gable_carport";
@@ -127,22 +127,31 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(main_trim->parameter_overrides.at("height"), "1500");
   EXPECT_EQ(main_trim->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_trim->parameter_overrides.at("thickness"), "140");
-  EXPECT_EQ(main_trim->parameter_overrides.at("carport_width"), "3000");
+  EXPECT_EQ(main_trim->parameter_overrides.at("carport_width"), "3600");
   EXPECT_EQ(main_trim->parameter_overrides.at("drop"), "60");
   EXPECT_EQ(main_trim->parameter_overrides.at("board"), "60");
   EXPECT_EQ(main_trim->parameter_overrides.at("protrusion"), "20");
   EXPECT_EQ(main_trim->parameter_overrides.at("soffit"), "30");
   const auto carport_floor = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "porch";
+        return object.type_id == "porch" && object.depth == 10000.0;
       });
   ASSERT_NE(carport_floor, objects.end());
-  EXPECT_DOUBLE_EQ(carport_floor->width, 3000.0);
-  EXPECT_DOUBLE_EQ(carport_floor->depth, 7200.0);
-  EXPECT_DOUBLE_EQ(carport_floor->x, -1500.0);
+  EXPECT_DOUBLE_EQ(carport_floor->width, 3600.0);
+  EXPECT_DOUBLE_EQ(carport_floor->depth, 10000.0);
+  EXPECT_DOUBLE_EQ(carport_floor->x, -1800.0);
   EXPECT_DOUBLE_EQ(carport_floor->y, 5000.0);
   EXPECT_DOUBLE_EQ(carport_floor->height, 80.0);
   EXPECT_DOUBLE_EQ(carport_floor->sill, -500.0);
+  const auto path = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "porch" && object.depth == 3000.0;
+      });
+  ASSERT_NE(path, objects.end());
+  EXPECT_DOUBLE_EQ(path->width, 6600.0);
+  EXPECT_DOUBLE_EQ(path->x, -300.0);
+  EXPECT_DOUBLE_EQ(path->y, -1500.0);
+  EXPECT_DOUBLE_EQ(path->height, 80.0);
   const auto column_base = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "column_base";
