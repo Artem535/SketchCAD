@@ -509,7 +509,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
     if (command == "window") {
       const bool by_wall = words.size() >= 2 && words[1] == "wall";
-      const std::size_t first_property = by_wall ? 7 : 6;
+      const bool labeled_wall =
+          by_wall && words.size() >= 4 && words[3] == "offset";
+      const bool labeled_side =
+          !by_wall && words.size() >= 3 && words[2] == "offset";
+      const std::size_t first_property =
+          by_wall ? (labeled_wall ? 11 : 7) : (labeled_side ? 10 : 6);
       if (words.size() < first_property) {
         result.error = error_at(line_number, "window needs side and four sizes");
         return result;
@@ -520,23 +525,51 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           result.error = error_at(line_number, "invalid window wall index");
           return result;
         }
-        if (!parse_number(words[3], window.offset) ||
-            !parse_number(words[4], window.width) ||
-            !parse_number(words[5], window.height) ||
-            !parse_number(words[6], window.sill) || window.offset < 0.0 ||
-            !positive(window.width) || !positive(window.height) ||
-            window.sill < 0.0) {
+        if (labeled_wall) {
+          if (words[5] != "width" || words[7] != "height" ||
+              words[9] != "sill") {
+            result.error = error_at(line_number, "invalid window labels");
+            return result;
+          }
+          if (!parse_number(words[4], window.offset) ||
+              !parse_number(words[6], window.width) ||
+              !parse_number(words[8], window.height) ||
+              !parse_number(words[10], window.sill) || window.offset < 0.0 ||
+              !positive(window.width) || !positive(window.height) ||
+              window.sill < 0.0) {
+            result.error = error_at(line_number, "invalid window sizes");
+            return result;
+          }
+        } else if (!parse_number(words[3], window.offset) ||
+                   !parse_number(words[4], window.width) ||
+                   !parse_number(words[5], window.height) ||
+                   !parse_number(words[6], window.sill) || window.offset < 0.0 ||
+                   !positive(window.width) || !positive(window.height) ||
+                   window.sill < 0.0) {
           result.error = error_at(line_number, "invalid window sizes");
           return result;
         }
       } else {
         window.side = words[1];
-        if (!valid_side(window.side) || !parse_number(words[2], window.offset) ||
-            !parse_number(words[3], window.width) ||
-            !parse_number(words[4], window.height) ||
-            !parse_number(words[5], window.sill) || window.offset < 0.0 ||
-            !positive(window.width) || !positive(window.height) ||
-            window.sill < 0.0) {
+        if (labeled_side) {
+          if (!valid_side(window.side) || words[4] != "width" ||
+              words[6] != "height" || words[8] != "sill" ||
+              !parse_number(words[3], window.offset) ||
+              !parse_number(words[5], window.width) ||
+              !parse_number(words[7], window.height) ||
+              !parse_number(words[9], window.sill) || window.offset < 0.0 ||
+              !positive(window.width) || !positive(window.height) ||
+              window.sill < 0.0) {
+            result.error = error_at(line_number, "invalid window sizes");
+            return result;
+          }
+        } else if (!valid_side(window.side) ||
+                   !parse_number(words[2], window.offset) ||
+                   !parse_number(words[3], window.width) ||
+                   !parse_number(words[4], window.height) ||
+                   !parse_number(words[5], window.sill) ||
+                   window.offset < 0.0 || !positive(window.width) ||
+                   !positive(window.height) || window.sill < 0.0) {
           result.error = error_at(line_number, "invalid window sizes");
           return result;
         }
@@ -586,7 +619,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
     if (command == "door") {
       const bool by_wall = words.size() >= 2 && words[1] == "wall";
-      const std::size_t minimum = by_wall ? 7 : 6;
+      const bool labeled_wall =
+          by_wall && words.size() >= 4 && words[3] == "offset";
+      const bool labeled_side =
+          !by_wall && words.size() >= 3 && words[2] == "offset";
+      const std::size_t minimum =
+          by_wall ? (labeled_wall ? 11 : 7) : (labeled_side ? 10 : 6);
       if (words.size() < minimum) {
         result.error =
             error_at(line_number, "door needs side offset width height sill");
@@ -594,24 +632,55 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
       DoorSpec door;
       if (by_wall) {
-        if (!parse_int(words[2], door.wall) || door.wall < 0 ||
-            !parse_number(words[3], door.offset) ||
-            !parse_number(words[4], door.width) ||
-            !parse_number(words[5], door.height) ||
-            !parse_number(words[6], door.sill) || door.offset < 0.0 ||
-            !positive(door.width) || !positive(door.height) ||
-            door.sill < 0.0) {
+        if (!parse_int(words[2], door.wall) || door.wall < 0) {
+          result.error = error_at(line_number, "invalid door wall index");
+          return result;
+        }
+        if (labeled_wall) {
+          if (words[5] != "width" || words[7] != "height" ||
+              words[9] != "sill") {
+            result.error = error_at(line_number, "invalid door labels");
+            return result;
+          }
+          if (!parse_number(words[4], door.offset) ||
+              !parse_number(words[6], door.width) ||
+              !parse_number(words[8], door.height) ||
+              !parse_number(words[10], door.sill) || door.offset < 0.0 ||
+              !positive(door.width) || !positive(door.height) ||
+              door.sill < 0.0) {
+            result.error = error_at(line_number, "invalid door");
+            return result;
+          }
+        } else if (!parse_number(words[3], door.offset) ||
+                   !parse_number(words[4], door.width) ||
+                   !parse_number(words[5], door.height) ||
+                   !parse_number(words[6], door.sill) || door.offset < 0.0 ||
+                   !positive(door.width) || !positive(door.height) ||
+                   door.sill < 0.0) {
           result.error = error_at(line_number, "invalid door");
           return result;
         }
       } else {
         door.side = words[1];
-        if (!valid_side(door.side) || !parse_number(words[2], door.offset) ||
-            !parse_number(words[3], door.width) ||
-            !parse_number(words[4], door.height) ||
-            !parse_number(words[5], door.sill) || door.offset < 0.0 ||
-            !positive(door.width) || !positive(door.height) ||
-            door.sill < 0.0) {
+        if (labeled_side) {
+          if (!valid_side(door.side) || words[4] != "width" ||
+              words[6] != "height" || words[8] != "sill" ||
+              !parse_number(words[3], door.offset) ||
+              !parse_number(words[5], door.width) ||
+              !parse_number(words[7], door.height) ||
+              !parse_number(words[9], door.sill) || door.offset < 0.0 ||
+              !positive(door.width) || !positive(door.height) ||
+              door.sill < 0.0) {
+            result.error = error_at(line_number, "invalid door");
+            return result;
+          }
+        } else if (!valid_side(door.side) ||
+                   !parse_number(words[2], door.offset) ||
+                   !parse_number(words[3], door.width) ||
+                   !parse_number(words[4], door.height) ||
+                   !parse_number(words[5], door.sill) || door.offset < 0.0 ||
+                   !positive(door.width) || !positive(door.height) ||
+                   door.sill < 0.0) {
           result.error = error_at(line_number, "invalid door");
           return result;
         }

@@ -64,8 +64,10 @@ material wood_frame wood_honey
   (rectilinear) контур для U/L-планов. Прямоугольный `footprint W D` остаётся
   сахаром. Для polygon-контура проёмы адресуются как
   `window wall N offset width height sill` и
-  `door wall N offset width height sill`, где `N` — 0-based индекс сегмента
-  в порядке объявления контура. Side-форма окон/дверей для polygon
+  `door wall N offset width height sill` (числа: `999`, `window wall 0 500
+  1200 1200 900`), где `N` — 0-based индекс сегмента в порядке объявления
+  контура. Допускается и форма с подписями: `window wall 0 offset 500 width
+  1200 height 1200 sill 900`. Side-форма окон/дверей для polygon
   отклоняется. Roof/porch/carport/gable/chimney/paving на polygon пока
   отклоняются: их прямоугольная семантика неприменима; для крыши используй
   `roof_segment`, а остальные ограничения описаны в

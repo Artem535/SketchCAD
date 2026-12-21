@@ -217,6 +217,38 @@ TEST(HousePlanWingsTest, ParsesExplicitSceneObjects) {
   EXPECT_EQ(objects[5].kind, "garden");
   EXPECT_DOUBLE_EQ(objects[5].depth, 800.0);
 }
+
+TEST(HousePlanWingsTest, AcceptsLabeledWindowAndDoorWallForms) {
+  const auto labeled = compile_house_declaration(
+      "house \"labeled\"\nunits mm\n"
+      "footprint polygon 0 0 4000 0 4000 3000 0 3000\n"
+      "walls height 3000 thickness 250 finish plaster\n"
+      "window wall 0 offset 500 width 1200 height 1200 sill 900\n"
+      "door wall 1 offset 500 width 1000 height 2100 sill 0\n");
+  ASSERT_TRUE(labeled.ok) << labeled.error;
+  int windows = 0, doors = 0;
+  for (const auto& object : labeled.house.levels[0].objects) {
+    if (object.type_id == "window") ++windows;
+    if (object.type_id == "entry_door") ++doors;
+  }
+  EXPECT_EQ(windows, 1);
+  EXPECT_EQ(doors, 1);
+  const auto side_labels = compile_house_declaration(R"(house "side-labels"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+window front offset 1000 width 1200 height 1200 sill 900
+door front offset 5000 width 1000 height 2100 sill 0
+)");
+  ASSERT_TRUE(side_labels.ok) << side_labels.error;
+  int side_windows = 0, side_doors = 0;
+  for (const auto& object : side_labels.house.levels[0].objects) {
+    if (object.type_id == "window") ++side_windows;
+    if (object.type_id == "entry_door") ++side_doors;
+  }
+  EXPECT_EQ(side_windows, 1);
+  EXPECT_EQ(side_doors, 1);
+}
 TEST(HousePlanWingsTest, RejectsOutOfRangeWallIndex) {
   const auto compiled = compile_house_declaration(R"(house "bad"
 units mm
