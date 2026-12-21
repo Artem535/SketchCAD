@@ -40,7 +40,13 @@ static void render_scene(Object* object, const fs::path& output) {
     throw std::runtime_error("scene has no sensor/integrator");
   auto* film = scene->sensors()[0]->film();
   scene->integrator()->render(scene, (uint32_t) 0, 0, 0, false, true);
-  film->write(output);
+  if (output.extension() == ".png") {
+    ref<Bitmap> bitmap = film->bitmap();
+    bitmap = bitmap->convert(Bitmap::PixelFormat::RGB, sj::Type::UInt8, true);
+    bitmap->write(output);
+  } else {
+    film->write(output);
+  }
   std::cout << "embedded mitsuba render: " << output << std::endl;
 }
 
