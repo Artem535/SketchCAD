@@ -81,6 +81,11 @@ class HouseBlenderTest : public QObject {
     QCOMPARE(photo.value(QStringLiteral("trees")).toInt(), 3);
     QCOMPARE(root.value(QStringLiteral("view_preset")).toString(),
              QStringLiteral("photo_left"));
+    const QJsonObject camera = root.value(QStringLiteral("camera")).toObject();
+    QVERIFY(camera.value(QStringLiteral("eye")).isArray());
+    QVERIFY(camera.value(QStringLiteral("eye")).toArray().size() == 3);
+    QVERIFY(camera.value(QStringLiteral("target")).isArray());
+    QVERIFY(camera.value(QStringLiteral("fov_y")).toDouble() > 0.0);
   }
 
   void ai_photo_snapshot_renders_through_controller() {

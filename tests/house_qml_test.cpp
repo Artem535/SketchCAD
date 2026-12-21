@@ -169,6 +169,9 @@ class HouseQmlTest : public QObject {
                  QStringLiteral("iso"));
     QVERIFY(item("houseWallWidth"));
     QVERIFY(item("houseApply"));
+    QVERIFY(!item("houseFilamentRender"));
+    QVERIFY(!item("houseRenderQuality"));
+    QVERIFY(!item("houseRenderResolution"));
     QVERIFY(item("houseRender"));
     QVERIFY(item("houseRender3D"));
     QVERIFY(house.geometry_ready());
@@ -497,6 +500,7 @@ class HouseQmlTest : public QObject {
       QTRY_VERIFY(item("renderPane"));
       QTRY_VERIFY(item("renderCadView"));
       QVERIFY(item("renderMode"));
+      QCOMPARE(item("renderMode")->property("count").toInt(), 2);
       QVERIFY(item("renderQuality"));
       QVERIFY(item("renderResolution"));
       QVERIFY(item("renderSamples"));

@@ -165,6 +165,7 @@ class CoordinatorQmlTest : public QObject {
     QVERIFY(item("aiContext"));
     QVERIFY(item("aiContext")->property("text").toString().contains(
         QStringLiteral("Агент")));
+    QVERIFY(!item("coordinatorPhotoBackend"));
 
     PluginRegistry::instance()->setProperty("active_workspace",
                                             QStringLiteral("part"));
