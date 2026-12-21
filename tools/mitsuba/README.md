@@ -20,3 +20,6 @@ Environment, normal maps and C++ embedding are subsequent slices.
 Environment v0.1: the script also loads grass, tree, boulder, ground/soil
 assets via trimesh and builds the fence procedurally; `photo` controls trees,
 grass variant, fence, garden and environment=none.
+
+C++ prototype: `tools/mitsuba/cpp_embed/` renders an XML scene through the
+Mitsuba C++ API; the Python script's `--export-xml` produces that XML.

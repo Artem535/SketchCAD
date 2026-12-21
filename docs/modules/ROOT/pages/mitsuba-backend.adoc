@@ -59,3 +59,21 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
   `house_blender_test` — 8/8.
 * В v0.1 нет кустов/маленьких деревьев, normal/tint/roughness-карт;
   камера приблизительная; Python-движок остаётся внешним процессом.
+
+== C++-встраивание: прототип
+
+* Mitsuba 3.9.1 собран из исходников в режиме `scalar_rgb` + Embree; плагины
+  (`path`, `perspective`, `hdrfilm`, `ply`, `bitmap`, `envmap` и др.) собраны.
+* `tools/mitsuba/cpp_embed/mitsuba_embed.cpp`: XML-сцена →
+  `parser::parse_file` → `parser::instantiate` → `Integrator::render`;
+  отдельный CMake-проект `tools/mitsuba/cpp_embed/CMakeLists.txt`.
+* `tools/mitsuba/render_house_scene.py --export-xml` пишет XML текущей
+  сцены (с уникальными id объектов); C++-прототип отрендерил дом с
+  окружением: `build/mitsuba/house-cpp.png` (960×540, 32 spp, ~3 с).
+* Для воспроизводимости C++-сборке нужны флаги компиляции Mitsuba
+  (`-march=native` и др.) и полный набор зависимостей; в текущем спайке
+  использованы локальные CMake-правки для no-JIT сборки, которые ещё не
+  оформлены как чистый upstream-рецепт.
+* Пока XML/PLY-конвертация остаётся Python; C++-процесс рендера уже не
+  зависит от Python. Следующий шаг — заменить конвертер и подключить
+  `MitsubaPhotoRenderBackend` к C++-библиотеке вместо QProcess.
