@@ -14,6 +14,10 @@ Issue: https://github.com/Artem535/SketchCAD/issues/367[#367].
 Машина в v0 не ставится (решение владельца). Filament-превью и 3D-вид OCCT не
 меняются: окружение живёт только в фото-рендере.
 
+NOTE: Это описание v0. Актуальные небо, 3D-деревья, сад и четыре варианта
+травы — в xref:photo-realism.adoc[]; приёмка v1 находится там. HDRI
+`suburban_garden` и одиночный `grass_patch.glb` относятся к v0.
+
 == Ассеты
 
 Всё — CC0 1.0 (Poly Haven и ambientCG); источники и ссылки записываются в
