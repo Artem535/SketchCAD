@@ -13,5 +13,5 @@ build/luxcore-venv/bin/python tools/luxcore/render_house_scene.py \
 ```
 
 The scene JSON comes from `HouseController::export_render_scene()` or from the
-Blender test. This slice renders the house, flat materials, ground and HDRI sky;
-environment, PBR maps and a C++/Qt backend are next.
+Blender test. The spike renders the house with PBR albedo/normal maps, glass,
+ground and HDRI sky. Environment and a C++/Qt backend are next.

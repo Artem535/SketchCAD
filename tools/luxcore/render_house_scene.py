@@ -3,8 +3,8 @@
 
 This is the v0 spike of the second photo backend. It reads the neutral
 `sketchcad-house-scene-v1` export, writes a LuxCore SDL scene + PLY meshes,
-and renders one still with pyluxcore. Environment, PBR maps and C++ embedding
-are intentionally out of scope for this spike.
+and renders one still with pyluxcore. Environment and C++ embedding are still
+out of scope; PBR albedo/normal maps are wired through the neutral scene.
 """
 
 import argparse
@@ -48,7 +48,7 @@ def safe_name(value):
     return re.sub(r"[^A-Za-z0-9_]", "_", value) or "mat"
 
 
-def write_ply(path, triangles):
+def write_ply(path, triangles, with_uv=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     vertices = []
     faces = []
@@ -60,12 +60,27 @@ def write_ply(path, triangles):
         handle.write("ply\nformat ascii 1.0\n")
         handle.write(f"element vertex {len(vertices)}\n")
         handle.write("property float x\nproperty float y\nproperty float z\n")
+        if with_uv:
+            handle.write("property float s\nproperty float t\n")
         handle.write(f"element face {len(faces)}\n")
         handle.write("property list uchar int vertex_indices\nend_header\n")
         for vertex in vertices:
-            handle.write(f"{vertex[0]:.6f} {vertex[1]:.6f} {vertex[2]:.6f}\n")
+            line = f"{vertex[0]:.6f} {vertex[1]:.6f} {vertex[2]:.6f}"
+            if with_uv:
+                line += f" {vertex[3]:.6f} {vertex[4]:.6f}"
+            handle.write(line + "\n")
         for face in faces:
             handle.write(f"3 {face[0]} {face[1]} {face[2]}\n")
+
+
+def triangle_uv(point, normal):
+    x, y, z = point
+    nx, ny, nz = (abs(normal[0]), abs(normal[1]), abs(normal[2]))
+    if nz >= nx and nz >= ny:
+        return x, y
+    if nx >= ny:
+        return y, z
+    return x, z
 
 
 def camera_args(scene_data, width, height):
@@ -120,17 +135,30 @@ def main():
             color = hex_color_to_linear(definition.get("base_color", "#808080"))
             name = safe_name(assigned)
         else:
+            definition = {}
             raw = kind_colors[kind] if kind < len(kind_colors) else 0x808080
             color = hex_color_to_linear(raw)
             name = f"kind_{kind}"
-        return name, color
+        return name, color, definition
 
+    definitions = {}
+    colors = {}
     for triangle in scene_data.get("triangles", []):
         kind = int(triangle["kind"])
-        name, _ = material_for_kind(kind)
-        converted = tuple(
+        name, color, definition = material_for_kind(kind)
+        definitions[name] = definition
+        colors[name] = color
+        converted_points = [
             (point[0] * 0.001, -point[2] * 0.001, point[1] * 0.001)
-            for point in triangle["v"])
+            for point in triangle["v"]]
+        a, b, c = converted_points
+        ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+        vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+        normal = (uy * vz - uz * vy, uz * vx - ux * vz,
+                  ux * vy - uy * vx)
+        converted = tuple(
+            (point[0], point[1], point[2], *triangle_uv(point, normal))
+            for point in converted_points)
         groups.setdefault(name, []).append(converted)
 
     origin, target, horizontal_fov = camera_args(scene_data, args.width, args.height)
@@ -143,23 +171,43 @@ def main():
 
     for name, triangles in groups.items():
         ply_path = work / f"mesh_{name}.ply"
-        write_ply(ply_path, triangles)
-        # Recover the color for this material name.
-        color = None
-        for kind in range(len(kind_colors)):
-            candidate_name, candidate_color = material_for_kind(kind)
-            if candidate_name == name:
-                color = candidate_color
-                break
-        if color is None:
-            assigned = material_by_id.get(name)
-            color = hex_color_to_linear(assigned.get("base_color", "#808080")) if assigned else (0.5, 0.5, 0.5)
+        write_ply(ply_path, triangles, with_uv=True)
+        definition = definitions.get(name, {})
+        color = colors.get(name, hex_color_to_linear(definition.get("base_color", "#808080")))
         lines.append(f"scene.shapes.mesh_{name}.type = mesh")
         lines.append(f"scene.shapes.mesh_{name}.ply = {ply_path}")
         lines.append(f"scene.objects.obj_{name}.shape = mesh_{name}")
         lines.append(f"scene.objects.obj_{name}.material = mat_{name}")
+        if name == "glass_clear":
+            lines.append(f"scene.materials.mat_{name}.type = glass")
+            lines.append(f"scene.materials.mat_{name}.kr = 0.04 0.04 0.04")
+            lines.append(f"scene.materials.mat_{name}.kt = {color[0]:.6f} {color[1]:.6f} {color[2]:.6f}")
+            lines.append(f"scene.materials.mat_{name}.iorinside = 1.5")
+            lines.append(f"scene.materials.mat_{name}.ioroutside = 1.0")
+            continue
         lines.append(f"scene.materials.mat_{name}.type = matte")
-        lines.append(f"scene.materials.mat_{name}.kd = {color[0]:.6f} {color[1]:.6f} {color[2]:.6f}")
+        albedo = definition.get("albedo", "")
+        if albedo:
+            texture_path = (assets_root / albedo).resolve()
+            if texture_path.exists():
+                lines.append(f"scene.textures.tex_{name}_albedo.type = imagemap")
+                lines.append(f"scene.textures.tex_{name}_albedo.file = {texture_path}")
+                lines.append(f"scene.textures.tex_{name}_albedo.gamma = 2.2")
+                lines.append(f"scene.textures.tex_{name}_albedo.mapping.uvscale = {definition.get('uv_scale', 0.5)} {definition.get('uv_scale', 0.5)}")
+                lines.append(f"scene.materials.mat_{name}.kd = tex_{name}_albedo")
+            else:
+                lines.append(f"scene.materials.mat_{name}.kd = {color[0]:.6f} {color[1]:.6f} {color[2]:.6f}")
+        else:
+            lines.append(f"scene.materials.mat_{name}.kd = {color[0]:.6f} {color[1]:.6f} {color[2]:.6f}")
+        normal = definition.get("normal", "")
+        if normal:
+            normal_path = (assets_root / normal).resolve()
+            if normal_path.exists():
+                lines.append(f"scene.textures.tex_{name}_normal.type = imagemap")
+                lines.append(f"scene.textures.tex_{name}_normal.file = {normal_path}")
+                lines.append(f"scene.textures.tex_{name}_normal.gamma = 1.0")
+                lines.append(f"scene.textures.tex_{name}_normal.mapping.uvscale = {definition.get('uv_scale', 0.5)} {definition.get('uv_scale', 0.5)}")
+                lines.append(f"scene.materials.mat_{name}.normaltex = tex_{name}_normal")
 
     # Ground: one large quad at the same Z-up ground height as the Blender script.
     ground = scene_data["ground_y"] * 0.001
