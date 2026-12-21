@@ -1,0 +1,15 @@
+SketchCAD material library: CC0 1.0 assets
+
+The following PBR texture sets are from Poly Haven (https://polyhaven.com),
+licensed CC0 1.0 (https://polyhaven.com/license). No attribution is required.
+Files are 1K JPG maps: albedo, OpenGL normal, roughness.
+
+- plaster_beige: https://polyhaven.com/a/beige_wall_001
+- brick_red:     https://polyhaven.com/a/brick_wall_001
+- roof_gray:     https://polyhaven.com/a/grey_roof_tiles_02
+- wood_honey:    https://polyhaven.com/a/oak_wood_planks
+- stone_beige:   https://polyhaven.com/a/rustic_stone_wall_02
+- paving_gray:   https://polyhaven.com/a/concrete_pavers
+
+white_paint and glass_clear are built-in procedural definitions with no image
+maps. Keep this file and the source URLs with any imported assets.

@@ -15,6 +15,9 @@
 #include "plugins/plugin_registry.h"
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
+#include "materials/materials_controller.h"
+#include "materials/materials_plugin.h"
+#include "sketchcad/house_declarative.h"
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
 
@@ -2223,6 +2226,65 @@ class HouseControllerTest : public QObject {
       QCOMPARE(render.value(QStringLiteral("requires")).toString(),
                QStringLiteral("modeling"));
     }
+  }
+  void material_assignments_persist_in_house_project() {
+    QFile source(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                 QStringLiteral("/examples/photo-house-gable-carport.house"));
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto compiled =
+        sketchcad::compile_house_declaration(source.readAll().toStdString());
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QCOMPARE(house.material_assignments().at("wall"), std::string("plaster_beige"));
+    QVERIFY(house.set_material_assignment("wall", "brick_red"));
+    QVERIFY(house.clear_material_assignment("roof"));
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    QCOMPARE(project->settings.material_assignments.at("wall"),
+             std::string("brick_red"));
+    QVERIFY(!project->settings.material_assignments.count("roof"));
+    QVERIFY(!house.set_material_assignment("not_a_slot", "brick_red"));
+    QVERIFY(!house.set_material_assignment("wall", ""));
+  }
+  void materials_plugin_registers_workspace() {
+    PluginRegistry registry;
+    register_materials_plugin(registry);
+    const QVariantMap workspace = registry.workspace(QStringLiteral("materials"));
+    QCOMPARE(workspace.value(QStringLiteral("title")).toString(),
+             QStringLiteral("Материалы"));
+    QCOMPARE(workspace.value(QStringLiteral("page")).toString(),
+             QStringLiteral("qrc:/MaterialsPane.qml"));
+    QCOMPARE(workspace.value(QStringLiteral("requires")).toString(),
+             QStringLiteral("modeling"));
+  }
+
+  void materials_controller_assigns_slot() {
+    QFile source(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                 QStringLiteral("/examples/photo-house-gable-carport.house"));
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto compiled =
+        sketchcad::compile_house_declaration(source.readAll().toStdString());
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    MaterialsController materials(&house);
+    QCOMPARE(materials.materials().size(), 8);
+    QCOMPARE(materials.surfaceSlots().size(), 10);
+    QVERIFY(materials.assign(QStringLiteral("wall"),
+                             QStringLiteral("brick_red")));
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    QCOMPARE(project->settings.material_assignments.at("wall"),
+             std::string("brick_red"));
+    QVERIFY(materials.clear(QStringLiteral("roof")));
+    const auto after_clear = house.house_project();
+    QVERIFY(after_clear.has_value());
+    QVERIFY(!after_clear->settings.material_assignments.count("roof"));
+    QVERIFY(!materials.assign(QStringLiteral("missing"),
+                              QStringLiteral("brick_red")));
   }
 };
 

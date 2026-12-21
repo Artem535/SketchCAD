@@ -58,6 +58,7 @@
 #include "house/house_filament_image.h"
 #endif
 #include "sketchcad/house_declarative.h"
+#include "sketchcad/house_materials.h"
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
 #include "sketchcad/parameters.h"
@@ -1873,6 +1874,36 @@ bool HouseController::set_plan_assumptions(const QString& text) {
   return true;
 }
 
+std::map<std::string, std::string> HouseController::material_assignments()
+    const {
+  return plan_material_assignments_;
+}
+
+bool HouseController::set_material_assignment(const std::string& slot,
+                                              const std::string& material_id) {
+  if (!sketchcad::find_house_material_slot(slot) || material_id.empty() ||
+      material_id.size() > 64) {
+    error_ = QStringLiteral("material_assignment_invalid");
+    emit changed();
+    return false;
+  }
+  plan_material_assignments_[slot] = material_id;
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+bool HouseController::clear_material_assignment(const std::string& slot) {
+  if (!sketchcad::find_house_material_slot(slot)) {
+    error_ = QStringLiteral("material_slot_invalid");
+    emit changed();
+    return false;
+  }
+  plan_material_assignments_.erase(slot);
+  emit changed();
+  return true;
+}
+
 bool HouseController::set_view_preset(const QString& preset) {
   static const QStringList allowed{
       QStringLiteral("iso"), QStringLiteral("iso_left"),
@@ -2048,6 +2079,7 @@ bool HouseController::clear_plan() {
   impl_->plan_levels.clear();
   impl_->active_plan_level = 0;
   impl_->plan_walls.clear();
+  plan_material_assignments_.clear();
   error_.clear();
   preview_error_.clear();
   rebuild_geometry();
@@ -2138,6 +2170,7 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.settings.assumptions.clear();
   for (const QString& line : plan_assumptions_)
     project.settings.assumptions.push_back(line.toStdString());
+  project.settings.material_assignments = plan_material_assignments_;
   project.facade.params = params_;
   project.facade.batten_type = batten_type_.toStdString();
   project.facade.shape = shape_.toStdString();
@@ -2213,6 +2246,7 @@ void HouseController::set_house_project(
   plan_assumptions_.clear();
   for (const std::string& line : candidate.settings.assumptions)
     plan_assumptions_.append(QString::fromStdString(line));
+  plan_material_assignments_ = candidate.settings.material_assignments;
   params_ = candidate.facade.params;
   batten_type_ = QString::fromStdString(candidate.facade.batten_type);
   if (batten_type_ != QStringLiteral("nfs") &&
@@ -5955,6 +5989,46 @@ bool HouseController::export_render_scene(const QString& path,
   root.insert(QStringLiteral("view_preset"), view_preset_);
   root.insert(QStringLiteral("bounds"), bounds);
   root.insert(QStringLiteral("ground_y"), min_y - 1.0);
+  QJsonArray materials;
+  for (const sketchcad::HouseMaterial& material :
+       sketchcad::house_materials()) {
+    QJsonObject item;
+    item.insert(QStringLiteral("id"), QString::fromStdString(material.id));
+    item.insert(QStringLiteral("title"), QString::fromStdString(material.title));
+    item.insert(QStringLiteral("category"),
+                QString::fromStdString(material.category));
+    item.insert(QStringLiteral("base_color"),
+                QString::fromStdString(material.base_color));
+    item.insert(QStringLiteral("albedo"), QString::fromStdString(material.albedo));
+    item.insert(QStringLiteral("normal"), QString::fromStdString(material.normal));
+    item.insert(QStringLiteral("roughness_map"),
+                QString::fromStdString(material.roughness_map));
+    item.insert(QStringLiteral("roughness_value"), material.roughness);
+    item.insert(QStringLiteral("metallic"), material.metallic);
+    item.insert(QStringLiteral("uv_scale"), material.uv_scale);
+    item.insert(QStringLiteral("tint"),
+                QJsonArray{material.tint[0], material.tint[1], material.tint[2]});
+    item.insert(QStringLiteral("license"), QString::fromStdString(material.license));
+    item.insert(QStringLiteral("source"), QString::fromStdString(material.source));
+    materials.append(item);
+  }
+  QJsonArray kind_materials;
+  for (int kind = 0; kind < kKindCount; ++kind) {
+    const sketchcad::HouseMaterialSlot* slot =
+        sketchcad::house_material_slot_for_kind(
+            static_cast<sketchcad::FacadeBoxKind>(kind));
+    if (!slot) {
+      kind_materials.append(QJsonValue::Null);
+      continue;
+    }
+    const auto assignment = plan_material_assignments_.find(slot->id);
+    if (assignment == plan_material_assignments_.end())
+      kind_materials.append(QJsonValue::Null);
+    else
+      kind_materials.append(QString::fromStdString(assignment->second));
+  }
+  root.insert(QStringLiteral("materials"), materials);
+  root.insert(QStringLiteral("kind_materials"), kind_materials);
   QSaveFile file(path);
   if (!file.open(QIODevice::WriteOnly)) {
     if (error) *error = QStringLiteral("cannot write render scene: ") + path;

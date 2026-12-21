@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -80,6 +81,9 @@ struct HouseConceptSettings {
   double plinth_height = 500.0;
   double plinth_thickness = 80.0;
   std::string plinth_color = "#6f6a60";
+  // Material library assignments: slot id -> material id. Empty means the
+  // legacy colour/finish rendering for that slot.
+  std::map<std::string, std::string> material_assignments;
   bool gutter_enabled = false;
   // Explicit assumptions for hidden sides/dimensions from a single photo.
   std::vector<std::string> assumptions{

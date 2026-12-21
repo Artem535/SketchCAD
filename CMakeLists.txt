@@ -11,7 +11,7 @@ add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
             src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp src/sketch_fill.cpp src/gear_generator.cpp
             src/assembly_solver.cpp src/facade_layout.cpp src/house_plan.cpp src/house_levels.cpp src/house_project_io.cpp src/house_object_library.cpp
-            src/house_declarative.cpp)
+            src/house_declarative.cpp src/house_materials.cpp)
 target_include_directories(sketchcad_core PUBLIC include)
 target_link_libraries(sketchcad_core PRIVATE Ceres::ceres reflectcpp::reflectcpp)
 enable_testing()
@@ -30,13 +30,14 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test house_materials_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})
 endforeach()
 
 target_compile_definitions(house_object_library_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(house_materials_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(project_io_test PRIVATE PROJECT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 target_compile_definitions(house_project_io_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(recovery_io_test PRIVATE RECOVERY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
@@ -120,7 +121,7 @@ if(SKETCHCAD_BUILD_APP)
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
    app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml
   app/SettingsDialog.qml app/HousePane.qml app/HouseObjectParameters.qml
-  app/RenderPane.qml app/AiChatPanel.qml app/ViewCube.qml)
+  app/RenderPane.qml app/AiChatPanel.qml app/ViewCube.qml app/MaterialsPane.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
   app/sketch_controller.h app/plugins/plugin_registry.cpp app/plugins/plugin_registry.h)
@@ -167,7 +168,9 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_ai_plan.cpp app/house/house_ai_plan.h
     app/house/house_ai_agent.cpp app/house/house_ai_agent.h
     app/house/house_ai_types.h
-    app/house/house_object_builder.cpp app/house/house_object_builder.h)
+    app/house/house_object_builder.cpp app/house/house_object_builder.h
+    app/materials/materials_controller.cpp app/materials/materials_controller.h
+    app/materials/materials_plugin.cpp app/materials/materials_plugin.h)
   target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
   target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(sketchcad_house PUBLIC sketchcad_part sketchcad_viewer3d
@@ -195,6 +198,14 @@ if(SKETCHCAD_BUILD_APP)
    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_object_builder_test COMMAND house_object_builder_test)
   set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
+  add_executable(materials_qml_test tests/materials_qml_test.cpp)
+  target_link_libraries(materials_qml_test PRIVATE sketchcad_house Qt6::Test
+    Qt6::Qml Qt6::Quick)
+  target_compile_definitions(materials_qml_test PRIVATE
+    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME materials_qml_test COMMAND materials_qml_test)
+  set_tests_properties(materials_qml_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
   add_executable(house_qml_test tests/house_qml_test.cpp)
   target_link_libraries(house_qml_test PRIVATE sketchcad_house sketchcad_part

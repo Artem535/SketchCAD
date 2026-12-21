@@ -69,6 +69,9 @@ class HouseBlenderTest : public QObject {
     QVERIFY(root.value(QStringLiteral("boxes")).toArray().size() > 0 ||
             root.value(QStringLiteral("triangles")).toArray().size() > 0);
     QVERIFY(root.value(QStringLiteral("kind_colors")).toArray().size() >= 18);
+    QVERIFY(root.value(QStringLiteral("materials")).toArray().size() >= 8);
+    QCOMPARE(root.value(QStringLiteral("kind_materials")).toArray().at(0).toString(),
+             QStringLiteral("plaster_beige"));
     QVERIFY(root.value(QStringLiteral("bounds")).isObject());
     QCOMPARE(root.value(QStringLiteral("view_preset")).toString(),
              QStringLiteral("photo_left"));

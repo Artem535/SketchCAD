@@ -50,6 +50,12 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(result.house.settings.trim_color, "#f8f4ec");
   EXPECT_EQ(result.house.settings.panel_color, "#9f6938");
   EXPECT_EQ(result.house.settings.view_preset, "photo_left");
+  EXPECT_EQ(result.house.settings.material_assignments.at("wall"),
+            "plaster_beige");
+  EXPECT_EQ(result.house.settings.material_assignments.at("roof"),
+            "roof_gray");
+  EXPECT_EQ(result.house.settings.material_assignments.at("window_frame"),
+            "white_paint");
   EXPECT_EQ(result.house.settings.plinth_color, "#b09f86");
   const auto& objects = result.house.levels.front().objects;
   const auto count = [&objects](const char* type) {
@@ -305,6 +311,44 @@ TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
   EXPECT_EQ(reloaded.house->settings.wall_finish, "siding");
   EXPECT_EQ(reloaded.house->levels.front().objects.size(), objects.size());
   EXPECT_EQ(reloaded.house->levels.front().height, 3000.0);
+}
+
+TEST(HouseProjectIo, RejectsUnknownMaterialSlot) {
+  const auto result = compile_house_declaration(R"(
+house "bad-material"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+material wall plaster_beige
+material unknown_slot plaster_beige
+)");
+  EXPECT_FALSE(result.ok);
+  EXPECT_NE(result.error.find("unknown material slot"), std::string::npos);
+}
+
+TEST(HouseProjectIo, RoundTripsMaterialAssignmentsV59) {
+  std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
+                     "/examples/photo-house-gable-carport.house");
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto result = compile_house_declaration(bytes);
+  ASSERT_TRUE(result.ok) << result.error;
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":59"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  EXPECT_EQ(reloaded.house->settings.material_assignments.at("roof"),
+            "roof_gray");
+  EXPECT_EQ(reloaded.house->settings.material_assignments.at("window_frame"),
+            "white_paint");
+  EXPECT_EQ(reloaded.house->settings.material_assignments.size(), 9u);
 }
 
 TEST(HouseProjectIo, GableWallIsInfillWhileGableFrontStaysPanel) {

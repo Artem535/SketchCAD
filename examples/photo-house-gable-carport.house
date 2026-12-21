@@ -17,3 +17,12 @@ chimney 1900 7000 600 600 2300 900 240
 door left 4500 1000 2100 0
 carport left 3600 10000 5000 4
 path -300 -1500 6600 3000
+material wall plaster_beige
+material roof roof_gray
+material panel wood_honey
+material plinth stone_beige
+material slab paving_gray
+material trim white_paint
+material window_frame white_paint
+material glass glass_clear
+material wood_frame wood_honey
