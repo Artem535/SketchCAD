@@ -77,6 +77,24 @@ class HouseBlenderTest : public QObject {
              QStringLiteral("photo_left"));
   }
 
+  void environment_assets_are_present() {
+    const QString root = QStringLiteral(SKETCHCAD_SOURCE_DIR) + "/assets/";
+    for (const QString& file : {
+             "hdri/suburban_garden_4k.hdr",
+             "environment/lawn/albedo.jpg",
+             "environment/lawn/normal.jpg",
+             "environment/lawn/roughness.jpg",
+             "environment/brown_mud/albedo.jpg",
+             "environment/grass_patch/grass_patch.glb",
+             "environment/shrub_02/shrub_02.gltf",
+             "environment/shrub_02/shrub_02.bin",
+             "environment/boulder_01/boulder_01.gltf",
+             "environment/boulder_01/boulder_01.bin",
+         }) {
+      QVERIFY2(QFileInfo::exists(root + file), qPrintable(file));
+    }
+  }
+
   void gable_carport_house_renders_in_cycles() {
     HouseController house;
     QString error;
@@ -101,7 +119,17 @@ class HouseBlenderTest : public QObject {
         image_path,
         QStringLiteral("--hdri"),
         QStringLiteral(SKETCHCAD_SOURCE_DIR) +
-            QStringLiteral("/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"),
+            QStringLiteral("/assets/hdri/suburban_garden_4k.hdr"),
+        QStringLiteral("--environment"),
+        QStringLiteral("garden"),
+        QStringLiteral("--hdri-rotation"),
+        QStringLiteral("180"),
+        QStringLiteral("--world-strength"),
+        QStringLiteral("0.5"),
+        QStringLiteral("--exposure"),
+        QStringLiteral("-0.15"),
+        QStringLiteral("--report"),
+        output_dir() + QStringLiteral("/photo-house-gable-carport-environment.json"),
         QStringLiteral("--width"),
         QStringLiteral("1280"),
         QStringLiteral("--height"),
@@ -134,6 +162,22 @@ class HouseBlenderTest : public QObject {
     QVERIFY2(non_black > 500, qPrintable(QString::number(non_black)));
     QVERIFY2(warm > 50, qPrintable(QString::number(warm)));
     QVERIFY2(cool > 50, qPrintable(QString::number(cool)));
+    QFile report_file(output_dir() +
+                      QStringLiteral("/photo-house-gable-carport-environment.json"));
+    QVERIFY(report_file.open(QIODevice::ReadOnly));
+    const QJsonObject report =
+        QJsonDocument::fromJson(report_file.readAll()).object();
+    QCOMPARE(report.value(QStringLiteral("environment")).toString(),
+             QStringLiteral("garden"));
+    QVERIFY(report.value(QStringLiteral("grass_pbr")).toBool());
+    QCOMPARE(report.value(QStringLiteral("grass_model")).toString(),
+             QStringLiteral("grass_patch"));
+    QVERIFY(report.value(QStringLiteral("grass_patches")).toInt() >= 80);
+    QVERIFY(report.value(QStringLiteral("grass_blades")).toInt() >= 96000);
+    QVERIFY(report.value(QStringLiteral("shrubs")).toInt() > 0);
+    QVERIFY(report.value(QStringLiteral("boulders")).toInt() > 0);
+    QVERIFY(report.value(QStringLiteral("fence_segments")).toInt() > 0);
+    QVERIFY(report.value(QStringLiteral("garden_bed")).toBool());
   }
 };
 

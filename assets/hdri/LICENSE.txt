@@ -13,3 +13,11 @@ License: CC0 1.0 Universal (public domain dedication)
 License text: https://creativecommons.org/publicdomain/zero/1.0/
 Polyhaven license: https://polyhaven.com/license
 Downloaded: 2026-12-19
+
+Suburban Garden (HDRI, 4K panorama)
+Source: https://polyhaven.com/a/suburban_garden
+Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/suburban_garden_4k.hdr
+License: CC0 1.0 Universal (public domain dedication)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+Poly Haven license: https://polyhaven.com/license
+Downloaded: 2026-12-21

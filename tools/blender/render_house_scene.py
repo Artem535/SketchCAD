@@ -14,6 +14,7 @@ import argparse
 import json
 import math
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -42,6 +43,11 @@ def parse_args():
     parser.add_argument(
         "--assets-root",
         default=str(Path(__file__).resolve().parents[2] / "assets"))
+    parser.add_argument("--environment", choices=("garden", "none"),
+                        default="garden")
+    parser.add_argument("--environment-root", default="")
+    parser.add_argument("--report", default="")
+    parser.add_argument("--hdri-rotation", type=float, default=0.0)
     return parser.parse_args(argv)
 
 
@@ -230,6 +236,46 @@ def add_trim(material, nodes, links, bsdf, color):
 
 def hex_string_to_linear(value):
     return hex_to_linear(int(value.lstrip("#"), 16))
+
+
+def make_environment_material(name, color_int, map_dir, uv_scale, roughness,
+                                metallic=0.0):
+    """PBR material for the ground/garden using object coordinates."""
+    map_dir = Path(map_dir)
+    albedo_path = map_dir / "albedo.jpg"
+    if not albedo_path.exists():
+        return None
+    material, nodes, links, bsdf = material_principled(
+        name, color_int, roughness, metallic)
+    vector = coordinate_scale(nodes, links, uv_scale)
+
+    def image_node(path, colorspace):
+        if not path.exists():
+            return None
+        image = bpy.data.images.load(str(path), check_existing=True)
+        try:
+            image.colorspace_settings.name = colorspace
+        except Exception:
+            pass
+        node = nodes.new("ShaderNodeTexImage")
+        node.image = image
+        node.extension = "REPEAT"
+        links.new(vector, node.inputs["Vector"])
+        return node
+
+    albedo = image_node(albedo_path, "sRGB")
+    if albedo is None:
+        return None
+    links.new(albedo.outputs["Color"], bsdf.inputs["Base Color"])
+    normal = image_node(map_dir / "normal.jpg", "Non-Color")
+    if normal is not None:
+        normal_map = nodes.new("ShaderNodeNormalMap")
+        links.new(normal.outputs["Color"], normal_map.inputs["Color"])
+        links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
+    rough = image_node(map_dir / "roughness.jpg", "Non-Color")
+    if rough is not None:
+        links.new(rough.outputs["Color"], bsdf.inputs["Roughness"])
+    return material
 
 
 def make_pbr_material(definition, assets_root):
@@ -465,7 +511,7 @@ def build_objects(scene_data, collection, materials):
         obj.data.materials.append(materials[kind])
 
 
-def add_ground(scene_data, collection, ground_y):
+def add_ground(scene_data, collection, ground_y, assets_root=None, use_pbr=False):
     bounds = scene_data["bounds"]
     minimum = bounds["min"]
     maximum = bounds["max"]
@@ -485,25 +531,293 @@ def add_ground(scene_data, collection, ground_y):
     mesh.update()
     obj = bpy.data.objects.new("ground", mesh)
     collection.objects.link(obj)
-    material = bpy.data.materials.new(name="grass")
-    material.use_nodes = True
-    nodes = material.node_tree.nodes
-    links = material.node_tree.links
-    bsdf = nodes.get("Principled BSDF")
-    base = hex_to_linear(0x728A54)
-    set_input(bsdf, "Base Color", base)
-    set_input(bsdf, "Roughness", 0.9)
-    vector = coordinate_scale(nodes, links, 0.04)
-    noise = add_noise(nodes, links, vector, scale=9.0, detail=5.0)
-    ramp = add_ramp(nodes, links, noise.outputs["Fac"],
-                    scale_color(base, 0.62), scale_color(base, 1.12))
-    links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
-    add_bump(nodes, links, bsdf, noise.outputs["Fac"], strength=0.3,
-             distance=0.03)
+    material = None
+    if use_pbr and assets_root:
+        material = make_environment_material(
+            "grass_ground_pbr", 0x7a8f58,
+            Path(assets_root) / "environment" / "lawn", 0.22, 0.9)
+    if material is None:
+        material = bpy.data.materials.new(name="grass")
+        material.use_nodes = True
+        nodes = material.node_tree.nodes
+        links = material.node_tree.links
+        bsdf = nodes.get("Principled BSDF")
+        base = hex_to_linear(0x728A54)
+        set_input(bsdf, "Base Color", base)
+        set_input(bsdf, "Roughness", 0.9)
+        vector = coordinate_scale(nodes, links, 0.04)
+        noise = add_noise(nodes, links, vector, scale=9.0, detail=5.0)
+        ramp = add_ramp(nodes, links, noise.outputs["Fac"],
+                        scale_color(base, 0.62), scale_color(base, 1.12))
+        links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+        add_bump(nodes, links, bsdf, noise.outputs["Fac"], strength=0.3,
+                 distance=0.03)
     obj.data.materials.append(material)
 
 
-def setup_world(scene, hdri_path, strength):
+def import_environment_gltf(name, environment_root, source_collection):
+    path = Path(environment_root) / name / (name + ".gltf")
+    if not path.exists():
+        path = Path(environment_root) / name / (name + ".glb")
+    if not path.exists():
+        print("WARNING: missing environment model", path)
+        return []
+    before = set(bpy.data.objects)
+    try:
+        bpy.ops.import_scene.gltf(filepath=str(path))
+    except Exception as exception:
+        print("WARNING: cannot import environment model", name, exception)
+        return []
+    new_objects = [obj for obj in bpy.data.objects if obj not in before]
+    for obj in new_objects:
+        for collection in list(obj.users_collection):
+            collection.objects.unlink(obj)
+        source_collection.objects.link(obj)
+        obj.hide_render = True
+        obj.hide_viewport = True
+    return new_objects
+
+
+def instance_environment_object(source, collection, location, scale,
+                                rotation_z=0.0):
+    duplicate = source.copy()
+    duplicate.data = source.data
+    duplicate.parent = None
+    duplicate.hide_render = False
+    duplicate.hide_viewport = False
+    duplicate.location = location
+    duplicate.rotation_euler = (0.0, 0.0, rotation_z)
+    duplicate.scale = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
+    collection.objects.link(duplicate)
+    return duplicate
+
+
+def append_box(vertices, faces, center, size):
+    cx, cy, cz = center
+    hx, hy, hz = size[0] / 2.0, size[1] / 2.0, size[2] / 2.0
+    base = len(vertices)
+    vertices.extend([
+        (cx - hx, cy - hy, cz - hz),
+        (cx + hx, cy - hy, cz - hz),
+        (cx + hx, cy + hy, cz - hz),
+        (cx - hx, cy + hy, cz - hz),
+        (cx - hx, cy - hy, cz + hz),
+        (cx + hx, cy - hy, cz + hz),
+        (cx + hx, cy + hy, cz + hz),
+        (cx - hx, cy + hy, cz + hz),
+    ])
+    faces.extend([
+        (base + 0, base + 3, base + 2, base + 1),
+        (base + 4, base + 5, base + 6, base + 7),
+        (base + 0, base + 1, base + 5, base + 4),
+        (base + 1, base + 2, base + 6, base + 5),
+        (base + 2, base + 3, base + 7, base + 6),
+        (base + 3, base + 0, base + 4, base + 7),
+    ])
+
+
+def build_fence(collection, start, end, ground, material, name, along_x):
+    vertices = []
+    faces = []
+    if along_x:
+        cx = (start[0] + end[0]) / 2.0
+        length = abs(end[0] - start[0])
+        for offset in [0.35, 0.78]:
+            append_box(vertices, faces, (cx, start[1], ground + offset),
+                       (length, 0.035, 0.075))
+        count = max(2, int(length / 0.14) + 1)
+        for index in range(count):
+            x = min(start[0], end[0]) + 0.3 + index * (length - 0.6) / max(1, count - 1)
+            append_box(vertices, faces, (x, start[1], ground + 0.58),
+                       (0.07, 0.025, 0.95))
+        posts = max(2, int(length / 2.0) + 1)
+        for index in range(posts):
+            x = min(start[0], end[0]) + index * length / max(1, posts - 1)
+            append_box(vertices, faces, (x, start[1], ground + 0.62),
+                       (0.10, 0.10, 1.18))
+    else:
+        cy = (start[1] + end[1]) / 2.0
+        length = abs(end[1] - start[1])
+        for offset in [0.35, 0.78]:
+            append_box(vertices, faces, (start[0], cy, ground + offset),
+                       (0.035, length, 0.075))
+        count = max(2, int(length / 0.14) + 1)
+        for index in range(count):
+            y = min(start[1], end[1]) + 0.3 + index * (length - 0.6) / max(1, count - 1)
+            append_box(vertices, faces, (start[0], y, ground + 0.58),
+                       (0.025, 0.07, 0.95))
+        posts = max(2, int(length / 2.0) + 1)
+        for index in range(posts):
+            y = min(start[1], end[1]) + index * length / max(1, posts - 1)
+            append_box(vertices, faces, (start[0], y, ground + 0.62),
+                       (0.10, 0.10, 1.18))
+    if not vertices:
+        return None
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    obj.data.materials.append(material)
+    return obj
+
+
+def add_environment(scene, scene_data, collection, assets_root, environment_root):
+    report = {
+        "environment": "garden",
+        "grass_pbr": (Path(environment_root) / "lawn" / "albedo.jpg").exists()
+        if environment_root else False,
+        "grass_model": "grass_patch",
+        "grass_patches": 0,
+        "grass_blades": 0,
+        "shrubs": 0,
+        "boulders": 0,
+        "fence_segments": 0,
+        "garden_bed": False,
+    }
+    if not environment_root:
+        environment_root = str(Path(assets_root) / "environment")
+    environment_root = Path(environment_root)
+    bounds = scene_data["bounds"]
+    x0 = bounds["min"][0] * 0.001
+    x1 = bounds["max"][0] * 0.001
+    y0 = -bounds["max"][2] * 0.001
+    y1 = -bounds["min"][2] * 0.001
+    ground = scene_data["ground_y"] * 0.001
+    print("ENV bounds", (x0, x1, y0, y1, ground))
+
+    env_collection = bpy.data.collections.new("environment")
+    scene.collection.children.link(env_collection)
+    source_collection = bpy.data.collections.new("environment_sources")
+    scene.collection.children.link(source_collection)
+    grass_objects = import_environment_gltf("grass_patch", environment_root,
+                                            source_collection)
+    shrub_objects = import_environment_gltf("shrub_02", environment_root,
+                                            source_collection)
+    shrub01_objects = import_environment_gltf("shrub_01", environment_root,
+                                              source_collection)
+    boulder_objects = import_environment_gltf("boulder_01", environment_root,
+                                              source_collection)
+
+    grass_source = next((obj for obj in grass_objects if obj.type == "MESH"), None)
+    shrub_variants = [obj for obj in shrub_objects if "shrub_02_" in obj.name]
+    wide_shrubs = [obj for obj in shrub01_objects if "shrub_01_" in obj.name]
+    print("ENV imported grass patch", grass_source.name if grass_source else "-",
+          "shrubs", len(shrub_variants), "wide", len(wide_shrubs),
+          "boulders", len(boulder_objects))
+
+    bed_x0 = max(x0 + 0.5, 0.2)
+    bed_x1 = min(x1 - 0.25, 3.8)
+    bed_y0 = y0 - 1.45
+    bed_y1 = y0 - 0.15
+    bed_ok = bed_x1 - bed_x0 > 1.0 and bed_y1 - bed_y0 > 0.5
+
+    soil_material = None
+    if bed_ok:
+        soil_material = make_environment_material(
+            "soil_pbr", 0x4a3528,
+            environment_root / "brown_mud", 0.55, 0.9)
+        if soil_material is None:
+            soil_material = bpy.data.materials.new("soil")
+            soil_material.use_nodes = True
+            bsdf = soil_material.node_tree.nodes.get("Principled BSDF")
+            set_input(bsdf, "Base Color", hex_to_linear(0x4a3528))
+            set_input(bsdf, "Roughness", 0.9)
+        vertices = []
+        faces = []
+        append_box(vertices, faces,
+                   ((bed_x0 + bed_x1) / 2.0, (bed_y0 + bed_y1) / 2.0,
+                    ground + 0.02),
+                   (bed_x1 - bed_x0, bed_y1 - bed_y0, 0.08))
+        mesh = bpy.data.meshes.new("garden_bed")
+        mesh.from_pydata(vertices, [], faces)
+        mesh.update()
+        bed = bpy.data.objects.new("garden_bed", mesh)
+        env_collection.objects.link(bed)
+        bed.data.materials.append(soil_material)
+        report["garden_bed"] = True
+
+    # Own 3D grass model: a 1.5 m patch instanced as a grid over the visible
+    # front and side lawns. The patches overlap slightly so the area is fully
+    # covered; the PBR lawn underneath is only a base.
+    grass_blades_per_patch = 1200
+    if grass_source is not None:
+        rng = random.Random(17)
+        patch_size = 1.5
+        spacing = 1.3
+        regions = [
+            (x0 - 4.2, x1 + 4.2, y0 - 10.0, y0 - 0.35),
+            (x0 - 4.2, x0 - 0.3, y0 - 0.35, y1 + 1.0),
+            (x1 + 0.3, x1 + 4.2, y0 - 0.35, y1 + 1.0),
+        ]
+        for x_start, x_end, y_start, y_end in regions:
+            count_x = max(1, int(math.ceil((x_end - x_start) / spacing)))
+            count_y = max(1, int(math.ceil((y_end - y_start) / spacing)))
+            for ix in range(count_x):
+                for iy in range(count_y):
+                    x = x_start + (ix + 0.5) * (x_end - x_start) / count_x
+                    y = y_start + (iy + 0.5) * (y_end - y_start) / count_y
+                    if (bed_ok and bed_x0 - 0.3 < x < bed_x1 + 0.3
+                            and bed_y0 - 0.3 < y < bed_y1 + 0.3):
+                        continue
+                    if (x0 - 0.25 < x < x1 + 0.25
+                            and y0 - 0.25 < y < y1 + 0.25):
+                        continue
+                    scale = patch_size / spacing * rng.uniform(0.94, 1.02)
+                    instance_environment_object(
+                        grass_source, env_collection, (x, y, ground), scale,
+                        rng.uniform(0.0, math.tau))
+                    report["grass_patches"] += 1
+        report["grass_blades"] = report["grass_patches"] * grass_blades_per_patch
+
+    # Shrubs and rocks along the garden bed.
+    if bed_ok and shrub_variants:
+        fractions = [0.16, 0.36, 0.56, 0.76, 0.92]
+        for index, fraction in enumerate(fractions):
+            source = shrub_variants[index % len(shrub_variants)]
+            x = bed_x0 + (bed_x1 - bed_x0) * fraction
+            y = bed_y0 + (bed_y1 - bed_y0) * (0.45 + 0.10 * (index % 3))
+            scale = 0.52 + 0.07 * (index % 4)
+            instance_environment_object(
+                source, env_collection, (x, y, ground + 0.05), scale,
+                (index * 1.37) % math.tau)
+            report["shrubs"] += 1
+    if bed_ok and wide_shrubs:
+        for index in range(2):
+            source = wide_shrubs[index % len(wide_shrubs)]
+            x = bed_x0 + (bed_x1 - bed_x0) * (0.25 + 0.45 * index)
+            y = bed_y0 + 0.35
+            instance_environment_object(
+                source, env_collection, (x, y, ground + 0.05), 0.38,
+                (index * 0.8) % math.tau)
+            report["shrubs"] += 1
+    if bed_ok and boulder_objects:
+        positions = [(bed_x0 + 0.55, bed_y0 + 0.45, 0.30),
+                     (bed_x1 - 0.45, bed_y0 + 0.85, 0.24)]
+        for index, (x, y, scale) in enumerate(positions):
+            instance_environment_object(
+                boulder_objects[0], env_collection, (x, y, ground + 0.05),
+                scale, index * 0.9)
+            report["boulders"] += 1
+
+    white = bpy.data.materials.new("fence_white")
+    white.use_nodes = True
+    bsdf = white.node_tree.nodes.get("Principled BSDF")
+    set_input(bsdf, "Base Color", hex_to_linear(0xF8F4EC))
+    set_input(bsdf, "Roughness", 0.55)
+    fence_specs = [
+        ("fence_right", (x1 + 3.4, y0 - 2.2), (x1 + 3.4, y1 + 1.2), False),
+        ("fence_back", (x0 - 2.0, y1 + 2.2), (x1 + 3.4, y1 + 2.2), True),
+    ]
+    for name, start, end, along_x in fence_specs:
+        fence = build_fence(env_collection, start, end, ground, white, name,
+                            along_x)
+        if fence is not None:
+            report["fence_segments"] += 1
+    return report
+
+
+def setup_world(scene, hdri_path, strength, rotation_degrees=0.0):
     world = bpy.data.worlds.new("house_world")
     scene.world = world
     world.use_nodes = True
@@ -514,6 +828,12 @@ def setup_world(scene, hdri_path, strength):
     background = nodes.new("ShaderNodeBackground")
     environment = nodes.new("ShaderNodeTexEnvironment")
     environment.image = bpy.data.images.load(hdri_path, check_existing=True)
+    coordinate = nodes.new("ShaderNodeTexCoord")
+    mapping = nodes.new("ShaderNodeMapping")
+    mapping.inputs["Rotation"].default_value = (
+        0.0, 0.0, math.radians(rotation_degrees))
+    links.new(coordinate.outputs["Generated"], mapping.inputs["Vector"])
+    links.new(mapping.outputs["Vector"], environment.inputs["Vector"])
     links.new(environment.outputs["Color"], background.inputs["Color"])
     background.inputs["Strength"].default_value = strength
     links.new(background.outputs["Background"], output.inputs["Surface"])
@@ -539,7 +859,7 @@ def setup_camera(scene, scene_data, collection):
     photo = preset == "photo_left"
     azimuth = math.radians(-35.0 if preset in ("iso_left", "photo_left") else 35.0)
     elevation = math.radians(8.0)
-    horizontal = radius / math.sin(fov / 2.0) * (0.58 if photo else 1.0)
+    horizontal = radius / math.sin(fov / 2.0) * (0.66 if photo else 1.0)
     eye_x = cx + math.sin(azimuth) * horizontal
     eye_z = cz + math.cos(azimuth) * horizontal
     ground = scene_data["ground_y"]
@@ -640,13 +960,25 @@ def main():
     collection = bpy.data.collections.new("house")
     scene.collection.children.link(collection)
     setup_render(scene, args)
-    setup_world(scene, args.hdri, args.world_strength)
+    setup_world(scene, args.hdri, args.world_strength, args.hdri_rotation)
     materials = make_materials(scene_data, args.assets_root)
     build_objects(scene_data, collection, materials)
-    add_ground(scene_data, collection, scene_data["ground_y"])
+    environment_root = args.environment_root or str(
+        Path(args.assets_root) / "environment")
+    add_ground(scene_data, collection, scene_data["ground_y"],
+               args.assets_root, args.environment == "garden")
+    report = {"environment": args.environment}
+    if args.environment == "garden":
+        report = add_environment(scene, scene_data, collection, args.assets_root,
+                                 environment_root)
     setup_sun(scene, scene_data, collection, args.sun_energy)
     setup_fill(scene, scene_data, collection, args.fill_energy)
     setup_camera(scene, scene_data, collection)
+    if args.report:
+        path = Path(args.report)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print("SketchCAD environment report:", path)
     bpy.ops.render.render(write_still=True)
     print("SketchCAD Blender render:", os.path.abspath(args.output))
 
