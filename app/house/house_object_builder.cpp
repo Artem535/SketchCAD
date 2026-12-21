@@ -190,9 +190,22 @@ HouseObjectBuildResult build_house_object_shape(
     result.error = "invalid floor plan object";
     return result;
   }
-  result = build_house_object_shape_with_overrides(type, root,
-                                                   object.parameter_overrides);
-  if (!result.ok) return result;
+  if (!object.script.empty()) {
+    const PartDefinition definition{
+        std::vector<PartFeature>{{1, PartScriptBody{object.script, 0}}}};
+    const auto rebuilt = rebuild_part(definition);
+    if (const auto* build = std::get_if<PartBuild>(&rebuilt)) {
+      result.ok = true;
+      result.shape = build->body.shape;
+    } else {
+      result.error = "custom script object rebuild failed";
+      return result;
+    }
+  } else {
+    result = build_house_object_shape_with_overrides(type, root,
+                                                     object.parameter_overrides);
+    if (!result.ok) return result;
+  }
   Bnd_Box box;
   BRepBndLib::Add(result.shape, box);
   double min_x = 0, min_y = 0, min_z = 0, max_x = 0, max_y = 0, max_z = 0;

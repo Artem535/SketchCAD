@@ -61,11 +61,15 @@ constexpr const char* kDeclarationPrompt =
 
 constexpr const char* kScriptObjectPrompt =
     "To add one custom house object, call place_house_script_object with "
-    "{\"script\":\"<OpenSCAD-subset script>\",\"x\":...,\"y\":...,"
-    "\"width\":...,\"depth\":...,\"height\":...,\"sill\":...}. The "
-    "script must produce exactly one solid and is scaled to width/depth/height; "
-    "use it for custom geometry, not for catalog windows/doors. The script "
-    "language is the same OpenSCAD subset used in the Part editor.";
+    "{\"script\":\"<OpenSCAD-subset script>\",\"placement\":\"floor\","
+    "\"x\":...,\"y\":...,\"width\":...,\"depth\":...,\"height\":...,"
+    "\"sill\":...} for floor/site placement, or {\"script\":...,"
+    "\"placement\":\"wall\",\"wall\":0,\"offset\":...,\"width\":...,"
+    "\"height\":...,\"sill\":...} for wall placement. The script must "
+    "produce exactly one solid and is scaled to the given width/depth/height "
+    "(wall: width/height); use it for custom geometry, not for catalog "
+    "windows/doors. The script language is the same OpenSCAD subset used in "
+    "the Part editor.";
 
 void report(const sketchcad::AgentProgress& progress, int step,
             const std::string& tool, const std::string& arguments, bool ok,
@@ -273,12 +277,31 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
                 : QJsonObject{};
         const QString script =
             script_object.value(QStringLiteral("script")).toString();
-        if (script.trimmed().isEmpty() ||
-            !script_object.value(QStringLiteral("x")).isDouble() ||
-            !script_object.value(QStringLiteral("y")).isDouble() ||
-            !(script_object.value(QStringLiteral("width")).toDouble() > 0.0) ||
-            !(script_object.value(QStringLiteral("depth")).toDouble() > 0.0) ||
-            !(script_object.value(QStringLiteral("height")).toDouble() > 0.0)) {
+        const QString placement =
+            script_object.value(QStringLiteral("placement")).toString();
+        const bool wall_placement =
+            placement == QStringLiteral("wall") ||
+            (placement.isEmpty() &&
+             script_object.value(QStringLiteral("wall")).isDouble());
+        const bool floor_placement =
+            placement == QStringLiteral("floor") ||
+            (placement.isEmpty() &&
+             !script_object.value(QStringLiteral("wall")).isDouble());
+        const bool valid_placement =
+            (floor_placement &&
+             script_object.value(QStringLiteral("x")).isDouble() &&
+             script_object.value(QStringLiteral("y")).isDouble() &&
+             script_object.value(QStringLiteral("width")).toDouble() > 0.0 &&
+             script_object.value(QStringLiteral("depth")).toDouble() > 0.0 &&
+             script_object.value(QStringLiteral("height")).toDouble() > 0.0) ||
+            (wall_placement &&
+             script_object.value(QStringLiteral("wall")).isDouble() &&
+             script_object.value(QStringLiteral("wall")).toInt() >= 0 &&
+             script_object.value(QStringLiteral("offset")).isDouble() &&
+             script_object.value(QStringLiteral("offset")).toDouble() >= 0.0 &&
+             script_object.value(QStringLiteral("width")).toDouble() > 0.0 &&
+             script_object.value(QStringLiteral("height")).toDouble() > 0.0);
+        if (script.trimmed().isEmpty() || !valid_placement) {
           tool.content =
               R"({"ok":false,"error":"invalid_script_object_placement"})";
         } else {
@@ -312,9 +335,17 @@ HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
                                .toStdString();
           } else {
             QJsonObject object = script_object;
+            object.remove(QStringLiteral("placement"));
             object.insert(QStringLiteral("type_id"),
-                          QStringLiteral("script_object"));
-            object.insert(QStringLiteral("wall"), -1);
+                          wall_placement ? QStringLiteral("script_wall_object")
+                                         : QStringLiteral("script_object"));
+            if (wall_placement) {
+              object.remove(QStringLiteral("x"));
+              object.remove(QStringLiteral("y"));
+              object.remove(QStringLiteral("depth"));
+            } else {
+              object.insert(QStringLiteral("wall"), -1);
+            }
             if (!object.contains(QStringLiteral("sill")))
               object.insert(QStringLiteral("sill"), 0.0);
             QJsonArray objects =

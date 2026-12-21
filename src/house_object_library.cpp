@@ -304,6 +304,14 @@ std::vector<HouseObjectType> make_library() {
                               parameter("depth", "mm", 1000.0),
                               parameter("height", "mm", 1000.0)};
   library.push_back(script_object);
+  HouseObjectType script_wall_object =
+      type("script_wall_object", "Скриптовый объект на стене",
+           HouseObjectFamily::kOther, HouseObjectPlacement::kWall, "column",
+           "script");
+  script_wall_object.parameters = {parameter("width", "mm", 1000.0),
+                                   parameter("depth", "mm", 100.0),
+                                   parameter("height", "mm", 1000.0)};
+  library.push_back(script_wall_object);
 
   for (HouseObjectType& type : library) {
     type.source = "house-objects/" + type.id + ".sketchcad";
@@ -339,7 +347,9 @@ bool valid_house_plan_object(const HousePlanObject& object) {
   if (object.label.size() > 200 ||
       object.parameter_overrides.size() > 128)
     return false;
-  if (object.type_id == "script_object") {
+  const bool is_script_object = object.type_id == "script_object" ||
+                                object.type_id == "script_wall_object";
+  if (is_script_object) {
     if (object.script.empty() || object.script.size() > 262144) return false;
   } else if (!object.script.empty()) {
     return false;

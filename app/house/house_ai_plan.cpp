@@ -59,6 +59,19 @@ QJsonObject house_script_object_tool() {
                     QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
                                 {QStringLiteral("description"),
                                  QStringLiteral("OpenSCAD-subset script for one solid")}});
+  properties.insert(
+      QStringLiteral("placement"),
+      QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                  {QStringLiteral("enum"),
+                   QJsonArray{QStringLiteral("floor"), QStringLiteral("wall")}},
+                  {QStringLiteral("description"),
+                   QStringLiteral("floor/site object or object mounted on a wall")}});
+  properties.insert(QStringLiteral("wall"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
+                                {QStringLiteral("description"),
+                                 QStringLiteral("wall index for placement=wall")}});
+  properties.insert(QStringLiteral("offset"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}});
   for (const QString& key : {QStringLiteral("x"), QStringLiteral("y"),
                              QStringLiteral("width"), QStringLiteral("depth"),
                              QStringLiteral("height"), QStringLiteral("sill")}) {
@@ -72,9 +85,8 @@ QJsonObject house_script_object_tool() {
   parameters.insert(QStringLiteral("properties"), properties);
   parameters.insert(
       QStringLiteral("required"),
-      QJsonArray{QStringLiteral("script"), QStringLiteral("x"),
-                 QStringLiteral("y"), QStringLiteral("width"),
-                 QStringLiteral("depth"), QStringLiteral("height")});
+      QJsonArray{QStringLiteral("script"), QStringLiteral("width"),
+                 QStringLiteral("height")});
   parameters.insert(QStringLiteral("additionalProperties"), false);
   return QJsonObject{
       {QStringLiteral("name"), QString::fromLatin1(kHouseScriptObjectTool)},

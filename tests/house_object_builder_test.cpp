@@ -153,6 +153,37 @@ TEST(HouseObjectBuilder, ScriptObjectUsesPerPlanScript) {
   EXPECT_NEAR(z1, 1000.0, 1.0);
 }
 
+TEST(HouseObjectBuilder, ScriptWallObjectUsesPerPlanScript) {
+  const auto* type = sketchcad::find_house_object_type("script_wall_object");
+  ASSERT_NE(type, nullptr);
+  sketchcad::PlanWall wall;
+  wall.start = sketchcad::Position{0.0, 0.0};
+  wall.end = sketchcad::Position{6000.0, 0.0};
+  wall.thickness = 250.0;
+  wall.top_z = 3000.0;
+  sketchcad::HousePlanObject object;
+  object.type_id = "script_wall_object";
+  object.wall = 0;
+  object.offset = 1000.0;
+  object.width = 1000.0;
+  object.height = 1000.0;
+  object.sill = 500.0;
+  object.script = "cube([1000,1000,100]);";
+  const auto result =
+      sketchcad::build_house_object_shape(*type, kRoot, object, wall, 0.0);
+  ASSERT_TRUE(result.ok) << result.error;
+  Bnd_Box box;
+  BRepBndLib::Add(result.shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x0, 1000.0, 1.0);
+  EXPECT_NEAR(x1, 2000.0, 1.0);
+  EXPECT_NEAR(y0, -50.0, 1.0);
+  EXPECT_NEAR(y1, 50.0, 1.0);
+  EXPECT_NEAR(z0, 500.0, 1.0);
+  EXPECT_NEAR(z1, 1500.0, 1.0);
+}
+
 TEST(HouseObjectBuilder, MissingSourceIsAnError) {
   sketchcad::HouseObjectType type = *sketchcad::find_house_object_type("window");
   type.source = "house-objects/does-not-exist.sketchcad";

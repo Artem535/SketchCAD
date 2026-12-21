@@ -122,6 +122,47 @@ class HouseAiAgentTest : public QObject {
                   "place_house_script_object") != std::string::npos);
     }
 
+    void placesHouseWallScriptObject() {
+      FakeHouseProvider provider;
+      sketchcad::ProviderResponse plan;
+      plan.calls = {sketchcad::ProviderToolCall{
+          sketchcad::kHousePlanTool,
+          R"({"wall_width":6000,"house_depth":8000,"floor_count":1})",
+          "plan_call"}};
+      provider.responses.push_back(plan);
+      sketchcad::ProviderResponse script;
+      const QJsonObject args{
+          {QStringLiteral("script"),
+           QStringLiteral("cube([1000,1000,100]);")},
+          {QStringLiteral("placement"), QStringLiteral("wall")},
+          {QStringLiteral("wall"), 0},
+          {QStringLiteral("offset"), 1000.0},
+          {QStringLiteral("width"), 1000.0},
+          {QStringLiteral("height"), 1000.0},
+          {QStringLiteral("sill"), 500.0}};
+      script.calls = {sketchcad::ProviderToolCall{
+          "place_house_script_object",
+          QJsonDocument(args).toJson(QJsonDocument::Compact).toStdString(),
+          "script_call"}};
+      provider.responses.push_back(script);
+      sketchcad::ProviderResponse done;
+      done.text = QStringLiteral("DONE").toStdString();
+      done.done = true;
+      provider.responses.push_back(done);
+      sketchcad::house_ai::HouseAiAgent agent(provider, "wall bracket", {});
+      const auto result = agent.run(3);
+      QVERIFY(result.ok);
+      const QJsonObject final_json = QJsonDocument::fromJson(
+          QByteArray::fromStdString(result.arguments_json)).object();
+      const QJsonArray objects = final_json.value("plan_objects").toArray();
+      QCOMPARE(objects.size(), 1);
+      const QJsonObject object = objects.at(0).toObject();
+      QCOMPARE(object.value("type_id").toString(),
+               QStringLiteral("script_wall_object"));
+      QCOMPARE(object.value("wall").toInt(), 0);
+      QCOMPARE(object.value("offset").toDouble(), 1000.0);
+    }
+
     void usesHouseDeclarationTool() {
       FakeHouseProvider provider;
       sketchcad::ProviderResponse plan;
