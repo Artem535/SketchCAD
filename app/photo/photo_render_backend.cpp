@@ -9,6 +9,8 @@
 
 #include <QStringList>
 
+#include <algorithm>
+
 #ifdef SKETCHCAD_WITH_MITSUBA_EMBED
 #include "photo/mitsuba_embed.h"
 #endif
@@ -243,6 +245,7 @@ class MitsubaEmbeddedPhotoRenderBackend final : public PhotoRenderBackend {
     }
     const QString xml_path = directory.filePath(QStringLiteral("house.xml"));
     const QString export_path = directory.filePath(QStringLiteral("export.png"));
+    const int samples = std::max(options.samples, 128);
     QProcess exporter;
     exporter.start(python_,
                    {script_, QStringLiteral("--scene"), scene_path,
@@ -252,7 +255,7 @@ class MitsubaEmbeddedPhotoRenderBackend final : public PhotoRenderBackend {
                     source_root() + QStringLiteral("/assets"),
                     QStringLiteral("--width"), QString::number(options.width),
                     QStringLiteral("--height"), QString::number(options.height),
-                    QStringLiteral("--samples"), QString::number(options.samples)});
+                    QStringLiteral("--samples"), QString::number(samples)});
     if (!exporter.waitForStarted(5000) ||
         !exporter.waitForFinished(180000) ||
         exporter.exitStatus() != QProcess::NormalExit ||

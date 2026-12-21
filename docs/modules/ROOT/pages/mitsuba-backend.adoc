@@ -89,8 +89,9 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
 * Пока XML/PLY-сцену для него готовит существующий Python-конвертер
   (`render_house_scene.py --export-xml`), поэтому Python-процесс для
   конвертации ещё остаётся; это следующий шаг замены.
-* `house_blender_test` — 9/9, включая
+* `house_blender_test` — 8/8, включая
   `mitsuba_embedded_photo_snapshot_renders_through_controller`;
+  LuxCore-снимок в этом окружении пропускается (LuxCore venv удалён).
   `sketchcad --smoke` проходит.
 * C++ embed требует флаги компиляции Mitsuba (в том числе `-march=native`)
   и source build с JIT/Dr.Jit-правками; чистая воспроизводимая сборка ещё
@@ -107,8 +108,9 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
 * `tests/mitsuba_embed_test.cpp` — независимый от Python тест: создаёт
   минимальную XML-сцену, вызывает `render_mitsuba_xml` и проверяет PNG;
   `mitsuba_embed_test` — 3/3.
-* `house_blender_test` — 9/9, включая путь через `HouseController` и
-  Python-экспорт XML; `sketchcad --smoke` проходит.
+* `house_blender_test` — 8/8, включая путь через `HouseController` и
+  Python-экспорт XML; LuxCore-снимок пропускается без venv.
+  `sketchcad --smoke` проходит.
 * `house_blender_test`/`mitsuba_embed_test` требуют предварительно
   собранного Mitsuba source build; обычная desktop-сборка остаётся без
   Mitsuba.
@@ -121,12 +123,11 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
 * Для albedo-текстур материалов теперь применяется `tint` из каталога
   материалов (пересчёт в линейное пространство, умножение, обратная
   sRGB-кодировка). Раньше tint был только в Cycles.
-* `--samples` по умолчанию поднят с 32 до **512**; для финального кадра
+* `--samples` по умолчанию поднят до **1024**; для финального кадра
   используется OIDN-денойз (OpenImageDenoise, отдельный пост-процесс).
-* Текущее ограничение: встроенный C++ backend и AI-снимки пока рисуют с
-  малым числом сэмплов и без OIDN; финальный denoise пока не встроен в
-  приложение. `house_blender_test` 9/9, `mitsuba_embed_test` 3/3 после
-  исправлений.
+* Встроенный C++ backend теперь сам применяет OIDN при сборке с
+  `SKETCHCAD_OIDN_LIBRARY` и поднимает AI-снимки минимум до 128 spp;
+  `house_blender_test` 8/8 (LuxCore skip), `mitsuba_embed_test` 3/3.
 
 == Ещё больше травы и 1024 spp
 
@@ -137,4 +138,6 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
   `--grass-spacing`.
 * `--samples` по умолчанию теперь **1024**. Финальный кадр `1024 spp`
   рендерился ~1 мин 52 с (960×540) и после этого денойзился OIDN.
-* OIDN-денойз всё ещё пост-процесс; AI-снимки используют 8 spp.
+* OIDN-денойз доступен и как пост-процесс, и внутри
+  `mitsuba_embedded` (`SKETCHCAD_OIDN_LIBRARY`); минимальное качество
+  embedded-снимка — 128 spp.

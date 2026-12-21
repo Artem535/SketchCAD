@@ -33,9 +33,9 @@ Mitsuba 3.9.1, applies the documented no-JIT CMake fixes, and builds
 build is available.
 
 Color/noise: directional sunlight points `[0.45, -0.60, -0.68]`, material
-`tint` is baked into albedo textures (Pillow), and the default is 512 spp.
-The showcase final image additionally uses OIDN post-denoising; OIDN is not yet
-inside the embedded C++ backend.
+`tint` is baked into albedo textures (Pillow), and the default is 1024 spp.
+The embedded C++ backend can denoise in-process with OIDN
+(`SKETCHCAD_OIDN_LIBRARY`); the showcase final image also used OIDN.
 
 Grass: default margin 6 m, front 14 m, back 4 m, side-back 3 m, patch spacing
 1.2 m; CLI options `--grass-*`; default 1024 spp.

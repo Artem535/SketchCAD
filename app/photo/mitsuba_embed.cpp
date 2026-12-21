@@ -15,6 +15,10 @@
 #include <mitsuba/render/scene.h>
 #include <mitsuba/render/sensor.h>
 
+#ifdef SKETCHCAD_WITH_OIDN
+#include <OpenImageDenoise/oidn.h>
+#endif
+
 #include <cstdint>
 #include <mutex>
 #include <stdexcept>
@@ -46,6 +50,36 @@ void initialize_mitsuba() {
   resolver->append(util::library_path().parent_path());
 }
 
+#ifdef SKETCHCAD_WITH_OIDN
+ref<Bitmap> denoise_bitmap(ref<Bitmap> bitmap) {
+  ref<Bitmap> linear =
+      bitmap->convert(Bitmap::PixelFormat::RGB, sj::Type::Float32, false);
+  if (!linear) return bitmap;
+  OIDNDevice device = oidnNewDevice(OIDN_DEVICE_TYPE_CPU);
+  if (!device) return bitmap;
+  oidnCommitDevice(device);
+  OIDNFilter filter = oidnNewFilter(device, "RT");
+  if (!filter) {
+    oidnReleaseDevice(device);
+    return bitmap;
+  }
+  ref<Bitmap> denoised = new Bitmap(Bitmap::PixelFormat::RGB,
+                                    sj::Type::Float32, linear->size());
+  oidnSetFilterBool(filter, "hdr", true);
+  oidnSetSharedFilterImage(filter, "color", linear->data(),
+                           OIDN_FORMAT_FLOAT3, linear->width(),
+                           linear->height(), 0, 0, 0);
+  oidnSetSharedFilterImage(filter, "output", denoised->data(),
+                           OIDN_FORMAT_FLOAT3, linear->width(),
+                           linear->height(), 0, 0, 0);
+  oidnCommitFilter(filter);
+  oidnExecuteFilter(filter);
+  oidnReleaseFilter(filter);
+  oidnReleaseDevice(device);
+  return denoised;
+}
+#endif
+
 template <typename Float, typename Spectrum>
 void render_scene(Object* object, const fs::path& output) {
   auto* scene = dynamic_cast<Scene<Float, Spectrum>*>(object);
@@ -56,6 +90,9 @@ void render_scene(Object* object, const fs::path& output) {
   scene->integrator()->render(scene, (uint32_t) 0, 0, 0, false, true);
   if (output.extension() == ".png") {
     ref<Bitmap> bitmap = film->bitmap();
+#ifdef SKETCHCAD_WITH_OIDN
+    bitmap = denoise_bitmap(bitmap);
+#endif
     bitmap = bitmap->convert(Bitmap::PixelFormat::RGB, sj::Type::UInt8, true);
     bitmap->write(output);
   } else {
