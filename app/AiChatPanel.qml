@@ -52,9 +52,8 @@ Rectangle {
         right: parent.right
         top: parent.top
         bottom: parent.bottom
-        margins: 8
     }
-    radius: 12
+    radius: 0
     color: surfaceC
     border.color: lineC
 

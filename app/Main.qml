@@ -18,6 +18,7 @@ ApplicationWindow {
     property bool assemblyMode: false
     property bool drawingMode: false
     property bool aiChatOpen: false
+    readonly property real aiDockWidth: aiChatOpen ? aiChatPanel.width : 0
     // Workspaces and their order come from the plugin registry
     // (plugin-system.adoc). Built-in shell workspaces activate here; any other
     // plugin workspace is loaded by the generic Loader from its `page`.
@@ -1295,7 +1296,11 @@ ApplicationWindow {
 
     SketchViewport {
         id: viewport
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: window.aiDockWidth
         visible: window.sketchMode ||
                  (window.partMode && window.partAvailable &&
                   !part.has_extrusion && !part.previewing)
@@ -1337,7 +1342,11 @@ ApplicationWindow {
     Loader {
         id: partPane
         objectName: "partPane"
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: window.aiDockWidth
         active: window.partMode && window.partAvailable && !window.drawingMode &&
                 !window.assemblyMode
         source: "PartPane.qml"
@@ -1356,7 +1365,11 @@ ApplicationWindow {
     Loader {
         id: assemblyPane
         objectName: "assemblyPane"
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: window.aiDockWidth
         active: window.assemblyMode && window.partAvailable
         source: "AssemblyPane.qml"
         onLoaded: item.theme = theme
@@ -1367,7 +1380,11 @@ ApplicationWindow {
     Loader {
         id: drawingPane
         objectName: "drawingPane"
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: window.aiDockWidth
         active: window.drawingMode && window.partAvailable
         source: "DrawingPane.qml"
         onLoaded: item.theme = theme
@@ -1378,7 +1395,11 @@ ApplicationWindow {
     Loader {
         id: pluginPane
         objectName: "pluginPane"
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: window.aiDockWidth
         active: window.genericWorkspaceMode
         source: window.genericWorkspaceMode && window.activeWorkspaceInfo
                 ? window.activeWorkspaceInfo.page : ""
@@ -1391,7 +1412,8 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 12
-        anchors.rightMargin: inspector.open ? inspector.width + 24 : 12
+        anchors.rightMargin: (inspector.open ? inspector.width + 24 : 12) +
+                             window.aiDockWidth
         text: window.partAvailable && part.active_sketch !== "1"
                   ? qsTr("Завершить эскиз на плоскости") : qsTr("Завершить эскиз")
         onClicked: window.enterPartMode()
@@ -1640,6 +1662,7 @@ ApplicationWindow {
 
     Inspector {
         id: inspector
+        rightInset: window.aiDockWidth
         visible: window.sketchMode
         controller: sketch
         theme: theme

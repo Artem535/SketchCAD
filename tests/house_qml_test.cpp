@@ -580,6 +580,7 @@ class HouseQmlTest : public QObject {
     // viewed from the Part workspace, and the panel stays open on the switch.
     click("openAi");
     QTRY_VERIFY(item("aiPanel") && item("aiPanel")->isVisible());
+    QTRY_VERIFY(item("renderPane")->width() < window->width());
     QTRY_COMPARE(item("aiConversation")->property("count").toInt(), 2);
     click("mode_part");
     QTRY_VERIFY(window->property("partMode").toBool());
