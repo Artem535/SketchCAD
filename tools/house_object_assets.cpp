@@ -477,6 +477,8 @@ int main(int argc, char** argv) {
   objects.push_back({"roof_gable_x", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_y", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_trim_gable_y", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"roof_lean_to", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"roof_trim_lean_to", sketchcad::Sketch{}, 0.0});
   objects.push_back({"entry_door", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_infill", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_panel", sketchcad::Sketch{}, 0.0});
@@ -693,6 +695,38 @@ union() {
               {{"width", 7000.0}, {"depth", 9000.0}, {"height", 4000.0},
                {"overhang", 500.0}, {"thickness", 180.0},
                {"drop", 100.0}, {"board", 60.0}, {"protrusion", 20.0}}))
+        return 1;
+    } else if (object.id == "roof_lean_to") {
+      // Single-slope shell: low eave at x=0, high side at x=width (house).
+      const std::string script = R"(
+translate([0,-overhang,0]) rotate([-90,0,0])
+  linear_extrude(height=depth+2*overhang)
+    polygon([[0,0],[width,-rise],[width,-rise+thickness],[0,thickness]]);
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 3350.0}, {"depth", 7000.0}, {"rise", 700.0},
+               {"overhang", 350.0}, {"thickness", 140.0}}))
+        return 1;
+    } else if (object.id == "roof_trim_lean_to") {
+      const std::string script = R"(
+h = thickness + drop;
+union() {
+  translate([-protrusion,-overhang-protrusion,-h])
+    cube([board,depth+2*overhang+2*protrusion,h]);
+  translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
+    linear_extrude(height=board)
+      polygon([[0,0],[width,-rise],[width,-rise+h],[0,h]]);
+  translate([0,depth+overhang+protrusion-board,0]) rotate([-90,0,0])
+    linear_extrude(height=board)
+      polygon([[0,0],[width,-rise],[width,-rise+h],[0,h]]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 3350.0}, {"depth", 7000.0}, {"rise", 700.0},
+               {"overhang", 350.0}, {"thickness", 140.0},
+               {"drop", 80.0}, {"board", 50.0}, {"protrusion", 15.0}}))
         return 1;
     } else if (object.id == "entry_door") {
       const std::string script = R"(

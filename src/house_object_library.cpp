@@ -158,6 +158,31 @@ std::vector<HouseObjectType> make_library() {
                                   parameter("protrusion", "mm", 20.0)};
   library.push_back(roof_trim_gable_y);
 
+  HouseObjectType roof_lean_to =
+      type("roof_lean_to", "Односкатная кровля навеса",
+           HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",
+           "roof_lean_to");
+  roof_lean_to.parameters = {parameter("width", "mm", 3350.0),
+                             parameter("depth", "mm", 7000.0),
+                             parameter("rise", "mm", 700.0),
+                             parameter("overhang", "mm", 350.0),
+                             parameter("thickness", "mm", 140.0)};
+  library.push_back(roof_lean_to);
+
+  HouseObjectType roof_trim_lean_to =
+      type("roof_trim_lean_to", "Трим односкатной кровли",
+           HouseObjectFamily::kFinish, HouseObjectPlacement::kRoof, "roof",
+           "roof_trim_lean_to");
+  roof_trim_lean_to.parameters = {parameter("width", "mm", 3350.0),
+                                  parameter("depth", "mm", 7000.0),
+                                  parameter("rise", "mm", 700.0),
+                                  parameter("overhang", "mm", 350.0),
+                                  parameter("thickness", "mm", 140.0),
+                                  parameter("drop", "mm", 80.0),
+                                  parameter("board", "mm", 50.0),
+                                  parameter("protrusion", "mm", 15.0)};
+  library.push_back(roof_trim_lean_to);
+
   HouseObjectType roof_gable_carport =
       type("roof_gable_carport", "Двускатная кровля с навесом",
            HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",

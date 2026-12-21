@@ -1,15 +1,15 @@
-# Declarative target house, derived from the second reference photo.
+# Gable house with a separate lean-to carport, derived from the reference photo.
 house "gable-carport"
 units mm
 view iso_left
 footprint 5640 10000
 walls height 3000 thickness 250 finish plaster
-roof gable ridge y rise 840 overhang 350 center 300 thickness 180
-colors wall #f7f4ee roof #6f6a64 trim #f0ede6 panel #b98a4f plinth #7a6b58
+roof gable ridge y rise 2600 overhang 500 thickness 180
+roof_trim
+colors wall #f7f4ee roof #6f6a64 trim #f0ede6 panel #a87545 plinth #7a6b58
 gable front
-gutters
 plinth 500
-window front 1020 1300 1500 1100 columns 2 rows 2 layers 2
-window front 3620 1300 1500 1100 columns 2 rows 2 layers 2
-chimney 4500 6500 500 500 2600 700 200
-carport left 3000 7000 5000 4
+window front 820 1200 1600 700 columns 2 rows 2 layers 2
+window front 3620 1200 1600 700 columns 2 rows 2 layers 2
+chimney 2000 7000 500 500 3000 700 200
+carport left 3000 7000 5000 4 separate rise 700 overhang 350 thickness 140

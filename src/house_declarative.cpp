@@ -49,6 +49,10 @@ struct CarportSpec {
   double depth = 0.0;
   double center_y = 0.0;
   int columns = 0;
+  bool separate = false;
+  double rise = 700.0;
+  double overhang = 350.0;
+  double thickness = 140.0;
 };
 
 struct DoorSpec {
@@ -91,6 +95,11 @@ constexpr double kRoofTrimProtrusion = 20.0;
 constexpr double kPorchTrimDrop = 80.0;
 constexpr double kPorchTrimBoard = 50.0;
 constexpr double kPorchTrimProtrusion = 15.0;
+constexpr double kCarportTrimDrop = 80.0;
+constexpr double kCarportTrimBoard = 50.0;
+constexpr double kCarportTrimProtrusion = 15.0;
+constexpr double kCarportColumnInset = 100.0;
+constexpr double kCarportColumnSize = 160.0;
 
 bool valid_side(const std::string& side) {
   return side == "front" || side == "right" || side == "back" ||
@@ -540,9 +549,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       continue;
     }
     if (command == "carport") {
-      if (words.size() != 6 || words[1] != "left") {
-        result.error = error_at(line_number,
-                                "carport needs: left width depth centerY columns");
+      if (words.size() < 6 || words[1] != "left") {
+        result.error = error_at(
+            line_number,
+            "carport needs: left width depth centerY columns "
+            "[separate] [rise R] [overhang O] [thickness T]");
         return result;
       }
       CarportSpec value;
@@ -552,6 +563,48 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           !parse_int(words[5], value.columns) || !positive(value.width) ||
           !positive(value.depth) || value.columns < 1) {
         result.error = error_at(line_number, "invalid carport");
+        return result;
+      }
+      bool has_rise = false;
+      bool has_overhang = false;
+      bool has_thickness = false;
+      for (std::size_t index = 6; index < words.size();) {
+        if (words[index] == "separate") {
+          value.separate = true;
+          ++index;
+          continue;
+        }
+        if (index + 1 >= words.size()) {
+          result.error = error_at(line_number, "carport property needs a value");
+          return result;
+        }
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = false;
+        if (name == "rise") {
+          parsed = parse_number(token, value.rise) && positive(value.rise);
+          has_rise = parsed;
+        } else if (name == "overhang") {
+          parsed = parse_number(token, value.overhang) &&
+                   value.overhang >= 0.0;
+          has_overhang = parsed;
+        } else if (name == "thickness") {
+          parsed = parse_number(token, value.thickness) &&
+                   positive(value.thickness);
+          has_thickness = parsed;
+        } else {
+          result.error = error_at(line_number, "unknown carport property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid carport property");
+          return result;
+        }
+        index += 2;
+      }
+      if (!value.separate && (has_rise || has_overhang || has_thickness)) {
+        result.error = error_at(
+            line_number, "carport rise/overhang/thickness require separate");
         return result;
       }
       carport = value;
@@ -686,7 +739,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = "cannot place roof object";
         return result;
       }
-    } else if (carport) {
+    } else if (carport && !carport->separate) {
       const double ridge_half = width / 2.0 + roof_center;
       if (ridge_half <= 0.0) {
         result.error = "roof center leaves no left slope";
@@ -732,8 +785,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       result.error = "roof_trim requires a roof";
       return result;
     }
-    if (roof_ridge != "y" || carport) {
-      result.error = "roof_trim requires ridge y without carport";
+    if (roof_ridge != "y" || (carport && !carport->separate)) {
+      result.error = "roof_trim requires ridge y without combined carport";
       return result;
     }
     const double trim_scale = roof_rise / (roof_rise + roof_thickness);
@@ -953,25 +1006,91 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       result.error = "carport requires a roof";
       return result;
     }
-    const double column_x = -carport->width + 180.0;
-    const double column_height = wall_height - roof_drop;
-    for (int index = 0; index < carport->columns; ++index) {
-      const double t = carport->columns == 1
-                           ? 0.5
-                           : static_cast<double>(index) /
-                                 static_cast<double>(carport->columns - 1);
-      const double y = carport->center_y - carport->depth / 2.0 +
-                       t * carport->depth;
-      if (!add_floor_object("column", column_x, y, 180.0, 180.0,
-                            column_height, 0.0, "Колонна навеса")) {
-        result.error = "cannot place carport column";
+    if (carport->separate) {
+      if (roof_ridge != "y") {
+        result.error = "separate carport requires ridge y roof";
         return result;
+      }
+      const double roof_width = carport->width + carport->overhang;
+      const double roof_depth = carport->depth + 2.0 * carport->overhang;
+      const double roof_sill =
+          wall_height - carport->rise - carport->thickness;
+      if (!add_floor_object(
+              "roof_lean_to", -roof_width / 2.0, carport->center_y, roof_width,
+              roof_depth, carport->rise + carport->thickness, roof_sill,
+              "Кровля навеса",
+              {{"width", parameter_text(roof_width)},
+               {"depth", parameter_text(carport->depth)},
+               {"rise", parameter_text(carport->rise)},
+               {"overhang", parameter_text(carport->overhang)},
+               {"thickness", parameter_text(carport->thickness)}})) {
+        result.error = "cannot place lean-to roof";
+        return result;
+      }
+      const double trim_width = roof_width + kCarportTrimProtrusion;
+      const double trim_height =
+          carport->rise + carport->thickness + kCarportTrimDrop;
+      if (!add_floor_object(
+              "roof_trim_lean_to",
+              -roof_width / 2.0 - kCarportTrimProtrusion / 2.0,
+              carport->center_y, trim_width,
+              roof_depth + 2.0 * kCarportTrimProtrusion, trim_height,
+              roof_sill - kCarportTrimDrop, "Трим навеса",
+              {{"width", parameter_text(roof_width)},
+               {"depth", parameter_text(carport->depth)},
+               {"rise", parameter_text(carport->rise)},
+               {"overhang", parameter_text(carport->overhang)},
+               {"thickness", parameter_text(carport->thickness)},
+               {"drop", parameter_text(kCarportTrimDrop)},
+               {"board", parameter_text(kCarportTrimBoard)},
+               {"protrusion", parameter_text(kCarportTrimProtrusion)}})) {
+        result.error = "cannot place lean-to roof trim";
+        return result;
+      }
+      const double post_x = -carport->width + kCarportColumnInset;
+      const double roof_local_x =
+          roof_width - (carport->width - kCarportColumnInset);
+      const double column_height =
+          roof_sill + roof_local_x / roof_width * carport->rise;
+      for (int index = 0; index < carport->columns; ++index) {
+        const double t = carport->columns == 1
+                             ? 0.5
+                             : static_cast<double>(index) /
+                                   static_cast<double>(carport->columns - 1);
+        const double y = carport->center_y - carport->depth / 2.0 +
+                         t * carport->depth;
+        if (!add_floor_object("porch_column", post_x, y,
+                              kCarportColumnSize, kCarportColumnSize,
+                              column_height, 0.0, "Колонна навеса")) {
+          result.error = "cannot place carport column";
+          return result;
+        }
+      }
+    } else {
+      const double column_x = -carport->width + 180.0;
+      const double column_height = wall_height - roof_drop;
+      for (int index = 0; index < carport->columns; ++index) {
+        const double t = carport->columns == 1
+                             ? 0.5
+                             : static_cast<double>(index) /
+                                   static_cast<double>(carport->columns - 1);
+        const double y = carport->center_y - carport->depth / 2.0 +
+                         t * carport->depth;
+        if (!add_floor_object("column", column_x, y, 180.0, 180.0,
+                              column_height, 0.0, "Колонна навеса")) {
+          result.error = "cannot place carport column";
+          return result;
+        }
       }
     }
   }
   if (has_gutters) {
     if (!has_roof) {
       result.error = "gutters require a roof";
+      return result;
+    }
+    if (carport && carport->separate) {
+      result.error = "gutters with separate carport are not supported";
       return result;
     }
     if (roof_ridge == "x") {

@@ -24,41 +24,75 @@ units mm
 view iso_left
 footprint 5640 10000
 walls height 3000 thickness 250 finish plaster
-roof gable ridge y rise 840 overhang 350 center 300 thickness 180
-colors wall #f7f4ee roof #6f6a64 trim #f0ede6 panel #b98a4f plinth #7a6b58
+roof gable ridge y rise 2600 overhang 500 thickness 180
+roof_trim
+colors wall #f7f4ee roof #6f6a64 trim #f0ede6 panel #a87545 plinth #7a6b58
 gable front
-gutters
 plinth 500
-window front 1020 1300 1500 1100 columns 2 rows 2 layers 2
-window front 3620 1300 1500 1100 columns 2 rows 2 layers 2
-chimney 2820 6500 500 500 2600 700 200
-carport left 3000 7000 5000 4
+window front 820 1200 1600 700 columns 2 rows 2 layers 2
+window front 3620 1200 1600 700 columns 2 rows 2 layers 2
+chimney 2000 7000 500 500 3000 700 200
+carport left 3000 7000 5000 4 separate rise 700 overhang 350 thickness 140
 ----
 
-* Размеры окон в примере подобраны по фото: 1300×1500, sill 1100;
-  цвета включают `panel` (деревянный фронтон) и `plinth` (каменный цоколь).
+* Размеры окон в примере подобраны по фото: 1200×1600, sill 700 (окно
+  занимает около половины высоты белой стены); цвета включают `panel`
+  (деревянный фронтон) и `plinth` (каменный цоколь).
 * `window` создаёт `window`, `window_trim`, `window_sill`, `glazing` с
   overrides `columns`, `rows`, `glazing_layers`.
-* `carport left width depth centerY columns` создаёт площадку и колонны;
-  позиции распределяются по глубине. Высота колонок выводится из плоскости
-  левого ската кровли.
-* `roof gable ridge y rise H overhang OH center C thickness T` создаёт один
-  объект `roof_gable_carport`, если есть навес: левый скат — одна
-  непрерывная плоскость от конька до карниза навеса. `center` сдвигает
-  конёк вправо и задаёт уклон; `overhang` — короткий свес; `thickness` —
-  толщина оболочки. Отдельного lean-to или `carport_roof` нет.
+* `roof gable ridge y rise H overhang OH thickness T` без `separate`-навеса
+  создаёт основную `roof_gable_y`. `center` и объединённая кровля остаются
+  для прежнего режима без `separate`.
+* `roof_trim` добавляет `roof_trim_gable_y` к основной двускатной кровле
+  (раздел «Дом по рендеру: высокий фронтон»): лобовые и карнизные доски
+  цвета `trim`.
+* `carport left width depth centerY columns [separate] [rise R] [overhang O]
+  [thickness T]`:
+  - без `separate` — прежний объединённый режим: площадка, колонны `column`
+    и один `roof_gable_carport`, у которого левый скат непрерывный (высота
+    колонн выводится из этого ската); `center`/`overhang`/`thickness`
+    основной кровли задают этот объект;
+  - с `separate` — основная кровля остаётся обычной `roof_gable_y`, а навес
+    получает отдельную односкатную кровлю `roof_lean_to`: высокий край у
+    стены дома на уровне карниза, низкий — на `rise` ниже; `overhang`
+    выносит кровлю влево за площадку и по фронту/тылу; толщина оболочки —
+    `thickness`; трим `roof_trim_lean_to` закрывает низкий карниз и боковые
+    рёбра; посты — `porch_column` 160×160, их высота берётся из undersides
+    односкатной кровли в линии постов (отступ 100 мм от края площадки);
+    площадка — `porch`.
+  Фотография показывает именно отдельный односкатный навес: основной
+  фронтон крутой, а скат навеса заметно положе, с изломом у стены дома.
+  Объединённая кровля `roof_gable_carport` остаётся для совместимости и
+  теста `RoofOverhangAndCenterReachCombinedRoof`.
 * `plinth` и `chimney` создают файловые объекты, а не процедурную подгонку.
-* Кровля ставится на стену: нижняя поверхность оболочки находится на
-  уровне карниза, фронтон и колонки заканчиваются у этой нижней поверхности;
-  высота колонок выводится из уклона продолженного левого ската.
+  Высота `chimney` отсчитывается от уровня стен; колпак ставится на его
+  верх. Тело трубы рисуется светлым (kWindowFrame), колпак — кровельным
+  цветом (kRoof).
 * `gable front` добавляет деревянный фронтон (`gable_panel`) в плоскости
-  стены; его конёк совпадает с `center` кровли. Допустимы `gable right`,
-  `left`, `back` для других торцов.
-* `gutters` добавляет желоба (`gutter_y`) и водосточные трубы (`downspout`)
-  на карнизах; левый карниз навеса находится в плоскости продолженного
-  ската.
+  стены; его конёк совпадает с коньком основной кровли. Допустимы
+  `gable right`, `left`, `back` для других торцов.
+* `gutters` по-прежнему добавляет желоба и водосточные трубы; в эталоне не
+  используется, так как белый карниз делает `roof_trim`.
 * `view iso_left` выбирает ракурс, при котором левый навес виден спереди.
 * `colors ... plinth` задаёт цвет цоколя.
+
+=== Дом с навесом: эталон и рендер
+
+Эталон `examples/photo-house-gable-carport.house` по фото
+`examples/photo-house-gable-carport-photo.png`: одноэтажный дом 5640×10000,
+стены 3000, крутая основная двускатная кровля (подъём 2600), деревянный
+фронтон, два окна, цоколь, труба и отдельный односкатный навес слева
+(3000×7000, подъём 700, 4 поста). Это не стройпроект и не фотограмметрия:
+размеры и цвета — оценка по видимой части фото.
+
+Рендер-сравнение проверяет сам дом и материалы через Filament. Полную
+фотореалистичную сцену (машина, сад, деревья, забор, облака, точный свет)
+текущий процедурный рендерер не воспроизводит; в проверки входит
+сопоставимый рендер дома без машины и сада.
+
+Ограничения эталона: белые переплёты окон, каменные постаменты столбов,
+рисунок швов отмостки и детализация черепицы остаются приблизительными;
+объединённый режим без `separate` не используется этим эталоном.
 
 == Простой двухэтажный эталон
 
@@ -211,16 +245,21 @@ porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 
 == Ограничения MVP
 
 * Поддержаны только gable-крыша с коньком вдоль X или Y и навес слева.
-* Кровля с навесом — один файловый объект `roof_gable_carport`; параметры
-  `center`/`overhang`/`thickness` доступны из плана.
+* Режим навеса без `separate` — один файловый объект `roof_gable_carport` с
+  непрерывным левым скатом; параметры `center`/`overhang`/`thickness`
+  доступны из плана. Режим `separate` — основная `roof_gable_y` и отдельный
+  `roof_lean_to` с `roof_trim_lean_to` и постами `porch_column`.
 * Атрибуты advanced/overrides можно править после компиляции обычным
   способом.
 * Пиксельное сравнение с фото не является критерием: критерий — семантика
-  Declarations и пересчёт из параметров.
+  Declarations и пересчёт из параметров; рендер сравнивается визуально.
 
 == Проверки
 
-* `HouseProjectIo.CompilesDeclarativeGableCarportHouse`;
+* `HouseProjectIo.CompilesDeclarativeGableCarportHouse` (основная кровля,
+  отдельный односкатный навес, трим, посты, площадка);
+* `HouseObjectLibrary.RoofLeanToObject`,
+  `HouseObjectLibrary.RoofTrimLeanToObject`;
 * `house_filament_test` — декларативный дом компилируется, рендерится и
   сравнивается с исходным фото;
-* полный CTest и Antora.
+* полный CTest, Filament, QML (не-Filament) и Antora.
