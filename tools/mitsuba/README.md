@@ -31,3 +31,8 @@ Source build for the C++ backend: `tools/mitsuba/build_cpp_source.sh` clones
 Mitsuba 3.9.1, applies the documented no-JIT CMake fixes, and builds
 `scalar_rgb` + plugins. It is still a local patch until a clean JIT/Dr.Jit
 build is available.
+
+Color/noise: directional sunlight points `[0.45, -0.60, -0.68]`, material
+`tint` is baked into albedo textures (Pillow), and the default is 512 spp.
+The showcase final image additionally uses OIDN post-denoising; OIDN is not yet
+inside the embedded C++ backend.
