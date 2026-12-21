@@ -95,3 +95,20 @@ Python-прототип читает `sketchcad-house-scene-v1`, строит с
 * C++ embed требует флаги компиляции Mitsuba (в том числе `-march=native`)
   и source build с JIT/Dr.Jit-правками; чистая воспроизводимая сборка ещё
   не оформлена.
+
+== Воспроизводимость C++-сборки и тест
+
+* `tools/mitsuba/build_cpp_source.sh` клонирует Mitsuba 3.9.1 и применяет
+  `tools/mitsuba/patches/0001-no-jit-link-fixes.patch`: это минимальные
+  правки для `MI_ENABLE_JIT=OFF` (`nanothread`/`drjit-core`/`drjit-extra`).
+  Скрипт передаёт `ext/nanobind/include` через `CMAKE_CXX_FLAGS`.
+* Backend собирается с `SKETCHCAD_BUILD_MITSUBA_EMBED=ON`,
+  `SKETCHCAD_MITSUBA_SOURCE` и `SKETCHCAD_MITSUBA_BUILD`.
+* `tests/mitsuba_embed_test.cpp` — независимый от Python тест: создаёт
+  минимальную XML-сцену, вызывает `render_mitsuba_xml` и проверяет PNG;
+  `mitsuba_embed_test` — 3/3.
+* `house_blender_test` — 9/9, включая путь через `HouseController` и
+  Python-экспорт XML; `sketchcad --smoke` проходит.
+* `house_blender_test`/`mitsuba_embed_test` требуют предварительно
+  собранного Mitsuba source build; обычная desktop-сборка остаётся без
+  Mitsuba.
