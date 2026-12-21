@@ -144,3 +144,28 @@ plan-prompt прямо запрещает использовать `set_facade_p
 Агент вызывает справочник перед первой декларацией или при сомнениях в
 синтаксисе. Ответ инструмента содержит только текст раздела и не попадает в
 состояние применённого дома.
+
+== Структурированный ввод дома (JSON)
+
+House-агенту доступен tool `set_house_model`: модель передаёт JSON-объект
+`model` с планом, стенами, проёмами, крышей, материалами, окружением и
+photo-параметрами; приложение генерирует house-decl и валидирует его обычным
+компилятором. Свободный house-decl больше не является основным вводом.
+
+Поддерживаемые поля `model`:
+
+* `footprint`: `{width,depth}` или `{points:[[x,y],...]}`;
+* `walls`: `{height,thickness,finish}`;
+* `openings`: массив `window`/`door` с `side` или `wall`, `offset`, `width`,
+  `height`, `sill` (для окна опционально `columns`, `rows`, `layers`,
+  `frame`, `curtain`);
+* `stoops`: массив с `side` или `wall`, `offset`, `width`, `depth`, `top`,
+  `thickness`, `steps`;
+* `roof`: `{ridge,rise,overhang,center,thickness}` для прямоугольника;
+* `roof_segments`: массив hip/gable/lean-to с `x`, `y`, `width`, `depth`,
+  `rise`, `overhang`, `thickness`, `ridge`;
+* `materials`: `{slot: material_id}`; `colors`: hex-карта; `photo`: пресеты;
+* `scene`: массив явных объектов; `plinth`, `view`, `house`.
+
+Ошибки генерации возвращаются модели с полем, которое нужно исправить;
+ошибки компиляции приходят из существующего компилятора.

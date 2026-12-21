@@ -13,6 +13,7 @@
 
 #include "house/house_ai_plan.h"
 #include "house/house_ai_reference.h"
+#include "house/house_model_writer.h"
 #include "sketchcad/house_declarative.h"
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
@@ -48,9 +49,11 @@ material roof roof_gray
 )";
 
 constexpr const char* kDeclarationPrompt =
-    "Call set_house_declaration with {\"declaration\":\"<complete house-decl "
-    "text>\"}. This is a complete replacement house, not a patch; call it "
-    "again to revise the whole declaration. Use it when the user asks for a "
+    "Call set_house_model with {\"model\":{...}} to create or revise a house; "
+    "set_house_declaration is deprecated and is not offered. The code generates "
+    "house-decl from the structured model. The syntax below is reference only; "
+    "do not emit raw house-decl. A structured model replaces the whole house. "
+    "Use it when the user asks for a "
     "declarative/script house or when the whole house is simpler to state "
     "directly. house-decl is line-based: house \"name\"; units mm; "
     "footprint W D or footprint polygon x0 y0 x1 y1 ... (rectilinear closed "
@@ -92,7 +95,7 @@ constexpr const char* kDeclarationPrompt =
     "photo render is available, the latest image is the actual photo render; "
     "compare it with the reference and revise the house/photo commands. "
     "Otherwise it is the 3D preview. Do not call other tools together with "
-    "set_house_declaration. A declaration replaces the whole house: preserve "
+    "set_house_model. A structured model replaces the whole house: preserve "
     "every already-correct dimension, window, roof, carport column, color and "
     "photo command unless the user explicitly asks to change it. Do not "
     "rewrite a matching house just to make a new snapshot; fix only the "
@@ -121,8 +124,8 @@ constexpr const char* kAgentPrompt =
     "facade/plan fields: provided fields replace previous values and omitted fields are "
     "kept. Use place_house_object for typed library objects, "
     "place_house_script_object for custom scripted geometry, and "
-    "set_house_declaration for a complete house-decl replacement. After a "
-    "successful declaration only another declaration is accepted, because it "
+    "set_house_model for a complete structured house replacement. After a "
+    "successful model only another set_house_model is accepted, because it "
     "replaces the whole house. Each tool call is validated by the app; an "
     "error is returned in the tool result and must be fixed before you "
     "continue. Attached images are the user's reference first, then the "
@@ -130,15 +133,18 @@ constexpr const char* kAgentPrompt =
     "not stop after the plan: compare the latest snapshot with the request "
     "and add the missing details. When the house is complete and the last "
     "snapshot matches the request, reply with a short summary and no tool "
-    "calls (DONE). Call house_decl_reference when syntax or roof proportions "
-    "are uncertain; it returns examples/rules without changing the house. "
+    "calls (DONE). Prefer set_house_model with the structured JSON model for "
+    "every house/revision; it generates house-decl in code. Call "
+    "house_decl_reference section model_json for a JSON example. Call "
+    "house_decl_reference when syntax, fields or roof proportions are "
+    "uncertain; it returns examples/rules without changing the house. "
     "For a U/L/composite plan never use set_facade_parameters: "
-    "it only represents a rectangular outline; use set_house_declaration with "
-    "footprint polygon, wall-index openings, roof_segment and scene commands. "
+    "it only represents a rectangular outline; use set_house_model with "
+    "footprint.points, wall-index openings, roof_segments and scene. "
     "Treat the last accepted house as the baseline: for a rectangular plan "
     "use set_facade_parameters for focused field changes and only use "
-    "set_house_declaration when a replacement is really needed; for a polygon "
-    "plan keep using set_house_declaration. Never "
+    "set_house_model when a replacement is really needed; for a polygon "
+    "plan keep using set_house_model. Never "
     "replace an already matching house with optional restyling. If an error "
     "names one field, fix that field and preserve everything else.";
 
@@ -405,8 +411,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       if (call.name == sketchcad::kHousePlanTool) {
         if (!state.declaration.empty()) {
           error =
-              "declaration_active: call set_house_declaration to revise the "
-              "whole house";
+              "declaration_active: call set_house_model to revise the "
+              "structured model";
         } else {
           QJsonParseError parse_error;
           const QJsonDocument document = QJsonDocument::fromJson(
@@ -431,8 +437,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       } else if (call.name == kHousePlanObjectTool) {
         if (!state.declaration.empty()) {
           error =
-              "declaration_active: call set_house_declaration to revise the "
-              "whole house";
+              "declaration_active: call set_house_model to revise the "
+              "structured model";
         } else {
           QJsonParseError parse_error;
           const QJsonDocument document = QJsonDocument::fromJson(
@@ -461,8 +467,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       } else if (call.name == kHouseScriptObjectTool) {
         if (!state.declaration.empty()) {
           error =
-              "declaration_active: call set_house_declaration to revise the "
-              "whole house";
+              "declaration_active: call set_house_model to revise the "
+              "structured model";
         } else {
           QJsonParseError parse_error;
           const QJsonDocument document = QJsonDocument::fromJson(
@@ -481,6 +487,37 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
                                              .toJson(QJsonDocument::Compact)
                                              .toStdString();
               candidate.declaration.clear();
+              if (accept_state(candidate, &candidate_snapshot, &error,
+                               &provider_attempted)) {
+                ok = true;
+                state_changed = true;
+              }
+            }
+          }
+        }
+      } else if (call.name == kHouseModelTool) {
+        QJsonParseError parse_error;
+        const QJsonDocument document = QJsonDocument::fromJson(
+            QByteArray::fromStdString(call.arguments_json), &parse_error);
+        if (parse_error.error != QJsonParseError::NoError ||
+            !document.isObject() ||
+            !document.object().value(QStringLiteral("model")).isObject()) {
+          error = "invalid_house_model";
+        } else {
+          std::string declaration;
+          std::string model_error;
+          if (!house_model_to_declaration(
+                  document.object().value(QStringLiteral("model")).toObject(),
+                  &declaration, &model_error)) {
+            error = "house_model_invalid: " + model_error;
+          } else {
+            const auto compiled =
+                compile_house_declaration(declaration);
+            if (!compiled.ok) {
+              error = "house_model_compile_failed: " + compiled.error;
+            } else {
+              candidate = HouseAiState{};
+              candidate.declaration = declaration;
               if (accept_state(candidate, &candidate_snapshot, &error,
                                &provider_attempted)) {
                 ok = true;

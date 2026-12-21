@@ -85,6 +85,11 @@ constexpr const char* kLimitations = R"(HOUSE-DECL REFERENCE — limited feature
 Not supported in house-decl: corner quoins/pilasters, a covered porch on a polygon, arbitrary per-door color. State them as assumptions instead of inventing commands. A hip roof is supported only through roof_segment hip on a polygon; auto roof is for rectangles. Do not claim a detail was built if it is only a color guess.
 )";
 
+constexpr const char* kModelJson = R"(HOUSE-DECL REFERENCE — structured model JSON
+Call set_house_model with {"model":{...}}. Example U model:
+{"house":"u","footprint":{"points":[[0,0],[4000,0],[4000,3000],[7000,3000],[7000,0],[11000,0],[11000,8000],[0,8000]]},"walls":{"height":3000,"thickness":250,"finish":"plaster"},"openings":[{"kind":"window","wall":0,"offset":500,"width":1200,"height":1200,"sill":900}],"stoops":[{"wall":4,"offset":500,"width":2000,"depth":1200,"top":300,"thickness":150,"steps":3}],"roof_segments":[{"kind":"hip","x":5500,"y":4000,"width":11000,"depth":8000,"rise":1500,"overhang":450}],"materials":{"wall":"plaster_beige","roof":"roof_gray"},"photo":{"sky":"partly_cloudy","light":"daylight","grass":"mixed","trees":3,"fence":true,"garden":true,"environment":"garden"}}
+)";
+
 constexpr const char* kScene = R"(HOUSE-DECL REFERENCE — scene objects
 Use photo for background presets: photo sky partly_cloudy|clear; photo light daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo trees 0..8; photo fence on|off; photo garden on|off; photo environment garden|none.
 Use explicit scene objects for hero objects, coordinates in plan millimetres, rotation in degrees:
@@ -100,7 +105,7 @@ scene garden x 2000 y -1500 width 3000 depth 800
 
 bool valid_house_decl_reference_section(std::string_view section) {
   for (const std::string_view name :
-       {"overview", "examples", "roofs", "openings", "materials",
+       {"overview", "model_json", "examples", "roofs", "openings", "materials",
         "limitations", "scene"}) {
     if (section == name) return true;
   }
@@ -109,6 +114,7 @@ bool valid_house_decl_reference_section(std::string_view section) {
 
 std::string house_decl_reference_text(std::string_view section) {
   if (section == "overview") return kOverview;
+  if (section == "model_json") return kModelJson;
   if (section == "examples") return kExamples;
   if (section == "roofs") return kRoofs;
   if (section == "openings") return kOpenings;

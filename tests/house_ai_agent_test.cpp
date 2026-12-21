@@ -118,6 +118,56 @@ class HouseAiAgentTest : public QObject {
   Q_OBJECT
  private slots:
 
+
+  void structuredHouseModelGeneratesDeclaration() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("u")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("points"),
+                      QJsonArray{QJsonArray{0, 0}, QJsonArray{4000, 0},
+                                 QJsonArray{4000, 3000}, QJsonArray{7000, 3000},
+                                 QJsonArray{7000, 0}, QJsonArray{11000, 0},
+                                 QJsonArray{11000, 8000}, QJsonArray{0, 8000}}}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("openings"),
+         QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("window")},
+                                {QStringLiteral("wall"), 0},
+                                {QStringLiteral("offset"), 500},
+                                {QStringLiteral("width"), 1200},
+                                {QStringLiteral("height"), 1200},
+                                {QStringLiteral("sill"), 900}}}},
+        {QStringLiteral("roof_segments"),
+         QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("hip")},
+                                {QStringLiteral("x"), 5500},
+                                {QStringLiteral("y"), 4000},
+                                {QStringLiteral("width"), 11000},
+                                {QStringLiteral("depth"), 8000},
+                                {QStringLiteral("rise"), 1500},
+                                {QStringLiteral("overhang"), 450}}}},
+        {QStringLiteral("materials"),
+         QJsonObject{{QStringLiteral("wall"), QStringLiteral("plaster_beige")}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model",
+        QJsonObject{{QStringLiteral("model"), model}}, "model_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(
+        provider, "house from photo", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(20);
+    QVERIFY(result.ok);
+    QVERIFY(result.declaration.find("footprint polygon") != std::string::npos);
+    QVERIFY(result.declaration.find("roof_segment hip") != std::string::npos);
+    QVERIFY(result.declaration.find("material wall plaster_beige") !=
+            std::string::npos);
+    const QString schema =
+        QString::fromStdString(provider.requests.front().tool_schema_json);
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+  }
   void houseDeclarationReferenceToolReturnsExamples() {
     FakeHouseProvider provider;
     provider.responses.push_back(response_with_call(make_call(
@@ -202,7 +252,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
     QVERIFY(schema.contains(QStringLiteral("place_house_object")));
     QVERIFY(schema.contains(QStringLiteral("place_house_script_object")));
-    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
     QVERIFY(!QString::fromStdString(provider.requests.front().system_prompt)
                  .contains(QStringLiteral("exactly once")));
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
@@ -405,7 +455,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.arguments_json.empty());
     const QString schema =
         QString::fromStdString(provider.requests.front().tool_schema_json);
-    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
   }
 
   void placesHouseScriptObject() {
@@ -551,7 +601,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.declaration.find("photo sky clear") != std::string::npos);
     QCOMPARE(provider.requests.size(), 3u);
     QVERIFY(provider.requests.front().tool_schema_json.find(
-                "set_house_declaration") != std::string::npos);
+                "set_house_model") != std::string::npos);
     QVERIFY(progress >= 1);
   }
 };

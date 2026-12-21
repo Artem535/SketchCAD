@@ -216,8 +216,8 @@ std::string house_plan_prompt(bool iterative) {
         "outline; its automatic hip roof covers the bounding rectangle. If "
         "the reference has a U-shaped, L-shaped or otherwise non-rectangular "
         "or composite plan, do NOT use set_facade_parameters at all. Call "
-        "set_house_declaration with footprint polygon (rectilinear outline), "
-        "window/door/stoop wall N, roof_segment hip|gable|lean-to and scene "
+        "set_house_model with footprint.points (rectilinear outline), "
+        "wall-index openings, roof_segments hip|gable|lean-to and scene "
         "objects instead. Only use set_facade_parameters for a genuinely "
         "rectangular house.";
   } else {
@@ -234,16 +234,16 @@ std::string house_plan_prompt(bool iterative) {
     if (start_position != std::string::npos) {
       prompt.replace(start_position, start_rule.size(),
                      "start with set_facade_parameters only for a rectangular "
-                     "plan; for a U/L/composite plan use set_house_declaration "
-                     "with footprint polygon instead");
+                     "plan; for a U/L/composite plan use set_house_model "
+                     "with footprint.points instead");
     }
     const std::string rectangular_rule = "keep the outer outline rectangular";
     const auto position = prompt.find(rectangular_rule);
     if (position != std::string::npos) {
       prompt.replace(position, rectangular_rule.size(),
                      "for set_facade_parameters keep the outer outline "
-                     "rectangular; for U/L/composite use set_house_declaration "
-                     "with footprint polygon");
+                     "rectangular; for U/L/composite use set_house_model "
+                     "with footprint.points");
     }
   }
   return prompt;
