@@ -197,6 +197,13 @@ class HouseAiAgentTest : public QObject {
                 .contains(QStringLiteral("scene tree")));
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
                 .contains(QStringLiteral("scene fence")));
+    const QString rules =
+        QString::fromStdString(provider.requests.front().system_prompt);
+    QVERIFY(rules.contains(QStringLiteral("House-decl authoring rules")));
+    QVERIFY(rules.contains(QStringLiteral("There is no door slot: use wood_frame")));
+    QVERIFY(rules.contains(QStringLiteral("material wall")));
+    QVERIFY(rules.contains(QStringLiteral("corner quoins/pilasters")));
+    QVERIFY(rules.contains(QStringLiteral("roof_segment hip")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);
     for (const auto& request : provider.requests) {

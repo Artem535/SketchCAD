@@ -106,3 +106,22 @@ plan-prompt прямо запрещает использовать `set_facade_p
 вернуть явную ошибку `coordinator_step_limit`, а не общий
 `coordinator_failed`. Рабочий лимит координатора — 16 шагов, чтобы
 успевать: делегат дома → проверка → финальный `photo_render`.
+
+== Правила house-декларации в промпте
+
+В system prompt house-агента добавлен явный блок правил:
+
+* U/L/composite — только `footprint polygon`; прямоугольная подмена запрещена.
+* Проёмы и крыльцо на polygon — `window/door/stoop wall N`; side-форма на
+  polygon не используется. Для window/door приводятся числовые примеры.
+* Крыша на polygon — только `roof_segment` (hip/gable/lean-to), по одному
+  сегменту на объём; `roof/roof_trim/gable/carport` на polygon запрещены.
+* Материалы — строки `material <slot> <id>` для всех видимых слотов. Список
+  слотов: wall, roof, panel, plinth, slab, trim, window_frame, glass,
+  wood_frame, accent. Слота `door` нет: дверь использует `wood_frame`.
+  `colors` — только запасной вариант.
+* Неподдерживаемые детали — русты/пилястры, крытый porch на polygon,
+  индивидуальный цвет двери: модель обязана перечислить их как допущения, а
+  не выдумывать команды.
+* Приведён полный U-пример с `footprint polygon`, `window/door/stoop wall`,
+  `roof_segment hip` и `material`-строками.

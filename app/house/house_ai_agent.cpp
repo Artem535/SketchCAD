@@ -21,6 +21,30 @@
 namespace sketchcad::house_ai {
 namespace {
 
+
+constexpr const char* kHouseDeclRules = R"(
+House-decl authoring rules (follow exactly):
+1. Shape: a rectangular house uses footprint W D. A U, L or composite plan uses footprint polygon x0 y0 x1 y1 ... with rectilinear closed edges; never substitute a rectangular footprint.
+2. Openings on a polygon use window wall N <offset> <width> <height> <sill> and door wall N ... (N is the 0-based index in the declared outline order). Side forms are for rectangular plans only. Example: window wall 0 500 1200 1200 900; door wall 4 500 1000 2100 0.
+3. Roof on a polygon: use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]. One segment per volume; never use roof/roof_trim/gable/carport on a polygon.
+4. Materials: emit material <slot> <material_id> lines for every visible surface. Valid slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. There is no door slot: use wood_frame. colors are only fallback.
+5. Not supported: corner quoins/pilasters, covered porch on a polygon, and per-door arbitrary color. State these as assumptions; do not invent commands or claim them.
+6. Add scene tree/shrub/boulder/path/fence/garden only when visible; scene coordinates are plan millimetres.
+7. A declaration replaces the whole house. Preserve every already-correct field and fix only the field named by an error; do not rewrite a matching house.
+U example:
+house "u"
+units mm
+footprint polygon 0 0 4000 0 4000 3000 7000 3000 7000 0 11000 0 11000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+window wall 0 500 1200 1200 900
+window wall 2 500 1200 1200 900
+door wall 4 500 1000 2100 0
+stoop wall 4 offset 500 width 2000 depth 1200 top 300 thickness 150 steps 3
+roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 1500 overhang 450
+material wall plaster_beige
+material roof roof_gray
+)";
+
 constexpr const char* kDeclarationPrompt =
     "Call set_house_declaration with {\"declaration\":\"<complete house-decl "
     "text>\"}. This is a complete replacement house, not a patch; call it "
@@ -310,7 +334,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
         history, request_images};
     request.system_prompt =
         std::string(sketchcad::house_agent_system_prompt()) + "\n" +
-        kDeclarationPrompt + "\n" + kScriptObjectPrompt + "\n" + kAgentPrompt;
+        kDeclarationPrompt + "\n" + kHouseDeclRules + "\n" +
+        kScriptObjectPrompt + "\n" + kAgentPrompt;
     if (token_callback_) {
       request.stream_callback = [this](
           const sketchcad::ProviderStreamEvent& event) {
