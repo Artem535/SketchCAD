@@ -116,6 +116,30 @@ carport left 3000 7000 5000 4
   EXPECT_EQ(roof->parameter_overrides.at("center"), "250");
 }
 
+TEST(HouseProjectIo, CompilesSimpleTwoStoryBaseline) {
+  std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
+                     "/examples/simple-two-story.house");
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto result = compile_house_declaration(bytes);
+  ASSERT_TRUE(result.ok) << result.error;
+  const auto& objects = result.house.levels.front().objects;
+  const auto count = [&objects](const char* type) {
+    return std::count_if(objects.begin(), objects.end(),
+                         [type](const HousePlanObject& object) {
+                           return object.type_id == type;
+                         });
+  };
+  EXPECT_EQ(count("roof_gable_x"), 1);
+  EXPECT_EQ(count("gable_infill"), 2);
+  EXPECT_EQ(count("window"), 0);
+  EXPECT_EQ(count("door"), 0);
+  EXPECT_EQ(count("carport_roof"), 0);
+  for (const HousePlanObject& object : objects)
+    EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
+}
+
 TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
   HouseProject house;
   HouseLevel ground;

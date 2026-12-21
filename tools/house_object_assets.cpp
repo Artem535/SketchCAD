@@ -472,6 +472,7 @@ int main(int argc, char** argv) {
   objects.push_back({"roof_gable", sketchcad::Sketch{}, 0.0});
   objects.push_back({"carport_roof", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_carport", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"roof_gable_x", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_infill", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_panel", sketchcad::Sketch{}, 0.0});
   objects.push_back({"porch", rectangle(4500.0, 2500.0), 300.0});
@@ -606,6 +607,23 @@ int main(int argc, char** argv) {
       if (!write_parametric_script_object(
               root, object.id, script,
               {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2200.0}}))
+        return 1;
+    } else if (object.id == "roof_gable_x") {
+      const std::string script = R"(
+difference() {
+  translate([width+overhang,0,0]) rotate([0,0,90]) rotate([-90,0,0])
+    linear_extrude(height=width+2*overhang)
+      polygon([[-overhang,0],[depth+overhang,0],[depth/2,-height]]);
+  translate([width+overhang,0,0]) rotate([0,0,90]) rotate([-90,0,0])
+    linear_extrude(height=width+2*overhang)
+      polygon([[-overhang,thickness],[depth+overhang,thickness],
+               [depth/2,-height+thickness]]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2600.0},
+               {"overhang", 500.0}, {"thickness", 180.0}}))
         return 1;
     } else if (object.id == "roof_gable_carport") {
       // Ridge along Y. The left slope is one continuous plane that starts at

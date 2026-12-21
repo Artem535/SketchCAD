@@ -141,7 +141,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   double roof_thickness = 180.0;
   bool has_plinth = false;
   bool has_front_gable = false;
-  std::string gable_side;
+  std::vector<std::string> gable_sides;
   bool has_gutters = false;
   double plinth_height = 500.0;
   std::vector<WindowSpec> windows;
@@ -218,8 +218,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
         if (words[index] == "ridge") {
           roof_ridge = words[index + 1];
-          if (roof_ridge != "y") {
-            result.error = error_at(line_number, "only ridge y is supported");
+          if (roof_ridge != "x" && roof_ridge != "y") {
+            result.error = error_at(line_number, "only ridge x or y is supported");
             return result;
           }
         } else if (words[index] == "rise") {
@@ -342,7 +342,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       if (words[1] == "front")
         has_front_gable = true;
       else
-        gable_side = words[1];
+        gable_sides.push_back(words[1]);
       continue;
     }
     if (command == "chimney") {
@@ -490,7 +490,24 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   double roof_drop = 0.0;
   if (has_roof) {
-    if (carport) {
+    if (roof_ridge == "x") {
+      if (carport) {
+        result.error = "carport continuation requires ridge y";
+        return result;
+      }
+      if (!add_floor_object(
+              "roof_gable_x", width / 2.0, depth / 2.0,
+              width + 2.0 * roof_overhang, depth + 2.0 * roof_overhang,
+              roof_rise, wall_height, "Двускатная кровля",
+              {{"width", parameter_text(width)},
+               {"depth", parameter_text(depth)},
+               {"height", parameter_text(roof_rise)},
+               {"overhang", parameter_text(roof_overhang)},
+               {"thickness", parameter_text(roof_thickness)}})) {
+        result.error = "cannot place roof object";
+        return result;
+      }
+    } else if (carport) {
       const double ridge_half = width / 2.0 + roof_center;
       if (ridge_half <= 0.0) {
         result.error = "roof center leaves no left slope";
@@ -538,15 +555,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
-  if (!gable_side.empty()) {
-    if (!has_roof) {
-      result.error = "gable requires a roof";
-      return result;
-    }
-    const bool across_depth =
-        gable_side == "right" || gable_side == "left";
+  if (!gable_sides.empty() && !has_roof) {
+    result.error = "gable requires a roof";
+    return result;
+  }
+  for (const std::string& side : gable_sides) {
+    const bool across_depth = side == "right" || side == "left";
     const double span = across_depth ? depth : width;
-    if (!add_wall_object("gable_infill", gable_side, 0.0, span, roof_rise,
+    if (!add_wall_object("gable_infill", side, 0.0, span, roof_rise,
                          wall_height, "Фронтон")) {
       result.error = "cannot place gable panel";
       return result;
