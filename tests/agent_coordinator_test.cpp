@@ -293,6 +293,32 @@ TEST(AgentCoordinatorTest, StreamsProviderTokens) {
   EXPECT_EQ(streamed, "часть ответа");
 }
 
+
+TEST(AgentCoordinatorTest, RecoversAfterDelegateFailure) {
+  ScriptedProvider provider(
+      {delegate_response("house_delegate", "build house"),
+       delegate_response("house_delegate", "fix house"),
+       final_response("House is fixed")});
+  int attempts = 0;
+  AgentCoordinator coordinator(
+      provider, "build house", {},
+      [](const std::string&, std::string*) { return true; },
+      [&](const std::string&, const std::vector<std::string>&) {
+        ++attempts;
+        if (attempts == 1)
+          return CoordinatorDelegateResult{false, false, {}, "house_failed"};
+        return CoordinatorDelegateResult{true, false, "house applied", {}};
+      },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      });
+  const auto result = coordinator.run();
+  EXPECT_TRUE(result.done);
+  EXPECT_TRUE(result.ok);
+  EXPECT_EQ(attempts, 2);
+  EXPECT_FALSE(result.errors.empty());
+}
+
 TEST(AgentCoordinatorTest, ReturnsDelegateFailureToCoordinator) {
   ScriptedProvider provider({delegate_response("house_delegate", "build"),
                              final_response("Failed")});

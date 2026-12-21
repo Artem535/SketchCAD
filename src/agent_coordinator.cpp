@@ -115,6 +115,7 @@ CoordinatorResult AgentCoordinator::run(int max_steps) {
   std::vector<std::string> feedback;
   std::string workspace = "unknown";
   bool completed = false;
+  bool unresolved_failure = false;
 
   for (int step = 0; step < max_steps; ++step) {
     std::string observation =
@@ -122,6 +123,14 @@ CoordinatorResult AgentCoordinator::run(int max_steps) {
     ProviderRequest request{goal_, observation, tool_schema_json(), feedback,
                             history, images_};
     request.system_prompt = system_prompt();
+    if (progress_) {
+      AgentStep update;
+      update.step = step;
+      update.tool = "coordinator";
+      update.name = unresolved_failure ? "repair" : "thinking";
+      update.ok = true;
+      progress_(update);
+    }
     if (token_callback_) {
       request.stream_callback = [this](const ProviderStreamEvent& event) {
         token_callback_(event.content, event.reasoning);
@@ -255,19 +264,18 @@ CoordinatorResult AgentCoordinator::run(int max_steps) {
       tool.content = tool_result_json(tool_result);
       history.push_back(std::move(tool));
 
-      if (!known) {
-        feedback.push_back(tool_result.error);
-      } else if (!tool_result.ok) {
-        feedback.push_back(tool_result.error.empty()
-                               ? "delegate failed"
-                               : tool_result.error);
+      if (!known || !tool_result.ok) {
+        unresolved_failure = true;
+        feedback.push_back(tool_result.error.empty() ? "delegate failed"
+                                                       : tool_result.error);
       } else {
+        unresolved_failure = false;
         feedback.clear();
       }
     }
   }
 
-  result.ok = completed && result.errors.empty();
+  result.ok = completed && !unresolved_failure;
   result.done = completed;
   if (!completed) result.step_limit_reached = true;
   return result;

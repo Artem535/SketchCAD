@@ -188,6 +188,11 @@ void CoordinatorWorker::run(
                            const QString& reasoning) {
           emit token(generation, content, reasoning);
         });
+    QObject::connect(
+        &worker, &HouseAiWorker::progress, &worker,
+        [this, generation](quint64, const QString& line) {
+          emit progress(generation, QStringLiteral("Дом: ") + line);
+        });
     worker.run(delegate_goal, image_path, generation, base_url, model, api_key,
                reasoning_effort);
     if (cancelled_.load()) {
@@ -227,6 +232,11 @@ void CoordinatorWorker::run(
         &worker, &AiWorker::token, &worker,
         [this, generation](quint64, QString content, QString reasoning) {
           emit token(generation, content, reasoning);
+        });
+    QObject::connect(
+        &worker, &AiWorker::progress, &worker,
+        [this, generation](quint64, QString line) {
+          emit progress(generation, QStringLiteral("Деталь: ") + line);
         });
     worker.run(delegate_goal, image_path, generation, part_context, QString(),
                base_url, model, api_key);
@@ -284,11 +294,18 @@ void CoordinatorWorker::run(
                "\",\"materials\":" + materials + "}";
       },
       [this, generation](const sketchcad::AgentStep& step) {
-        QString line = QStringLiteral("Шаг %1: %2")
-                           .arg(step.step)
-                           .arg(QString::fromStdString(step.tool));
-        if (!step.ok && !step.error.empty())
-          line += QStringLiteral(" — ") + QString::fromStdString(step.error);
+        QString line;
+        if (step.tool == "coordinator") {
+          line = step.name == "repair"
+                     ? QStringLiteral("Координатор исправляет ошибку…")
+                     : QStringLiteral("Координатор думает…");
+        } else {
+          line = QStringLiteral("Шаг %1: %2")
+                     .arg(step.step)
+                     .arg(QString::fromStdString(step.tool));
+          if (!step.ok && !step.error.empty())
+            line += QStringLiteral(" — ") + QString::fromStdString(step.error);
+        }
         emit progress(generation, line);
       });
   coordinator.set_history(history);
