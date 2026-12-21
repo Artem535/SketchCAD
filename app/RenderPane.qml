@@ -13,6 +13,13 @@ Rectangle {
     id: pane
     objectName: "renderPane"
     property var theme: null
+    readonly property bool dark: theme ? theme.dark : false
+    readonly property color inkC: theme ? theme.ink : "#1c2b3a"
+    readonly property color mutedC: theme ? theme.muted : "#5d7083"
+    readonly property color surfaceC: theme ? theme.surface : "#ffffff"
+    readonly property color lineC: theme ? theme.line : "#d6dfe8"
+    readonly property color errC: theme ? theme.err : "#b3261e"
+    readonly property color bgC: theme ? theme.bg : "#f4f6f9"
     property bool rendering: false
     property bool showReference: true
     property real referenceOpacity: 0.45
@@ -24,8 +31,9 @@ Rectangle {
     readonly property bool busy: pane.rendering ||
         (pane.photoRenderAvailable && photoRender.running)
     readonly property var sampleChoices: [128, 256, 512, 1024, 2048, 4096]
-    color: "#0b1117"
-    Material.theme: Material.Dark
+    color: pane.bgC
+    Material.theme: pane.dark ? Material.Dark : Material.Light
+    Material.foreground: pane.inkC
 
     function renderNow() {
         if (!house.render_camera_ready || pane.busy) return
@@ -51,7 +59,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
         height: 56
-        color: "#b30b1117"
+        color: pane.dark ? "#b30b1117" : "#ccffffff"
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -60,7 +68,7 @@ Rectangle {
             Label {
                 objectName: "renderTitle"
                 text: qsTr("Рендер")
-                color: "#f2f7fc"
+                color: pane.inkC
                 font.pixelSize: 18
                 font.weight: Font.Medium
                 Layout.fillWidth: true
@@ -115,8 +123,8 @@ Rectangle {
             Layout.minimumWidth: 200
             Layout.fillHeight: true
             radius: 12
-            color: "#18232e"
-            border.color: "#33475b"
+            color: pane.surfaceC
+            border.color: pane.lineC
             ScrollView {
                 anchors.fill: parent
                 clip: true
@@ -125,7 +133,7 @@ Rectangle {
                     spacing: 8
                     Label {
                         text: qsTr("Настройки рендера")
-                        color: "#f2f7fc"
+                        color: pane.inkC
                         font.pixelSize: 15
                         font.weight: Font.Medium
                         Layout.leftMargin: 10
@@ -133,7 +141,7 @@ Rectangle {
                     }
                     Label {
                         text: qsTr("Renderer")
-                        color: "#9fb2c5"
+                        color: pane.mutedC
                         font.pixelSize: 11
                         Layout.leftMargin: 10
                     }
@@ -149,7 +157,7 @@ Rectangle {
                     }
                     Label {
                         text: qsTr("Качество Filament")
-                        color: "#9fb2c5"
+                        color: pane.mutedC
                         font.pixelSize: 11
                         Layout.leftMargin: 10
                     }
@@ -165,7 +173,7 @@ Rectangle {
                     }
                     Label {
                         text: qsTr("Сэмплы Mitsuba")
-                        color: "#9fb2c5"
+                        color: pane.mutedC
                         font.pixelSize: 11
                         Layout.leftMargin: 10
                     }
@@ -183,7 +191,7 @@ Rectangle {
                     }
                     Label {
                         text: qsTr("Разрешение")
-                        color: "#9fb2c5"
+                        color: pane.mutedC
                         font.pixelSize: 11
                         Layout.leftMargin: 10
                     }
@@ -210,7 +218,7 @@ Rectangle {
                         text: house.render_mode === "mitsuba"
                               ? qsTr("Mitsuba: финальный фотореалистичный кадр.")
                               : qsTr("Filament: быстрый 3D-кадр.")
-                        color: "#9fb2c5"
+                        color: pane.mutedC
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                     }
@@ -228,14 +236,14 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: 12
-                color: "#111a23"
-                border.color: "#33475b"
+                color: pane.dark ? "#111a23" : pane.surfaceC
+                border.color: pane.lineC
                 clip: true
                 CadView {
                     id: renderCad
                     objectName: "renderCadView"
                     anchors.fill: parent
-                    darkTheme: true
+                    darkTheme: pane.dark
                     gridStep: 100
                     Component.onCompleted: {
                         house.attach_view(renderCad)
@@ -289,7 +297,7 @@ Rectangle {
                     anchors.bottom: parent.bottom
                     anchors.margins: 8
                     text: qsTr("Камера: орбита ЛКМ, панорама ПКМ, зум колесом")
-                    color: "#9fb2c5"
+                    color: pane.mutedC
                     font.pixelSize: 10
                 }
             }
@@ -321,7 +329,7 @@ Rectangle {
                     id: renderLoading
                     objectName: "renderLoading"
                     anchors.fill: parent
-                    color: "#880b1117"
+                    color: pane.dark ? "#880b1117" : "#ccffffff"
                     visible: !renderImage.visible
                     Label {
                         anchors.centerIn: parent
@@ -334,7 +342,7 @@ Rectangle {
                                            : (renderLoading.textError.length > 0
                                               ? renderLoading.textError
                                               : qsTr("Нажмите «Рендер».")))
-                        color: "#e6eef7"
+                        color: pane.inkC
                         font.pixelSize: 15
                     }
                     property string textError: pane.localError.length > 0
@@ -349,7 +357,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     height: 44
-                    color: "#b30b1117"
+                    color: pane.dark ? "#b30b1117" : "#ccffffff"
                     visible: house.reference_photo_available
                     RowLayout {
                         anchors.fill: parent
@@ -413,7 +421,7 @@ Rectangle {
               : (house.preview_error.length > 0
                  ? house.preview_error
                  : (pane.photoRenderAvailable ? photoRender.error : ""))
-        color: "#ff9b90"
+        color: pane.errC
         font.pixelSize: 13
         wrapMode: Text.WordWrap
         z: 5
@@ -430,9 +438,9 @@ Rectangle {
         modal: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
-            color: "#18232e"
+            color: pane.surfaceC
             radius: 12
-            border.color: "#33475b"
+            border.color: pane.lineC
         }
         contentItem: ScrollView {
             clip: true
@@ -441,7 +449,7 @@ Rectangle {
                 spacing: 0
                 Label {
                     text: qsTr("Слои фасада")
-                    color: "#f2f7fc"
+                    color: pane.inkC
                     font.pixelSize: 15
                     font.weight: Font.Medium
                     Layout.leftMargin: 10

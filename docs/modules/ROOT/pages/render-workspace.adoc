@@ -39,6 +39,11 @@ backend; Python-вариант Mitsuba в UI не выбирается.
 * `renderResolution` — 1280×720, 1920×1080, 2560×1440, 3840×2160;
 * кнопка «Рендер», статус/ошибка, «Сохранить…», фото-эталон и слои фасада.
 
+Вкладка следует общей теме приложения: светлая/тёмная тема переключает
+фон, панели, подписи и `Material.theme` контролов; собственной жёстко
+тёмной палитры у RenderPane нет. Кадр 3D-вьюпорта и предпросмотра в светлой
+теме остаётся на светлом фоне, элементы управления читаемы в обеих темах.
+
 Значения хранятся в `HouseController` (`render_mode`, `render_width`,
 `render_height`, `render_quality`, `render_samples`) и читаются как UI, так и
 координатором.
@@ -75,6 +80,8 @@ Legacy-пути Blender/LuxCore/Python-Mitsuba в UI не выбираются.
   `houseRenderQuality`, `houseRenderResolution` и `houseFilamentRender`.
 * `renderMode` содержит только `Filament` и `Mitsuba`; выбрать
   Blender/LuxCore/Python-Mitsuba через UI нельзя.
+* QML-тест переключает `darkTheme` и проверяет, что фон RenderPane меняется
+  с тёмного на светлый (и обратно).
 * Камера: изменение ракурса в Render-вьюпорте меняет следующий
   Filament-кадр; Mitsuba получает ту же камеру (проверка через экспорт
   сцены). `render_camera_ready` обязателен для запуска.

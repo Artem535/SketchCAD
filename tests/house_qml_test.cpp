@@ -530,8 +530,18 @@ class HouseQmlTest : public QObject {
       QTRY_COMPARE(house.render_quality(), 1);
       QTRY_COMPARE(house.render_width(), 1920);
       QTRY_COMPARE(house.render_samples(), 1024);
-      QVERIFY(window->grabWindow().save(
-          QCoreApplication::applicationDirPath() + "/render_workspace.png"));
+      auto* render_pane = item("renderPane");
+      QVERIFY(render_pane);
+      const bool original_dark = window->property("darkTheme").toBool();
+      window->setProperty("darkTheme", false);
+      QTRY_VERIFY(render_pane->property("color").value<QColor>().lightness() > 128);
+      QTRY_VERIFY(window->grabWindow().save(
+          QCoreApplication::applicationDirPath() + "/render_workspace_light.png"));
+      window->setProperty("darkTheme", true);
+      QTRY_VERIFY(render_pane->property("color").value<QColor>().lightness() < 128);
+      QTRY_VERIFY(window->grabWindow().save(
+          QCoreApplication::applicationDirPath() + "/render_workspace_dark.png"));
+      window->setProperty("darkTheme", original_dark);
       QVERIFY(item("renderImage"));
       QVERIFY(item("renderRefresh"));
       QVERIFY(item("renderSave"));
