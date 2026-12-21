@@ -555,10 +555,8 @@ def add_ground(scene_data, collection, ground_y, assets_root=None, use_pbr=False
     obj.data.materials.append(material)
 
 
-def import_environment_gltf(name, environment_root, source_collection):
-    path = Path(environment_root) / name / (name + ".gltf")
-    if not path.exists():
-        path = Path(environment_root) / name / (name + ".glb")
+def import_environment_file(path, source_collection):
+    path = Path(path)
     if not path.exists():
         print("WARNING: missing environment model", path)
         return []
@@ -566,7 +564,7 @@ def import_environment_gltf(name, environment_root, source_collection):
     try:
         bpy.ops.import_scene.gltf(filepath=str(path))
     except Exception as exception:
-        print("WARNING: cannot import environment model", name, exception)
+        print("WARNING: cannot import environment model", path, exception)
         return []
     new_objects = [obj for obj in bpy.data.objects if obj not in before]
     for obj in new_objects:
@@ -576,6 +574,13 @@ def import_environment_gltf(name, environment_root, source_collection):
         obj.hide_render = True
         obj.hide_viewport = True
     return new_objects
+
+
+def import_environment_gltf(name, environment_root, source_collection):
+    path = Path(environment_root) / name / (name + ".gltf")
+    if not path.exists():
+        path = Path(environment_root) / name / (name + ".glb")
+    return import_environment_file(path, source_collection)
 
 
 def instance_environment_object(source, collection, location, scale,
@@ -668,8 +673,11 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
         "grass_pbr": (Path(environment_root) / "lawn" / "albedo.jpg").exists()
         if environment_root else False,
         "grass_model": "grass_patch",
+        "grass_variants": 0,
         "grass_patches": 0,
         "grass_blades": 0,
+        "tree_instances": 0,
+        "shrub_instances": 0,
         "shrubs": 0,
         "boulders": 0,
         "fence_segments": 0,
@@ -690,8 +698,17 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
     scene.collection.children.link(env_collection)
     source_collection = bpy.data.collections.new("environment_sources")
     scene.collection.children.link(source_collection)
-    grass_objects = import_environment_gltf("grass_patch", environment_root,
-                                            source_collection)
+    grass_sources = []
+    for letter in ("a", "b", "c", "d"):
+        objects = import_environment_file(
+            environment_root / "grass_patch" / ("grass_patch_" + letter + ".glb"),
+            source_collection)
+        source = next((obj for obj in objects if obj.type == "MESH"), None)
+        if source is not None:
+            grass_sources.append(source)
+    tree_objects = import_environment_gltf("island_tree_02", environment_root,
+                                           source_collection)
+    tree_source = next((obj for obj in tree_objects if obj.type == "MESH"), None)
     shrub_objects = import_environment_gltf("shrub_02", environment_root,
                                             source_collection)
     shrub01_objects = import_environment_gltf("shrub_01", environment_root,
@@ -699,10 +716,11 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
     boulder_objects = import_environment_gltf("boulder_01", environment_root,
                                               source_collection)
 
-    grass_source = next((obj for obj in grass_objects if obj.type == "MESH"), None)
     shrub_variants = [obj for obj in shrub_objects if "shrub_02_" in obj.name]
     wide_shrubs = [obj for obj in shrub01_objects if "shrub_01_" in obj.name]
-    print("ENV imported grass patch", grass_source.name if grass_source else "-",
+    report["grass_variants"] = len(grass_sources)
+    print("ENV imported grass variants", len(grass_sources),
+          "tree", tree_source.name if tree_source else "-",
           "shrubs", len(shrub_variants), "wide", len(wide_shrubs),
           "boulders", len(boulder_objects))
 
@@ -741,7 +759,7 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
     # front and side lawns. The patches overlap slightly so the area is fully
     # covered; the PBR lawn underneath is only a base.
     grass_blades_per_patch = 1200
-    if grass_source is not None:
+    if grass_sources:
         rng = random.Random(17)
         patch_size = 1.5
         spacing = 1.3
@@ -764,11 +782,22 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
                             and y0 - 0.25 < y < y1 + 0.25):
                         continue
                     scale = patch_size / spacing * rng.uniform(0.94, 1.02)
+                    choose = (report["grass_patches"] + ix + iy) % len(grass_sources)
                     instance_environment_object(
-                        grass_source, env_collection, (x, y, ground), scale,
-                        rng.uniform(0.0, math.tau))
+                        grass_sources[choose], env_collection, (x, y, ground),
+                        scale, rng.uniform(0.0, math.tau))
                     report["grass_patches"] += 1
         report["grass_blades"] = report["grass_patches"] * grass_blades_per_patch
+
+    # 3D background trees give real shadows and hide the horizon.
+    if tree_source is not None:
+        for x, y, scale, rotation in [
+                (x0 - 4.5, y1 + 0.6, 2.0, 1.7),
+                (x1 + 2.8, y1 + 2.6, 2.35, 0.4),
+                (x1 + 0.4, y1 + 5.5, 2.55, 2.6)]:
+            instance_environment_object(
+                tree_source, env_collection, (x, y, ground), scale, rotation)
+            report["tree_instances"] += 1
 
     # Shrubs and rocks along the garden bed.
     if bed_ok and shrub_variants:
@@ -799,6 +828,14 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
                 boulder_objects[0], env_collection, (x, y, ground + 0.05),
                 scale, index * 0.9)
             report["boulders"] += 1
+    if bed_ok and tree_source is not None:
+        for x, y, scale, rotation in [
+                (bed_x0 + 1.0, bed_y0 + 0.85, 0.34, 0.7),
+                (bed_x1 - 0.9, bed_y0 + 0.75, 0.40, 2.0)]:
+            instance_environment_object(
+                tree_source, env_collection, (x, y, ground + 0.05), scale,
+                rotation)
+            report["shrub_instances"] += 1
 
     white = bpy.data.materials.new("fence_white")
     white.use_nodes = True
@@ -814,6 +851,7 @@ def add_environment(scene, scene_data, collection, assets_root, environment_root
                             along_x)
         if fence is not None:
             report["fence_segments"] += 1
+    report["shrub_instances"] += report["shrubs"]
     return report
 
 

@@ -26,9 +26,9 @@ UI-вкладка, Android.
   сборка без Blender остаётся рабочей, а тест с рендером включается только
   явной CMake-опцией и наличием исполняемого файла.
 * Cycles входит в Blender; отдельный движок не подключается.
-* HDRI — Poly Haven CC0; фото-пример использует
-  `assets/hdri/suburban_garden_4k.hdr`, старая карта
-  `kloofendal_48d_partly_cloudy_puresky_1k.hdr` остаётся для проверок.
+* HDRI — Poly Haven CC0; фото-пример v1 использует облачное
+  `kloofendal_48d_partly_cloudy_puresky_4k.hdr`, v0 использовал
+  `suburban_garden_4k.hdr`. Обе карты остаются в `assets/hdri/`.
 * На Linux тест запускается без X11 (`--background`), на других платформах
   spike не проверялся.
 

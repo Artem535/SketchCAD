@@ -26,6 +26,9 @@ def parse_args():
     parser.add_argument("--size", type=float, default=1.5)
     parser.add_argument("--blades", type=int, default=1200)
     parser.add_argument("--seed", type=int, default=20261221)
+    parser.add_argument("--palette", choices=("lush", "olive", "dry", "dark"),
+                        default="lush")
+    parser.add_argument("--height-scale", type=float, default=1.0)
     return parser.parse_args(argv)
 
 
@@ -92,7 +95,7 @@ def build_patch(args):
     half = args.size * 0.5
     for _ in range(args.blades):
         base = (rng.uniform(-half, half), rng.uniform(-half, half))
-        height = rng.uniform(0.055, 0.145)
+        height = rng.uniform(0.055, 0.145) * args.height_scale
         width = rng.uniform(0.004, 0.008)
         yaw = rng.uniform(0.0, math.tau)
         lean = rng.uniform(0.015, 0.065)
@@ -102,9 +105,16 @@ def build_patch(args):
 
     mesh = bpy.data.meshes.new("grass_patch")
     mesh.from_pydata(vertices, [], faces)
-    mesh.materials.append(make_material("grass_dark", (0.055, 0.17, 0.035)))
-    mesh.materials.append(make_material("grass_mid", (0.08, 0.24, 0.045)))
-    mesh.materials.append(make_material("grass_light", (0.12, 0.30, 0.06)))
+    palettes = {
+        "lush": ((0.035, 0.13, 0.025), (0.055, 0.18, 0.035), (0.09, 0.24, 0.05)),
+        "olive": ((0.05, 0.11, 0.025), (0.08, 0.16, 0.035), (0.12, 0.20, 0.055)),
+        "dry": ((0.09, 0.11, 0.035), (0.13, 0.15, 0.045), (0.18, 0.18, 0.065)),
+        "dark": ((0.022, 0.08, 0.018), (0.035, 0.12, 0.025), (0.055, 0.17, 0.035)),
+    }
+    colors = palettes[args.palette]
+    mesh.materials.append(make_material("grass_dark", colors[0]))
+    mesh.materials.append(make_material("grass_mid", colors[1]))
+    mesh.materials.append(make_material("grass_light", colors[2]))
     for polygon, material_index in zip(mesh.polygons, material_indices):
         polygon.material_index = material_index
     mesh.update()

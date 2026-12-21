@@ -80,12 +80,17 @@ class HouseBlenderTest : public QObject {
   void environment_assets_are_present() {
     const QString root = QStringLiteral(SKETCHCAD_SOURCE_DIR) + "/assets/";
     for (const QString& file : {
-             "hdri/suburban_garden_4k.hdr",
+             "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
              "environment/lawn/albedo.jpg",
              "environment/lawn/normal.jpg",
              "environment/lawn/roughness.jpg",
              "environment/brown_mud/albedo.jpg",
-             "environment/grass_patch/grass_patch.glb",
+             "environment/grass_patch/grass_patch_a.glb",
+             "environment/grass_patch/grass_patch_b.glb",
+             "environment/grass_patch/grass_patch_c.glb",
+             "environment/grass_patch/grass_patch_d.glb",
+             "environment/island_tree_02/island_tree_02.gltf",
+             "environment/island_tree_02/island_tree_02.bin",
              "environment/shrub_02/shrub_02.gltf",
              "environment/shrub_02/shrub_02.bin",
              "environment/boulder_01/boulder_01.gltf",
@@ -119,7 +124,7 @@ class HouseBlenderTest : public QObject {
         image_path,
         QStringLiteral("--hdri"),
         QStringLiteral(SKETCHCAD_SOURCE_DIR) +
-            QStringLiteral("/assets/hdri/suburban_garden_4k.hdr"),
+            QStringLiteral("/assets/hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr"),
         QStringLiteral("--environment"),
         QStringLiteral("garden"),
         QStringLiteral("--hdri-rotation"),
@@ -174,6 +179,9 @@ class HouseBlenderTest : public QObject {
              QStringLiteral("grass_patch"));
     QVERIFY(report.value(QStringLiteral("grass_patches")).toInt() >= 80);
     QVERIFY(report.value(QStringLiteral("grass_blades")).toInt() >= 96000);
+    QVERIFY(report.value(QStringLiteral("grass_variants")).toInt() >= 3);
+    QVERIFY(report.value(QStringLiteral("tree_instances")).toInt() >= 3);
+    QVERIFY(report.value(QStringLiteral("shrub_instances")).toInt() >= 2);
     QVERIFY(report.value(QStringLiteral("shrubs")).toInt() > 0);
     QVERIFY(report.value(QStringLiteral("boulders")).toInt() > 0);
     QVERIFY(report.value(QStringLiteral("fence_segments")).toInt() > 0);
