@@ -82,7 +82,7 @@ material wood_frame wood_honey
 )";
 
 constexpr const char* kLimitations = R"(HOUSE-DECL REFERENCE — limited features
-Not supported in house-decl: corner quoins/pilasters, a covered porch on a polygon, arbitrary per-door color. State them as assumptions instead of inventing commands. A hip roof is supported only through roof_segment hip on a polygon; auto roof is for rectangles. Do not claim a detail was built if it is only a color guess.
+Not supported in house-decl: corner quoins/pilasters, a covered porch on a polygon, arbitrary per-door color. State them as assumptions instead of inventing commands. Plinth and chimney are supported on polygon. A hip roof is supported only through roof_segment hip on a polygon; auto roof is for rectangles. Do not claim a detail was built if it is only a color guess.
 )";
 
 constexpr const char* kModelJson = R"(HOUSE-DECL REFERENCE — structured model JSON

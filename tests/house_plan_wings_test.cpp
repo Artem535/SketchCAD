@@ -218,6 +218,23 @@ TEST(HousePlanWingsTest, ParsesExplicitSceneObjects) {
   EXPECT_DOUBLE_EQ(objects[5].depth, 800.0);
 }
 
+
+TEST(HousePlanWingsTest, PolygonPlinthAndChimneyCompile) {
+  const std::string text = u_house() +
+      "plinth 800\n"
+      "chimney 1000 2000 500 500 2200 800 220\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int plinths = 0, chimneys = 0, caps = 0;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "plinth") ++plinths;
+    if (object.type_id == "chimney") ++chimneys;
+    if (object.type_id == "chimney_cap") ++caps;
+  }
+  EXPECT_EQ(plinths, 8);
+  EXPECT_EQ(chimneys, 1);
+  EXPECT_EQ(caps, 1);
+}
 TEST(HousePlanWingsTest, AcceptsLabeledWindowAndDoorWallForms) {
   const auto labeled = compile_house_declaration(
       "house \"labeled\"\nunits mm\n"
@@ -265,7 +282,6 @@ TEST(HousePlanWingsTest, RejectsRectangleOnlyCommandsOnPolygon) {
        {std::string("roof gable ridge y rise 1000 overhang 400 thickness 180"),
         std::string("porch front offset 1000 width 2000 depth 1200 top 300 "
                     "thickness 150 column_height 2600 steps 3"),
-        std::string("plinth 500"),
         std::string("stoop front offset 1000 width 2000 depth 1200 top 300 "
                     "thickness 150 steps 3")}) {
     const std::string text =

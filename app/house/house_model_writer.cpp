@@ -384,6 +384,27 @@ bool house_model_to_declaration(const QJsonObject& model,
       out << '\n';
     }
   }
+  if (model.contains(QStringLiteral("chimney"))) {
+    const QJsonValue chimney_value = model.value(QStringLiteral("chimney"));
+    if (!chimney_value.isObject()) return fail("chimney must be an object");
+    const QJsonObject chimney = chimney_value.toObject();
+    double x = 0, y = 0, width = 0, depth = 0, height = 0, cap_width = 0,
+           cap_height = 0;
+    if (!read_number(chimney, "x", &x, true, 0.0, error) ||
+        !read_number(chimney, "y", &y, true, 0.0, error) ||
+        !read_number(chimney, "width", &width, true, 0.0, error) ||
+        !read_number(chimney, "depth", &depth, true, 0.0, error) ||
+        !read_number(chimney, "height", &height, true, 0.0, error) ||
+        !read_number(chimney, "capWidth", &cap_width, true, 0.0, error) ||
+        !read_number(chimney, "capHeight", &cap_height, true, 0.0, error))
+      return false;
+    if (!(width > 0.0) || !(depth > 0.0) || !(height > 0.0) ||
+        !(cap_width > 0.0) || !(cap_height > 0.0))
+      return fail("chimney dimensions must be positive");
+    out << "chimney " << number(x) << ' ' << number(y) << ' ' << number(width)
+        << ' ' << number(depth) << ' ' << number(height) << ' '
+        << number(cap_width) << ' ' << number(cap_height) << '\n';
+  }
   if (model.contains(QStringLiteral("plinth"))) {
     double plinth = 0.0;
     if (!read_number(model, "plinth", &plinth, true, 0.0, error) ||

@@ -30,7 +30,7 @@ House-decl authoring rules (follow exactly):
 2. Openings on a polygon use window wall N <offset> <width> <height> <sill> and door wall N ... (N is the 0-based index in the declared outline order). Side forms are for rectangular plans only. Example: window wall 0 500 1200 1200 900; door wall 4 500 1000 2100 0.
 3. Roof on a polygon: use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]. One segment per volume; never use roof/roof_trim/gable/carport on a polygon.
 4. Materials: emit material <slot> <material_id> lines for every visible surface. Valid slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. There is no door slot: use wood_frame. colors are only fallback.
-5. Not supported: corner quoins/pilasters, covered porch on a polygon, and per-door arbitrary color. State these as assumptions; do not invent commands or claim them.
+5. Not supported: corner quoins/pilasters, covered porch on a polygon, and per-door arbitrary color. State these as assumptions; do not invent commands or claim them. Plinth and chimney are supported on polygon; use height/coordinates in plan mm.
 6. Add scene tree/shrub/boulder/path/fence/garden only when visible; scene coordinates are plan millimetres.
 7. A declaration replaces the whole house. Preserve every already-correct field and fix only the field named by an error; do not rewrite a matching house.
 8. When syntax or proportions are uncertain, call house_decl_reference with section overview/examples/roofs/openings/materials/limitations/scene; it returns reference text and does not change the house.
@@ -137,7 +137,7 @@ constexpr const char* kAgentPrompt =
     "every house/revision; it generates house-decl in code. After a structured "
     "model is active do not call place_house_object, place_house_script_object "
     "or set_facade_parameters; revise with set_house_model only and state "
-    "unsupported details (plinth/quoins/etc.) as assumptions. Call "
+    "unsupported details (quoins/etc.) as assumptions. Call "
     "house_decl_reference section model_json for a JSON example. Call "
     "house_decl_reference when syntax, fields or roof proportions are "
     "uncertain; it returns examples/rules without changing the house. "

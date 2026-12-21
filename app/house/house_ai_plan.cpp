@@ -232,6 +232,13 @@ QJsonObject house_model_tool() {
                      QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
                                  {QStringLiteral("items"), scene_item}});
   model_props.insert(QStringLiteral("plinth"), number());
+  QJsonObject chimney_props;
+  for (const char* key : {"x", "y", "width", "depth", "height", "capWidth", "capHeight"})
+    chimney_props.insert(QString::fromLatin1(key), number());
+  model_props.insert(QStringLiteral("chimney"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("properties"), chimney_props},
+                                 {QStringLiteral("additionalProperties"), false}});
   model_props.insert(QStringLiteral("view"), string());
   QJsonObject model_schema;
   model_schema.insert(QStringLiteral("type"), QStringLiteral("object"));

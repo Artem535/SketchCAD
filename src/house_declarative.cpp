@@ -1091,10 +1091,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   if (polygon_footprint &&
       (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
-       has_gutters || carport || porch || chimney || paving || has_plinth)) {
+       has_gutters || carport || porch || paving)) {
     result.error =
-        "polygon footprint does not support roof/porch/carport/gable/chimney/"
-        "paving yet use walls and wall-index openings";
+        "polygon footprint does not support roof/roof_trim/gable/gutters/"
+        "carport/porch/paving yet; plinth and chimney are supported; use "
+        "walls, wall-index openings and roof_segment";
     return result;
   }
 
@@ -1483,12 +1484,42 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
-  if (has_plinth &&
-      !add_floor_object("plinth", width / 2.0, depth / 2.0,
-                        width + wall_thickness, depth + wall_thickness,
-                        plinth_height, -plinth_height, "Цоколь")) {
-    result.error = "cannot place plinth object";
-    return result;
+  if (has_plinth) {
+    if (polygon_footprint) {
+      double area = 0.0;
+      for (std::size_t index = 0; index < polygon.size(); ++index) {
+        const Position& a = polygon[index];
+        const Position& b = polygon[(index + 1) % polygon.size()];
+        area += a.x * b.y - b.x * a.y;
+      }
+      const bool ccw = area > 0.0;
+      for (const PlanWall& wall : walls.walls) {
+        const double dx = wall.end.x - wall.start.x;
+        const double dy = wall.end.y - wall.start.y;
+        const double length = std::hypot(dx, dy);
+        if (length <= 1e-6) continue;
+        const double tx = dx / length, ty = dy / length;
+        const double nx = ccw ? ty : -ty;
+        const double ny = ccw ? -tx : tx;
+        const double band = wall_thickness;
+        const double cx = (wall.start.x + wall.end.x) / 2.0 + nx * band / 2.0;
+        const double cy = (wall.start.y + wall.end.y) / 2.0 + ny * band / 2.0;
+        const bool horizontal = std::abs(tx) > 0.5;
+        const double object_width = horizontal ? length + wall_thickness : band;
+        const double object_depth = horizontal ? band : length + wall_thickness;
+        if (!add_floor_object("plinth", cx, cy, object_width, object_depth,
+                              plinth_height, -plinth_height, "Цоколь")) {
+          result.error = "cannot place polygon plinth";
+          return result;
+        }
+      }
+    } else if (!add_floor_object(
+                   "plinth", width / 2.0, depth / 2.0, width + wall_thickness,
+                   depth + wall_thickness, plinth_height, -plinth_height,
+                   "Цоколь")) {
+      result.error = "cannot place plinth object";
+      return result;
+    }
   }
   const double ground = has_plinth ? -plinth_height : 0.0;
   if (paving) {
