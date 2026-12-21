@@ -479,17 +479,27 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       continue;
     }
     if (command == "gable") {
-      if (words.size() != 2 ||
-          (words[1] != "front" && words[1] != "right" &&
-           words[1] != "left" && words[1] != "back")) {
+      std::string side;
+      bool wall_infill = false;
+      if (words.size() == 3 && words[1] == "wall") {
+        side = words[2];
+        wall_infill = true;
+      } else if (words.size() == 2) {
+        side = words[1];
+      } else {
         result.error = error_at(
             line_number, "gable must be front, right, left or back");
         return result;
       }
-      if (words[1] == "front")
-        has_front_gable = true;
+      if (!valid_side(side)) {
+        result.error = error_at(
+            line_number, "gable must be front, right, left or back");
+        return result;
+      }
+      if (wall_infill || side != "front")
+        gable_sides.push_back(side);
       else
-        gable_sides.push_back(words[1]);
+        has_front_gable = true;
       continue;
     }
     if (command == "chimney") {

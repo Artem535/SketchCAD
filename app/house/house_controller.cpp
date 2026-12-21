@@ -2481,7 +2481,9 @@ void HouseController::build_plan_geometry() {
     for (const auto& object : level.objects) {
       if (object.wall >= 0) continue;
       if (object.type_id == "roof_gable" ||
-          object.type_id == "roof_gable_carport") {
+          object.type_id == "roof_gable_carport" ||
+          object.type_id == "roof_gable_x" ||
+          object.type_id == "roof_gable_y") {
         plan_has_file_gable_roof = true;
         plan_has_file_roof = true;
       } else if (object.type_id == "roof") {
@@ -2546,6 +2548,33 @@ void HouseController::build_plan_geometry() {
                (wall.start.y + wall.end.y) / 2.0, wall.base_z));
     BRepBuilderAPI_Transform moved(primitive.Shape(), transform, true);
     TopoDS_Shape wall_shape = moved.Shape();
+    if (opening_level) {
+      const int level_wall = level_wall_index(*opening_level, wall);
+      if (level_wall >= 0) {
+        bool has_gable = false;
+        TopoDS_Compound wall_with_gables;
+        builder.MakeCompound(wall_with_gables);
+        for (const sketchcad::HousePlanObject& object :
+             opening_level->objects) {
+          if (object.wall != level_wall || object.type_id != "gable_infill")
+            continue;
+          const sketchcad::HouseObjectType* object_type =
+              sketchcad::find_house_object_type(object.type_id);
+          if (!object_type) continue;
+          const sketchcad::HouseObjectBuildResult built =
+              sketchcad::build_house_object_shape(
+                  *object_type, house_object_root().toStdString(), object,
+                  wall, opening_level->elevation);
+          if (!built.ok) continue;
+          if (!has_gable) {
+            builder.Add(wall_with_gables, wall_shape);
+            has_gable = true;
+          }
+          builder.Add(wall_with_gables, built.shape);
+        }
+        if (has_gable) wall_shape = wall_with_gables;
+      }
+    }
     if (opening_level && has_opening_envelope && !has_wall_plan_objects) {
       int side = -1;
       if (std::fabs(dy) <= kEps) {
@@ -2782,6 +2811,7 @@ void HouseController::build_plan_geometry() {
         error_ = QStringLiteral("plan_object_type_missing");
         return;
       }
+      if (object.type_id == "gable_infill") continue;
       sketchcad::HouseObjectBuildResult built;
       if (object.wall >= 0) {
         if (static_cast<std::size_t>(object.wall) >= level_walls.walls.size())
@@ -3070,7 +3100,8 @@ void HouseController::build_plan_geometry() {
       impl_->overall = overall;
     }
   }
-  if (plan_roof_enabled_ && impl_->plan_levels.size() == 1) {
+  if (plan_roof_enabled_ && !plan_has_file_roof &&
+      impl_->plan_levels.size() == 1) {
     TopoDS_Compound fascia;
     builder.MakeCompound(fascia);
     bool has_fascia = false;

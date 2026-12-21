@@ -79,33 +79,37 @@ carport left 3000 7000 5000 4
 исправить текст. Это не часть OpenSCAD-скриптов деталей: AI дома создаёт
 именно декларативный дом, а не произвольные `PartScriptBody`.
 
-== Двухэтажный дом по рендеру
+== Дом по рендеру: высокий фронтон
 
-Цель этого этапа — `examples/photo-house-two-story.house`: двухэтажный дом
-с приложенного рендера `examples/photo-house-two-story-photo.png`. Простой
-двухэтажный эталон остаётся базой, а цель добавляет отделку, окна, дверь,
-крыльцо с собственной двускатной кровлей, цоколь и отмостку:
+Цель — `examples/photo-house-two-story.house` по рендеру
+`examples/photo-house-two-story-photo.png`. Рендер показывает не
+двухэтажную коробку, а дом с карнизом на высоте одного этажа (3000 мм) и
+высоким двускатным фронтоном: конёк поднят ещё на 4000 мм, два верхних окна
+расположены во фронтоне, боковые стены одноэтажные. Фронтон — продолжение
+стены: он строится `gable_infill` и входит в геометрию стены, поэтому окна
+режут его теми же проёмами. `gable front` по-прежнему добавляет отдельную
+деревянную панель (`gable_panel`) для навеса или деревянного фронтона.
 
 ----
 house "two-story-house"
 units mm
 view iso_left
 footprint 9000 10500
-walls height 5600 thickness 250 finish siding
-roof gable ridge y rise 2800 overhang 450 thickness 180
+walls height 3000 thickness 250 finish siding
+roof gable ridge y rise 4000 overhang 500 thickness 180
 colors wall #ece6d8 roof #7e6d5c trim #efeae0 panel #ece6d8 plinth #7c7b76
-gable front
-gable back
+gable wall front
+gable wall back
 plinth 500
 paving 1200 80
 window left 1900 900 1600 800
 window left 4000 1200 1600 800
 window left 6200 1900 1600 800
-window front 2500 1200 1700 3400
-window front 6000 1200 1700 3400
+window front 2600 1200 1600 3100
+window front 5700 1200 1600 3100
 window front 1200 1600 1700 800
 door front 5500 1000 2100 0
-porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 2500 steps 2 railing
+porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 2250 steps 2 railing
 ----
 
 Семантика эталона:
@@ -113,10 +117,27 @@ porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 
 * `finish siding` — горизонтальная обшивка; коды рендерера: 0 кирпич/панели,
   1 штукатурка, 2 камень, 3 дерево, 5 сайдинг. Значение допустимо в проекте,
   контроллере и списке отделок без изменения версии формата.
+* `walls height 3000` задаёт карниз на высоте одного этажа. `roof gable
+  ridge y rise 4000` поднимает конёк до 7000; боковые стены остаются
+  высотой 3000, а фронтон продолжает стену до конька.
+* `gable wall side` (`front`/`right`/`back`/`left`) добавляет
+  `gable_infill`; контроллер вливает его в геометрию соответствующей стены
+  до вырезания проёмов, поэтому окно с `sill` выше `walls height` прорезает
+  фронтон. Отдельным компонентом `gable_infill` не рисуется. Прежний
+  `gable <side>` сохраняет смысл: `front` — отдельная `gable_panel`, прочие
+  стороны — `gable_infill`.
 * `roof gable ridge y ...` без навеса создаёт `roof_gable_y` с параметрами
   `width`, `depth`, `height`, `overhang`, `thickness`. Конёк вдоль X
-  по-прежнему даёт `roof_gable_x`. Оба фронтона закрываются `gable front` и
-  `gable back`.
+  по-прежнему даёт `roof_gable_x`.
+* Файловая gable-кровля (`roof_gable`, `roof_gable_carport`, `roof_gable_x`,
+  `roof_gable_y`) отключает автоматическую плановую кровлю, автофронтоны и
+  автофасцию: рендерится только собранный файловый объект. Раньше
+  `roof_gable_x`/`roof_gable_y` не распознавались, и поверх них строилась
+  вторая, автоматическая кровля.
+* Процедурная текстура кровли (kind 9) рисует 8 рядов и 4 таба на метр со
+  смещением через ряд, карта нормалей 1.6. Это общая текстура домов, а не
+  параметр декларации: прежние 14 рядов и 9 табов на метр на наклонной
+  кровле давали мелкий муар вместо читаемой черепицы.
 * `door side offset width height sill` создаёт `entry_door`: глухая дверь с
   филёнками, проём режется стеной (`cuts_opening`).
 * `porch front offset width depth top thickness column_height steps [railing]`:
@@ -133,17 +154,34 @@ porch front offset 4700 width 3800 depth 2400 top 0 thickness 500 column_height 
   параметрические и пересчитываются из своих `.sketchcad`-файлов.
 * Цвета: `window_trim`, `entry_door` и дерево крыльца (`porch_deck`,
   `porch_step`, `porch_railing`) — цвет двери; колонны крыльца — цвет рамы
-  окна; отмостка — цвет цоколя; фронтоны — `panel`, в эталоне он равен
-  цвету стен.
+  окна; отмостка — цвет цоколя; отдельные фронтоны — `panel`. Фронтон,
+  влитый в стену через `gable wall`, получает цвет и отделку стены.
 
-Ограничения эталона: два этажа представлены одним уровнем 5600 мм; крыльцо
-поддерживается только спереди; свес кровли одинаков со всех сторон; отмостка
-не имеет швов и рисунка; окна используют существующий библиотечный объект.
+Ограничения эталона: один уровень до карниза и фронтон-надстройка без
+отдельного этажа; верхние окна режут `gable_infill`, но не создают
+самостоятельного уровня; крыльцо поддерживается только спереди; свес кровли
+одинаков со всех сторон; отмостка не имеет швов и рисунка; окна используют
+существующий библиотечный объект.
 
 Проверки: `HouseProjectIo.CompilesTwoStoryHouseFromReference`,
-`HouseObjectLibrary.TwoStoryHouseObjects`, `house_filament_test` —
-рендер эталона и сравнение с изображением, полный CTest и Antora. Пиксельное
-совпадение не является критерием.
+`HouseProjectIo.CommittedTwoStoryHouseProjectHasAllParts`,
+`HouseObjectLibrary.TwoStoryHouseObjects`,
+`HouseControllerTest.gable_infill_is_part_of_wall_and_receives_upper_window`,
+`HouseControllerTest.file_gable_roof_suppresses_auto_plan_roof`,
+`house_filament_test` — рендер эталона и сравнение с изображением, полный
+CTest и Antora. Пиксельное совпадение не является критерием.
+
+== AI и кастомные скриптовые объекты
+
+В этапе деталей House AI получает инструмент `place_house_script_object`
+(`script`, `x/y`, `width/depth/height`, optional `sill`/`label`). Скрипт —
+то же подмножество OpenSCAD, что и в Part-редакторе; он обязан дать ровно одно
+тело, и масштабируется в габариты plan-объекта. Это создаёт объект типа
+`script_object` в плане без изменения библиотеки; скрипт хранится в проекте
+дома (формат v58), переоткрывается и пересчитывается. Доступны `cube`,
+`cylinder`, `linear_extrude`, булевы операции, повороты и т.д. Для окон,
+дверей и других типовых элементов используется каталог, а не этот инструмент.
+Многотельные скрипты и произвольный OpenSCAD пока не поддерживаются.
 
 == Компиляция
 

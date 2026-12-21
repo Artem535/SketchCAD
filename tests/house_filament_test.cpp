@@ -678,6 +678,7 @@ class HouseFilamentTest : public QObject {
     QVERIFY(house.set_render_quality(1));
     house.set_house_project(compiled.house);
     QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QCOMPARE(house.plan_opening_cut_count(), 7);
     QCOMPARE(house.plan_wall_finish(), QStringLiteral("siding"));
     QVERIFY2(house.render_preview(QStringLiteral("filament")),
              qPrintable(house.preview_error()));

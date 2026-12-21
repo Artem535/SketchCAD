@@ -311,12 +311,12 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
                 0.02f * value_noise(u * 80.0f, v * 80.0f, 47);
       } else if (kind == 9) {
         // Roof: rows of overlapping tiles with staggered vertical seams.
-        const float rows = v * 14.0f;
+        const float rows = v * 8.0f;
         const int row = static_cast<int>(std::floor(rows));
         const float fy = rows - std::floor(rows);
-        const float fx = std::fmod(u * 9.0f + (row & 1) * 0.5f, 1.0f);
+        const float fx = std::fmod(u * 4.0f + (row & 1) * 0.5f, 1.0f);
         const float seam = std::min(fx, 1.0f - fx) < 0.035f ? 0.58f : 1.0f;
-        const float overlap = fy < 0.08f ? 0.62f : 0.86f;
+        const float overlap = fy < 0.12f ? 0.62f : 0.88f;
         level = overlap * seam *
                 (0.90f + 0.08f * value_noise(u * 15.0f, v * 15.0f, 71) +
                  0.04f * value_noise(u * 55.0f, v * 55.0f, 73));
@@ -388,7 +388,7 @@ Texture* make_normal_texture(Engine* engine, int kind, bool ground,
   else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
   else if (kind == 3) strength = 1.2f;       // panel grain
   else if (kind == 4 || kind == 5) strength = 0.4f;
-  else if (kind == 9) strength = 2.2f;       // roof tile seams
+  else if (kind == 9) strength = 1.6f;       // roof tile seams
   else strength = 0.9f;                      // brushed metal
   auto height_at = [&](int x, int y) {
     const int xx = (x + kSize) % kSize;

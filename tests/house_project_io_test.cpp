@@ -157,12 +157,12 @@ TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
                            return object.type_id == type;
                          });
   };
-  EXPECT_EQ(level.height, 5600.0);
+  EXPECT_EQ(level.height, 3000.0);
   EXPECT_EQ(result.house.settings.wall_finish, "siding");
   EXPECT_EQ(result.house.settings.view_preset, "iso_left");
   EXPECT_EQ(count("roof_gable_y"), 2);
-  EXPECT_EQ(count("gable_panel"), 2);
-  EXPECT_EQ(count("gable_infill"), 1);
+  EXPECT_EQ(count("gable_panel"), 1);
+  EXPECT_EQ(count("gable_infill"), 2);
   EXPECT_EQ(count("window"), 6);
   EXPECT_EQ(count("window_trim"), 6);
   EXPECT_EQ(count("window_sill"), 6);
@@ -190,7 +190,32 @@ TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
   ASSERT_TRUE(reloaded.house.has_value());
   EXPECT_EQ(reloaded.house->settings.wall_finish, "siding");
   EXPECT_EQ(reloaded.house->levels.front().objects.size(), objects.size());
-  EXPECT_EQ(reloaded.house->levels.front().height, 5600.0);
+  EXPECT_EQ(reloaded.house->levels.front().height, 3000.0);
+}
+
+TEST(HouseProjectIo, GableWallIsInfillWhileGableFrontStaysPanel) {
+  const auto result = compile_house_declaration(R"(
+house "gable-commands"
+units mm
+footprint 9000 10000
+walls height 3000 thickness 250 finish siding
+roof gable ridge y rise 4000 overhang 500 thickness 180
+gable wall front
+gable wall back
+gable front
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  const auto& objects = result.house.levels.front().objects;
+  const auto count = [&objects](const char* type) {
+    return std::count_if(objects.begin(), objects.end(),
+                         [type](const HousePlanObject& object) {
+                           return object.type_id == type;
+                         });
+  };
+  EXPECT_EQ(count("gable_infill"), 2);
+  EXPECT_EQ(count("gable_panel"), 1);
+  for (const HousePlanObject& object : objects)
+    EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
 }
 
 TEST(HouseProjectIo, CommittedTwoStoryHouseProjectHasAllParts) {
@@ -208,7 +233,7 @@ TEST(HouseProjectIo, CommittedTwoStoryHouseProjectHasAllParts) {
   EXPECT_EQ(house.settings.wall_finish, "siding");
   EXPECT_EQ(house.settings.view_preset, "iso_left");
   ASSERT_EQ(house.levels.size(), 1u);
-  EXPECT_EQ(house.levels.front().height, 5600.0);
+  EXPECT_EQ(house.levels.front().height, 3000.0);
   EXPECT_EQ(house.levels.front().objects.size(), 39u);
 }
 
