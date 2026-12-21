@@ -28,6 +28,6 @@ class PhotoRenderBackend {
 // Selects the backend from SKETCHCAD_PHOTO_BACKEND ("blender" by default,
 // "luxcore" for the no-Blender backend).
 std::unique_ptr<PhotoRenderBackend> make_photo_render_backend(
-    QString* error = nullptr);
+    QString* error = nullptr, const QString& choice = QString());
 
 }  // namespace sketchcad::photo

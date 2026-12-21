@@ -64,6 +64,13 @@ struct PhotoJson {
   bool garden = true;
   std::string environment = "garden";
 };
+struct CameraJson {
+  std::vector<double> eye;
+  std::vector<double> target;
+  std::vector<double> up;
+  double fov_y = 35.0;
+  bool orthographic = false;
+};
 struct SceneJson {
   std::string format;
   std::string units;
@@ -75,6 +82,7 @@ struct SceneJson {
   std::vector<std::optional<std::string>> kind_materials;
   std::vector<MaterialJson> materials;
   std::optional<PhotoJson> photo;
+  std::optional<CameraJson> camera;
   BoundsJson bounds;
   double ground_y = 0.0;
   std::string view_preset;
@@ -785,22 +793,57 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
       1.0, std::sqrt(std::pow(maxX - minX, 2) + std::pow(maxY - minY, 2) +
                          std::pow(-scene.bounds.min[2] * 0.001 -
                                   -scene.bounds.max[2] * 0.001, 2)) / 2.0);
-  const bool photoView = scene.view_preset == "photo_left";
-  const double fov = 35.0 * kPi / 180.0;
-  const double azimuth = (photoView ? -35.0 : 35.0) * kPi / 180.0;
-  const double horizontal = radius / std::sin(fov / 2.0) * (photoView ? 0.78 : 1.0);
-  const double eyeX = centerX + std::sin(azimuth) * horizontal;
-  const double eyeZ = centerZ + std::cos(azimuth) * horizontal;
-  const double eyeY = photoView ? ground + 1.5 : (minY + maxY) / 2.0;
-  const double targetY = photoView ? ground + 1.0 : (minY + maxY) / 2.0;
-  const double horizontalFov =
-      std::atan(std::tan(fov / 2.0) * (static_cast<double>(options.width) / options.height));
+  const double aspect =
+      static_cast<double>(options.width) / std::max(1, options.height);
+  double originX = 0.0, originY = 0.0, originZ = 0.0;
+  double targetX = 0.0, targetY = 0.0, targetZ = 0.0;
+  double upX = 0.0, upY = 0.0, upZ = 1.0;
+  double horizontalFov = 0.0;
+  const bool hasCamera =
+      scene.camera && scene.camera->eye.size() >= 3 &&
+      scene.camera->target.size() >= 3 && scene.camera->up.size() >= 3 &&
+      std::isfinite(scene.camera->fov_y) && scene.camera->fov_y > 1.0;
+  if (hasCamera) {
+    // The scene is Y-up; Mitsuba uses Z-up.
+    const CameraJson& camera = *scene.camera;
+    originX = camera.eye[0];
+    originY = -camera.eye[2];
+    originZ = camera.eye[1];
+    targetX = camera.target[0];
+    targetY = -camera.target[2];
+    targetZ = camera.target[1];
+    upX = camera.up[0];
+    upY = -camera.up[2];
+    upZ = camera.up[1];
+    horizontalFov =
+        std::atan(std::tan(camera.fov_y * kPi / 180.0 / 2.0) * aspect);
+  } else {
+    const bool photoView = scene.view_preset == "photo_left";
+    const double fov = 35.0 * kPi / 180.0;
+    const double azimuth = (photoView ? -35.0 : 35.0) * kPi / 180.0;
+    const double horizontal = radius / std::sin(fov / 2.0) * (photoView ? 0.78 : 1.0);
+    const double eyeX = centerX + std::sin(azimuth) * horizontal;
+    const double eyeZ = centerZ + std::cos(azimuth) * horizontal;
+    const double eyeY = photoView ? ground + 1.5 : (minY + maxY) / 2.0;
+    const double targetYValue = photoView ? ground + 1.0 : (minY + maxY) / 2.0;
+    originX = eyeX;
+    originY = -eyeZ;
+    originZ = eyeY;
+    targetX = centerX;
+    targetY = -centerZ;
+    targetZ = targetYValue;
+    upX = 0.0;
+    upY = 0.0;
+    upZ = 1.0;
+    horizontalFov = std::atan(std::tan(fov / 2.0) * aspect);
+  }
   out << "  <sensor type=\"perspective\">\n"
       << "    <float name=\"fov\" value=\"" << num(horizontalFov * 2.0 * 180.0 / kPi * 0.87)
       << "\"/>\n"
-      << "    <transform name=\"to_world\"><lookat origin=\"" << num(eyeX) << ", "
-      << num(-eyeZ) << ", " << num(eyeY) << "\" target=\"" << num(centerX) << ", "
-      << num(-centerZ) << ", " << num(targetY) << "\" up=\"0, 0, 1\"/></transform>\n"
+      << "    <transform name=\"to_world\"><lookat origin=\"" << num(originX) << ", "
+      << num(originY) << ", " << num(originZ) << "\" target=\"" << num(targetX)
+      << ", " << num(targetY) << ", " << num(targetZ) << "\" up=\"" << num(upX)
+      << ", " << num(upY) << ", " << num(upZ) << "\"/></transform>\n"
       << "    <film type=\"hdrfilm\"><integer name=\"width\" value=\"" << options.width
       << "\"/><integer name=\"height\" value=\"" << options.height
       << "\"/><string name=\"pixel_format\" value=\"rgb\"/></film>\n"

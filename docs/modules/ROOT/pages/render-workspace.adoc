@@ -34,13 +34,14 @@ backend; Python-вариант Mitsuba в UI не выбирается.
 На вкладке «Рендер» доступны:
 
 * `renderMode` — `Filament` или `Mitsuba`;
-* `renderQuality` — черновик / обычное / высокое; для Filament это текущее
-  MSAA/quality, для Mitsuba — число сэмплов соответствующего пресета;
+* `renderQuality` — черновик / обычное / высокое для Filament;
+* `renderSamples` — число сэмплов Mitsuba (128, 256, 512, 1024, 2048, 4096);
 * `renderResolution` — 1280×720, 1920×1080, 2560×1440, 3840×2160;
 * кнопка «Рендер», статус/ошибка, «Сохранить…», фото-эталон и слои фасада.
 
 Значения хранятся в `HouseController` (`render_mode`, `render_width`,
-`render_height`, `render_quality`) и читаются как UI, так и координатором.
+`render_height`, `render_quality`, `render_samples`) и читаются как UI, так и
+координатором.
 Смена настроек не перерисовывает кадр автоматически.
 
 === Filament
@@ -69,9 +70,9 @@ Legacy-пути Blender/LuxCore/Python-Mitsuba в UI не выбираются.
 == Приёмка
 
 * QML-тест: на вкладке «Рендер» есть `renderCadView`, `renderMode`,
-  `renderQuality`, `renderResolution`, `renderRefresh`, `renderSave`,
-  `renderImage`, `renderLayers`; в `HousePane` нет `houseRenderQuality`,
-  `houseRenderResolution` и `houseFilamentRender`.
+  `renderQuality`, `renderSamples`, `renderResolution`, `renderRefresh`,
+  `renderSave`, `renderImage`, `renderLayers`; в `HousePane` нет
+  `houseRenderQuality`, `houseRenderResolution` и `houseFilamentRender`.
 * `renderMode` содержит только `Filament` и `Mitsuba`; выбрать
   Blender/LuxCore/Python-Mitsuba через UI нельзя.
 * Камера: изменение ракурса в Render-вьюпорте меняет следующий

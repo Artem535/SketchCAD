@@ -5884,10 +5884,6 @@ bool HouseController::current_filament_camera(
     SketchcadFilamentCamera* camera) {
   if (!camera) return false;
   sync_camera_state();
-  // The photo preset is a render framing; the live viewer intentionally
-  // stays on iso_left, so do not let its camera override the render.
-  if (view_preset_ == QStringLiteral("photo_left"))
-    return preset_filament_camera(camera);
   if (!impl_ || !impl_->last_camera_state.valid)
     return preset_filament_camera(camera);
   return to_filament_camera(impl_->last_camera_state, camera);
@@ -5915,6 +5911,30 @@ bool HouseController::set_render_quality(int quality) {
   }
   if (render_quality_ == quality) return true;
   render_quality_ = quality;
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_render_mode(const QString& mode) {
+  if (mode != QStringLiteral("filament") && mode != QStringLiteral("mitsuba")) {
+    error_ = QStringLiteral("render_mode_invalid");
+    emit changed();
+    return false;
+  }
+  if (render_mode_ == mode) return true;
+  render_mode_ = mode;
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_render_samples(int samples) {
+  if (samples < 1 || samples > 8192) {
+    error_ = QStringLiteral("render_samples_invalid");
+    emit changed();
+    return false;
+  }
+  if (render_samples_ == samples) return true;
+  render_samples_ = samples;
   emit changed();
   return true;
 }
@@ -6012,6 +6032,25 @@ bool HouseController::export_render_scene(const QString& path,
   root.insert(QStringLiteral("view_preset"), view_preset_);
   root.insert(QStringLiteral("bounds"), bounds);
   root.insert(QStringLiteral("ground_y"), min_y - 1.0);
+#ifdef SKETCHCAD_WITH_FILAMENT
+  {
+    SketchcadFilamentCamera camera{};
+    if (current_filament_camera(&camera)) {
+      QJsonObject camera_json;
+      camera_json.insert(QStringLiteral("eye"),
+                         QJsonArray{camera.eye[0], camera.eye[1], camera.eye[2]});
+      camera_json.insert(QStringLiteral("target"),
+                         QJsonArray{camera.center[0], camera.center[1],
+                                    camera.center[2]});
+      camera_json.insert(QStringLiteral("up"),
+                         QJsonArray{camera.up[0], camera.up[1], camera.up[2]});
+      camera_json.insert(QStringLiteral("fov_y"), camera.fov_y);
+      camera_json.insert(QStringLiteral("orthographic"),
+                         camera.orthographic != 0);
+      root.insert(QStringLiteral("camera"), camera_json);
+    }
+  }
+#endif
   QJsonArray materials;
   for (const sketchcad::HouseMaterial& material :
        sketchcad::house_materials()) {
@@ -6299,7 +6338,8 @@ QString HouseController::render_photo_snapshot(const QString& scene_path) const 
 }
 
 QString HouseController::render_photo_image(const QString& scene_path, int width,
-                                            int height, int samples) const {
+                                            int height, int samples,
+                                            const QString& backend_choice) const {
   if (scene_path.isEmpty() || !QFileInfo::exists(scene_path)) return {};
   sketchcad::photo::PhotoRenderOptions options;
   options.width = width;
@@ -6307,7 +6347,8 @@ QString HouseController::render_photo_image(const QString& scene_path, int width
   options.samples = samples;
   options.seconds = 4.0;
   QString error;
-  const auto backend = sketchcad::photo::make_photo_render_backend(&error);
+  const auto backend =
+      sketchcad::photo::make_photo_render_backend(&error, backend_choice);
   if (!backend) return {};
   return backend->render(scene_path, options, &error);
 }

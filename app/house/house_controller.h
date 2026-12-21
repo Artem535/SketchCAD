@@ -62,6 +62,8 @@ class HouseController : public QObject {
   Q_PROPERTY(int render_width READ render_width NOTIFY changed)
   Q_PROPERTY(int render_height READ render_height NOTIFY changed)
   Q_PROPERTY(int render_quality READ render_quality NOTIFY changed)
+  Q_PROPERTY(QString render_mode READ render_mode NOTIFY changed)
+  Q_PROPERTY(int render_samples READ render_samples NOTIFY changed)
   Q_PROPERTY(QString preview_url READ preview_url NOTIFY changed)
   Q_PROPERTY(QString preview_error READ preview_error NOTIFY changed)
   Q_PROPERTY(QString reference_photo_path READ reference_photo_path NOTIFY changed)
@@ -150,6 +152,8 @@ class HouseController : public QObject {
   int render_width() const { return render_width_; }
   int render_height() const { return render_height_; }
   int render_quality() const { return render_quality_; }
+  QString render_mode() const { return render_mode_; }
+  int render_samples() const { return render_samples_; }
   QString preview_url() const { return preview_url_; }
   QString preview_error() const { return preview_error_; }
   QString reference_photo_path() const { return reference_photo_path_; }
@@ -305,6 +309,8 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_facade_visible(bool visible);
   Q_INVOKABLE bool set_render_size(int width, int height);
   Q_INVOKABLE bool set_render_quality(int quality);
+  Q_INVOKABLE bool set_render_mode(const QString& mode);
+  Q_INVOKABLE bool set_render_samples(int samples);
   Q_INVOKABLE bool set_batten_type(const QString& type);
   Q_INVOKABLE bool render_preview(const QString& kind);
   Q_INVOKABLE bool save_preview(const QString& path);
@@ -319,7 +325,7 @@ class HouseController : public QObject {
   // Renders an already exported scene at explicit final quality through the
   // selected photo backend. Safe to call from a worker thread.
   QString render_photo_image(const QString& scene_path, int width, int height,
-                             int samples) const;
+                             int samples, const QString& backend = QString()) const;
   Q_INVOKABLE bool save_reference_comparison(const QString& path);
   Q_INVOKABLE bool set_reference_photo(const QString& path);
   Q_INVOKABLE void clear_reference_photo();
@@ -419,6 +425,8 @@ class HouseController : public QObject {
   int render_width_ = 1920;
   int render_height_ = 1080;
   int render_quality_ = 1;
+  QString render_mode_ = QStringLiteral("filament");
+  int render_samples_ = 1024;
   int plan_opening_cut_count_ = 0;
   QString batten_type_ = QStringLiteral("nfs");
   PlanProvider plan_provider_;

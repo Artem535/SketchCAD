@@ -285,8 +285,44 @@ void CoordinatorWorker::run(
     coordinator.set_photo_provider(
         [this, generation](int width, int height, int samples,
                           std::string* error) -> bool {
+          Q_UNUSED(width);
+          Q_UNUSED(height);
+          Q_UNUSED(samples);
           if (cancelled_.load()) {
             if (error) *error = "ai_cancelled";
+            return false;
+          }
+          QString mode;
+          int render_width = 1920;
+          int render_height = 1080;
+          int render_samples = 1024;
+          QMetaObject::invokeMethod(
+              house_,
+              [this, &mode, &render_width, &render_height, &render_samples]() {
+                mode = house_->render_mode();
+                render_width = house_->render_width();
+                render_height = house_->render_height();
+                render_samples = house_->render_samples();
+              },
+              Qt::BlockingQueuedConnection);
+          if (mode == QStringLiteral("filament")) {
+            QString image;
+            QMetaObject::invokeMethod(
+                house_,
+                [this, &image]() {
+                  if (house_->render_preview(QStringLiteral("filament")))
+                    image = preview_snapshot(house_);
+                },
+                Qt::BlockingQueuedConnection);
+            if (image.isEmpty()) {
+              if (error) *error = "Filament render failed";
+              return false;
+            }
+            emit photoReady(generation, image);
+            return true;
+          }
+          if (mode != QStringLiteral("mitsuba")) {
+            if (error) *error = "unknown render mode";
             return false;
           }
           const QString scene_path =
@@ -311,8 +347,9 @@ void CoordinatorWorker::run(
             if (error) *error = "ai_cancelled";
             return false;
           }
-          const QString image =
-              house_->render_photo_image(scene_path, width, height, samples);
+          const QString image = house_->render_photo_image(
+              scene_path, render_width, render_height, render_samples,
+              QStringLiteral("mitsuba-embedded"));
           QFile::remove(scene_path);
           if (image.isEmpty()) {
             if (error) *error = "photo render failed";

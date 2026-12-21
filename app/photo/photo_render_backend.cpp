@@ -255,9 +255,13 @@ class MitsubaEmbeddedPhotoRenderBackend final : public PhotoRenderBackend {
 
 }  // namespace
 
-std::unique_ptr<PhotoRenderBackend> make_photo_render_backend(QString* error) {
-  const QString choice =
-      qEnvironmentVariable("SKETCHCAD_PHOTO_BACKEND").trimmed().toLower();
+std::unique_ptr<PhotoRenderBackend> make_photo_render_backend(
+    QString* error, const QString& requested) {
+  const QString choice = requested.trimmed().isEmpty()
+                             ? qEnvironmentVariable("SKETCHCAD_PHOTO_BACKEND")
+                                   .trimmed()
+                                   .toLower()
+                             : requested.trimmed().toLower();
   if (choice == QStringLiteral("luxcore"))
     return std::make_unique<LuxCorePhotoRenderBackend>();
   if (choice == QStringLiteral("mitsuba"))
