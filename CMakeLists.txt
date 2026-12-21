@@ -167,6 +167,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_ai_worker.cpp app/house/house_ai_worker.h
     app/house/house_ai_plan.cpp app/house/house_ai_plan.h
     app/house/house_ai_agent.cpp app/house/house_ai_agent.h
+    app/photo/photo_render_backend.cpp app/photo/photo_render_backend.h
     app/house/house_ai_types.h
     app/house/house_object_builder.cpp app/house/house_object_builder.h
     app/materials/materials_controller.cpp app/materials/materials_controller.h

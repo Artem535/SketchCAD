@@ -15,3 +15,7 @@ build/luxcore-venv/bin/python tools/luxcore/render_house_scene.py \
 The scene JSON comes from `HouseController::export_render_scene()` or from the
 Blender test. The spike renders the house with PBR albedo/normal maps, glass,
 ground and HDRI sky. Environment and a C++/Qt backend are next.
+
+C++ adapter: `HouseController::render_photo_snapshot()` selects the backend
+with `SKETCHCAD_PHOTO_BACKEND=luxcore`. Set `SKETCHCAD_LUXCORE_PYTHON` to the
+venv Python when it is not at `build/luxcore-venv/bin/python`.

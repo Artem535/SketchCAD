@@ -49,3 +49,22 @@ Blender/Cycles остаётся эталоном; Filament и Android не ме�
 * Нет общего `PhotoRenderBackend`-интерфейса и сравнения с Cycles по метрикам.
 * `pyluxcore` — внешняя зависимость только для спайка; для поставки нужен
   C++ build или внешний сервис.
+
+== Срез v0.2: C++/Qt PhotoRenderBackend
+
+* В приложении появился интерфейс `sketchcad::photo::PhotoRenderBackend`
+  (`app/photo/photo_render_backend.h`) с реализациями `BlenderPhotoRenderBackend`
+  и `LuxCorePhotoRenderBackend`. Оба возвращают PNG data URL для готового
+  scene JSON; движки остаются внешними процессами.
+* `HouseController::render_photo_snapshot()` теперь выбирает backend:
+  `SKETCHCAD_PHOTO_BACKEND=blender` (по умолчанию) или `luxcore`.
+  LuxCore-путь использует `SKETCHCAD_LUXCORE_PYTHON`
+  (или `build/luxcore-venv/bin/python`) и
+  `SKETCHCAD_LUXCORE_SCRIPT` (или `tools/luxcore/render_house_scene.py`).
+* AI-цикл получает снимок 640×360 от выбранного backend; при отсутствии
+  LuxCore/Blender остаётся 3D fallback.
+* Тест `house_blender_test::luxcore_photo_snapshot_renders_through_controller`
+  проверяет PNG через C++-адаптер; при отсутствии venv тест пропускается.
+* Это всё ещё не встроенная C++-библиотека LuxCore: процесс Python остаётся
+  внешней зависимостью; следующий срез — окружение (трава/деревья/ограда),
+  затем Mitsuba 3.
