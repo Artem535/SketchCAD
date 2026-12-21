@@ -347,6 +347,9 @@ if(SKETCHCAD_BUILD_APP)
    message(FATAL_ERROR "SKETCHCAD_BUILD_BLENDER_SPIKE needs SKETCHCAD_BLENDER_EXECUTABLE pointing to Blender")
   endif()
   message(STATUS "Blender/Cycles spike enabled: ${_blender_executable}")
+  target_compile_definitions(sketchcad_house PRIVATE
+   SKETCHCAD_BLENDER_EXECUTABLE="${_blender_executable}"
+   SKETCHCAD_BLENDER_SCRIPT="${CMAKE_CURRENT_SOURCE_DIR}/tools/blender/render_house_scene.py")
   add_executable(house_blender_test tests/house_blender_test.cpp)
   target_link_libraries(house_blender_test PRIVATE sketchcad_house Qt6::Test Qt6::Gui)
   target_compile_definitions(house_blender_test PRIVATE

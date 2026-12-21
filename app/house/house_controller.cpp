@@ -11,9 +11,11 @@
 #include <QPainter>
 #include <QPen>
 #include <QPointer>
+#include <QProcess>
 #include <QPolygonF>
 #include <QSaveFile>
 #include <QUrl>
+#include <QUuid>
 #include <QVariant>
 
 #include <BRepAlgoAPI_Cut.hxx>
@@ -849,9 +851,13 @@ HouseController::HouseController(QObject* parent)
       [this](const sketchcad::house_ai::HouseAiState& state)
           -> sketchcad::house_ai::HouseAiApplyResult {
         sketchcad::house_ai::HouseAiApplyResult result;
+        const QString scene_path = QDir(QDir::tempPath())
+                                       .filePath(QStringLiteral("sketchcad-ai-scene-%1.json")
+                                                     .arg(QUuid::createUuid().toString(
+                                                         QUuid::WithoutBraces)));
         QMetaObject::invokeMethod(
             this,
-            [this, state, &result]() {
+            [this, state, &result, scene_path]() {
               if (!ai_running_) {
                 result.error = "ai_cancelled";
                 return;
@@ -871,6 +877,11 @@ HouseController::HouseController(QObject* parent)
                 return;
               }
               result.ok = true;
+              if (plan_photo_brief_) {
+                QString export_error;
+                if (!export_render_scene(scene_path, &export_error))
+                  QFile::remove(scene_path);
+              }
               const int old_width = render_width_;
               const int old_height = render_height_;
               const int old_quality = render_quality_;
@@ -889,6 +900,13 @@ HouseController::HouseController(QObject* parent)
                                 bytes.toBase64().toStdString();
             },
             Qt::BlockingQueuedConnection);
+        if (!result.ok || !QFileInfo::exists(scene_path)) return result;
+
+        if (const QString photo = render_photo_snapshot(scene_path);
+            !photo.isEmpty()) {
+          result.snapshot = photo.toStdString();
+        }
+        QFile::remove(scene_path);
         return result;
       });
   ai_worker_->moveToThread(&ai_thread_);
@@ -6272,6 +6290,53 @@ sketchcad::FacadeLayout HouseController::visible_layout() const {
                      }),
       visible.boxes.end());
   return visible;
+}
+
+QString HouseController::render_photo_snapshot(const QString& scene_path) const {
+  if (scene_path.isEmpty() || !QFileInfo::exists(scene_path)) return {};
+  QString blender = qEnvironmentVariable("SKETCHCAD_BLENDER").trimmed();
+  QString script = qEnvironmentVariable("SKETCHCAD_BLENDER_SCRIPT").trimmed();
+#ifdef SKETCHCAD_BLENDER_EXECUTABLE
+  if (blender.isEmpty()) blender = QStringLiteral(SKETCHCAD_BLENDER_EXECUTABLE);
+#endif
+#ifdef SKETCHCAD_BLENDER_SCRIPT
+  if (script.isEmpty()) script = QStringLiteral(SKETCHCAD_BLENDER_SCRIPT);
+#endif
+  const QString assets_root =
+      QStringLiteral(SKETCHCAD_SOURCE_DIR) + QStringLiteral("/assets");
+  const QString image_path = scene_path + QStringLiteral(".png");
+  if (blender.isEmpty() || script.isEmpty() ||
+      !QFileInfo::exists(blender) || !QFileInfo::exists(script))
+    return {};
+  QProcess process;
+  const QStringList arguments{
+      QStringLiteral("--background"), QStringLiteral("--factory-startup"),
+      QStringLiteral("--python"), script, QStringLiteral("--"),
+      QStringLiteral("--scene"), scene_path, QStringLiteral("--output"),
+      image_path, QStringLiteral("--assets-root"), assets_root,
+      QStringLiteral("--hdri"),
+      assets_root +
+          QStringLiteral("/hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr"),
+      QStringLiteral("--width"), QStringLiteral("640"),
+      QStringLiteral("--height"), QStringLiteral("360"),
+      QStringLiteral("--samples"), QStringLiteral("8")};
+  process.start(blender, arguments);
+  if (!process.waitForStarted(5000) ||
+      !process.waitForFinished(180000) ||
+      process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+    QFile::remove(image_path);
+    return {};
+  }
+  QFile image(image_path);
+  if (!image.open(QIODevice::ReadOnly)) {
+    QFile::remove(image_path);
+    return {};
+  }
+  const QByteArray bytes = image.readAll();
+  QFile::remove(image_path);
+  if (bytes.isEmpty()) return {};
+  return QStringLiteral("data:image/png;base64,") +
+         QString::fromLatin1(bytes.toBase64());
 }
 
 bool HouseController::render_preview(const QString& kind) {

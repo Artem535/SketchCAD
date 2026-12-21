@@ -41,7 +41,10 @@ constexpr const char* kDeclarationPrompt =
     "daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo "
     "trees 0..8; photo fence on|off; photo garden on|off; photo environment "
     "garden|none. Add them after the house commands when the scene is visible "
-    "in the reference; if unsure omit them and list assumptions. Do not call "
+    "in the reference; if unsure omit them and list assumptions. When the "
+    "scene has a photo brief and Blender is available, the latest image is the "
+    "actual Blender photo render; compare it with the reference and revise "
+    "the house/photo commands. Otherwise it is the 3D preview. Do not call "
     "other tools together with set_house_declaration.";
 
 constexpr const char* kScriptObjectPrompt =

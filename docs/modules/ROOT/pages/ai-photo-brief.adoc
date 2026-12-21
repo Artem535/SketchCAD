@@ -58,7 +58,14 @@ photo environment garden | none
   набор вариантов травы по `grass`, ограничивает число фоновых деревьев,
   включает/выключает ограду и грядку, а `environment=none` оставляет только
   землю. Явные CLI-аргументы без photo remain совместимыми.
-* Рендер возвращается ИИ как снимок для следующей итерации.
+* После применения декларации с `photo` и при наличии Blender приложение
+  вызывает `HouseController::render_photo_snapshot()`: сцена экспортируется,
+  Blender рендерит кадр 640×360 (8 samples) в worker-потоке, результат
+  возвращается ИИ как data URL. UI при этом не блокируется. Если Blender не
+  собран/не задан, ИИ получает прежний 3D Filament-снимок.
+* CMake при `SKETCHCAD_BUILD_BLENDER_SPIKE=ON` передаёт путь к Blender и
+  скрипту в `sketchcad_house`; путь можно переопределить env
+  `SKETCHCAD_BLENDER`/`SKETCHCAD_BLENDER_SCRIPT`.
 
 == Приёмка
 
@@ -67,7 +74,8 @@ photo environment garden | none
 . `house_ai_agent_test`: системный промпт и tool-схема содержат команды
    `photo`; агент с fake provider принимает декларацию с brief.
 . `house_blender_test`: сцена с photo brief рендерится; JSON содержит `photo`;
-   скрипт применяет sky/light/grass/trees/fence/garden.
+   скрипт применяет sky/light/grass/trees/fence/garden;
+   `render_photo_snapshot()` возвращает PNG 640×360 data URL через Blender.
 . Полный CTest/evidence — в issue; Android не проверяется.
 
 == Ограничения v0

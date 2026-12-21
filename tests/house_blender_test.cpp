@@ -83,6 +83,23 @@ class HouseBlenderTest : public QObject {
              QStringLiteral("photo_left"));
   }
 
+  void ai_photo_snapshot_renders_through_controller() {
+    HouseController house;
+    QString error;
+    QVERIFY2(compile_gable_carport(&house, &error), qPrintable(error));
+    QVERIFY2(house.export_render_scene(scene_path(), &error),
+             qPrintable(error));
+    const QString snapshot = house.render_photo_snapshot(scene_path());
+    QVERIFY(snapshot.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes =
+        QByteArray::fromBase64(snapshot.mid(snapshot.indexOf(',') + 1).toLatin1());
+    QVERIFY(bytes.size() > 1000);
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+  }
+
   void environment_assets_are_present() {
     const QString root = QStringLiteral(SKETCHCAD_SOURCE_DIR) + "/assets/";
     for (const QString& file : {
