@@ -35,6 +35,8 @@ CoordinatorController::CoordinatorController(HouseController& house,
           &CoordinatorController::worker_workspace, Qt::QueuedConnection);
   connect(worker_, &CoordinatorWorker::photoReady, this,
           &CoordinatorController::worker_photo, Qt::QueuedConnection);
+  connect(worker_, &CoordinatorWorker::token, this,
+          &CoordinatorController::worker_token, Qt::QueuedConnection);
   connect(&part_, &PartController::changed, this,
           &CoordinatorController::changed);
   thread_.start();
@@ -78,6 +80,7 @@ void CoordinatorController::run(const QString& goal, const QString& image_path) 
   worker_->begin_run();
   error_.clear();
   text_.clear();
+  streaming_text_.clear();
   photo_url_.clear();
   status_ = QStringLiteral("Координатор выбирает действие");
   emit changed();
@@ -129,6 +132,7 @@ void CoordinatorController::cancel() {
   worker_->request_cancel();
   generation_++;
   running_ = false;
+  streaming_text_.clear();
   status_ = QStringLiteral("Запрос отменён");
   emit changed();
 }
@@ -155,6 +159,7 @@ void CoordinatorController::set_conversation(const QVariantList& conversation) {
 void CoordinatorController::clear() {
   if (running_) return;
   text_.clear();
+  streaming_text_.clear();
   photo_url_.clear();
   error_.clear();
   status_.clear();
@@ -166,6 +171,7 @@ void CoordinatorController::worker_finished(quint64 generation, bool ok,
                                             const QString& text) {
   if (generation != generation_ || !running_) return;
   running_ = false;
+  streaming_text_.clear();
   error_ = error;
   text_ = text;
   status_ = ok ? QStringLiteral("Готово") : QStringLiteral("Ошибка координатора");
@@ -183,6 +189,15 @@ void CoordinatorController::worker_progress(quint64 generation,
 void CoordinatorController::worker_workspace(const QString& workspace) {
   workspace_ = workspace;
   emit workspaceRequested(workspace);
+  emit changed();
+}
+
+void CoordinatorController::worker_token(quint64 generation,
+                                         const QString& content,
+                                         const QString& reasoning) {
+  Q_UNUSED(reasoning);
+  if (generation != generation_ || !running_) return;
+  streaming_text_ += content;
   emit changed();
 }
 

@@ -34,6 +34,8 @@ class CoordinatorWorker : public QObject {
 
  signals:
   void progress(quint64 generation, const QString& line);
+  void token(quint64 generation, const QString& content,
+             const QString& reasoning);
   void finished(quint64 generation, bool ok, const QString& error,
                 const QString& text);
   void workspaceRequested(const QString& workspace);

@@ -27,6 +27,7 @@ class FakeCoordinator : public QObject {
   Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
   Q_PROPERTY(bool can_apply READ can_apply NOTIFY changed)
   Q_PROPERTY(QString photo_url READ photo_url NOTIFY changed)
+  Q_PROPERTY(QString streaming_text READ streaming_text NOTIFY changed)
 
  public:
   bool running() const { return running_; }
@@ -36,6 +37,7 @@ class FakeCoordinator : public QObject {
   bool previewing() const { return previewing_; }
   bool can_apply() const { return can_apply_; }
   QString photo_url() const { return photo_url_; }
+  QString streaming_text() const { return streaming_text_; }
   bool run_called = false;
   bool apply_called = false;
   QString last_goal;
@@ -72,6 +74,7 @@ class FakeCoordinator : public QObject {
   }
   void finish(const QString& value) {
     running_ = false;
+    streaming_text_.clear();
     text_ = value;
     status_ = QStringLiteral("Готово");
     emit changed();
@@ -80,6 +83,10 @@ class FakeCoordinator : public QObject {
   void setPreviewing(bool previewing, bool can_apply) {
     previewing_ = previewing;
     can_apply_ = can_apply;
+    emit changed();
+  }
+  void setStreaming(const QString& text) {
+    streaming_text_ = text;
     emit changed();
   }
   void setPhoto(const QString& url) {
@@ -105,6 +112,7 @@ class FakeCoordinator : public QObject {
   QString error_;
   QString text_;
   QString photo_url_;
+  QString streaming_text_;
 };
 
 class CoordinatorQmlTest : public QObject {
@@ -182,6 +190,8 @@ class CoordinatorQmlTest : public QObject {
     QTRY_COMPARE(PluginRegistry::instance()->property("active_workspace").toString(),
                  QStringLiteral("sketch"));
 
+    coordinator.setStreaming(QStringLiteral("строю дом"));
+    QTRY_VERIFY(item("aiStreaming") && item("aiStreaming")->isVisible());
     coordinator.finish(QStringLiteral("Дом готов"));
     QTRY_VERIFY(item("aiConversation") &&
                 item("aiConversation")->property("count").toInt() >= 2);

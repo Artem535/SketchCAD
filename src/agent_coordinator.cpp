@@ -122,6 +122,11 @@ CoordinatorResult AgentCoordinator::run(int max_steps) {
     ProviderRequest request{goal_, observation, tool_schema_json(), feedback,
                             history, images_};
     request.system_prompt = system_prompt();
+    if (token_callback_) {
+      request.stream_callback = [this](const ProviderStreamEvent& event) {
+        token_callback_(event.content, event.reasoning);
+      };
+    }
     ProviderResponse response = provider_.complete(request);
     ++result.steps;
     if (!response.text.empty()) {

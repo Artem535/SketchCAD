@@ -240,17 +240,23 @@ Rectangle {
                 model: chatMessages
                 onCountChanged: positionViewAtEnd()
                 footer: Label {
+                    objectName: "aiStreaming"
                     width: ListView.view.width
-                    visible: !pane.coordinatorAvailable &&
-                             ((!pane.houseContext && pane.partAvailable &&
-                               ai.streamingText.length > 0) ||
-                              (pane.houseContext && pane.houseAvailable &&
-                               house.ai_running && house.ai_text.length > 0))
-                    text: pane.houseContext
-                          ? (pane.houseAvailable && house.ai_running
-                             ? house.ai_text : "")
-                          : (pane.partAvailable && !pane.houseContext
-                             ? ai.streamingText : "")
+                    visible: pane.coordinatorAvailable
+                             ? (coordinator.running &&
+                                coordinator.streaming_text.length > 0)
+                             : ((!pane.houseContext && pane.partAvailable &&
+                                 ai.streamingText.length > 0) ||
+                                (pane.houseContext && pane.houseAvailable &&
+                                 house.ai_running && house.ai_text.length > 0))
+                    text: pane.coordinatorAvailable
+                          ? (coordinator.running
+                             ? coordinator.streaming_text : "")
+                          : (pane.houseContext
+                             ? (pane.houseAvailable && house.ai_running
+                                ? house.ai_text : "")
+                             : (pane.partAvailable && !pane.houseContext
+                                ? ai.streamingText : ""))
                     color: pane.mutedC
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap

@@ -141,3 +141,19 @@ OCCT-модели детали). Координатор понимает зап�
   запрос или блокирующий рендер может доработать в фоне, его результат
   игнорируется по generation.
 * Ограничение: реальный сетевой прогон с провайдером не выполнялся.
+
+
+== Стриминг ответа
+
+Стриминг не теряется при переходе на координатора:
+
+* `AgentCoordinator` поддерживает `set_token_callback` и передаёт его в
+  `ProviderRequest.stream_callback`;
+* `CoordinatorWorker` транслирует токены собственного цикла координатора,
+  а также `HouseAiWorker::token` и `AiWorker::token` во время делегации;
+* `CoordinatorController.streaming_text` накапливает content для общей панели;
+  при завершении/отмене он очищается, а полный ответ добавляется в историю;
+* `AiChatPanel` показывает `aiStreaming` в footer, пока идёт запрос.
+
+Проверка: `agent_coordinator_test` проверяет потоковый callback на fake
+provider; `coordinator_qml_test` — видимость и текст `aiStreaming`.

@@ -259,6 +259,40 @@ TEST(AgentCoordinatorTest, RendersPhotoThroughHighLevelTool) {
   EXPECT_NE(result.text.find("Photo is ready"), std::string::npos);
 }
 
+
+class StreamingProvider final : public AiProvider {
+ public:
+  ProviderResponse complete(const ProviderRequest& request) override {
+    if (request.stream_callback) {
+      request.stream_callback({"часть ", ""});
+      request.stream_callback({"ответа", ""});
+    }
+    ProviderResponse response;
+    response.done = true;
+    response.text = "часть ответа";
+    return response;
+  }
+};
+
+TEST(AgentCoordinatorTest, StreamsProviderTokens) {
+  StreamingProvider provider;
+  std::string streamed;
+  AgentCoordinator coordinator(
+      provider, "stream", {},
+      [](const std::string&, std::string*) { return true; },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      });
+  coordinator.set_token_callback(
+      [&](std::string content, std::string) { streamed += content; });
+  const auto result = coordinator.run();
+  EXPECT_TRUE(result.ok);
+  EXPECT_EQ(streamed, "часть ответа");
+}
+
 TEST(AgentCoordinatorTest, ReturnsDelegateFailureToCoordinator) {
   ScriptedProvider provider({delegate_response("house_delegate", "build"),
                              final_response("Failed")});

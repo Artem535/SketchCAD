@@ -25,6 +25,8 @@ using CoordinatorMaterialsFn = std::function<bool(
     std::string* error)>;
 using CoordinatorPhotoFn = std::function<bool(
     int width, int height, int samples, std::string* error)>;
+using CoordinatorTokenCallback =
+    std::function<void(std::string content, std::string reasoning)>;
 
 struct CoordinatorResult {
   bool ok = false;
@@ -56,6 +58,9 @@ class AgentCoordinator {
   void set_photo_provider(CoordinatorPhotoFn provider) {
     photo_ = std::move(provider);
   }
+  void set_token_callback(CoordinatorTokenCallback callback) {
+    token_callback_ = std::move(callback);
+  }
   static std::string system_prompt();
   static std::string tool_schema_json();
 
@@ -70,6 +75,7 @@ class AgentCoordinator {
   AgentProgress progress_;
   CoordinatorMaterialsFn materials_;
   CoordinatorPhotoFn photo_;
+  CoordinatorTokenCallback token_callback_;
   std::vector<ProviderMessage> history_;
 };
 

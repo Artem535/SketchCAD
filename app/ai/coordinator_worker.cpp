@@ -182,6 +182,12 @@ void CoordinatorWorker::run(
           error = worker_error;
           text = worker_text;
         });
+    QObject::connect(
+        &worker, &HouseAiWorker::token, &worker,
+        [this, generation](quint64, const QString& content,
+                           const QString& reasoning) {
+          emit token(generation, content, reasoning);
+        });
     worker.run(delegate_goal, image_path, generation, base_url, model, api_key,
                reasoning_effort);
     if (cancelled_.load()) {
@@ -216,6 +222,11 @@ void CoordinatorWorker::run(
         &worker, &AiWorker::finished, &worker,
         [&](quint64, AiBuildResult built) {
           part_result = std::move(built);
+        });
+    QObject::connect(
+        &worker, &AiWorker::token, &worker,
+        [this, generation](quint64, QString content, QString reasoning) {
+          emit token(generation, content, reasoning);
         });
     worker.run(delegate_goal, image_path, generation, part_context, QString(),
                base_url, model, api_key);
@@ -281,6 +292,11 @@ void CoordinatorWorker::run(
         emit progress(generation, line);
       });
   coordinator.set_history(history);
+  coordinator.set_token_callback(
+      [this, generation](std::string content, std::string reasoning) {
+        emit token(generation, QString::fromStdString(content),
+                   QString::fromStdString(reasoning));
+      });
   if (house_) {
     coordinator.set_photo_provider(
         [this, generation](int width, int height, int samples,
