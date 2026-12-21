@@ -62,8 +62,12 @@ Issue: https://github.com/Artem535/SketchCAD/issues/384[#384].
 * `stoop front offset ... width ... depth ... top ... thickness ... steps ...`
   и `stoop wall N ...` создают площадку и ступени без колонн/навеса;
   `stoop wall N` ставит их наружу от произвольного сегмента polygon-плана.
+* Срез 3.1: явные scene-объекты (tree/shrub/boulder/path/fence/garden)
+  сохраняются в `HousePhotoBrief` (формат v61), экспортируются в scene JSON и
+  рендерятся встроенным Mitsuba; координаты — plan-мм, rotation — градусы.
+  Пресеты grass/sky/light/trees остаются фоном.
 * Следующий срез: автоматическое покрытие U/L и composition нескольких
-  фронтонов/пересечений.
+  фронтонов/пересечений; окружение по реальному footprint.
 
 === Этап 3: окружение
 

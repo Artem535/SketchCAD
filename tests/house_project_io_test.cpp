@@ -390,6 +390,42 @@ photo environment garden
   EXPECT_EQ(reloaded.house->settings.photo_brief->sky, "clear");
 }
 
+
+TEST(HouseProjectIo, CompilesSceneObjectsAndRoundTripsV61) {
+  const auto result = compile_house_declaration(R"(
+house "scene-brief"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+photo sky clear
+scene tree x 3000 y -5000 scale 1.2 rotation 30
+scene path x 0 y -2500 width 3000 depth 1200 rotation 5
+scene fence x 0 y 5000 width 10000 rotation 90
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.settings.photo_brief.has_value());
+  const auto& objects = result.house.settings.photo_brief->objects;
+  ASSERT_EQ(objects.size(), 3u);
+
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":61"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  ASSERT_TRUE(reloaded.house->settings.photo_brief.has_value());
+  const auto& reloaded_objects =
+      reloaded.house->settings.photo_brief->objects;
+  ASSERT_EQ(reloaded_objects.size(), 3u);
+  EXPECT_EQ(reloaded_objects[0].kind, "tree");
+  EXPECT_DOUBLE_EQ(reloaded_objects[0].scale, 1.2);
+  EXPECT_DOUBLE_EQ(reloaded_objects[1].depth, 1200.0);
+  EXPECT_EQ(reloaded_objects[2].kind, "fence");
+}
 TEST(HouseProjectIo, RejectsInvalidPhotoBrief) {
   const auto result = compile_house_declaration(R"(
 house "bad-photo"

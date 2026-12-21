@@ -149,6 +149,51 @@ class HouseBlenderTest : public QObject {
     QCOMPARE(image.height(), 360);
   }
 
+
+  void explicit_scene_objects_are_exported_and_rendered() {
+#ifdef SKETCHCAD_WITH_MITSUBA_EMBED
+    const auto compiled = sketchcad::compile_house_declaration(R"(
+house "scene-objects"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+photo environment garden
+scene tree x 3000 y -5000 scale 1.2 rotation 30
+scene shrub x 2000 y -4000 scale 0.8
+scene boulder x 1500 y -3500 scale 0.7
+scene path x 0 y -2500 width 3000 depth 1200 rotation 5
+scene fence x 0 y 5000 width 10000 rotation 90
+scene garden x 2000 y -1500 width 3000 depth 800
+)");
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    const QString path =
+        output_dir() + QStringLiteral("/photo-scene-objects.json");
+    QString error;
+    QVERIFY2(house.export_render_scene(path, &error), qPrintable(error));
+    QFile scene(path);
+    QVERIFY(scene.open(QIODevice::ReadOnly));
+    const QJsonObject root = QJsonDocument::fromJson(scene.readAll()).object();
+    const QJsonObject photo = root.value(QStringLiteral("photo")).toObject();
+    QCOMPARE(photo.value(QStringLiteral("objects")).toArray().size(), 6);
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
+    const QString data = house.render_photo_image(path, 640, 360, 128);
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    QVERIFY(data.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes = QByteArray::fromBase64(
+        data.mid(data.indexOf(',') + 1).toLatin1());
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+    image.save(output_dir() + QStringLiteral("/photo-scene-objects.png"));
+#else
+    QSKIP("mitsuba-embedded was not compiled into this build");
+#endif
+  }
+
   void mitsuba_embedded_photo_snapshot_renders_through_controller() {
 #ifdef SKETCHCAD_WITH_MITSUBA_EMBED
     HouseController house;

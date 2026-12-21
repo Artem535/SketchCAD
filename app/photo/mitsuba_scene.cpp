@@ -55,6 +55,15 @@ struct MaterialJson {
   std::string license;
   std::string source;
 };
+struct SceneObjectJson {
+  std::string kind;
+  double x = 0.0;
+  double y = 0.0;
+  double width = 0.0;
+  double depth = 0.0;
+  double scale = 1.0;
+  double rotation = 0.0;
+};
 struct PhotoJson {
   std::string sky = "partly_cloudy";
   std::string light = "golden";
@@ -63,6 +72,7 @@ struct PhotoJson {
   bool fence = true;
   bool garden = true;
   std::string environment = "garden";
+  std::optional<std::vector<SceneObjectJson>> objects;
 };
 struct CameraJson {
   std::vector<double> eye;
@@ -698,12 +708,13 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
       const std::vector<std::array<double, 4>> specs{{
           {minX - 4.5, y1 + 0.6, 2.0, 1.7}, {maxX + 2.8, y1 + 2.6, 2.35, 0.4},
           {maxX + 0.4, y1 + 5.5, 2.55, 2.6}, {minX - 1.0, y1 + 4.0, 2.15, 0.9},
-          {maxX + 4.2, y1 + 1.2, 2.0, 2.0}}};
+          {maxX + 4.2, y1 + 1.2, 2.0, 2.0}, {minX - 6.5, y0 - 3.0, 2.3, 0.8},
+          {maxX + 6.0, y0 - 2.0, 2.4, 1.4}, {minX + 4.0, y1 + 8.0, 2.5, 2.2}}};
       for (const EnvEntry& entry : trees) {
         writePly(work.filePath(entry.name + QStringLiteral(".ply")), entry.local,
                  true);
       }
-      for (int instance = 0; instance < std::min<int>(photo.trees, 5); ++instance) {
+      for (int instance = 0; instance < std::min<int>(photo.trees, 8); ++instance) {
         for (size_t i = 0; i < trees.size(); ++i) {
           Shape shape;
           shape.name = QStringLiteral("env_tree_") + QString::number(instance) +
@@ -779,6 +790,168 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
       shape.ply = fencePly;
       shape.material.color = {0.95, 0.93, 0.90};
       shapes.push_back(std::move(shape));
+    }
+
+    if (photo.objects) {
+      const std::vector<SceneObjectJson>& objects = *photo.objects;
+      const auto has_kind = [&objects](const std::string& kind) {
+        return std::any_of(objects.begin(), objects.end(),
+                           [&kind](const SceneObjectJson& object) {
+                             return object.kind == kind;
+                           });
+      };
+      const auto write_entries = [&](const std::vector<EnvEntry>& entries) {
+        for (const EnvEntry& entry : entries)
+          writePly(work.filePath(entry.name + QStringLiteral(".ply")), entry.local,
+                   true);
+      };
+      if (has_kind("tree")) {
+        std::vector<EnvEntry> entries;
+        if (!loadCgltfEntries(
+                QDir(assets).filePath(
+                    QStringLiteral("environment/island_tree_02/island_tree_02.gltf")),
+                QStringLiteral("explicit_tree"), work.path(), true, &entries,
+                error))
+          return false;
+        write_entries(entries);
+        int index = 0;
+        for (const SceneObjectJson& object : objects) {
+          if (object.kind != "tree") continue;
+          for (const EnvEntry& entry : entries) {
+            Shape shape;
+            shape.name = QStringLiteral("env_explicit_tree_") +
+                         QString::number(index) + QStringLiteral("_") + entry.name;
+            shape.ply = work.filePath(entry.name + QStringLiteral(".ply"));
+            shape.material = entry.material;
+            shape.transformed = true;
+            shape.tx = object.x * 0.001;
+            shape.ty = object.y * 0.001;
+            shape.tz = ground;
+            shape.scale = object.scale;
+            shape.rotation = object.rotation * kPi / 180.0;
+            shapes.push_back(std::move(shape));
+          }
+          ++index;
+        }
+      }
+      if (has_kind("shrub")) {
+        std::vector<EnvEntry> entries;
+        if (!loadCgltfEntries(
+                QDir(assets).filePath(
+                    QStringLiteral("environment/shrub_01/shrub_01.gltf")),
+                QStringLiteral("explicit_shrub"), work.path(), true, &entries,
+                error))
+          return false;
+        write_entries(entries);
+        int index = 0;
+        for (const SceneObjectJson& object : objects) {
+          if (object.kind != "shrub") continue;
+          for (const EnvEntry& entry : entries) {
+            Shape shape;
+            shape.name = QStringLiteral("env_explicit_shrub_") +
+                         QString::number(index) + QStringLiteral("_") + entry.name;
+            shape.ply = work.filePath(entry.name + QStringLiteral(".ply"));
+            shape.material = entry.material;
+            shape.transformed = true;
+            shape.tx = object.x * 0.001;
+            shape.ty = object.y * 0.001;
+            shape.tz = ground;
+            shape.scale = object.scale;
+            shape.rotation = object.rotation * kPi / 180.0;
+            shapes.push_back(std::move(shape));
+          }
+          ++index;
+        }
+      }
+      if (has_kind("boulder")) {
+        std::vector<EnvEntry> entries;
+        if (!loadCgltfEntries(
+                QDir(assets).filePath(
+                    QStringLiteral("environment/boulder_01/boulder_01.gltf")),
+                QStringLiteral("explicit_boulder"), work.path(), true, &entries,
+                error))
+          return false;
+        write_entries(entries);
+        int index = 0;
+        for (const SceneObjectJson& object : objects) {
+          if (object.kind != "boulder") continue;
+          for (const EnvEntry& entry : entries) {
+            Shape shape;
+            shape.name = QStringLiteral("env_explicit_boulder_") +
+                         QString::number(index) + QStringLiteral("_") + entry.name;
+            shape.ply = work.filePath(entry.name + QStringLiteral(".ply"));
+            shape.material = entry.material;
+            shape.transformed = true;
+            shape.tx = object.x * 0.001;
+            shape.ty = object.y * 0.001;
+            shape.tz = ground + 0.05;
+            shape.scale = object.scale;
+            shape.rotation = object.rotation * kPi / 180.0;
+            shapes.push_back(std::move(shape));
+          }
+          ++index;
+        }
+      }
+      const auto add_flat = [&](const QString& name, const SceneObjectJson& object,
+                                double z, const QString& texture_path) {
+        const double angle = object.rotation * kPi / 180.0;
+        const double cx = object.x * 0.001, cy = object.y * 0.001;
+        const double hw = object.width * 0.0005, hd = object.depth * 0.0005;
+        const auto rotate_point = [&](double x, double y) {
+          return std::array<double, 2>{cx + std::cos(angle) * x -
+                                             std::sin(angle) * y,
+                                       cy + std::sin(angle) * x +
+                                             std::cos(angle) * y};
+        };
+        const auto p0 = rotate_point(-hw, -hd);
+        const auto p1 = rotate_point(hw, -hd);
+        const auto p2 = rotate_point(hw, hd);
+        const auto p3 = rotate_point(-hw, hd);
+        const auto vertex = [z](const std::array<double, 2>& p) {
+          return PVertex{p[0], p[1], z, p[0] * 0.5, p[1] * 0.5};
+        };
+        const std::vector<PTri> triangles{
+            {vertex(p0), vertex(p1), vertex(p2)},
+            {vertex(p0), vertex(p2), vertex(p3)}};
+        const QString path = work.filePath(name + QStringLiteral(".ply"));
+        writePly(path, triangles, true);
+        Shape shape;
+        shape.name = name;
+        shape.ply = path;
+        shape.material.texture =
+            QFileInfo(QDir(assets).filePath(texture_path)).absoluteFilePath();
+        shapes.push_back(std::move(shape));
+      };
+      int index = 0;
+      for (const SceneObjectJson& object : objects) {
+        if (object.kind == "path") {
+          add_flat(QStringLiteral("env_explicit_path_") + QString::number(index),
+                   object, ground + 0.025, QStringLiteral("materials/paving_gray/albedo.jpg"));
+        } else if (object.kind == "garden") {
+          add_flat(QStringLiteral("env_explicit_garden_") + QString::number(index),
+                   object, ground + 0.04,
+                   QStringLiteral("environment/brown_mud/albedo.jpg"));
+        } else if (object.kind == "fence") {
+          const double angle = object.rotation * kPi / 180.0;
+          const double cx = object.x * 0.001, cy = object.y * 0.001;
+          const double half = object.width * 0.0005;
+          const double x0 = cx - std::cos(angle) * half;
+          const double y0 = cy - std::sin(angle) * half;
+          const double x1 = cx + std::cos(angle) * half;
+          const double y1 = cy + std::sin(angle) * half;
+          const QString path = work.filePath(
+              QStringLiteral("env_explicit_fence_") + QString::number(index) +
+              QStringLiteral(".ply"));
+          writePly(path, fenceTriangles(x0, y0, x1, y1, ground), false);
+          Shape shape;
+          shape.name = QStringLiteral("env_explicit_fence_") +
+                       QString::number(index);
+          shape.ply = path;
+          shape.material.color = {0.95, 0.93, 0.90};
+          shapes.push_back(std::move(shape));
+        }
+        ++index;
+      }
     }
   }
 
@@ -857,8 +1030,15 @@ bool export_mitsuba_scene(const QString& scene_json_path, const QString& xml_pat
                              .absoluteFilePath();
   out << "  <emitter type=\"envmap\"><string name=\"filename\" value=\"" << xmlEscape(hdri)
       << "\"/><float name=\"scale\" value=\"1\"/></emitter>\n"
-      << "  <emitter type=\"directional\"><vector name=\"direction\" x=\"0.45\" y=\"-0.60\" z=\"-0.68\"/>"
-      << "<rgb name=\"irradiance\" value=\"2.5 2.2 1.8\"/></emitter>\n";
+      << "  <emitter type=\"directional\"><vector name=\"direction\" x=\""
+      << (photo.light == "golden" ? "0.62" : photo.light == "overcast" ? "0.25" : "0.45")
+      << "\" y=\""
+      << (photo.light == "golden" ? "-0.35" : photo.light == "overcast" ? "-0.80" : "-0.60")
+      << "\" z=\""
+      << (photo.light == "golden" ? "-0.70" : photo.light == "overcast" ? "-0.54" : "-0.68")
+      << "\"/><rgb name=\"irradiance\" value=\""
+      << (photo.light == "golden" ? "2.6 1.8 1.0" : photo.light == "overcast" ? "1.2 1.25 1.35" : "2.5 2.2 1.8")
+      << "\"/></emitter>\n";
   for (const Shape& shape : shapes) writeShape(out, shape);
   out << "</scene>\n";
 

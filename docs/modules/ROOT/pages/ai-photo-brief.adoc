@@ -37,8 +37,9 @@ photo environment garden | none
   умолчанию (garden, partly_cloudy, daylight, mixed, 3 дерева, fence/garden
   включены). Явно заданные поля сохраняются.
 * `HouseConceptSettings` получает `std::optional<HousePhotoBrief>`; проект
-  дома сохраняет brief и читает его в формате v60. Проекты v56–v59 читаются
-  без brief. Корневой декодер принимает формат 60.
+  дома сохраняет brief и читает его в формате v60. Явные scene-объекты
+  сохраняются в `HousePhotoBrief::objects` и требуют формат v61. Проекты
+  v56–v59 читаются без brief. Корневой декодер принимает формат 61.
 
 == ИИ
 
@@ -47,7 +48,13 @@ photo environment garden | none
   траву, число деревьев, ограду и сад. Модель видит исходное изображение и
   последний 3D-снимок; она может исправлять brief повторным вызовом
   `set_house_declaration`.
-* Отдельный mesh ИИ не присылает; `photo` — это параметры сцены.
+* Для явного окружения добавлены команды
+  `scene tree|shrub|boulder x X y Y [scale S] [rotation R]`,
+  `scene path|garden x X y Y width W depth D [rotation R]` и
+  `scene fence x X y Y width W [rotation R]` (plan-мм, rotation в градусах).
+  `trees`/`grass`/`fence`/`garden` в `photo` остаются фоновыми пресетами, а
+  `scene`-объекты — героическими объектами кадра. Отдельный mesh ИИ не
+  присылает.
 * При отсутствии уверенности модель оставляет значения по умолчанию и
   перечисляет допущения в `assumptions`.
 

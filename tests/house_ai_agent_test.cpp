@@ -193,6 +193,10 @@ class HouseAiAgentTest : public QObject {
                 .contains(QStringLiteral("stoop front")));
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
                 .contains(QStringLiteral("stoop wall N")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("scene tree")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("scene fence")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);
     for (const auto& request : provider.requests) {

@@ -238,6 +238,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<PavingSpec> paving;
   std::map<std::string, std::string> material_assignments;
   std::optional<HousePhotoBrief> photo_brief;
+  std::vector<HouseSceneObject> scene_objects;
 
   std::istringstream input{std::string(text)};
   std::string line;
@@ -764,6 +765,65 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       paving = value;
       continue;
     }
+    if (command == "scene") {
+      if (words.size() < 2) {
+        result.error = error_at(line_number, "scene needs a kind");
+        return result;
+      }
+      HouseSceneObject value;
+      value.kind = words[1];
+      if (value.kind != "tree" && value.kind != "shrub" &&
+          value.kind != "boulder" && value.kind != "path" &&
+          value.kind != "fence" && value.kind != "garden") {
+        result.error = error_at(line_number, "unknown scene kind");
+        return result;
+      }
+      bool has_x = false, has_y = false, has_width = false, has_depth = false;
+      for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = true;
+        if (name == "x") {
+          parsed = parse_number(token, value.x) && std::isfinite(value.x);
+          has_x = parsed;
+        } else if (name == "y") {
+          parsed = parse_number(token, value.y) && std::isfinite(value.y);
+          has_y = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "scale") {
+          parsed = parse_number(token, value.scale) && positive(value.scale);
+        } else if (name == "rotation") {
+          parsed = parse_number(token, value.rotation) &&
+                   std::isfinite(value.rotation);
+        } else {
+          result.error = error_at(line_number, "unknown scene property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid scene property");
+          return result;
+        }
+      }
+      const bool point_object = value.kind == "tree" || value.kind == "shrub" ||
+                                value.kind == "boulder";
+      const bool line_object = value.kind == "fence";
+      if (!has_x || !has_y ||
+          ((point_object || line_object) ? false
+                                         : (!has_width || !has_depth)) ||
+          (line_object && !has_width)) {
+        result.error = error_at(
+            line_number,
+            "scene needs x y width depth for path/garden, or x y width for fence");
+        return result;
+      }
+      scene_objects.push_back(std::move(value));
+      continue;
+    }
     if (command == "photo") {
       if (words.size() != 3) {
         result.error = error_at(line_number, "photo needs key and value");
@@ -1061,6 +1121,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.plinth_color = plinth_color;
   settings.chimney_enabled = false;
   settings.material_assignments = material_assignments;
+  if (!scene_objects.empty()) {
+    if (!photo_brief) photo_brief = HousePhotoBrief{};
+    photo_brief->objects = scene_objects;
+  }
   settings.photo_brief = photo_brief;
 
   const auto add_wall_object = [&](const std::string& type, const std::string& side,

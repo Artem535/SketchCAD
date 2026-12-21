@@ -173,6 +173,31 @@ TEST(HousePlanWingsTest, StoopOnPolygonWallUsesWallNormal) {
     if (object.type_id == "porch_step") ++steps;
   EXPECT_EQ(steps, 3);
 }
+
+TEST(HousePlanWingsTest, ParsesExplicitSceneObjects) {
+  const std::string text = u_house() +
+      "scene tree x 3000 y -5000 scale 1.2 rotation 30\n"
+      "scene shrub x 2000 y -4000 scale 0.8\n"
+      "scene boulder x 1500 y -3500 scale 0.7\n"
+      "scene path x 0 y -2500 width 3000 depth 1200 rotation 5\n"
+      "scene fence x 0 y 5000 width 10000 rotation 90\n"
+      "scene garden x 2000 y -1500 width 3000 depth 800\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  ASSERT_TRUE(compiled.house.settings.photo_brief.has_value());
+  const auto& objects = compiled.house.settings.photo_brief->objects;
+  ASSERT_EQ(objects.size(), 6u);
+  EXPECT_EQ(objects[0].kind, "tree");
+  EXPECT_DOUBLE_EQ(objects[0].x, 3000.0);
+  EXPECT_DOUBLE_EQ(objects[0].y, -5000.0);
+  EXPECT_DOUBLE_EQ(objects[0].scale, 1.2);
+  EXPECT_DOUBLE_EQ(objects[0].rotation, 30.0);
+  EXPECT_EQ(objects[3].kind, "path");
+  EXPECT_DOUBLE_EQ(objects[3].width, 3000.0);
+  EXPECT_DOUBLE_EQ(objects[4].depth, 0.0);
+  EXPECT_EQ(objects[5].kind, "garden");
+  EXPECT_DOUBLE_EQ(objects[5].depth, 800.0);
+}
 TEST(HousePlanWingsTest, RejectsOutOfRangeWallIndex) {
   const auto compiled = compile_house_declaration(R"(house "bad"
 units mm

@@ -6104,6 +6104,22 @@ bool HouseController::export_render_scene(const QString& path,
     photo.insert(QStringLiteral("garden"), plan_photo_brief_->garden);
     photo.insert(QStringLiteral("environment"),
                  QString::fromStdString(plan_photo_brief_->environment));
+    if (!plan_photo_brief_->objects.empty()) {
+      QJsonArray objects;
+      for (const sketchcad::HouseSceneObject& object :
+           plan_photo_brief_->objects) {
+        QJsonObject item;
+        item.insert(QStringLiteral("kind"), QString::fromStdString(object.kind));
+        item.insert(QStringLiteral("x"), object.x);
+        item.insert(QStringLiteral("y"), object.y);
+        item.insert(QStringLiteral("width"), object.width);
+        item.insert(QStringLiteral("depth"), object.depth);
+        item.insert(QStringLiteral("scale"), object.scale);
+        item.insert(QStringLiteral("rotation"), object.rotation);
+        objects.append(item);
+      }
+      photo.insert(QStringLiteral("objects"), objects);
+    }
     root.insert(QStringLiteral("photo"), photo);
   }
   QSaveFile file(path);

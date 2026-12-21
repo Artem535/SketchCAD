@@ -80,6 +80,12 @@ material wood_frame wood_honey
   используется `stoop wall N offset ... width ... depth ... top ... thickness
   ... steps ...`, где `N` — сегмент контура; площадка и ступени ставятся
   наружу от стены.
+* `scene tree|shrub|boulder x X y Y [scale S] [rotation R]`,
+  `scene path|garden x X y Y width W depth D [rotation R]` и
+  `scene fence x X y Y width W [rotation R]` задают явные объекты финального
+  кадра. Координаты — plan-мм, rotation — градусы. Они хранятся в
+  `HousePhotoBrief` (формат v61) и попадают в scene JSON; пресеты grass/sky/
+  light/trees остаются фоном.
 * `roof gable ridge y rise H overhang OH thickness T` создаёт основную
   двускатную кровлю `roof_gable_y`; при объединённом навесе (без `separate`)
   создаётся один `roof_gable_carport`, а `center` и `thickness` задают его
