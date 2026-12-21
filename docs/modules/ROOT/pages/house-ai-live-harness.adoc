@@ -18,6 +18,19 @@ build/filament/house_ai_live \
 модели; `--previous-render <render.png>` — передать модели предыдущий кадр
 для сравнения; `--model`/`--base-url` переопределяют модель.
 
+== Автоматический цикл
+
+----
+python3 tools/house_ai_eval.py --image <reference.png> --rounds 3   --outdir build/house-eval/<name> --key-file <key-file> --model deepseek-flash
+----
+
+Оркестратор запускает `house_ai_live`, читает `judge.json`, передаёт
+предыдущие `house.house` и `render.png` через `--resume` /
+`--previous-render`, формирует следующий goal из issues/next_changes и
+останавливается при достижении `--target-score` (по умолчанию 80).
+Каждый раунд сохраняется в `round-N/`, итог — в `summary.json` и
+`final-*`.
+
 == Что сохраняется
 
 * `house.house` — итоговая сгенерированная декларация;
