@@ -182,13 +182,14 @@ QString house_object_root() {
 
 sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
-  if (type.id == "door" || type.id == "window_trim" ||
+  if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
+  if (type.id == "window" || type.id == "window_trim" ||
       type.id == "window_sill" || type.id == "door_trim")
-    return sketchcad::FacadeBoxKind::kDoor;
+    return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
   if (type.id == "porch_deck" || type.id == "porch_step" ||
       type.id == "porch_railing")
-    return sketchcad::FacadeBoxKind::kDoor;
+    return sketchcad::FacadeBoxKind::kSlab;
   if (type.id == "porch_column")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
@@ -196,8 +197,10 @@ sketchcad::FacadeBoxKind house_object_kind(
       type.id == "roof_trim_gable_carport" || type.id == "gable_band")
     return sketchcad::FacadeBoxKind::kGutter;
   if (type.id == "entry_door")
+    return sketchcad::FacadeBoxKind::kDoor;
+  if (type.id == "chimney")
     return sketchcad::FacadeBoxKind::kRoof;
-  if (type.id == "chimney" || type.id == "window_curtain")
+  if (type.id == "window_curtain")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
