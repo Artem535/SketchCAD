@@ -119,6 +119,23 @@ class HouseAiAgentTest : public QObject {
  private slots:
 
 
+
+  void resumesFromAnInitialStructuredModel() {
+    FakeHouseProvider provider;
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    const std::string declaration =
+        "house \"r\"\nunits mm\nfootprint 6000 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n";
+    sketchcad::house_ai::HouseAiAgent agent(provider, "improve house", {});
+    agent.set_apply_provider(validate_state);
+    sketchcad::house_ai::HouseAiState initial;
+    initial.declaration = declaration;
+    agent.set_initial_state(std::move(initial));
+    const auto result = agent.run(10);
+    QVERIFY(result.ok);
+    QCOMPARE(result.declaration, declaration);
+  }
   void structuredHouseModelGeneratesDeclaration() {
     FakeHouseProvider provider;
     const QJsonObject model{

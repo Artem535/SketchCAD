@@ -286,7 +286,7 @@ HouseAiAgent::HouseAiAgent(sketchcad::AiProvider& provider, std::string goal,
 HouseAiAgentResult HouseAiAgent::run(int max_steps) {
   HouseAiAgentResult result;
   max_steps = std::max(1, max_steps);
-  HouseAiState state;
+  HouseAiState state = initial_state_;
   std::vector<sketchcad::ProviderMessage> history;
   std::vector<std::string> feedback;
   std::optional<std::string> last_snapshot;

@@ -40,6 +40,10 @@ class HouseAiAgent {
   void set_apply_provider(ApplyProvider provider) {
     apply_provider_ = std::move(provider);
   }
+  // Starts a run from a previously accepted state (for iterative repair).
+  void set_initial_state(HouseAiState state) {
+    initial_state_ = std::move(state);
+  }
   HouseAiAgentResult run(int max_steps = 60);
 
  private:
@@ -49,6 +53,7 @@ class HouseAiAgent {
   sketchcad::AgentProgress progress_;
   TokenCallback token_callback_;
   ApplyProvider apply_provider_;
+  HouseAiState initial_state_;
 };
 
 }  // namespace sketchcad::house_ai
