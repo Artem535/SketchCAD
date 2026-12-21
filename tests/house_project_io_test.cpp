@@ -74,17 +74,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("window_trim"), 2);
   EXPECT_EQ(count("window_sill"), 2);
   EXPECT_EQ(count("glazing"), 2);
-  EXPECT_EQ(count("window_curtain"), 2);
-  const auto first_curtain = std::find_if(
-      objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "window_curtain";
-      });
-  ASSERT_NE(first_curtain, objects.end());
-  EXPECT_DOUBLE_EQ(first_curtain->offset, 840.0);
-  EXPECT_DOUBLE_EQ(first_curtain->width, 1020.0);
-  EXPECT_DOUBLE_EQ(first_curtain->height, 1220.0);
-  EXPECT_DOUBLE_EQ(first_curtain->sill, 890.0);
-  EXPECT_EQ(first_curtain->parameter_overrides.at("depth"), "60");
+  EXPECT_EQ(count("window_curtain"), 0);
   EXPECT_EQ(count("roof_gable_y"), 0);
   EXPECT_EQ(count("roof_trim_gable_y"), 0);
   EXPECT_EQ(count("roof_gable_carport"), 1);
@@ -96,7 +86,15 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("gable_band"), 1);
   EXPECT_EQ(count("gable_infill"), 0);
   EXPECT_EQ(count("entry_door"), 1);
+  EXPECT_DOUBLE_EQ(result.house.levels.front().height, 3200.0);
   EXPECT_EQ(count("plinth"), 1);
+  const auto plinth = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "plinth";
+      });
+  ASSERT_NE(plinth, objects.end());
+  EXPECT_DOUBLE_EQ(plinth->width, 5890.0);
+  EXPECT_DOUBLE_EQ(plinth->depth, 10250.0);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);
   EXPECT_EQ(count("porch"), 1);
@@ -118,7 +116,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(main_roof->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_roof->parameter_overrides.at("thickness"), "140");
   EXPECT_EQ(main_roof->parameter_overrides.at("center"), "0");
-  EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "2600");
+  EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "3000");
   const auto main_trim = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "roof_trim_gable_carport";
@@ -129,7 +127,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(main_trim->parameter_overrides.at("height"), "1500");
   EXPECT_EQ(main_trim->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_trim->parameter_overrides.at("thickness"), "140");
-  EXPECT_EQ(main_trim->parameter_overrides.at("carport_width"), "2600");
+  EXPECT_EQ(main_trim->parameter_overrides.at("carport_width"), "3000");
   EXPECT_EQ(main_trim->parameter_overrides.at("drop"), "60");
   EXPECT_EQ(main_trim->parameter_overrides.at("board"), "60");
   EXPECT_EQ(main_trim->parameter_overrides.at("protrusion"), "20");
@@ -139,9 +137,9 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
         return object.type_id == "porch";
       });
   ASSERT_NE(carport_floor, objects.end());
-  EXPECT_DOUBLE_EQ(carport_floor->width, 2600.0);
+  EXPECT_DOUBLE_EQ(carport_floor->width, 3000.0);
   EXPECT_DOUBLE_EQ(carport_floor->depth, 7200.0);
-  EXPECT_DOUBLE_EQ(carport_floor->x, -1300.0);
+  EXPECT_DOUBLE_EQ(carport_floor->x, -1500.0);
   EXPECT_DOUBLE_EQ(carport_floor->y, 5000.0);
   EXPECT_DOUBLE_EQ(carport_floor->height, 80.0);
   EXPECT_DOUBLE_EQ(carport_floor->sill, -500.0);

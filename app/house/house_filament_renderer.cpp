@@ -76,7 +76,7 @@ const uint32_t kColors[kKindCount] = {
     0x9a9a9a,  // slab
     0x45515e,  // NFS fastener
     0xf2f0ea,  // window/door frame
-    0x405f78,  // glass
+    0x7d95a8,  // glass
     0xa87545,  // door leaf / window wood frame
     0x6f6a60,  // plinth
     0x4a4f55,  // gutter/downspout
@@ -84,11 +84,11 @@ const uint32_t kColors[kKindCount] = {
 };
 const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
                                       0.60f, 0.35f, 0.55f, 0.35f, 0.45f,
-                                      0.60f, 0.70f, 0.45f, 0.45f, 0.15f,
+                                      0.60f, 0.70f, 0.45f, 0.45f, 0.08f,
                                       0.55f, 0.80f, 0.45f, 0.80f};
 const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                      0.20f, 0.85f, 0.55f, 0.0f, 0.0f, 0.80f,
-                                     0.0f, 0.7f, 0.0f, 0.0f, 0.7f, 0.0f};
+                                     0.0f, 0.85f, 0.0f, 0.0f, 0.0f, 0.0f};
 constexpr uint32_t kGroundColor = 0x748a55;
 
 struct Vertex {
@@ -246,15 +246,16 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
       const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(size);
       float level = 1.0f;
       if (ground) {
-        level = 0.72f + 0.14f * value_noise(u * 9.0f, v * 9.0f, 7) +
-                0.10f * value_noise(u * 34.0f, v * 34.0f, 11) +
-                0.07f * value_noise(u * 110.0f, v * 110.0f, 29);
+        level = 0.66f + 0.16f * value_noise(u * 7.0f, v * 7.0f, 7) +
+                0.10f * value_noise(u * 31.0f, v * 31.0f, 11) +
+                0.08f * value_noise(u * 110.0f, v * 110.0f, 29);
       } else if (kind == 0 || kind == 17) {
         const int finish = kind == 17 ? accent_finish : wall_finish;
         if (finish == 1) {
-          // Plaster: soft trowel noise, almost flat colour.
-          level = 0.90f + 0.06f * value_noise(u * 8.0f, v * 8.0f, 101) +
-                  0.03f * value_noise(u * 38.0f, v * 38.0f, 103);
+          // Plaster: soft trowel noise, slightly uneven warm surface.
+          level = 0.88f + 0.08f * value_noise(u * 6.0f, v * 6.0f, 101) +
+                  0.04f * value_noise(u * 28.0f, v * 28.0f, 103) +
+                  0.02f * value_noise(u * 80.0f, v * 80.0f, 105);
         } else if (finish == 2) {
           // Stone: large irregular blocks with darker joints.
           const float row = std::floor(v * 3.0f);
@@ -342,6 +343,14 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
                            0.10f * value_noise(u * 8.0f, v * 8.0f, 151) +
                            0.06f * value_noise(u * 33.0f, v * 31.0f, 157);
         level = joint ? 0.58f : tone;
+      } else if (kind == 13) {
+        // Window glass: nearly flat, only a soft sky-like streak.
+        level = 0.95f + 0.03f * value_noise(u * 3.0f, v * 3.0f, 501) +
+                0.02f * value_noise(u * 18.0f, v * 18.0f, 503);
+      } else if (kind == 16) {
+        // Painted white fascia/gutter: clean satin paint, not brushed metal.
+        level = 0.94f + 0.03f * value_noise(u * 24.0f, v * 24.0f, 401) +
+                0.02f * value_noise(u * 70.0f, v * 70.0f, 403);
       } else if (kind == 15) {
         // Stone plinth: irregular light blocks with deep recessed joints.
         const float row = std::floor(v * 4.0f);
@@ -414,7 +423,7 @@ Texture* make_normal_texture(Engine* engine, int kind, bool ground,
   if (ground) strength = 1.2f;
   else if (kind == 0 || kind == 17) {
     const int finish = kind == 17 ? accent_finish : wall_finish;
-    strength = finish == 1 ? 0.7f
+    strength = finish == 1 ? 1.1f
                            : (finish == 2 ? 2.6f
                                           : (finish == 3 ? 1.6f
                                                          : (finish == 5 ? 1.8f
@@ -425,7 +434,9 @@ Texture* make_normal_texture(Engine* engine, int kind, bool ground,
   else if (kind == 4 || kind == 5) strength = 0.4f;
   else if (kind == 9) strength = 1.6f;       // roof tile seams
   else if (kind == 10) strength = 1.5f;      // paving joints
+  else if (kind == 13) strength = 0.05f;     // glass
   else if (kind == 15) strength = 2.8f;      // stone plinth
+  else if (kind == 16) strength = 0.2f;      // painted white trim
   else strength = 0.9f;                      // brushed metal
   auto height_at = [&](int x, int y) {
     const int xx = (x + kSize) % kSize;

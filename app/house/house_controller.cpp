@@ -13,6 +13,7 @@
 #include <QVariant>
 
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -2525,6 +2526,7 @@ void HouseController::build_plan_geometry() {
   builder.MakeCompound(overall);
   TopoDS_Compound component;
   builder.MakeCompound(component);
+  std::vector<TopoDS_Shape> wall_shapes;
   std::vector<std::optional<PlanRectangle>> level_envelopes(
       impl_->plan_levels.size());
   for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
@@ -2690,7 +2692,45 @@ void HouseController::build_plan_geometry() {
         }
       }
     }
-    builder.Add(component, wall_shape);
+    wall_shapes.push_back(wall_shape);
+  }
+  // Fill the quarter-square at each rectangular exterior corner and fuse the
+  // wall solids. Without this the four plan-wall boxes leave a notch and a
+  // visible vertical strip at every corner.
+  for (std::size_t i = 0; i < impl_->plan_levels.size(); ++i) {
+    if (!level_envelopes[i]) continue;
+    const sketchcad::HouseLevel& level = impl_->plan_levels[i];
+    const double half = level.wall_thickness / 2.0;
+    const PlanRectangle& env = *level_envelopes[i];
+    auto add_corner_box = [&](double x0, double x1, double y0, double y1) {
+      if (!(x1 > x0) || !(y1 > y0)) return;
+      BRepPrimAPI_MakeBox box(gp_Pnt(x0, y0, level.elevation), x1 - x0,
+                              y1 - y0, level.height);
+      wall_shapes.push_back(box.Shape());
+    };
+    add_corner_box(env.x0 - half, env.x0, env.y0 - half, env.y0);
+    add_corner_box(env.x1, env.x1 + half, env.y0 - half, env.y0);
+    add_corner_box(env.x0 - half, env.x0, env.y1, env.y1 + half);
+    add_corner_box(env.x1, env.x1 + half, env.y1, env.y1 + half);
+  }
+  if (!wall_shapes.empty()) {
+    TopoDS_Shape fused = wall_shapes.front();
+    bool fused_ok = true;
+    for (std::size_t i = 1; i < wall_shapes.size(); ++i) {
+      BRepAlgoAPI_Fuse fuse(fused, wall_shapes[i]);
+      if (fuse.IsDone() && !fuse.Shape().IsNull()) {
+        fused = fuse.Shape();
+      } else {
+        fused_ok = false;
+        break;
+      }
+    }
+    if (fused_ok) {
+      builder.Add(component, fused);
+    } else {
+      for (const TopoDS_Shape& shape : wall_shapes)
+        builder.Add(component, shape);
+    }
   }
   if (plan_chimney_enabled_) {
     if (!plan_roof_enabled_ || impl_->plan_levels.size() != 1) {

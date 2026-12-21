@@ -777,6 +777,18 @@ union() {
   translate([width+overhang+protrusion-board,-overhang-protrusion,
              roof_drop-h])
     cube([board,depth+2*overhang+2*protrusion,h]);
+  // Solid white corner blocks close the rake/eave mitres.
+  translate([-carport_width-protrusion,-overhang-protrusion,-h])
+    cube([board,board,h]);
+  translate([width+overhang+protrusion-board,-overhang-protrusion,
+             roof_drop-h])
+    cube([board,board,h]);
+  translate([-carport_width-protrusion,
+             depth+overhang+protrusion-board,-h])
+    cube([board,board,h]);
+  translate([width+overhang+protrusion-board,
+             depth+overhang+protrusion-board,roof_drop-h])
+    cube([board,board,h]);
   // White soffit layer under the whole asymmetric roof.
   translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
     linear_extrude(height=depth+2*overhang+2*protrusion)

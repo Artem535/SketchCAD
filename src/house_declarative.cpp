@@ -852,7 +852,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       const double trim_height =
           roof_drop + roof_rise + roof_thickness + kCombinedRoofTrimDrop;
       const double trim_sill =
-          wall_height - roof_drop - kCombinedRoofTrimDrop;
+          wall_height - roof_drop - kCombinedRoofTrimDrop + 20.0;
       if (!add_floor_object(
               "roof_trim_gable_carport",
               (width + roof_overhang - carport->width) / 2.0, depth / 2.0,
@@ -926,7 +926,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
   }
   if (has_plinth &&
-      !add_floor_object("plinth", width / 2.0, depth / 2.0, width, depth,
+      !add_floor_object("plinth", width / 2.0, depth / 2.0,
+                        width + wall_thickness, depth + wall_thickness,
                         plinth_height, -plinth_height, "Цоколь")) {
     result.error = "cannot place plinth object";
     return result;

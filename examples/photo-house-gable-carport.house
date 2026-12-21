@@ -4,15 +4,15 @@ house "gable-carport"
 units mm
 view photo_left
 footprint 5640 10000
-walls height 3000 thickness 250 finish plaster
+walls height 3200 thickness 250 finish plaster
 roof gable ridge y rise 1500 overhang 500 thickness 140
 roof_trim
 gutters
 colors wall #efe4d4 roof #4d4b48 trim #f8f4ec panel #9f6938 plinth #b09f86
 gable front
 plinth 500
-window front 650 1400 1600 700 frame 110 columns 2 rows 1 layers 2 curtain
-window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2 curtain
+window front 650 1400 1600 700 frame 110 columns 2 rows 1 layers 2
+window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
 chimney 1900 7000 600 600 2300 900 240
 door left 4500 1000 2100 0
-carport left 2600 7200 5000 4
+carport left 3000 7200 5000 4
