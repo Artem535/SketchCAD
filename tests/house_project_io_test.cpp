@@ -45,12 +45,12 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   ASSERT_EQ(result.house.levels.size(), 1u);
   EXPECT_EQ(result.house.settings.roof_type, "gable");
   EXPECT_TRUE(result.house.settings.roof_enabled);
-  EXPECT_EQ(result.house.settings.wall_color, "#f7f4ee");
-  EXPECT_EQ(result.house.settings.roof_color, "#6f6a64");
-  EXPECT_EQ(result.house.settings.trim_color, "#ffffff");
-  EXPECT_EQ(result.house.settings.panel_color, "#a87545");
+  EXPECT_EQ(result.house.settings.wall_color, "#efe4d4");
+  EXPECT_EQ(result.house.settings.roof_color, "#4d4b48");
+  EXPECT_EQ(result.house.settings.trim_color, "#f8f4ec");
+  EXPECT_EQ(result.house.settings.panel_color, "#9f6938");
   EXPECT_EQ(result.house.settings.view_preset, "photo_left");
-  EXPECT_EQ(result.house.settings.plinth_color, "#7a6b58");
+  EXPECT_EQ(result.house.settings.plinth_color, "#b09f86");
   const auto& objects = result.house.levels.front().objects;
   const auto count = [&objects](const char* type) {
     return std::count_if(objects.begin(), objects.end(),
@@ -64,89 +64,105 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
         return object.type_id == "window";
       });
   ASSERT_NE(first_window, objects.end());
-  EXPECT_DOUBLE_EQ(first_window->width, 1200.0);
+  EXPECT_DOUBLE_EQ(first_window->offset, 650.0);
+  EXPECT_DOUBLE_EQ(first_window->width, 1400.0);
   EXPECT_DOUBLE_EQ(first_window->height, 1600.0);
   EXPECT_DOUBLE_EQ(first_window->sill, 700.0);
   EXPECT_EQ(first_window->parameter_overrides.at("columns"), "2");
   EXPECT_EQ(first_window->parameter_overrides.at("rows"), "1");
+  EXPECT_EQ(first_window->parameter_overrides.at("frame_width"), "110");
   EXPECT_EQ(count("window_trim"), 2);
   EXPECT_EQ(count("window_sill"), 2);
-  EXPECT_EQ(count("glazing"), 0);
+  EXPECT_EQ(count("glazing"), 2);
   EXPECT_EQ(count("window_curtain"), 2);
   const auto first_curtain = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "window_curtain";
       });
   ASSERT_NE(first_curtain, objects.end());
-  EXPECT_DOUBLE_EQ(first_curtain->width, 1200.0);
-  EXPECT_DOUBLE_EQ(first_curtain->height, 1600.0);
-  EXPECT_EQ(count("roof_gable_y"), 1);
-  EXPECT_EQ(count("roof_trim_gable_y"), 1);
-  EXPECT_EQ(count("roof_gable_carport"), 0);
-  EXPECT_EQ(count("roof_lean_to"), 1);
-  EXPECT_EQ(count("roof_trim_lean_to"), 1);
+  EXPECT_DOUBLE_EQ(first_curtain->offset, 840.0);
+  EXPECT_DOUBLE_EQ(first_curtain->width, 1020.0);
+  EXPECT_DOUBLE_EQ(first_curtain->height, 1220.0);
+  EXPECT_DOUBLE_EQ(first_curtain->sill, 890.0);
+  EXPECT_EQ(first_curtain->parameter_overrides.at("depth"), "60");
+  EXPECT_EQ(count("roof_gable_y"), 0);
+  EXPECT_EQ(count("roof_trim_gable_y"), 0);
+  EXPECT_EQ(count("roof_gable_carport"), 1);
+  EXPECT_EQ(count("roof_trim_gable_carport"), 1);
+  EXPECT_EQ(count("roof_lean_to"), 0);
+  EXPECT_EQ(count("roof_trim_lean_to"), 0);
   EXPECT_EQ(count("roof_gable"), 0);
   EXPECT_EQ(count("gable_panel"), 1);
+  EXPECT_EQ(count("gable_band"), 1);
   EXPECT_EQ(count("gable_infill"), 0);
   EXPECT_EQ(count("plinth"), 1);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);
   EXPECT_EQ(count("porch"), 1);
   EXPECT_EQ(count("carport_roof"), 0);
-  EXPECT_EQ(count("column"), 0);
-  EXPECT_EQ(count("porch_column"), 4);
+  EXPECT_EQ(count("column"), 4);
+  EXPECT_EQ(count("column_base"), 4);
+  EXPECT_EQ(count("porch_column"), 0);
   EXPECT_EQ(count("gutter"), 0);
-  EXPECT_EQ(count("gutter_y"), 0);
-  EXPECT_EQ(count("downspout"), 0);
+  EXPECT_EQ(count("gutter_y"), 2);
+  EXPECT_EQ(count("downspout"), 2);
   const auto main_roof = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "roof_gable_y";
+        return object.type_id == "roof_gable_carport";
       });
   ASSERT_NE(main_roof, objects.end());
   EXPECT_EQ(main_roof->parameter_overrides.at("width"), "5640");
   EXPECT_EQ(main_roof->parameter_overrides.at("depth"), "10000");
-  EXPECT_EQ(main_roof->parameter_overrides.at("height"), "2600");
+  EXPECT_EQ(main_roof->parameter_overrides.at("height"), "1500");
   EXPECT_EQ(main_roof->parameter_overrides.at("overhang"), "500");
-  EXPECT_EQ(main_roof->parameter_overrides.at("thickness"), "180");
-  const auto carport_roof = std::find_if(
-      objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "roof_lean_to";
-      });
-  ASSERT_NE(carport_roof, objects.end());
-  EXPECT_EQ(carport_roof->parameter_overrides.at("width"), "3350");
-  EXPECT_EQ(carport_roof->parameter_overrides.at("depth"), "7000");
-  EXPECT_EQ(carport_roof->parameter_overrides.at("rise"), "700");
-  EXPECT_EQ(carport_roof->parameter_overrides.at("overhang"), "350");
-  EXPECT_EQ(carport_roof->parameter_overrides.at("thickness"), "140");
-  const auto carport_trim = std::find_if(
-      objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "roof_trim_lean_to";
-      });
-  ASSERT_NE(carport_trim, objects.end());
-  EXPECT_EQ(carport_trim->parameter_overrides.at("drop"), "80");
-  EXPECT_EQ(carport_trim->parameter_overrides.at("board"), "50");
-  EXPECT_EQ(carport_trim->parameter_overrides.at("protrusion"), "15");
-  EXPECT_EQ(carport_trim->parameter_overrides.at("soffit"), "30");
+  EXPECT_EQ(main_roof->parameter_overrides.at("thickness"), "140");
+  EXPECT_EQ(main_roof->parameter_overrides.at("center"), "0");
+  EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "2300");
   const auto main_trim = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "roof_trim_gable_y";
+        return object.type_id == "roof_trim_gable_carport";
       });
   ASSERT_NE(main_trim, objects.end());
+  EXPECT_EQ(main_trim->parameter_overrides.at("width"), "5640");
+  EXPECT_EQ(main_trim->parameter_overrides.at("depth"), "10000");
+  EXPECT_EQ(main_trim->parameter_overrides.at("height"), "1500");
+  EXPECT_EQ(main_trim->parameter_overrides.at("overhang"), "500");
+  EXPECT_EQ(main_trim->parameter_overrides.at("thickness"), "140");
+  EXPECT_EQ(main_trim->parameter_overrides.at("carport_width"), "2300");
+  EXPECT_EQ(main_trim->parameter_overrides.at("drop"), "60");
+  EXPECT_EQ(main_trim->parameter_overrides.at("board"), "60");
+  EXPECT_EQ(main_trim->parameter_overrides.at("protrusion"), "20");
   EXPECT_EQ(main_trim->parameter_overrides.at("soffit"), "30");
   const auto carport_floor = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "porch";
       });
   ASSERT_NE(carport_floor, objects.end());
-  EXPECT_DOUBLE_EQ(carport_floor->width, 3000.0);
+  EXPECT_DOUBLE_EQ(carport_floor->width, 2300.0);
   EXPECT_DOUBLE_EQ(carport_floor->depth, 7000.0);
-  EXPECT_DOUBLE_EQ(carport_floor->x, -1500.0);
+  EXPECT_DOUBLE_EQ(carport_floor->x, -1150.0);
   EXPECT_DOUBLE_EQ(carport_floor->y, 5000.0);
+  EXPECT_DOUBLE_EQ(carport_floor->height, 80.0);
+  EXPECT_DOUBLE_EQ(carport_floor->sill, -500.0);
+  const auto column_base = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "column_base";
+      });
+  ASSERT_NE(column_base, objects.end());
+  EXPECT_DOUBLE_EQ(column_base->width, 320.0);
+  EXPECT_DOUBLE_EQ(column_base->depth, 320.0);
+  EXPECT_DOUBLE_EQ(column_base->height, 450.0);
+  EXPECT_DOUBLE_EQ(column_base->sill, -420.0);
   for (const HousePlanObject& object : objects) {
     EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
-    if (object.type_id == "porch_column") {
+    if (object.type_id == "column") {
       EXPECT_DOUBLE_EQ(object.width, 160.0);
       EXPECT_DOUBLE_EQ(object.depth, 160.0);
+      EXPECT_DOUBLE_EQ(object.sill, 30.0);
+      EXPECT_GT(object.height, 1600.0);
+    }
+    if (object.type_id == "downspout") {
+      EXPECT_DOUBLE_EQ(object.sill, -500.0);
       EXPECT_GT(object.height, 2000.0);
     }
   }
@@ -161,6 +177,9 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
             objects.size());
   EXPECT_EQ(std::get<ProjectData>(decoded).house->settings.view_preset,
             "photo_left");
+  EXPECT_TRUE(std::get<ProjectData>(decoded).house->settings.plinth_enabled);
+  EXPECT_EQ(std::get<ProjectData>(decoded).house->settings.plinth_color,
+            "#b09f86");
 }
 
 TEST(HouseProjectIo, RoofOverhangAndCenterReachCombinedRoof) {

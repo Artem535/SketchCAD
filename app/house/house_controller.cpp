@@ -75,7 +75,7 @@ constexpr const char* kBracketColor = "#e7edf3";
 constexpr const char* kFastenerColor = "#45515e";
 constexpr const char* kWindowFrameColor = "#f2f0ea";
 constexpr const char* kGlassColor = "#405f78";
-constexpr const char* kDoorColor = "#6b4a33";
+constexpr const char* kDoorColor = "#a87545";
 constexpr const char* kPlinthColor = "#6f6a60";
 constexpr const char* kGutterColor = "#4a4f55";
 constexpr const char* kAccentColor = "#8a8175";
@@ -182,7 +182,8 @@ sketchcad::FacadeBoxKind house_object_kind(
   if (type.id == "porch_column")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
-  if (type.id == "roof_trim_gable_y" || type.id == "roof_trim_lean_to")
+  if (type.id == "roof_trim_gable_y" || type.id == "roof_trim_lean_to" ||
+      type.id == "roof_trim_gable_carport" || type.id == "gable_band")
     return sketchcad::FacadeBoxKind::kGutter;
   if (type.id == "chimney" || type.id == "window_curtain")
     return sketchcad::FacadeBoxKind::kWindowFrame;
@@ -190,7 +191,7 @@ sketchcad::FacadeBoxKind house_object_kind(
     case sketchcad::HouseObjectFamily::kOpening:
       return sketchcad::FacadeBoxKind::kDoor;
     case sketchcad::HouseObjectFamily::kColumn:
-      return sketchcad::FacadeBoxKind::kDoor;
+      return sketchcad::FacadeBoxKind::kWindowFrame;
     case sketchcad::HouseObjectFamily::kRoof:
       return sketchcad::FacadeBoxKind::kRoof;
     case sketchcad::HouseObjectFamily::kPorch:
@@ -5730,23 +5731,38 @@ bool HouseController::preset_filament_camera(
   double dz = elevation_view ? (front_view ? 1.0 : -1.0)
                              : std::cos(azimuth) * std::cos(elevation);
   const double fov = 35.0;
-  const double distance =
+  double distance =
       (elevation_view
            ? radius * 3.0
            : radius / std::sin(fov * pi / 180.0 / 2.0) *
-                 (photo_view ? 0.90 : 1.15));
+                 (photo_view ? 0.80 : 1.15));
   const double aspect =
       render_height_ > 0
           ? static_cast<double>(render_width_) / render_height_
           : 16.0 / 9.0;
   const double ortho_height =
       std::max((fy1 - fy0) * 1.2, (fx1 - fx0) * 1.1 / std::max(0.1, aspect));
+  double eye_x = cx + dx * distance;
+  double eye_y = cy + dy * distance;
+  double eye_z = cz + dz * distance;
+  double center_y = cy;
+  if (photo_view) {
+    // Eye-level photo framing: the camera sits 1.6 m above the ground plane
+    // and looks slightly up at the house instead of down from a drone view.
+    const double horizontal =
+        radius / std::sin(fov * pi / 180.0 / 2.0) * 0.80;
+    eye_x = cx + std::sin(azimuth) * horizontal;
+    eye_z = cz + std::cos(azimuth) * horizontal;
+    eye_y = fy0 + 1600.0;
+    center_y = fy0 + 2200.0;
+    distance = std::sqrt(horizontal * horizontal + 600.0 * 600.0);
+  }
   camera->orthographic = elevation_view ? 1 : 0;
-  camera->eye[0] = cx + dx * distance;
-  camera->eye[1] = cy + dy * distance;
-  camera->eye[2] = cz + dz * distance;
+  camera->eye[0] = eye_x;
+  camera->eye[1] = eye_y;
+  camera->eye[2] = eye_z;
   camera->center[0] = cx;
-  camera->center[1] = cy;
+  camera->center[1] = center_y;
   camera->center[2] = cz;
   camera->up[0] = 0.0;
   camera->up[1] = 1.0;

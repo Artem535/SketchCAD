@@ -56,9 +56,9 @@ constexpr int kKindCount = 18;
 constexpr int kGroundMesh = 18;
 constexpr int kMeshCount = 19;
 constexpr int kMaxDimension = 8192;
-constexpr float kEnvironmentIntensity = 30000.0f;
-constexpr float kSunIntensity = 80000.0f;
-constexpr float kFillIntensity = 10000.0f;
+constexpr float kEnvironmentIntensity = 45000.0f;
+constexpr float kSunIntensity = 60000.0f;
+constexpr float kFillIntensity = 18000.0f;
 
 const uint32_t kColors[kKindCount] = {
     0xb9ad99,  // wall
@@ -75,7 +75,7 @@ const uint32_t kColors[kKindCount] = {
     0x45515e,  // NFS fastener
     0xf2f0ea,  // window/door frame
     0x405f78,  // glass
-    0x6b4a33,  // door leaf
+    0xa87545,  // door leaf / window wood frame
     0x6f6a60,  // plinth
     0x4a4f55,  // gutter/downspout
     0x8a8175,  // accent wall
@@ -87,7 +87,7 @@ const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
 const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                      0.20f, 0.85f, 0.55f, 0.0f, 0.0f, 0.80f,
                                      0.0f, 0.7f, 0.0f, 0.0f, 0.7f, 0.0f};
-constexpr uint32_t kGroundColor = 0x7f8c63;
+constexpr uint32_t kGroundColor = 0x748a55;
 
 struct Vertex {
   float3 position;
@@ -244,8 +244,9 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
       const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(size);
       float level = 1.0f;
       if (ground) {
-        level = 0.76f + 0.18f * value_noise(u * 34.0f, v * 34.0f, 11) +
-                0.08f * value_noise(u * 110.0f, v * 110.0f, 29);
+        level = 0.72f + 0.14f * value_noise(u * 9.0f, v * 9.0f, 7) +
+                0.10f * value_noise(u * 34.0f, v * 34.0f, 11) +
+                0.07f * value_noise(u * 110.0f, v * 110.0f, 29);
       } else if (kind == 0 || kind == 17) {
         const int finish = kind == 17 ? accent_finish : wall_finish;
         if (finish == 1) {
@@ -298,28 +299,60 @@ std::vector<uint8_t> make_detail_pixels(int kind, bool ground, int size,
                 0.09f * value_noise(u * 5.0f, v * 70.0f, 17) +
                 0.04f * value_noise(u * 45.0f, v * 180.0f, 23);
       } else if (kind == 3) {
-        // Panels: fine horizontal grain with gentle panel mottling.
+        // Front gable planks: ~180 mm horizontal boards with dark shadow
+        // gaps and per-board tone variation. The grain runs along the board.
+        const float boards = v * 5.5f;
+        const int board = static_cast<int>(std::floor(boards));
+        const float seam = boards - std::floor(boards);
         const float grain = 0.5f + 0.5f * std::sin(
-            (v * 26.0f + value_noise(u * 2.0f, v * 3.0f, 31) * 3.0f) *
+            (u * 11.0f + value_noise(u * 3.0f, v * 4.0f, 31) * 2.2f +
+             static_cast<float>(board) * 1.7f) *
             6.2831853f);
-        level = 0.82f + 0.14f * grain +
-                0.06f * value_noise(u * 6.0f, v * 45.0f, 37) +
-                0.03f * value_noise(u * 22.0f, v * 22.0f, 41);
+        const float tone =
+            0.86f + 0.10f * hash01(static_cast<uint32_t>(board), 0u, 37);
+        level = (seam < 0.055f ? 0.55f : 0.86f + 0.08f * grain) * tone;
       } else if (kind == 4 || kind == 5) {
         // Painted white profiles/corners.
         level = 0.94f + 0.04f * value_noise(u * 28.0f, v * 28.0f, 43) +
                 0.02f * value_noise(u * 80.0f, v * 80.0f, 47);
       } else if (kind == 9) {
-        // Roof: rows of overlapping tiles with staggered vertical seams.
+        // Roof: overlapping shingles, 10 rows and 5 tabs per metre, staggered
+        // joints, soft seams and a granular surface. The stronger granule
+        // noise reduces the regular "brick" look of the old 8x4 pattern.
+        const float rows = v * 10.0f;
+        const int row = static_cast<int>(std::floor(rows));
+        const float fy = rows - std::floor(rows);
+        const float fx = std::fmod(u * 5.0f + (row & 1) * 0.5f, 1.0f);
+        const float seam = std::min(fx, 1.0f - fx) < 0.03f ? 0.72f : 1.0f;
+        const float overlap = fy < 0.10f ? 0.74f : 0.90f + 0.08f * fy;
+        level = overlap * seam *
+                (0.90f + 0.06f * value_noise(u * 17.0f, v * 17.0f, 71) +
+                 0.06f * value_noise(u * 90.0f, v * 90.0f, 73) +
+                 0.03f * value_noise(u * 37.0f, v * 37.0f, 79));
+      } else if (kind == 10) {
+        // Slab/paving: rectangular pavers with narrow, darker joints.
         const float rows = v * 8.0f;
         const int row = static_cast<int>(std::floor(rows));
         const float fy = rows - std::floor(rows);
         const float fx = std::fmod(u * 4.0f + (row & 1) * 0.5f, 1.0f);
-        const float seam = std::min(fx, 1.0f - fx) < 0.035f ? 0.58f : 1.0f;
-        const float overlap = fy < 0.12f ? 0.62f : 0.88f;
-        level = overlap * seam *
-                (0.90f + 0.08f * value_noise(u * 15.0f, v * 15.0f, 71) +
-                 0.04f * value_noise(u * 55.0f, v * 55.0f, 73));
+        const bool joint = fx < 0.035f || fy < 0.075f;
+        const float tone = 0.84f +
+                           0.10f * value_noise(u * 8.0f, v * 8.0f, 151) +
+                           0.06f * value_noise(u * 33.0f, v * 31.0f, 157);
+        level = joint ? 0.58f : tone;
+      } else if (kind == 15) {
+        // Stone plinth: irregular light blocks with deep recessed joints.
+        const float row = std::floor(v * 4.0f);
+        const float bx =
+            std::fmod(u * 2.5f + static_cast<float>(static_cast<int>(row) & 1) * 0.37f,
+                      1.0f);
+        const float by = std::fmod(v * 4.0f, 1.0f);
+        const bool joint = bx < 0.035f || by < 0.055f;
+        level = joint ? 0.62f
+                      : 0.76f +
+                            0.14f * value_noise(u * 7.0f, v * 6.0f, 201) +
+                            0.07f * value_noise(u * 23.0f, v * 21.0f, 203) +
+                            0.04f * value_noise(u * 61.0f, v * 59.0f, 211);
       } else {
         // Brushed metal for NFS profiles, brackets and the drip cap.
         level = 0.82f + 0.10f * value_noise(u * 10.0f, v * 190.0f, 53) +
@@ -386,9 +419,11 @@ Texture* make_normal_texture(Engine* engine, int kind, bool ground,
                                                                         : 3.0f)));
   }
   else if (kind == 1 || kind == 2) strength = 1.8f;  // wood grain
-  else if (kind == 3) strength = 1.2f;       // panel grain
+  else if (kind == 3) strength = 2.0f;       // plank gaps and grain
   else if (kind == 4 || kind == 5) strength = 0.4f;
   else if (kind == 9) strength = 1.6f;       // roof tile seams
+  else if (kind == 10) strength = 1.5f;      // paving joints
+  else if (kind == 15) strength = 2.8f;      // stone plinth
   else strength = 0.9f;                      // brushed metal
   auto height_at = [&](int x, int y) {
     const int xx = (x + kSize) % kSize;
@@ -852,9 +887,9 @@ static int render_impl(
     shadow_options.mapSize =
         quality == 0 ? 1024 : (quality >= 2 ? 4096 : 2048);
     LightManager::Builder(LightManager::Type::DIRECTIONAL)
-        .color({1.0f, 0.96f, 0.9f})
+        .color({1.0f, 0.94f, 0.84f})
         .intensity(kSunIntensity)
-        .direction({-0.5f, -0.7f, -0.5f})
+        .direction({-0.45f, -0.60f, -0.55f})
         .castShadows(true)
         .shadowOptions(shadow_options)
         .build(*state.engine, state.key_entity);
@@ -863,7 +898,7 @@ static int render_impl(
     state.fill_entity = entity_manager.create();
     state.has_fill = true;
     LightManager::Builder(LightManager::Type::DIRECTIONAL)
-        .color({0.65f, 0.75f, 1.0f})
+        .color({0.68f, 0.78f, 1.0f})
         .intensity(kFillIntensity)
         .direction({-0.8f, -0.5f, 0.6f})
         .castShadows(false)
@@ -877,7 +912,7 @@ static int render_impl(
     state.camera_entity = entity_manager.create();
     state.has_camera = true;
     Camera* camera = state.engine->createCamera(state.camera_entity);
-    camera->setExposure(16.0f, 1.0f / 250.0f, 100.0f);
+    camera->setExposure(16.0f, 1.0f / 200.0f, 100.0f);
     const float aspect = static_cast<float>(width) / static_cast<float>(height);
     if (camera_params) {
       camera->lookAt(

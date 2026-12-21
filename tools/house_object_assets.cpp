@@ -470,6 +470,7 @@ int main(int argc, char** argv) {
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
   objects.push_back({"window_curtain", sketchcad::Sketch{}, 0.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
+  objects.push_back({"column_base", sketchcad::Sketch{}, 0.0});
   objects.push_back({"script_object", sketchcad::Sketch{}, 0.0});
   objects.push_back({"script_wall_object", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
@@ -479,11 +480,13 @@ int main(int argc, char** argv) {
   objects.push_back({"roof_gable_x", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_y", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_trim_gable_y", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"roof_trim_gable_carport", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_lean_to", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_trim_lean_to", sketchcad::Sketch{}, 0.0});
   objects.push_back({"entry_door", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_infill", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_panel", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"gable_band", sketchcad::Sketch{}, 0.0});
   objects.push_back({"porch", rectangle(4500.0, 2500.0), 300.0});
   objects.push_back({"porch_deck", rectangle(3800.0, 2400.0), 500.0});
   objects.push_back({"porch_step", rectangle(3800.0, 300.0), 170.0});
@@ -514,8 +517,9 @@ int main(int argc, char** argv) {
   };
   const std::vector<ScriptBox> script_boxes = {
       {"column", 250.0, 250.0, 3000.0, false},
+      {"column_base", 320.0, 320.0, 450.0, false},
+      {"gable_band", 5640.0, 120.0, 80.0, false},
       {"chimney", 500.0, 500.0, 800.0, false},
-      {"chimney_cap", 700.0, 700.0, 200.0, false},
       {"plinth", 12000.0, 8000.0, 500.0, false},
       {"porch", 4500.0, 2500.0, 300.0, false},
       {"porch_deck", 3800.0, 2400.0, 500.0, false},
@@ -725,6 +729,71 @@ union() {
                {"overhang", 500.0}, {"thickness", 180.0},
                {"drop", 100.0}, {"board", 60.0}, {"protrusion", 20.0},
                {"soffit", 30.0}}))
+        return 1;
+    } else if (object.id == "chimney_cap") {
+      // A mushroom cap: a full-size top slab on four legs, so there is a
+      // visible gap and overhang instead of a flat plate.
+      const std::string script = R"(
+top = height*0.35;
+leg = width*0.10;
+inset_x = (width-leg)*0.30;
+inset_y = (depth-leg)*0.30;
+union() {
+  translate([0,0,height-top]) cube([width,depth,top]);
+  translate([inset_x,inset_y,0]) cube([leg,leg,height-top]);
+  translate([width-inset_x-leg,inset_y,0]) cube([leg,leg,height-top]);
+  translate([inset_x,depth-inset_y-leg,0]) cube([leg,leg,height-top]);
+  translate([width-inset_x-leg,depth-inset_y-leg,0])
+    cube([leg,leg,height-top]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 700.0}, {"depth", 700.0}, {"height", 200.0}}))
+        return 1;
+    } else if (object.id == "roof_trim_gable_carport") {
+      // The trim follows the asymmetric combined roof: left eave is the
+      // carport eave, the ridge is offset by center. The band extends down
+      // by thickness + drop and covers the whole left slope up to the ridge.
+      const std::string script = R"(
+roof_drop = height*carport_width/(width/2+center);
+ridge = width/2+center;
+h = thickness + drop;
+union() {
+  translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
+    linear_extrude(height=board)
+      polygon([[-carport_width,0],[ridge,-(roof_drop+height)],
+               [width+overhang,-roof_drop],
+               [width+overhang,-roof_drop+h],
+               [ridge,-(roof_drop+height)+h],[-carport_width,h]]);
+  translate([0,depth+overhang+protrusion-board,0]) rotate([-90,0,0])
+    linear_extrude(height=board)
+      polygon([[-carport_width,0],[ridge,-(roof_drop+height)],
+               [width+overhang,-roof_drop],
+               [width+overhang,-roof_drop+h],
+               [ridge,-(roof_drop+height)+h],[-carport_width,h]]);
+  translate([-carport_width-protrusion,-overhang-protrusion,-h])
+    cube([board,depth+2*overhang+2*protrusion,h]);
+  translate([width+overhang+protrusion-board,-overhang-protrusion,
+             roof_drop-h])
+    cube([board,depth+2*overhang+2*protrusion,h]);
+  // White soffit layer under the whole asymmetric roof.
+  translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
+    linear_extrude(height=depth+2*overhang+2*protrusion)
+      polygon([[-carport_width,thickness+5],
+               [ridge,-(roof_drop+height)+thickness+5],
+               [width+overhang,-roof_drop+thickness+5],
+               [width+overhang,-roof_drop+thickness+5+soffit],
+               [ridge,-(roof_drop+height)+thickness+5+soffit],
+               [-carport_width,thickness+5+soffit]]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 5640.0}, {"depth", 10000.0}, {"height", 1500.0},
+               {"overhang", 500.0}, {"center", 0.0}, {"thickness", 140.0},
+               {"carport_width", 2300.0}, {"drop", 60.0},
+               {"board", 60.0}, {"protrusion", 20.0}, {"soffit", 30.0}}))
         return 1;
     } else if (object.id == "roof_lean_to") {
       // Single-slope shell: low eave at x=0, high side at x=width (house).

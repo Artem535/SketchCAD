@@ -36,13 +36,14 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
   for (const char* id : {"window", "window_trim", "window_sill", "door",
                          "glazing", "window_curtain", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_panel", "porch", "step",
-                         "roof_gable_y", "roof_trim_gable_y", "roof_lean_to",
+                         "roof_gable_y", "roof_trim_gable_y", "roof_gable_carport",
+                         "roof_trim_gable_carport", "roof_lean_to",
                          "roof_trim_lean_to", "entry_door",
-                         "porch_deck", "porch_column",
+                         "porch_deck", "porch_column", "column_base",
                          "porch_step", "porch_railing", "paving",
                          "railing", "plinth", "gutter", "gutter_y", "gutter_funnel",
                          "downspout", "downspout_elbow", "door_trim",
-                         "chimney",
+                         "chimney", "gable_band",
                          "chimney_cap", "facade_panels", "facade_plaster",
                          "facade_brick", "facade_stone", "facade_wood"}) {
     const auto* type = find(id);
@@ -155,6 +156,33 @@ TEST(HouseObjectLibrary, RoofTrimObject) {
        {"width", "depth", "height", "overhang", "thickness", "drop", "board",
         "protrusion", "soffit"}) {
     EXPECT_NE(parameter(*trim, id), nullptr) << id;
+  }
+}
+
+TEST(HouseObjectLibrary, RoofTrimGableCarportObject) {
+  const auto* trim = find("roof_trim_gable_carport");
+  ASSERT_NE(trim, nullptr);
+  EXPECT_EQ(trim->family, sketchcad::HouseObjectFamily::kFinish);
+  EXPECT_EQ(trim->placement, sketchcad::HouseObjectPlacement::kRoof);
+  for (const char* id :
+       {"width", "depth", "height", "overhang", "center", "thickness",
+        "carport_width", "drop", "board", "protrusion", "soffit"}) {
+    EXPECT_NE(parameter(*trim, id), nullptr) << id;
+  }
+}
+
+TEST(HouseObjectLibrary, ColumnBaseAndGableBandObjects) {
+  const auto* base = find("column_base");
+  ASSERT_NE(base, nullptr);
+  EXPECT_EQ(base->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
+  for (const char* id : {"width", "depth", "height"}) {
+    EXPECT_NE(parameter(*base, id), nullptr) << id;
+  }
+  const auto* band = find("gable_band");
+  ASSERT_NE(band, nullptr);
+  EXPECT_EQ(band->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
+  for (const char* id : {"width", "depth", "height"}) {
+    EXPECT_NE(parameter(*band, id), nullptr) << id;
   }
 }
 

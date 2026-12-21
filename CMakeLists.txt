@@ -237,10 +237,10 @@ if(SKETCHCAD_BUILD_APP)
     message(FATAL_ERROR "libc++/libc++abi not found; pass SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR or install libc++ development files")
    endif()
 
-   set(_filament_hdri "${CMAKE_CURRENT_SOURCE_DIR}/assets/hdri/meadow_2_1k.hdr")
+   set(_filament_hdri "${CMAKE_CURRENT_SOURCE_DIR}/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr")
    set(_filament_hdri_dir "${CMAKE_CURRENT_BINARY_DIR}/assets/hdri")
    file(COPY "${_filament_hdri}" DESTINATION "${_filament_hdri_dir}")
-   set(_filament_hdri_build "${_filament_hdri_dir}/meadow_2_1k.hdr")
+   set(_filament_hdri_build "${_filament_hdri_dir}/kloofendal_48d_partly_cloudy_puresky_1k.hdr")
    set(_filament_material_src "${CMAKE_CURRENT_SOURCE_DIR}/assets/filament/house_surface.mat")
    set(_filament_material "${CMAKE_CURRENT_BINARY_DIR}/house_surface.filamat")
    add_custom_command(

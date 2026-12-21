@@ -99,6 +99,14 @@ std::vector<HouseObjectType> make_library() {
                        parameter("height", "mm", 3000.0)};
   library.push_back(column);
 
+  HouseObjectType column_base =
+      type("column_base", "Тумба колонны", HouseObjectFamily::kStructure,
+           HouseObjectPlacement::kFloorPlan, "column", "column_base");
+  column_base.parameters = {parameter("width", "mm", 320.0),
+                            parameter("depth", "mm", 320.0),
+                            parameter("height", "mm", 450.0)};
+  library.push_back(column_base);
+
   HouseObjectType roof = type("roof", "Кровля", HouseObjectFamily::kRoof,
                               HouseObjectPlacement::kRoof, "roof", "hip_roof");
   roof.parameters = {parameter("height", "mm", 2800.0),
@@ -121,6 +129,14 @@ std::vector<HouseObjectType> make_library() {
                             parameter("height", "mm", 2200.0),
                             parameter("center", "mm", 0.0)};
   library.push_back(gable_panel);
+
+  HouseObjectType gable_band =
+      type("gable_band", "Пояс фронтона", HouseObjectFamily::kFinish,
+           HouseObjectPlacement::kFloorPlan, "roof", "gable_band");
+  gable_band.parameters = {parameter("width", "mm", 5640.0),
+                           parameter("depth", "mm", 120.0),
+                           parameter("height", "mm", 80.0)};
+  library.push_back(gable_band);
 
   HouseObjectType gable_infill =
       type("gable_infill", "Фронтон", HouseObjectFamily::kFinish,
@@ -166,6 +182,19 @@ std::vector<HouseObjectType> make_library() {
                                   parameter("protrusion", "mm", 20.0),
                                   parameter("soffit", "mm", 30.0)};
   library.push_back(roof_trim_gable_y);
+
+  HouseObjectType roof_trim_gable_carport =
+      type("roof_trim_gable_carport", "Трим двускатной кровли с навесом",
+           HouseObjectFamily::kFinish, HouseObjectPlacement::kRoof, "roof",
+           "roof_trim_gable_carport");
+  roof_trim_gable_carport.parameters = {
+      parameter("width", "mm", 5640.0), parameter("depth", "mm", 10000.0),
+      parameter("height", "mm", 1500.0), parameter("overhang", "mm", 500.0),
+      parameter("center", "mm", 0.0), parameter("thickness", "mm", 140.0),
+      parameter("carport_width", "mm", 2300.0), parameter("drop", "mm", 60.0),
+      parameter("board", "mm", 60.0), parameter("protrusion", "mm", 20.0),
+      parameter("soffit", "mm", 30.0)};
+  library.push_back(roof_trim_gable_carport);
 
   HouseObjectType roof_lean_to =
       type("roof_lean_to", "Односкатная кровля навеса",
