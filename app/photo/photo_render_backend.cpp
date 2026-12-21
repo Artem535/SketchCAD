@@ -147,6 +147,63 @@ class LuxCorePhotoRenderBackend final : public PhotoRenderBackend {
   QString script_;
 };
 
+class MitsubaPhotoRenderBackend final : public PhotoRenderBackend {
+ public:
+  MitsubaPhotoRenderBackend() {
+    python_ = qEnvironmentVariable("SKETCHCAD_MITSUBA_PYTHON").trimmed();
+    script_ = qEnvironmentVariable("SKETCHCAD_MITSUBA_SCRIPT").trimmed();
+    if (python_.isEmpty()) {
+      const QString root = source_root();
+      if (!root.isEmpty())
+        python_ = root + QStringLiteral("/build/mitsuba-venv/bin/python");
+    }
+    if (script_.isEmpty()) {
+      const QString root = source_root();
+      if (!root.isEmpty())
+        script_ = root + QStringLiteral("/tools/mitsuba/render_house_scene.py");
+    }
+  }
+
+  QString name() const override { return QStringLiteral("mitsuba"); }
+
+  QString render(const QString& scene_path, const PhotoRenderOptions& options,
+                 QString* error) override {
+    if (python_.isEmpty() || !QFileInfo::exists(python_) ||
+        script_.isEmpty() || !QFileInfo::exists(script_)) {
+      if (error) *error = QStringLiteral("Mitsuba Python environment is not configured");
+      return {};
+    }
+    const QString image_path = QDir(QDir::tempPath())
+                                   .filePath(QStringLiteral("sketchcad-mitsuba-%1.png")
+                                                 .arg(QUuid::createUuid().toString(
+                                                     QUuid::WithoutBraces)));
+    QProcess process;
+    process.start(python_,
+                  {script_, QStringLiteral("--scene"), scene_path,
+                   QStringLiteral("--output"), image_path,
+                   QStringLiteral("--assets-root"),
+                   source_root() + QStringLiteral("/assets"),
+                   QStringLiteral("--width"), QString::number(options.width),
+                   QStringLiteral("--height"), QString::number(options.height),
+                   QStringLiteral("--samples"), QString::number(options.samples)});
+    if (!process.waitForStarted(5000) ||
+        !process.waitForFinished(180000) ||
+        process.exitStatus() != QProcess::NormalExit ||
+        process.exitCode() != 0) {
+      QFile::remove(image_path);
+      if (error) *error = QStringLiteral("Mitsuba photo backend failed");
+      return {};
+    }
+    const QString result = image_data_url(image_path, error);
+    QFile::remove(image_path);
+    return result;
+  }
+
+ private:
+  QString python_;
+  QString script_;
+};
+
 }  // namespace
 
 std::unique_ptr<PhotoRenderBackend> make_photo_render_backend(QString* error) {
@@ -154,6 +211,8 @@ std::unique_ptr<PhotoRenderBackend> make_photo_render_backend(QString* error) {
       qEnvironmentVariable("SKETCHCAD_PHOTO_BACKEND").trimmed().toLower();
   if (choice == QStringLiteral("luxcore"))
     return std::make_unique<LuxCorePhotoRenderBackend>();
+  if (choice == QStringLiteral("mitsuba"))
+    return std::make_unique<MitsubaPhotoRenderBackend>();
   if (choice.isEmpty() || choice == QStringLiteral("blender"))
     return std::make_unique<BlenderPhotoRenderBackend>();
   if (error) *error = QStringLiteral("unknown photo backend: ") + choice;

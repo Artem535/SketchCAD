@@ -1,0 +1,49 @@
+= Третий фото-бэкенд: Mitsuba 3 (v0)
+
+Issue: https://github.com/Artem535/SketchCAD/issues/375[#375].
+
+:toc:
+
+== Цель
+
+После LuxCore проверить Mitsuba 3 как ещё один независимый фото-бэкенд:
+Python-прототип читает `sketchcad-house-scene-v1`, строит сцену и рендерит
+дом без Blender. Лицензия Mitsuba — BSD; движок доступен как Python/C++
+библиотека (в спайке используется Python API).
+
+== Срез v0
+
+* `tools/mitsuba/render_house_scene.py`: дом из JSON → PLY с UV, diffuse/rough
+  материалы с albedo-картами, стекло, камера `photo_left` в Z-up, envmap HDRI,
+  земля; `scalar_rgb` вариант, path tracer.
+* Отдельный venv `build/mitsuba-venv` (`mitsuba==3.9.1`), не входит в поставку.
+* В v0 нет окружения (трава/деревья/ограда), normal/tint/roughness-карт и
+  C++/Qt-адаптера. Цель — проверить геометрию, камеру, свет и качество.
+
+== Приёмка v0
+
+. Устанавливается `mitsuba==3.9.1`; скрипт запускается headless.
+. Для эталона создаётся PNG с домом, камерой photo_left и HDRI; файл не пустой.
+. Время рендера/размер приложены в issue.
+. Существующие тесты и LuxCore-путь не ломаются; Android не проверяется.
+
+== Ограничения v0
+
+* Только дом и земля; окружение — следующий срез.
+* Python-прототип, не встроенный в приложение; C++-адаптер — после проверки.
+* Камера/рамка приблизительные; PBR-карты упрощены.
+
+== Результат v0 и C++-адаптер
+
+* `tools/mitsuba/render_house_scene.py` рендерит дом с PBR albedo-картами,
+  стеклом, HDRI, directional-солнцем и газоном; 960×540, 32 samples, ~3 с.
+* В `PhotoRenderBackend` добавлен `MitsubaPhotoRenderBackend`;
+  выбор — `SKETCHCAD_PHOTO_BACKEND=mitsuba`, Python/скрипт —
+  `SKETCHCAD_MITSUBA_PYTHON` / `SKETCHCAD_MITSUBA_SCRIPT` (или
+  `build/mitsuba-venv` и `tools/mitsuba/...`).
+* `house_blender_test::mitsuba_photo_snapshot_renders_through_controller`
+  проверяет 640×360 PNG через C++-адаптер; тест пропускается без venv.
+* Итог `house_blender_test`: 8/8.
+* В v0 нет окружения (трава/деревья/ограда), normal/tint/roughness-карт;
+  это следующий срез. Python-движок пока внешний процесс, не встроенная
+  C++-библиотека.

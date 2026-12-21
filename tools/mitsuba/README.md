@@ -1,0 +1,18 @@
+# Mitsuba 3 v0 spike
+
+Python API prototype of the third photo backend. House, PBR albedo maps,
+glass, ground and HDRI; no Blender.
+
+```sh
+python3 -m venv build/mitsuba-venv
+build/mitsuba-venv/bin/pip install -r tools/mitsuba/requirements.txt
+build/mitsuba-venv/bin/python tools/mitsuba/render_house_scene.py \
+  --scene build/filament/blender/photo-house-gable-carport-scene.json \
+  --output build/mitsuba/photo-house-gable-carport-mitsuba.png \
+  --samples 32 --width 960 --height 540 --assets-root assets
+```
+
+The scene JSON comes from `HouseController::export_render_scene()` or the
+Blender test. C++ adapter: `SKETCHCAD_PHOTO_BACKEND=mitsuba`; set
+`SKETCHCAD_MITSUBA_PYTHON` when the venv is not at `build/mitsuba-venv`.
+Environment, normal maps and C++ embedding are subsequent slices.
