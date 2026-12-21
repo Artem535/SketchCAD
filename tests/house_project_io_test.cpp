@@ -97,7 +97,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_DOUBLE_EQ(plinth->depth, 10250.0);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);
-  EXPECT_EQ(count("porch"), 2);
+  EXPECT_EQ(count("porch"), 1);
   EXPECT_EQ(count("carport_roof"), 0);
   EXPECT_EQ(count("column"), 4);
   EXPECT_EQ(count("column_base"), 4);
@@ -143,15 +143,6 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_DOUBLE_EQ(carport_floor->y, 5000.0);
   EXPECT_DOUBLE_EQ(carport_floor->height, 80.0);
   EXPECT_DOUBLE_EQ(carport_floor->sill, -500.0);
-  const auto path = std::find_if(
-      objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "porch" && object.depth == 3000.0;
-      });
-  ASSERT_NE(path, objects.end());
-  EXPECT_DOUBLE_EQ(path->width, 6600.0);
-  EXPECT_DOUBLE_EQ(path->x, -300.0);
-  EXPECT_DOUBLE_EQ(path->y, -1500.0);
-  EXPECT_DOUBLE_EQ(path->height, 80.0);
   const auto column_base = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "column_base";

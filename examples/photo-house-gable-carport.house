@@ -16,4 +16,3 @@ window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
 chimney 1900 7000 600 600 2300 900 240
 door left 4500 1000 2100 0
 carport left 3600 10000 5000 4
-path -300 -1500 6600 3000
