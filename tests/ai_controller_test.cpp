@@ -150,6 +150,23 @@ class AiControllerTest : public QObject {
     qunsetenv("AI_STREAM");
   }
 
+  void set_conversation_replaces_history() {
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    QVariantList history;
+    history.append(QVariantMap{
+        {QStringLiteral("role"), QStringLiteral("user")},
+        {QStringLiteral("text"), QStringLiteral("Build a plate")}});
+    history.append(QVariantMap{
+        {QStringLiteral("role"), QStringLiteral("assistant")},
+        {QStringLiteral("text"), QStringLiteral("Готово")}});
+    ai.set_conversation(history);
+    QCOMPARE(ai.conversation().size(), 2);
+    QCOMPARE(ai.conversation().at(0).toMap().value(QStringLiteral("text")).toString(),
+             QStringLiteral("Build a plate"));
+  }
+
   void empty_ai_run_is_a_noop() {
     SketchController sketch;
     PartController part(sketch);

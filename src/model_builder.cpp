@@ -107,6 +107,8 @@ std::string parameter_error_text(const ParameterFailure& failure) {
       return "parameter " + name + ": division by zero";
     case ParameterError::kNotFinite:
       return "parameter " + name + ": result is not finite";
+    case ParameterError::kOutOfRange:
+      return "parameter " + name + ": value out of range";
     case ParameterError::kNone:
       break;
   }

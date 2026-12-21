@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Dialogs as FileDialogs
+import SketchCAD.Plugins 1.0
 
 // Tablet shell from design/sketchcad-tablet.html (tablet-shell.adoc).
 ApplicationWindow {
@@ -16,46 +17,112 @@ ApplicationWindow {
     property bool partMode: false
     property bool assemblyMode: false
     property bool drawingMode: false
+    property bool aiChatOpen: false
+    // Workspaces and their order come from the plugin registry
+    // (plugin-system.adoc). Built-in shell workspaces activate here; any other
+    // plugin workspace is loaded by the generic Loader from its `page`.
+    readonly property var activeWorkspaceInfo: PluginRegistry.workspace(PluginRegistry.active_workspace)
+    readonly property bool genericWorkspaceMode: activeWorkspaceInfo
+                                                   && String(activeWorkspaceInfo.page || "").length > 0
+    readonly property bool houseMode: PluginRegistry.active_workspace === "house"
     // Sketch-only overlays, rails and shortcuts are hidden in all 3D modes.
-    readonly property bool sketchMode: !partMode && !drawingMode && !assemblyMode && !assemblyOnly
+    readonly property bool sketchMode: !partMode && !drawingMode && !assemblyMode
+                                         && !assemblyOnly && !genericWorkspaceMode
 
+    function workspaceAvailable(workspace) {
+        if (!workspace) return false
+        const requirement = workspace.requires || "none"
+        if (requirement === "assembly")
+            return window.partAvailable && part.assembly_available
+        if (requirement === "modeling")
+            return window.partAvailable && !window.assemblyOnly
+        return !window.assemblyOnly
+    }
+    function workspaceCaption(workspace) {
+        if (!workspace) return ""
+        if (workspace.id === "part") return window.partAvailable ? "" : "1.0"
+        if (workspace.id === "assembly")
+            return window.partAvailable && part.assembly_available ? "MVP" : "1.0"
+        if (workspace.id === "drawing") return window.partAvailable ? "" : "1.0"
+        return ""
+    }
+    function enterHouseMode() { window.activateWorkspace("house") }
+    function enterRenderMode() { window.activateWorkspace("render") }
+    function leavePluginWorkspace() {
+        if (window.genericWorkspaceMode)
+            PluginRegistry.active_workspace = "sketch"
+    }
+    function activateWorkspace(id) {
+        if (id === "sketch") {
+            editor.close()
+            window.leavePartMode()
+            window.leaveAssemblyMode()
+            window.leaveDrawingMode()
+            sketch.prepare_file_operation()
+            PluginRegistry.active_workspace = "sketch"
+            return
+        }
+        if (id === "part") { window.enterPartMode(); return }
+        if (id === "assembly") { window.enterAssemblyMode(); return }
+        if (id === "drawing") { window.enterDrawingMode(); return }
+        const workspace = PluginRegistry.workspace(id)
+        if (!window.workspaceAvailable(workspace)) return
+        editor.close()
+        window.leavePartMode()
+        window.leaveAssemblyMode()
+        window.leaveDrawingMode()
+        sketch.prepare_file_operation()
+        PluginRegistry.active_workspace = id
+    }
     function enterPartMode() {
         if (!window.partAvailable || window.assemblyOnly) return
+        window.leavePluginWorkspace()
         window.leaveAssemblyMode()
         editor.close()
         sketch.prepare_file_operation()
         window.drawingMode = false
         window.partMode = true
+        PluginRegistry.active_workspace = "part"
     }
     function leavePartMode() {
         if (window.partMode && partAvailable && part.previewing) part.cancel()
         window.partMode = false
+        if (PluginRegistry.active_workspace === "part")
+            PluginRegistry.active_workspace = "sketch"
     }
     function enterAssemblyMode() {
         if (!window.partAvailable || !part.assembly_available) return
         if (window.assemblyMode && part.assembly_mode()) return
         editor.close()
+        window.leavePluginWorkspace()
         window.leavePartMode()
         window.leaveDrawingMode()
         sketch.prepare_file_operation()
         if (!part.enter_assembly_mode()) return
         window.assemblyMode = true
+        PluginRegistry.active_workspace = "assembly"
     }
     function leaveAssemblyMode() {
         if (!window.assemblyMode) return
         if (window.partAvailable) part.leave_assembly_mode()
         window.assemblyMode = false
+        if (PluginRegistry.active_workspace === "assembly")
+            PluginRegistry.active_workspace = "sketch"
     }
     function enterDrawingMode() {
         if (!window.partAvailable || window.assemblyOnly) return
         editor.close()
+        window.leavePluginWorkspace()
         window.leavePartMode()
         window.leaveAssemblyMode()
         sketch.prepare_file_operation()
         window.drawingMode = true
+        PluginRegistry.active_workspace = "drawing"
     }
     function leaveDrawingMode() {
         window.drawingMode = false
+        if (PluginRegistry.active_workspace === "drawing")
+            PluginRegistry.active_workspace = "sketch"
     }
     function undoDocument() {
         if (partAvailable && part.previewing) part.cancel()
@@ -173,6 +240,7 @@ ApplicationWindow {
         function onClose_ready() { window.closeAuthorized = true; window.close() }
         function onDocument_replaced() {
             editor.close()
+            window.leavePluginWorkspace()
             window.leaveAssemblyMode()
             window.leavePartMode()
             if (window.partAvailable && part.assemblyOnly)
@@ -704,20 +772,7 @@ ApplicationWindow {
     // Test hook and future settings: the active theme.
     property alias darkTheme: theme.dark
 
-    readonly property var tools: [
-        { name: "select", label: qsTr("Выбор") },
-        { name: "line", label: qsTr("Линия") },
-        { name: "polyline", label: qsTr("Ломаная") },
-        { name: "spline", label: qsTr("Сплайн") },
-        { name: "rectangle", label: qsTr("Прямоуг.") },
-        { name: "circle", label: qsTr("Окружн.") },
-        { name: "arc", label: qsTr("Дуга") },
-        { name: "dimension", label: qsTr("Размер") },
-        { name: "trim", label: qsTr("Обрезать") },
-        { name: "extend", label: qsTr("Удлинить") },
-        { name: "chamfer", label: qsTr("Фаска") },
-        { name: "fillet", label: qsTr("Скруглить") }
-    ]
+    readonly property var tools: PluginRegistry.tools("sketch")
 
     readonly property var actionLabels: ({
         coincident: qsTr("Совпадение"), on_curve: qsTr("На кривой"),
@@ -731,6 +786,26 @@ ApplicationWindow {
     readonly property var dimensionKeys: ["length", "distance", "angle", "radius"]
 
     function labelOf(key) { return actionLabels[key] || key }
+
+    // kind: action tools keep their dialogs in the shell; the plugin registry
+    // only declares the rail button (plugin-system.adoc).
+    function runToolAction(id) {
+        switch (id) {
+        case "sketchText": sketchTextDialog.open(); break
+        case "sketchFont":
+            if (sketch.has_support_reference) sketchFontDialog.open()
+            break
+        case "sketchPattern": sketchPatternDialog.open(); break
+        case "sketchCircularPattern": sketchCircularDialog.open(); break
+        case "sketchMirror": sketchMirrorDialog.open(); break
+        case "sketchFill":
+            if (sketch.has_support_reference) sketchFillDialog.open()
+            break
+        case "sketchHoneycomb":
+            if (sketch.has_support_reference) honeycombFillDialog.open()
+            break
+        }
+    }
 
     // Visible text for a controller message key.
     function describe(key) {
@@ -870,12 +945,13 @@ ApplicationWindow {
     component ModeButton: AbstractButton {
         id: modeButton
         property string caption
+        property string hint: ""
         // Disabled buttons get no hover, so the hint uses a HoverHandler;
         // enabled buttons hover on their own.
         HoverHandler { id: modeHover }
         ToolTip.visible: (modeHover.hovered && !enabled) || (enabled && hovered)
         ToolTip.delay: 600
-        ToolTip.text: help.hint("modes")
+        ToolTip.text: hint.length > 0 ? hint : help.hint("modes")
         implicitHeight: 42
         leftPadding: 16
         rightPadding: 16
@@ -952,49 +1028,35 @@ ApplicationWindow {
                     id: modes
                     anchors.centerIn: parent
                     spacing: 2
-                    ModeButton {
-                        objectName: "mode_sketch"; text: qsTr("Эскиз")
-                        enabled: !window.assemblyOnly
-                        checked: window.sketchMode
-                        onClicked: {
-                            window.leavePartMode()
-                            window.leaveAssemblyMode()
-                            window.leaveDrawingMode()
+                    Repeater {
+                        model: PluginRegistry.workspaces
+                        delegate: ModeButton {
+                            required property var modelData
+                            objectName: "mode_" + modelData.id
+                            text: modelData.title
+                            caption: window.workspaceCaption(modelData)
+                            enabled: window.workspaceAvailable(modelData)
+                            checked: PluginRegistry.active_workspace === modelData.id
+                            hint: window.workspaceAvailable(modelData)
+                                  ? (String(modelData.description || "").length > 0
+                                     ? modelData.description : qsTr("Режим"))
+                                  : help.hint("modes")
+                            onClicked: window.activateWorkspace(modelData.id)
                         }
-                    }
-                    ModeButton {
-                        objectName: "mode_part"; text: qsTr("Деталь")
-                        caption: window.partAvailable ? "" : "1.0"
-                        enabled: window.partAvailable && !window.assemblyOnly
-                        checked: window.partMode
-                        onClicked: window.enterPartMode()
-                        ToolTip.text: window.partAvailable
-                            ? qsTr("Обзор детали и построений")
-                            : help.hint("modes")
-                    }
-                    ModeButton {
-                        objectName: "mode_assembly"; text: qsTr("Сборка")
-                        caption: window.partAvailable && part.assembly_available ? "MVP" : "1.0"
-                        enabled: window.partAvailable && part.assembly_available
-                        checked: window.assemblyMode
-                        onClicked: window.enterAssemblyMode()
-                        ToolTip.text: window.partAvailable && part.assembly_available
-                            ? qsTr("Размещение тел, STL и внешних моделей")
-                            : help.hint("modes")
-                    }
-                    ModeButton {
-                        objectName: "mode_drawing"; text: qsTr("Чертёж")
-                        caption: window.partAvailable ? "" : "1.0"
-                        enabled: window.partAvailable && !window.assemblyOnly
-                        checked: window.drawingMode
-                        onClicked: window.enterDrawingMode()
-                        ToolTip.text: window.partAvailable
-                            ? qsTr("Автоматический лист и размеры детали")
-                            : help.hint("modes")
                     }
                 }
             }
             Item { Layout.fillWidth: true }
+            IconButton {
+                objectName: "openAi"
+                iconName: "chat"
+                visible: typeof ai !== "undefined"
+                Accessible.name: qsTr("AI-чат")
+                onClicked: window.aiChatOpen = !window.aiChatOpen
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("AI-чат")
+            }
             IconButton {
                 objectName: "openSettings"
                 iconName: "settings"
@@ -1244,6 +1306,32 @@ ApplicationWindow {
         onPreviewDimensionClicked: if (sketch.input_field !== "") editor.input(sketch.input_field)
     }
 
+    // The active Sketch can be a house floor plan; this is the visible badge
+    // promised by house-plan.adoc when editing it in the Sketch workspace.
+    Rectangle {
+        objectName: "sketchPlanBadge"
+        visible: window.sketchMode && typeof house !== "undefined" && house.plan_mode
+        anchors.left: parent.left
+        anchors.leftMargin: 96
+        anchors.top: parent.top
+        anchors.topMargin: 12
+        radius: 10
+        color: theme.primaryContainer
+        border.color: theme.primary
+        implicitWidth: planBadgeText.implicitWidth + 24
+        implicitHeight: 32
+        Label {
+            id: planBadgeText
+            objectName: "sketchPlanBadgeText"
+            anchors.centerIn: parent
+            text: typeof house !== "undefined" && house.plan_mode
+                  ? qsTr("План: %1").arg(house.active_plan_name) : ""
+            color: theme.primary
+            font.pixelSize: 12
+            font.weight: Font.Medium
+        }
+    }
+
     // Part mode swaps the sketch canvas for the OCCT body (part-workflow.adoc).
     // Loaded only in OCCT builds; the pane registers itself with `part`.
     Loader {
@@ -1283,6 +1371,18 @@ ApplicationWindow {
         active: window.drawingMode && window.partAvailable
         source: "DrawingPane.qml"
         onLoaded: item.theme = theme
+    }
+
+    // Plugin workspace with its own QML page (house-facade.adoc). The page is
+    // discovered from the registry, so adding a workspace needs no mode list.
+    Loader {
+        id: pluginPane
+        objectName: "pluginPane"
+        anchors.fill: parent
+        active: window.genericWorkspaceMode
+        source: window.genericWorkspaceMode && window.activeWorkspaceInfo
+                ? window.activeWorkspaceInfo.page : ""
+        onLoaded: if (item) item.theme = theme
     }
 
     Button {
@@ -1397,73 +1497,24 @@ ApplicationWindow {
                 model: window.tools
                 delegate: RailButton {
                     required property var modelData
-                    objectName: "tool_" + modelData.name
-                    iconName: modelData.name
+                    objectName: modelData.kind === "action" ? modelData.name
+                                                            : "tool_" + modelData.name
+                    iconName: String(modelData.icon || modelData.name)
                     text: modelData.label
-                    checked: sketch.tool === modelData.name
-                    onClicked: sketch.tool = modelData.name
+                    checkable: modelData.kind !== "action"
+                    checked: modelData.kind !== "action" && sketch.tool === modelData.name
+                    enabled: modelData.requires === "sketch_support"
+                             ? sketch.has_support_reference : true
+                    ToolTip.visible: hovered && String(modelData.tooltip || "").length > 0
+                    ToolTip.delay: 600
+                    ToolTip.text: String(modelData.tooltip || "")
+                    onClicked: {
+                        if (modelData.kind === "action")
+                            window.runToolAction(modelData.name)
+                        else
+                            sketch.tool = modelData.name
+                    }
                 }
-            }
-            RailButton {
-                objectName: "sketchText"
-                iconName: "script"
-                text: qsTr("Текст")
-                checkable: false
-                onClicked: sketchTextDialog.open()
-            }
-            RailButton {
-                objectName: "sketchFont"
-                iconName: "script"
-                text: qsTr("Шрифт")
-                checkable: false
-                enabled: sketch.has_support_reference
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Импортировать TTF/OTF-текст в новый эскиз на опоре")
-                onClicked: sketchFontDialog.open()
-            }
-            RailButton {
-                objectName: "sketchPattern"
-                iconName: "select"
-                text: qsTr("Массив")
-                checkable: false
-                onClicked: sketchPatternDialog.open()
-            }
-            RailButton {
-                objectName: "sketchCircularPattern"
-                iconName: "arc"
-                text: qsTr("Круг")
-                checkable: false
-                onClicked: sketchCircularDialog.open()
-            }
-            RailButton {
-                objectName: "sketchMirror"
-                iconName: "mirror"
-                text: qsTr("Симметр.")
-                checkable: false
-                onClicked: sketchMirrorDialog.open()
-            }
-            RailButton {
-                objectName: "sketchFill"
-                iconName: "fill"
-                text: qsTr("Заполнить")
-                checkable: false
-                enabled: sketch.has_support_reference
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Заполнить замкнутую область ромбами (нужен эскиз на грани тела)")
-                onClicked: sketchFillDialog.open()
-            }
-            RailButton {
-                objectName: "sketchHoneycomb"
-                iconName: "fill"
-                text: qsTr("Соты")
-                checkable: false
-                enabled: sketch.has_support_reference
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Заполнить замкнутую область шестиугольниками (нужен эскиз на грани тела)")
-                onClicked: honeycombFillDialog.open()
             }
         }
         }
@@ -1578,6 +1629,13 @@ ApplicationWindow {
             font.pixelSize: 12
             color: theme.muted
         }
+    }
+
+    AiChatPanel {
+        id: aiChatPanel
+        open: window.aiChatOpen
+        theme: theme
+        onCloseRequested: window.aiChatOpen = false
     }
 
     Inspector {

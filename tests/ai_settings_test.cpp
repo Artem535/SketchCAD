@@ -73,6 +73,22 @@ class AiSettingsTest : public QObject {
     QVERIFY(!read_file(file).contains(QStringLiteral("sk-secret-value")));
   }
 
+  void reasoning_defaults_high_and_persists() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString file = dir.filePath("settings.ini");
+    const auto store = make_memory_secret_store();
+    {
+      AiSettings settings(store, file);
+      QCOMPARE(settings.reasoning_effort(), QStringLiteral("high"));
+      QVERIFY(settings.save_reasoning_effort(QStringLiteral("max")));
+      QCOMPARE(settings.reasoning_effort(), QStringLiteral("max"));
+      QVERIFY(!settings.save_reasoning_effort(QStringLiteral("invalid")));
+    }
+    AiSettings restarted(store, file);
+    QCOMPARE(restarted.reasoning_effort(), QStringLiteral("max"));
+  }
+
   void rejects_invalid_base_url_and_model() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());

@@ -1,0 +1,264 @@
+= Экспериментальный рендер фасада на Filament (desktop POC)
+:toc:
+
+== Статус и цель
+
+Это *экспериментальный* необязательный рендер для плагина «Дом». Он проверяет
+Filament как настоящий PBR-рендерер для фасада: материалы, тени, окружение
+HDRI и офлайн-картинку 1920×1080. Рендер включается только отдельной
+CMake-опцией и не меняет поведение обычной сборки, 2D-сборки и текущего
+программного `QPainter`-рендера.
+
+Исследование вариантов и источники: `docs/superpowers/render-options.md`.
+Filament выбран как Apache 2.0-альтернатива Qt Quick 3D; см. раздел
+<<Зависимости и лицензии>>.
+
+Границы инкремента:
+
+* только Linux desktop (OpenGL/GLX, в том числе через Xvfb/llvmpipe);
+* рендер по кнопке в PNG, а не живой встроенный 3D-вид;
+* одна HDRI-карта окружения по умолчанию, без пользовательских текстур;
+* Android, планшет и живой viewport — отдельные следующие шаги.
+* геометрия — те же коробки `layout_facade`/`layout_house`; крыши, пола и
+  внутренних фасадов у дома по-прежнему нет. Для рендера добавляется
+  служебная видимая плоскость земли (не часть модели), принимающая тени;
+  небо и дальний план берутся из HDRI. У открытого сверху дома видна
+  внутренняя сторона стен — это ограничение геометрии, а не рендера.
+
+== Зависимости и лицензии
+
+* Filament 1.82.0, лицензия Apache 2.0
+  (https://github.com/google/filament, https://github.com/google/filament/blob/main/LICENSE).
+* Linux SDK `filament-v1.82.0-linux.tgz` из GitHub Releases. SDK содержит
+  заголовки и статические библиотеки для x86_64. Он собран Clang с libc++,
+  поэтому для сборки обёртки нужны Clang 17+ и заголовки/библиотеки
+  libc++/libc++abi (см. BUILDING.md Filament). GCC для цели Filament не
+  используется.
+* Чтобы не смешивать две C++ runtime в одном объекте, Filament-код
+  компилируется с libc++ в отдельную разделяемую библиотеку
+  `libsketchcad_house_filament.so` с C ABI. Qt-часть остаётся libstdc++ и не
+  включает заголовки Filament. Через границу передаются только POD-структуры
+  коробок, размеры и буфер RGBA.
+* HDRI по умолчанию — `assets/hdri/meadow_2_1k.hdr` с Poly Haven,
+  лицензия CC0 1.0; происхождение и ссылка записаны в
+  `assets/hdri/LICENSE.txt`. Атрибуция не требуется, но сохранена.
+* Filament — зависимость POC, а не выбор лицензии проекта. `LICENSE.draft.md`
+  остаётся черновиком; перед распространением бинарников с Filament нужно
+  отдельное решение и включение Apache 2.0 license/NOTICE.
+
+== Сборка
+
+Обычная сборка (Filament выключен):
+
+[source,bash]
+----
+cmake -S . -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release ...
+----
+
+Экспериментальная сборка (нужны Filament SDK, Clang и libc++; пример для
+локально распакованных libc++ RPM):
+
+[source,bash]
+----
+cmake -S . -B build/filament -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_COMPILER=clang++ \
+  -DSKETCHCAD_BUILD_MODELING=ON \
+  -DSKETCHCAD_BUILD_FILAMENT=ON \
+  -DSKETCHCAD_FILAMENT_ROOT=/path/to/filament-v1.82.0-linux \
+  -DSKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR=/path/to/libc++/include/c++/v1 \
+  -DSKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR=/path/to/libc++/lib64
+cmake --build build/filament -j 4
+----
+
+Если libc++ установлен системно, пути `..._LIBCXX_*` можно не задавать:
+Clang получает `-stdlib=libc++`. CMake-опции:
+
+* `SKETCHCAD_BUILD_FILAMENT` — `OFF` по умолчанию;
+* `SKETCHCAD_FILAMENT_ROOT` — корень SDK (должны существовать
+  `include/filament/Engine.h` и `lib/x86_64/libfilament.a`);
+* `SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR` — необязательный путь к заголовкам
+  libc++ для нестандартной установки;
+* `SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR` — необязательный путь к
+  `libc++.so`/`libc++abi.so` для нестандартной установки.
+
+Без `SKETCHCAD_FILAMENT_ROOT` или libc++ конфигурация с включённой опцией
+падает с понятной ошибкой; обычная конфигурация от этого не зависит.
+
+Для headless-проверки используется Xvfb с GLX и программный llvmpipe:
+
+[source,bash]
+----
+xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX +render" \
+  env LIBGL_ALWAYS_SOFTWARE=1 ./build/filament/house_filament_test
+----
+
+== Публичный контракт
+
+Заголовок `app/house/house_filament_abi.h` объявляет C ABI:
+
+[source,c++]
+----
+extern "C" int sketchcad_house_filament_render(
+    const sketchcad::FacadeBox* boxes, int box_count,
+    int width, int height,
+    const char* hdri_path,
+    unsigned char** out_rgba, int* out_width, int* out_height,
+    char* error, int error_capacity);
+extern "C" void sketchcad_house_filament_free(unsigned char* pixels);
+----
+
+`out_rgba` — выделенный `malloc` буфер RGBA8888, строки сверху вниз;
+освобождается `sketchcad_house_filament_free`. При успехе функция возвращает
+1, при ошибке — 0 и заполняет `error` текстом. Пустой список коробок,
+нулевые/огромные размеры и отсутствие GL-контекста являются ошибкой, а не
+падением. `hdri_path == nullptr` или пустая строка означает встроенную
+HDRI по умолчанию; если файл не читается, возвращается ошибка.
+
+Qt-обёртка `app/house/house_filament_image.h`:
+
+[source,c++]
+----
+QImage render_house_filament_image(const sketchcad::FacadeLayout& layout,
+                                   int width, int height,
+                                   const QString& hdri_path,
+                                   QString* error);
+----
+
+Возвращает `QImage::Format_RGBA8888`; `error` заполняется при неуспехе.
+Обёртка не включает заголовки Filament.
+
+`HouseController` получает:
+
+* `Q_PROPERTY(bool filament_available READ filament_available CONSTANT)` —
+  `true` только в сборке с Filament;
+* `Q_PROPERTY(QString filament_error READ filament_error NOTIFY changed)` —
+  последняя ошибка рендера (пустая после успеха);
+* `Q_INVOKABLE bool render_filament(const QString& path)` — строит 1920×1080
+  PNG через Filament и сохраняет по пути; при отсутствии Filament или
+  ошибке возвращает `false` и не трогает последнюю валидную модель.
+
+== Что рендерится
+
+* Коробки `FacadeBox` семи видов (стена, обрешётка, рама проёма, панель,
+  угол, J-профиль, отлив) объединяются в один меш на вид. Цвета — те же, что
+  у программного рендера: стена `#9aa5b1`, обрешётка `#b98a4f`, рама
+  `#a97b43`, панель `#d9d0bd`, угол `#ece7dd`, J-профиль `#f4f4f4`, отлив
+  `#59606b`. Материал — `lit` PBR с параметрами `baseColor`, `roughness`,
+  `metallic` (металл 0); у каждого вида своя шероховатость 0.35–0.85.
+* Служебная плоскость земли — видимый PBR-квад тёмно-зелёного цвета
+  (`#7f8c63`, roughness 0.95) на уровне низа коробок. Она не входит в
+  счётчики и `.sketchcad`, нужна для читаемых теней и опоры; небо, дальний
+  план и окружение приходят из HDRI.
+* Камера: если у контроллера есть 3D-вид «Дом» с уже отрисованной камерой,
+  Filament-рендер использует именно её. `CadView` экспортирует
+  `cameraState` (eye/center/up, orthographic, FOVy, ortho scale, near/far,
+  цвет фона); `HouseController` переводит Z-up камеру вьюпорта в Y-up сцену
+  рендера. Для ортографической камеры вьюпорта Filament-проекция
+  ортографическая, фон — цвет вьюпорта (HDRI остаётся источником света, но
+  не небом: `Skybox` с equirect в ортографии даёт радиальные искажения). Для
+  перспективной камеры используется HDRI-skybox. Без камеры (тесты/до первого
+  кадра) остаётся фиксированный fallback: перспектива, FOV 35°, азимут 35°,
+  возвышение 0°, дистанция по габариту. Вертикальная рамка берётся из
+  камеры, горизонтальная — из соотношения сторон выходного PNG 1920×1080.
+  Размер по умолчанию 1920×1080.
+* Вьюпорт «Дома» по умолчанию перспективный (`CadView::set_perspective(
+  true)`): Filament получает перспективную камеру и показывает HDRI-небо.
+  Ортографический режим остаётся доступен API, но форма «Дом» его не
+  включает. Это даёт Blender-подобную глубину кадра; фон больше не является
+  плоским цветом вьюпорта.
+* Фотореалистичность PBR: к материалу добавлены карта базового цвета
+  (`baseColorMap`), карта нормалей (`normalMap`) и UV-координаты; для стены,
+  панелей, дерева, металла профиля, кронштейнов и земли генерируются
+  процедурные текстуры и нормали (масштаб в метрах). Включены SSAO и
+  контрастные швы панелей; экспозиция и HDRI остаются; MSAA 4x и карта теней
+  2048. Простые однотонные материалы прежнего POC заменяются.
+* Свет: HDRI окружения через `IndirectLight` и `Skybox` (prefilter
+  выполняется в рантайме через `IBLPrefilterContext`); ключевой
+  направленный свет с картой теней (направление — спереди-слева, чтобы тени
+  читались) и мягкая заполняющая направленная подсветка. HDRI сама по себе
+  даёт окружение (diffuse/specular), но не динамические тени: тени считаются
+  directional shadow map от ключевого света. Направление ключевого света в
+  POC не привязано к солнцу HDRI; для `meadow_2` солнце находится за камерой,
+  поэтому выбран отдельный угол для выразительных теней. HDRI загружается
+  через stb_image без переворота: строки сверху вниз совпадают с
+  equirect-раскладкой Filament, а вместе с `readPixels` без переворота
+  геометрия и фон ориентированы одинаково.
+* Тонмаппинг — Filament; экспозиция камеры f/16, 1/250 с, ISO 100;
+  постобработка включена. Включён MSAA 4x и карта теней 2048; за кадром
+  закреплена последняя
+  валидная камера 3D-вида «Дом» (`render_camera_ready`), чтобы вкладка
+  «Рендер» могла повторить кадр без собственного `CadView`.
+* Чтение кадра — `Renderer::readPixels` в RGBA8; буфер уже приходит в
+  порядке сверху вниз и копируется в `QImage::Format_RGBA8888` без
+  дополнительного переворота (проверено по ориентации отлива и земли).
+  Рендер синхронный, по требованию.
+
+== Интерфейс
+
+В форме «Дом» при `house.filament_available` показывается кнопка
+`houseFilamentRender` с текстом «Рендер». Она рендерит Full HD по текущей
+камере 3D-вида и переключает на вкладку «Рендер» (xref:render-workspace.adoc[]),
+где кадр можно сохранить или перерендерить по сохранённой камере.
+`house.render_filament(path)` остаётся API прямого сохранения для
+тестов/скриптов. Ошибка рендера выводится текстом. В обычной сборке кнопка
+скрыта; «Рендер фасада PNG…» и «Рендер 3D PNG…» остаются быстрыми
+диагностическими PNG-путями.
+
+== Приёмка
+
+. Обычная сборка без `SKETCHCAD_BUILD_FILAMENT` не тянет Filament и libc++:
+   `SKETCHCAD_BUILD_FILAMENT` по умолчанию `OFF`, прежние тесты, 2D-сборка
+   и `house_qml_test` проходят; `house.filament_available == false`,
+   кнопка Filament скрыта.
+. Сборка с `SKETCHCAD_BUILD_FILAMENT=ON` и SDK компилирует
+   `libsketchcad_house_filament.so` с libc++ и `sketchcad_house_filament_image`
+   с libstdc++; Qt-часть не включает заголовки Filament.
+. `house_filament_test` под Xvfb/llvmpipe для `layout_house` по умолчанию:
+   непустой `QImage` 640×360 (и/или 1920×1080), не полностью чёрный, есть
+   тёплые пиксели панелей/обрешётки и холодные пиксели неба/фона; картинка
+   дома отличается от картинки одной плоской стены; пустой layout и
+   несуществующая HDRI дают ошибку без падения. Тест сохраняет PNG в
+   `build/filament`. Тени на служебной земле проверяются визуально по PNG:
+   тень стены/дома читается на земле; автотест не сравнивает конкретные
+   пиксели тени (это нестабильно на разных GL-драйверах).
+. HDRI по умолчанию читается из `assets/hdri/...`; предварительная
+   фильтрация в `IBLPrefilterContext` не падает на llvmpipe; карта и её
+   лицензия CC0 лежат в репозитории.
+. Перспектива и фотореализм: QML-тест «Дома» проверяет
+  `houseView.perspective == true`; `house_filament_test` по-прежнему видит
+  картинку, а перспективная камера даёт HDRI-небо (визуально проверяется по
+  PNG); материал использует `baseColorMap`; `batten_type` переключается между
+  металлическим НФС и деревом (см. house-facade.adoc).
+. Камера вьюпорта: `CadView::report_camera_state`/`cameraState` отдают
+   состояние после кадра; `viewer3d_test` проверяет карту и `CadCameraState`.
+   `house_filament_test` рендерит с явной ортографической и перспективной
+   камерой и отличает результат от fallback-кадра; без камеры сохраняется
+   прежний фиксированный ракурс. В живом приложении после орбиты/зума
+   предпросмотр использует текущую камеру (проверка в X11-smoke).
+. `HouseController::render_filament` в Filament-сборке сохраняет непустой
+   PNG 1920×1080 и сбрасывает `filament_error`; при ошибке возвращает `false`
+   и не меняет `layout_`/`error_` (последнюю валидную модель).
+. QML-тест проверяет, что `houseFilamentRender` виден ровно при
+   `house.filament_available`; на обычной сборке кнопки нет, на
+   Filament-сборке она есть. Реальный вызов рендера в offscreen QML-тесте
+   не выполняется — для него нужен GL/дисплей.
+. Ограничения честно записаны: нет Android/планшета, нет живого 3D-вида,
+   нет текстур панелей, крыши и внутренних фасадов; Filament SDK и libc++ не
+   ставятся автоматически; HDRI — статичная карта; `readPixels` —
+   отладочный путь и не предназначен для интерактивного FPS. Небо и тени:
+   при ортографической камере вьюпорта HDRI-небо не показывается (фон
+   вьюпорта), HDRI освещает сцену; при перспективной — HDRI-skybox.
+   Направление ключевого света и цвет/размер служебной земли — параметры
+   подбора, а не физика HDRI; для строгой привязки тени к солнцу карты нужно
+   вычислять направление по HDRI (отложено).
+
+== План реализации
+
+. Спека, issue, ассет HDRI и лицензия.
+. RED: `house_filament_test`, CMake-опция и ожидаемая ошибка отсутствующей
+   реализации; фиксация лога.
+. Filament-обёртка с C ABI (libc++), Qt-обёртка `QImage`, controller-метод,
+   QML-кнопка, CMake-цели.
+. Проверки: Filament-сборка, `house_filament_test` под Xvfb/llvmpipe,
+   обычная сборка и существующие тесты; PNG-результат; evidence в issue.

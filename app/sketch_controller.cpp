@@ -1,5 +1,11 @@
 #include "sketch_controller.h"
 
+#include <QCoreApplication>
+
+#include "plugins/plugin_registry.h"
+
+Q_COREAPP_STARTUP_FUNCTION(register_plugin_qml_types)
+
 #include "sketchcad/sketch_import.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/sketch_text.h"
@@ -1505,6 +1511,13 @@ void SketchController::prepare_file_operation() {
   emit changed();
   emit file_operation_prepared();
 }
+bool SketchController::load_plan_sketch(const Sketch& plan) {
+  if (document_.part_definition()) return false;
+  if (!document_.replace(plan, 0, false)) return false;
+  reset_after_open();
+  return true;
+}
+
 void SketchController::reset_after_open() {
   prepare_file_operation();
   fit();

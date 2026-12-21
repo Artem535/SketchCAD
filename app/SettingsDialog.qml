@@ -69,6 +69,17 @@ Dialog {
             selectByMouse: true
         }
         Label {
+            text: qsTr("Рассуждение провайдера для дома")
+            color: dialog.appTheme.muted
+            font.pixelSize: 12
+        }
+        ComboBox {
+            id: reasoningBox
+            objectName: "settingsReasoning"
+            Layout.fillWidth: true
+            model: ["high", "low", "max"]
+        }
+        Label {
             text: qsTr("Ключ API")
             color: dialog.appTheme.muted
             font.pixelSize: 12
@@ -132,8 +143,11 @@ Dialog {
                 onClicked: {
                     if (dialog.controller.save(baseUrlField.text,
                                                modelField.text,
-                                               keyField.text))
+                                               keyField.text)) {
+                        dialog.controller.save_reasoning_effort(
+                            reasoningBox.currentText)
                         keyField.text = ""
+                    }
                 }
             }
             Button {
@@ -154,6 +168,8 @@ Dialog {
     onOpened: {
         baseUrlField.text = dialog.controller.baseUrl
         modelField.text = dialog.controller.model
+        const reason = dialog.controller.reasoningEffort
+        reasoningBox.currentIndex = reasoningBox.find(reason)
         keyField.text = ""
     }
 }

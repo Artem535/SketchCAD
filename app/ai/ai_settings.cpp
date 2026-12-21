@@ -67,6 +67,18 @@ void AiSettings::load() {
                .toString()
                .trimmed();
   if (model_.isEmpty()) model_ = default_ai_model();
+  reasoning_effort_ = settings_
+                          ->value(QStringLiteral("ai/reasoningEffort"),
+                                  qEnvironmentVariable("AI_REASONING_EFFORT",
+                                                       "high"))
+                          .toString()
+                          .trimmed()
+                          .toLower();
+  if (reasoning_effort_ != QStringLiteral("low") &&
+      reasoning_effort_ != QStringLiteral("high") &&
+      reasoning_effort_ != QStringLiteral("max")) {
+    reasoning_effort_ = QStringLiteral("high");
+  }
   QString availability_error;
   keychain_available_ = store_ && store_->available(&availability_error);
   if (!keychain_available_) {
@@ -87,6 +99,7 @@ bool AiSettings::persist_non_secret() {
   if (!settings_) return false;
   settings_->setValue(QStringLiteral("ai/baseUrl"), base_url_);
   settings_->setValue(QStringLiteral("ai/model"), model_);
+  settings_->setValue(QStringLiteral("ai/reasoningEffort"), reasoning_effort_);
   settings_->sync();
   if (settings_->status() != QSettings::NoError) {
     error_ = tr("Не удалось сохранить настройки на диск.");
@@ -144,6 +157,25 @@ bool AiSettings::save(const QString& base_url, const QString& model,
     status_ = tr("Адрес и модель сохранены.");
   } else {
     status_ = tr("Адрес и модель сохранены.");
+  }
+  emit changed();
+  return true;
+}
+
+bool AiSettings::save_reasoning_effort(const QString& effort) {
+  error_.clear();
+  const QString clean = effort.trimmed().toLower();
+  if (clean != QStringLiteral("low") && clean != QStringLiteral("high") &&
+      clean != QStringLiteral("max")) {
+    error_ = tr("Допустимые значения рассуждения: low, high, max.");
+    emit changed();
+    return false;
+  }
+  if (reasoning_effort_ == clean) return true;
+  reasoning_effort_ = clean;
+  if (!persist_non_secret()) {
+    emit changed();
+    return false;
   }
   emit changed();
   return true;

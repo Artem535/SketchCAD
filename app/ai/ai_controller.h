@@ -81,6 +81,9 @@ class AiController : public QObject {
   Q_INVOKABLE void apply();
   Q_INVOKABLE void cancel();
   Q_INVOKABLE void clear_conversation();
+  // Replaces the history without starting a request. Ignored while running
+  // so a streamed reply can never be rewritten by a concurrent workspace.
+  Q_INVOKABLE void set_conversation(const QVariantList& conversation);
 
  signals:
   void changed();

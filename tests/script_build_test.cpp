@@ -365,6 +365,18 @@ linear_extrude(height=5) polygon([[0,0],[10,0],[10,10],[0,10]]);
   EXPECT_NEAR(polygon.volume, 500.0, 1e-6);
 }
 
+TEST(ScriptBuild, LinearExtrudeScaleTapers) {
+  const auto result =
+      build("linear_extrude(height=10, scale=0.5) square([10,10]);");
+  ASSERT_EQ(result.solids.size(), std::size_t(1));
+  const double expected = 10.0 / 3.0 * (100.0 + 25.0 +
+                                        std::sqrt(100.0 * 25.0));
+  EXPECT_NEAR(result.volume, expected, 1e-3);
+  EXPECT_NEAR(result.bounds[2], 0.0, 1e-6);
+  EXPECT_NEAR(result.bounds[5], 10.0, 1e-6);
+  EXPECT_TRUE(rejected("linear_extrude(height=5, scale=0) square([10,10]);"));
+}
+
 TEST(ScriptBuild, ExtrudesProfileWithHoleAndCenter) {
   const auto with_hole = build(R"(
 linear_extrude(height=5) difference() {

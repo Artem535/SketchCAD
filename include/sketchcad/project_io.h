@@ -6,6 +6,7 @@
 
 #include "sketchcad/sketch.h"
 #include "sketchcad/part_definition.h"
+#include "sketchcad/house_levels.h"
 namespace sketchcad {
 struct ProjectData {
   Sketch sketch;
@@ -13,6 +14,9 @@ struct ProjectData {
   std::optional<double> extrusion_height = std::nullopt;
   std::optional<PartDefinition> part = std::nullopt;
   FeatureId next_feature_id = 3;
+  // House projects (house-plan.adoc) carry their floor plans here. The
+  // base `sketch` is always the active level's plan.
+  std::optional<HouseProject> house = std::nullopt;
 };
 enum class ProjectError { kInvalidProject, kUnsupportedVersion, kTooLarge };
 using ProjectDecodeResult = std::variant<ProjectData, ProjectError>;

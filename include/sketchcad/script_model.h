@@ -7,6 +7,8 @@
 #include <variant>
 #include <vector>
 
+#include "sketchcad/parameters.h"
+
 namespace sketchcad {
 
 // Parsed OpenSCAD-subset script; see docs/modules/ROOT/pages/script-model.adoc.
@@ -46,6 +48,8 @@ struct ScriptNode {
   // kBox/kSquare2D: full extents, corner at the origin for kBox; `centered`
   // centers kSquare2D.
   ScriptVector size;
+  // kLinearExtrude: uniform top scale; 1.0 keeps a straight prism.
+  double scale = 1.0;
   // kCylinder/kLinearExtrude: height; `centered` shifts the solid by -height/2
   // so its midpoint is the origin (OpenSCAD center=true).
   double height = 0;
@@ -93,6 +97,12 @@ inline constexpr int kScriptMaxDepth = 32;
 inline constexpr std::size_t kScriptMaxLoopValues = 256;
 
 std::variant<ScriptProgram, ScriptFailure> parse_script(std::string_view code);
+
+// Prepends resolved part parameters as top-level assignments so a script body
+// can use them as variables. Existing scripts without parameters are unchanged.
+std::string script_with_parameters(std::string_view script,
+                                   const std::vector<PartParameter>& parameters,
+                                   const ParameterValues& values);
 
 // Replaces only the right-hand side of the named top-level scalar parameter.
 // Returns std::nullopt when the parameter is absent, the expression is unsafe

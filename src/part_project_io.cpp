@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <charconv>
 #include <algorithm>
+#include <iostream>
 #include <memory>
 
 #include "json_strict.h"
@@ -224,14 +225,39 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       version != 20 && version != 21 && version != 22 && version != 23 && version != 24 && version != 25 && version != 26 && version != 27 && version != 28 &&
       version != 29 && version != 30 && version != 31 && version != 32 &&
       version != 33 && version != 34 && version != 35 && version != 36 &&
-      version != 37)
+      version != 37 && version != 38 && version != 39)
     return invalid;
   const bool named_parameters = version >= 12;
   const bool clearance_field = version >= 17;
   const bool layers_field = version >= 24;
   const bool assembly_field = version >= 28;
+  const bool parameter_specs_field = version >= 38;
+  const bool parameter_bindings_field = version >= 39;
   bool root_shape = false;
-  if (assembly_field) {
+  if (parameter_bindings_field) {
+    root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                              {"units", T::kString}, {"revision", T::kString},
+                              {"next_feature_id", T::kString},
+                              {"parameters", T::kArray},
+                              {"features", T::kArray},
+                              {"clearance", T::kNumber},
+                              {"layers", T::kArray},
+                              {"feature_layers", T::kObject},
+                              {"assembly", T::kObject},
+                              {"parameter_specs", T::kArray},
+                              {"parameter_bindings", T::kArray}});
+  } else if (parameter_specs_field) {
+    root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
+                              {"units", T::kString}, {"revision", T::kString},
+                              {"next_feature_id", T::kString},
+                              {"parameters", T::kArray},
+                              {"features", T::kArray},
+                              {"clearance", T::kNumber},
+                              {"layers", T::kArray},
+                              {"feature_layers", T::kObject},
+                              {"assembly", T::kObject},
+                              {"parameter_specs", T::kArray}});
+  } else if (assembly_field) {
     root_shape = shape(root, {{"format", T::kString}, {"version", T::kInteger},
                               {"units", T::kString}, {"revision", T::kString},
                               {"next_feature_id", T::kString},
@@ -363,6 +389,89 @@ ProjectDecodeResult decode_part_project(yyjson_val* root) {
       part.parameters.push_back(
           {std::string(text(yyjson_obj_get(parameter, "name"))),
            std::string(text(yyjson_obj_get(parameter, "expression")))});
+    }
+  }
+  if (parameter_specs_field) {
+    yyjson_val* specs = yyjson_obj_get(root, "parameter_specs");
+    if (yyjson_arr_size(specs) > kParameterMaxCount) return invalid;
+    std::size_t spec_index, spec_count;
+    yyjson_val* spec;
+    yyjson_arr_foreach(specs, spec_index, spec_count, spec) {
+      if (!shape(spec, {{"name", T::kString},
+                        {"label", T::kString},
+                        {"type", T::kString},
+                        {"role", T::kString},
+                        {"unit", T::kString},
+                        {"favorite", T::kBoolean},
+                        {"group", T::kString},
+                        {"order", T::kInteger},
+                        {"min", T::kNullableNumber},
+                        {"max", T::kNullableNumber},
+                        {"step", T::kNullableNumber},
+                        {"values", T::kArray}}))
+        return invalid;
+      PartParameterSpec parsed;
+      parsed.name = std::string(text(yyjson_obj_get(spec, "name")));
+      parsed.label = std::string(text(yyjson_obj_get(spec, "label")));
+      const auto type = text(yyjson_obj_get(spec, "type"));
+      if (type == "length") parsed.type = PartParameterType::kLength;
+      else if (type == "number") parsed.type = PartParameterType::kNumber;
+      else if (type == "integer") parsed.type = PartParameterType::kInteger;
+      else if (type == "boolean") parsed.type = PartParameterType::kBoolean;
+      else if (type == "enum") parsed.type = PartParameterType::kEnum;
+      else if (type == "string") parsed.type = PartParameterType::kString;
+      else return invalid;
+      const auto role = text(yyjson_obj_get(spec, "role"));
+      if (role == "input") parsed.role = PartParameterRole::kInput;
+      else if (role == "derived") parsed.role = PartParameterRole::kDerived;
+      else return invalid;
+      parsed.unit = std::string(text(yyjson_obj_get(spec, "unit")));
+      parsed.favorite = yyjson_get_bool(yyjson_obj_get(spec, "favorite"));
+      parsed.group = std::string(text(yyjson_obj_get(spec, "group")));
+      parsed.order = yyjson_get_int(yyjson_obj_get(spec, "order"));
+      const auto optional = [](yyjson_val* value)
+          -> std::optional<std::optional<double>> {
+        if (yyjson_is_null(value)) return std::optional<double>{};
+        if (!yyjson_is_num(value) || !std::isfinite(yyjson_get_num(value)))
+          return std::nullopt;
+        return std::optional<double>(yyjson_get_num(value));
+      };
+      const auto minimum = optional(yyjson_obj_get(spec, "min"));
+      const auto maximum = optional(yyjson_obj_get(spec, "max"));
+      const auto step = optional(yyjson_obj_get(spec, "step"));
+      if (!minimum || !maximum || !step) return invalid;
+      parsed.minimum = *minimum;
+      parsed.maximum = *maximum;
+      parsed.step = *step;
+      yyjson_val* values = yyjson_obj_get(spec, "values");
+      if (yyjson_arr_size(values) > 64) return invalid;
+      std::size_t value_index, value_count;
+      yyjson_val* value;
+      yyjson_arr_foreach(values, value_index, value_count, value) {
+        if (!yyjson_is_str(value)) return invalid;
+        parsed.enum_values.push_back(std::string(text(value)));
+      }
+      part.parameter_specs.push_back(std::move(parsed));
+    }
+  }
+  if (parameter_bindings_field) {
+    yyjson_val* bindings = yyjson_obj_get(root, "parameter_bindings");
+    if (yyjson_arr_size(bindings) > kParameterMaxCount) return invalid;
+    std::size_t binding_index, binding_count;
+    yyjson_val* binding_value;
+    yyjson_arr_foreach(bindings, binding_index, binding_count, binding_value) {
+      if (!shape(binding_value, {{"parameter", T::kString},
+                                 {"target", T::kString}}))
+        return invalid;
+      PartParameterBinding binding;
+      binding.parameter =
+          std::string(text(yyjson_obj_get(binding_value, "parameter")));
+      binding.target =
+          std::string(text(yyjson_obj_get(binding_value, "target")));
+      if (!valid_parameter_name(binding.parameter) ||
+          binding.target.size() > 256 || binding.target.empty())
+        return invalid;
+      part.parameter_bindings.push_back(std::move(binding));
     }
   }
   auto* features = yyjson_obj_get(root, "features");
@@ -1339,7 +1448,9 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       });
   const bool has_models = !project.part->assembly.models.empty();
   const bool needs_model_fields = has_models || has_chamfer || has_shell ||
-                                   has_body_array || has_face_support;
+                                   has_body_array || has_face_support ||
+                                   !project.part->parameter_specs.empty() ||
+                                   !project.part->parameter_bindings.empty();
   const bool has_constraints = !project.part->assembly.constraints.empty();
   const bool has_reference_constraints = std::any_of(
       project.part->assembly.constraints.begin(),
@@ -1351,9 +1462,14 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
   const bool has_assembly = !project.part->assembly.bodies.empty() ||
                             !project.part->assembly.meshes.empty() ||
                             has_models || has_constraints;
+  const bool has_parameter_specs = !project.part->parameter_specs.empty();
+  const bool has_parameter_bindings =
+      !project.part->parameter_bindings.empty();
+  const bool emit_parameter_specs = has_parameter_specs || has_parameter_bindings;
   const bool has_full_root_fields =
       has_assembly || has_new_body_extrusion || has_taper_extrusion ||
-      has_chamfer || has_shell || has_body_array || has_face_support;
+      has_chamfer || has_shell || has_body_array || has_face_support ||
+      has_parameter_specs || has_parameter_bindings;
   const bool has_text_face = std::any_of(
       project.part->features.begin(), project.part->features.end(),
       [](const PartFeature& f) {
@@ -1424,7 +1540,11 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
         return false;
       });
   std::string bytes = "{\"format\":\"SketchCAD\",\"version\":" +
-      std::string(has_face_support
+      std::string(has_parameter_bindings
+                      ? "39"
+                      : has_parameter_specs
+                      ? "38"
+                      : has_face_support
                       ? "37"
                       : has_body_array
                       ? "36"
@@ -1530,7 +1650,7 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       has_boolean || has_helix_profile || has_sketch_pattern ||
       has_sketch_mirror || has_sketch_text || has_text_face ||
       has_layers || has_reversed_extrusion || has_assembly ||
-      has_full_root_fields) {
+      has_parameter_specs || has_parameter_bindings || has_full_root_fields) {
     bytes += ",\"parameters\":[";
     bool first_parameter = true;
     for (const auto& parameter : project.part->parameters) {
@@ -1540,6 +1660,76 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
       if (!append_json_string(bytes, parameter.name)) return std::nullopt;
       bytes += ",\"expression\":";
       if (!append_json_string(bytes, parameter.expression)) return std::nullopt;
+      bytes += '}';
+    }
+    bytes += ']';
+  }
+  if (emit_parameter_specs) {
+    bytes += ",\"parameter_specs\":[";
+    bool first_spec = true;
+    for (const auto& spec : project.part->parameter_specs) {
+      if (!first_spec) bytes += ',';
+      first_spec = false;
+      bytes += "{\"name\":";
+      if (!append_json_string(bytes, spec.name)) return std::nullopt;
+      bytes += ",\"label\":";
+      if (!append_json_string(bytes, spec.label)) return std::nullopt;
+      bytes += ",\"type\":\"";
+      switch (spec.type) {
+        case PartParameterType::kLength: bytes += "length"; break;
+        case PartParameterType::kNumber: bytes += "number"; break;
+        case PartParameterType::kInteger: bytes += "integer"; break;
+        case PartParameterType::kBoolean: bytes += "boolean"; break;
+        case PartParameterType::kEnum: bytes += "enum"; break;
+        case PartParameterType::kString: bytes += "string"; break;
+      }
+      bytes += "\",\"role\":\"";
+      bytes += spec.role == PartParameterRole::kDerived ? "derived" : "input";
+      bytes += "\",\"unit\":";
+      if (!append_json_string(bytes, spec.unit)) return std::nullopt;
+      bytes += ",\"favorite\":";
+      bytes += spec.favorite ? "true" : "false";
+      bytes += ",\"group\":";
+      if (!append_json_string(bytes, spec.group)) return std::nullopt;
+      bytes += ",\"order\":" + std::to_string(spec.order);
+      const auto append_optional = [&bytes](const char* key,
+                                            const std::optional<double>& value) {
+        bytes += ",\"";
+        bytes += key;
+        bytes += "\":";
+        if (!value) {
+          bytes += "null";
+          return true;
+        }
+        const auto number = number_text(*value);
+        if (!number) return false;
+        bytes += *number;
+        return true;
+      };
+      if (!append_optional("min", spec.minimum) ||
+          !append_optional("max", spec.maximum) ||
+          !append_optional("step", spec.step))
+        return std::nullopt;
+      bytes += ",\"values\":[";
+      for (std::size_t index = 0; index < spec.enum_values.size(); ++index) {
+        if (index) bytes += ',';
+        if (!append_json_string(bytes, spec.enum_values[index]))
+          return std::nullopt;
+      }
+      bytes += "]}";
+    }
+    bytes += ']';
+  }
+  if (has_parameter_bindings) {
+    bytes += ",\"parameter_bindings\":[";
+    bool first_binding = true;
+    for (const auto& binding : project.part->parameter_bindings) {
+      if (!first_binding) bytes += ',';
+      first_binding = false;
+      bytes += "{\"parameter\":";
+      if (!append_json_string(bytes, binding.parameter)) return std::nullopt;
+      bytes += ",\"target\":";
+      if (!append_json_string(bytes, binding.target)) return std::nullopt;
       bytes += '}';
     }
     bytes += ']';
@@ -1667,7 +1857,8 @@ std::optional<std::string> encode_part_project(const ProjectData& project) {
     bytes += "}";
   }
   bytes += ",\"features\":[";
-  const bool writes_rotation = has_rotation || has_duplicate;
+  const bool writes_rotation = has_rotation || has_duplicate ||
+                               has_parameter_specs || has_parameter_bindings;
   const auto append_rotation = [&bytes](const std::array<double, 3>& rotation) {
     bytes += ",\"rotation\":[";
     for (std::size_t index = 0; index < 3; ++index) {

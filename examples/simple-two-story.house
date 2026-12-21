@@ -1,0 +1,9 @@
+# Minimal baseline: two-storey box + gable roof, no details.
+house "simple-two-story"
+units mm
+view iso
+footprint 9000 10000
+walls height 5600 thickness 250 finish plaster
+roof gable ridge x rise 2600 overhang 500 center 0 thickness 180
+gable left
+gable right

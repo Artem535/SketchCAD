@@ -17,6 +17,7 @@ Local file name to Lucide icon name:
 | `arc.svg` | `drafting-compass` |
 | `body_pattern.svg` | `layout-grid` |
 | `chamfer.svg` | `square-scissors` |
+| `chat.svg` | `message-square` |
 | `check.svg` | `check` |
 | `circle.svg` | `circle` |
 | `close.svg` | `x` |

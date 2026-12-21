@@ -1,0 +1,66 @@
+= Единый AI-чат приложения
+
+== Назначение
+
+AI-чат один на всё приложение: одна панель, один список сообщений и один
+ввод. Сейчас AI раздвоен — отдельная панель «AI-построение детали» в
+`PartPane` и отдельный блок «AI по фото» в `HousePane`. Это дублирование
+убирается.
+
+== Поведение
+
+* В шапке приложения есть кнопка `openAi` (только при наличии `ai`) с
+  иконкой `chat` (`message-square`) и подсказкой «AI-чат»; это именно чат, а
+  не справка.
+  Она открывает/закрывает общую панель `aiPanel` поверх рабочего
+  пространства; панель не привязана к конкретному workspace.
+* В панели один `ListView` сообщений (`aiConversation`) с ролями
+  user/assistant, поле ввода `aiGoal`, кнопки `aiNewChat`, `aiClose`,
+  `aiRun`, `aiCancel`, `aiApply`, выбор изображения `aiPickImage`,
+  вставка `aiPasteImage`, удаление изображения `aiClearImage`, статус
+  `aiStatus` и ошибка `aiError`.
+* Контекст выбирается по `PluginRegistry.active_workspace`:
+  - `house` и `render` — House AI (`house.plan_ai`, `house.ai_status`,
+    `house.ai_error`, `house.ai_running`);
+  - остальные workspace — Part AI (`AiController` с инструментами детали).
+  В заголовке панели показывается контекст «Деталь»/«Дом».
+* История общая. Для Part-запроса текущий список передаётся в
+  `AiController::set_conversation`; после ответа общий список
+  синхронизируется с `ai.conversation`. House-запросы добавляют
+  user/assistant в тот же список. Переключение workspace не очищает
+  историю. «Новый» очищает общий список и `ai.clear_conversation()`.
+  House-backend не использует предыдущую историю в запросе (ограничение
+  текущего `house_plan`), но сообщения остаются в общем чате.
+* Part: предпросмотр/применение модели сохраняются — `aiApply` виден
+  только в Part-контексте при `ai.previewing`. House применяет параметры
+  сразу через AI-plan.
+* Изображение: выбор файла и вставка из буфера (Part); для House
+  передаётся выбранный файл.
+* Локальные AI-блоки в `PartPane` и `HousePane` удаляются; их кнопки
+  `openAi`/`houseAiPlan` больше не существуют. `HousePane` оставляет
+  `Connections onAi_applied` для обновления полей после AI.
+* В обычной 2D-сборке панель и кнопка скрыты/не создаются; `ai`/`house`
+  не требуются.
+
+== Приёмка
+
+* `part_workflow_qml_test`: `openAi` из шапки открывает общий `aiPanel`,
+  внутри есть `aiGoal`, `aiConversation`, `aiNewChat`, `aiPickImage`,
+  `aiPasteImage`, `aiApply`, `aiClose`; повторный `openAi` закрывает.
+* `house_qml_test`: House-контекст открывает тот же `aiPanel`, показывает
+  контекст «Дом»; запрос без ключа даёт `house.ai_error` и текст в
+  `aiError`, не меняя фасад; локального `houseAiGoal`/`houseAiPlan` больше
+  нет.
+* Общая история: после House-запроса переключение в Part не очищает
+  список; `aiNewChat` очищает общий список и conversation AI.
+* `ai_controller_test`: `set_conversation` заменяет историю и не
+  выполняется во время running.
+* Evidence — в issue.
+
+== Ограничения
+
+* House-backend не получает предыдущую историю в запросе; общая история
+  видна, но house-план по-прежнему одноходовый.
+* История не сохраняется в `.sketchcad` и между запусками.
+* Панель перекрывает правую часть активного workspace, а не сжимает
+  вьюпорт, как раньше Part AI-panel.

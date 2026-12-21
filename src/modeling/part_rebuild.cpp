@@ -851,8 +851,15 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   if (const auto* failed = std::get_if<ParameterFailure>(&evaluated_parameters))
     return PartFailure{0, PartError::kInvalidParameter, std::nullopt, *failed};
   const auto& parameter_values = std::get<ParameterValues>(evaluated_parameters);
+  if (const auto spec_failure = validate_parameter_values(
+          definition.parameter_specs, parameter_values))
+    return PartFailure{0, PartError::kInvalidParameter, std::nullopt,
+                       *spec_failure};
+  PartDefinition bound = definition;
+  if (!apply_parameter_bindings(bound, parameter_values))
+    return PartFailure{0, PartError::kInvalidParameter};
   std::set<FeatureId> ids;
-  for (const auto& feature : definition.features) {
+  for (const auto& feature : bound.features) {
     if (feature.id == 0 || !ids.insert(feature.id).second)
       return PartFailure{feature.id, PartError::kInvalidId};
   }
@@ -862,7 +869,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
   std::map<FeatureId, SketchFrame> frames;
   std::map<std::string, ScriptBuild> script_models;
   std::vector<std::unique_ptr<PartSketch>> owned_sketches;
-  const PartDefinition ordered = coat_last_order(definition);
+  const PartDefinition ordered = coat_last_order(bound);
   for (const auto& feature : ordered.features) {
     const auto fail = [&](PartError reason,
                           std::optional<ExtrusionError> detail = std::nullopt) {
@@ -891,9 +898,11 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         result.tip = feature.id;
         bodies[feature.id] = result.body;
       } else if (const auto* script = std::get_if<PartScriptBody>(&feature.operation)) {
-        auto cached = script_models.find(script->script);
+        const std::string prepared = sketchcad::script_with_parameters(
+            script->script, bound.parameters, parameter_values);
+        auto cached = script_models.find(prepared);
         if (cached == script_models.end()) {
-          const auto parsed = sketchcad::parse_script(script->script);
+          const auto parsed = sketchcad::parse_script(prepared);
           if (const auto* error = std::get_if<ScriptFailure>(&parsed))
             return PartFailure{feature.id, PartError::kInvalidScript,
                                std::nullopt, std::nullopt, *error};
@@ -903,7 +912,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             return PartFailure{feature.id, PartError::kInvalidScript,
                                std::nullopt, std::nullopt, *error};
           cached = script_models
-                       .emplace(script->script,
+                       .emplace(prepared,
                                 std::get<ScriptBuild>(std::move(built)))
                        .first;
         }
@@ -1158,24 +1167,23 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
         result.body = std::move(*candidate);
         commit_body(shell->body);
       } else if (const auto* box = std::get_if<PartBoxPrimitive>(&feature.operation)) {
-        const bool first = bodies.empty();
-        if (first ? (box->body != 0 || box->cut)
-                  : target_body(box->body) == nullptr)
+        const bool starts = box->body == 0 && !box->cut;
+        if (!starts && target_body(box->body) == nullptr)
           return fail(PartError::kInvalidReference);
-        if (!first) result.body = *target_body(box->body);
+        if (!starts) result.body = *target_body(box->body);
         const auto tool = primitive_shape(*box);
         if (!tool) return fail(PartError::kKernelFailure);
-        auto next = first ? inspect_solid(*tool)
-                          : boolean_body(result.body, *tool, box->cut);
+        auto next = starts ? inspect_solid(*tool)
+                           : boolean_body(result.body, *tool, box->cut);
         if (!next)
-          return fail(first ? PartError::kInvalidSolid
-                            : PartError::kKernelFailure);
-        if (!first && box->cut &&
+          return fail(starts ? PartError::kInvalidSolid
+                             : PartError::kKernelFailure);
+        if (!starts && box->cut &&
             result.body.volume - next->volume <=
                 std::max(1e-6, result.body.volume * 1e-10))
           return fail(PartError::kIneffectiveCut);
         result.body = std::move(*next);
-        commit_body(first ? 0 : box->body);
+        commit_body(starts ? 0 : box->body);
       } else if (const auto* ellipsoid =
                      std::get_if<PartEllipsoidPrimitive>(&feature.operation)) {
         const bool first = bodies.empty();
@@ -1274,7 +1282,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
                 gp_Vec(x * pattern->step_x, y * pattern->step_y, 0));
             BRepBuilderAPI_Transform moved(*source, transform, true);
             if (!moved.IsDone()) return fail(PartError::kKernelFailure);
-            auto next = boolean_body(result.body, moved.Shape(), false);
+            auto next = fuse_body_shape(result.body, moved.Shape());
             if (!next) return fail(PartError::kKernelFailure);
             result.body = std::move(*next);
           }
@@ -1341,7 +1349,7 @@ PartBuildResult rebuild_part(const PartDefinition& definition) {
             !std::isfinite(extent) || depth >= extent - 1e-6)
           return fail(PartError::kInvalidDepth);
         const auto unit = extrude(
-            cleared_sketch(source->second->sketch, definition.clearance), 1,
+            cleared_sketch(source->second->sketch, bound.clearance), 1,
             true);
         if (const auto* error = std::get_if<ExtrusionError>(&unit))
           return fail(PartError::kInvalidSketch, *error);

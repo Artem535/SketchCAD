@@ -714,6 +714,97 @@ TEST(ProjectIo, ParameterRoundTripAtVersionTwelve) {
   EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
 }
 
+TEST(ProjectIo, ParameterSpecsRoundTripAtVersionThirtyEight) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, Length{std::string("h*2")}}}},
+      {{"h", "8"}}};
+  PartParameterSpec spec;
+  spec.name = "h";
+  spec.label = "Высота";
+  spec.type = PartParameterType::kLength;
+  spec.role = PartParameterRole::kInput;
+  spec.unit = "mm";
+  spec.favorite = true;
+  spec.group = "Размеры";
+  spec.order = 1;
+  spec.minimum = 1.0;
+  spec.maximum = 100.0;
+  spec.step = 0.5;
+  part.parameter_specs.push_back(spec);
+  part.parameters.push_back({"panes", "2"});
+  PartParameterSpec panes;
+  panes.name = "panes";
+  panes.label = "Число камер";
+  panes.type = PartParameterType::kEnum;
+  panes.role = PartParameterRole::kDerived;
+  panes.unit = "count";
+  panes.group = "Окно";
+  panes.order = 2;
+  panes.enum_values = {"1", "2", "3"};
+  part.parameter_specs.push_back(panes);
+  const auto encoded = encode_project(ProjectData{sketch, 0, 16, part, 3});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":38"), std::string::npos);
+  EXPECT_NE(encoded->find("\"parameter_specs\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
+TEST(ProjectIo, ParameterSpecsValidateNamesRangesAndEnumValues) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}},
+      {{"h", "8"}}};
+  PartParameterSpec spec;
+  spec.name = "h";
+  spec.favorite = true;
+  part.parameter_specs.push_back(spec);
+  EXPECT_TRUE(valid_part_definition(part));
+  part.parameter_specs.front().name = "missing";
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameter_specs.front().name = "h";
+  part.parameter_specs.front().minimum = 10.0;
+  part.parameter_specs.front().maximum = 5.0;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameter_specs.front().minimum.reset();
+  part.parameter_specs.front().maximum.reset();
+  part.parameter_specs.front().step = 0.0;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameter_specs.front().step.reset();
+  part.parameter_specs.front().type = PartParameterType::kEnum;
+  EXPECT_FALSE(valid_part_definition(part));
+  part.parameter_specs.front().enum_values = {"a", "b"};
+  EXPECT_TRUE(valid_part_definition(part));
+  part.parameter_specs.front().enum_values.push_back("a");
+  EXPECT_FALSE(valid_part_definition(part));
+}
+
+TEST(ProjectIo, ParameterBindingsRoundTripAtVersionThirtyNine) {
+  Sketch sketch;
+  ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
+  PartDefinition part{
+      {{1, PartSketch{sketch, SketchSupport::plane(SketchPlane::kXy)}},
+       {2, PartExtrusion{1, 20}}, {3, PartChamferAllEdges{2, 2}}},
+      {{"c", "2"}}};
+  part.parameter_bindings.push_back({"c", "feature.3.chamfer.distance"});
+  part.parameter_bindings.push_back({"c", "feature.3.chamfer.distance"});
+  const auto encoded = encode_project(ProjectData{sketch, 0, 20, part, 4});
+  ASSERT_TRUE(encoded);
+  EXPECT_NE(encoded->find("\"version\":39"), std::string::npos);
+  EXPECT_NE(encoded->find("\"parameter_bindings\""), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  ASSERT_TRUE(std::get<ProjectData>(decoded).part);
+  EXPECT_EQ(*std::get<ProjectData>(decoded).part, part);
+}
+
 TEST(ProjectIo, ParametersWithoutExpressionsStillUseVersionTwelve) {
   Sketch sketch;
   ASSERT_TRUE(sketch.create_rectangle({0, 0}, 20, 20));
