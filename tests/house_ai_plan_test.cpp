@@ -23,7 +23,7 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(!plan.contains(QStringLiteral("terrace")));
   }
 
-  void mergeKeepsPlanGeometry() {
+  void mergeOverwritesProvidedFields() {
     QJsonObject plan;
     plan[QStringLiteral("wall_width")] = 12000.0;
     plan[QStringLiteral("house_depth")] = 8000.0;
@@ -34,7 +34,8 @@ class HouseAiPlanTest : public QObject {
     details[QStringLiteral("wall_color")] = QStringLiteral("#efe2c9");
     const QJsonObject merged =
         sketchcad::house_ai::merge_detail_json(plan, details);
-    QCOMPARE(merged.value(QStringLiteral("wall_width")).toDouble(), 12000.0);
+    QCOMPARE(merged.value(QStringLiteral("wall_width")).toDouble(), 9000.0);
+    QCOMPARE(merged.value(QStringLiteral("house_depth")).toDouble(), 8000.0);
     QVERIFY(merged.contains(QStringLiteral("openings")));
     QCOMPARE(merged.value(QStringLiteral("wall_color")).toString(),
              QStringLiteral("#efe2c9"));

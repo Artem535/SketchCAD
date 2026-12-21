@@ -68,26 +68,6 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
                       bytes.toBase64().toStdString()));
   }
 
-  constexpr const char* kPlanStagePrompt =
-      "You are in stage 1 of a plan-first house workflow. Build only the "
-      "house plan: storey dimensions, wall layout, and roof form. Use "
-      "floors[].walls for a non-rectangular outer outline when needed. Do "
-      "not include openings, terrace, plinth, accent, colours, finishes, "
-      "gutters, chimney, or assumptions yet; they will be requested after "
-      "the plan image is shown to you. Call set_facade_parameters exactly "
-      "once with the plan fields only.";
-  constexpr const char* kDetailsStagePrompt =
-      "You are in stage 2 of a plan-first house workflow. The plan geometry "
-      "is fixed and was rendered as the attached top-down plan image. Add "
-      "the missing details step by step: openings, doors/windows, terrace, "
-      "plinth, accent, colours, finishes, gutters, chimney, and explicit "
-      "assumptions. Call set_facade_parameters with only detail fields; do "
-      "not change the wall plan, dimensions, or roof geometry. To add a "
-      "typed library object call place_house_object with type_id, wall "
-      "(-1 for floor/site), and the placement fields. After each call the "
-      "app applies the details and sends an updated plan image. When the "
-      "house is complete, answer DONE without calling a tool.";
-
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
       api_key.toStdString(), model.toStdString(), base_url.toStdString(),
@@ -121,13 +101,20 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
             pending_content.size() + pending_reasoning.size() >= 4096)
           flush_tokens();
       });
-  agent.set_snapshot_provider(snapshot_provider_);
-  const auto result = agent.run(6);
+  agent.set_apply_provider(apply_provider_);
+  const auto result = agent.run(60);
   flush_tokens();
   if (!result.ok) {
-    const QString error = result.errors.empty()
-                              ? QStringLiteral("ai_agent_failed")
-                              : QString::fromStdString(result.errors.front());
+    QString error;
+    if (result.step_limit_reached) {
+      error = QStringLiteral(
+          "Достигнут лимит шагов AI (60). Дом неполный; упростите запрос "
+          "или повторите сборку.");
+    } else if (result.errors.empty()) {
+      error = QStringLiteral("ai_agent_failed");
+    } else {
+      error = QString::fromStdString(result.errors.front());
+    }
     emit finished(generation, false, error, QString(), QString(),
                   QString::fromStdString(result.text));
     return;

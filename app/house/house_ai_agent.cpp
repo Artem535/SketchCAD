@@ -7,6 +7,8 @@
 #include <QJsonParseError>
 #include <QString>
 
+#include <algorithm>
+#include <optional>
 #include <utility>
 
 #include "house/house_ai_plan.h"
@@ -19,32 +21,10 @@
 namespace sketchcad::house_ai {
 namespace {
 
-constexpr const char* kPlanStagePrompt =
-    "You are in stage 1 of a plan-first house workflow. Build only the house "
-    "plan: storey dimensions, wall layout, and roof form. Use floors[].walls "
-    "for a non-rectangular outer outline when needed. Do not include "
-    "openings, terrace, plinth, accent, colours, finishes, gutters, chimney, "
-    "or assumptions yet; they will be requested after the plan image is shown "
-    "to you. Call set_facade_parameters exactly once with the plan fields "
-    "only, or choose set_house_declaration with a complete declaration. ";
-constexpr const char* kDetailsStagePrompt =
-    "You are in stage 2 of a plan-first house workflow. The plan geometry is "
-    "fixed and was rendered as the attached top-down plan image. Add the "
-    "missing details step by step: openings, doors/windows, terrace, plinth, "
-    "accent, colours, finishes, gutters, chimney, and explicit assumptions. "
-    "Call set_facade_parameters with only detail fields; do not change the "
-    "wall plan, dimensions, or roof geometry. To add a typed library object "
-    "call place_house_object with type_id, wall (-1 for floor/site), and the "
-    "placement fields. After each call the app applies the details and sends "
-    "an updated plan image. When the house is complete, answer DONE without "
-    "calling a tool. You may instead call set_house_declaration to replace the "
-    "whole house with a complete declaration; a compile error is returned as "
-    "feedback.";
-
 constexpr const char* kDeclarationPrompt =
-    "Alternatively call set_house_declaration exactly once with "
-    "{\"declaration\":\"<complete house-decl text>\"}. This is a complete "
-    "replacement house, not a patch. Use it when the user asks for a "
+    "Call set_house_declaration with {\"declaration\":\"<complete house-decl "
+    "text>\"}. This is a complete replacement house, not a patch; call it "
+    "again to revise the whole declaration. Use it when the user asks for a "
     "declarative/script house or when the whole house is simpler to state "
     "directly. house-decl is line-based: house \"name\"; units mm; "
     "footprint W D; walls height H thickness T finish plaster; "
@@ -72,6 +52,23 @@ constexpr const char* kScriptObjectPrompt =
     "windows/doors. The script language is the same OpenSCAD subset used in "
     "the Part editor.";
 
+constexpr const char* kAgentPrompt =
+    "Work step by step. All provided tools are available from the first "
+    "step. Use set_facade_parameters to set or change any plan or detail "
+    "field: provided fields replace previous values and omitted fields are "
+    "kept. Use place_house_object for typed library objects, "
+    "place_house_script_object for custom scripted geometry, and "
+    "set_house_declaration for a complete house-decl replacement. After a "
+    "successful declaration only another declaration is accepted, because it "
+    "replaces the whole house. Each tool call is validated by the app; an "
+    "error is returned in the tool result and must be fixed before you "
+    "continue. Attached images are the user's reference first, then the "
+    "current schematic plan when available, then the latest 3D snapshot. Do "
+    "not stop after the plan: compare the latest snapshot with the request "
+    "and add the missing details. When the house is complete and the last "
+    "snapshot matches the request, reply with a short summary and no tool "
+    "calls (DONE).";
+
 void report(const sketchcad::AgentProgress& progress, int step,
             const std::string& tool, const std::string& arguments, bool ok,
             const std::string& error = {}) {
@@ -85,12 +82,114 @@ void report(const sketchcad::AgentProgress& progress, int step,
   progress(update);
 }
 
-void fail(HouseAiAgentResult& result, const std::string& error,
-          const std::string& text = {}) {
-  result.ok = false;
-  result.done = false;
-  result.text = text;
-  result.errors.push_back(error);
+bool state_empty(const HouseAiState& state) {
+  return state.arguments_json.empty() && state.declaration.empty();
+}
+
+std::string state_observation(const HouseAiState& state) {
+  if (!state.declaration.empty()) {
+    const QJsonObject root{{QStringLiteral("declaration"),
+                            QString::fromStdString(state.declaration)}};
+    return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
+  }
+  return state.arguments_json.empty() ? std::string("{}")
+                                      : state.arguments_json;
+}
+
+bool validate_plan_json(const std::string& arguments_json,
+                        std::string* error) {
+  const HousePlanParse parsed = parse_house_plan(arguments_json);
+  if (!parsed.ok) {
+    *error = parsed.error;
+    return false;
+  }
+  for (const HousePlanObject& object : parsed.plan_objects) {
+    if (!valid_house_plan_object(object)) {
+      *error = "ai_plan_object_invalid";
+      return false;
+    }
+  }
+  return true;
+}
+
+std::optional<QJsonObject> current_plan_object(const HouseAiState& state,
+                                               std::string* error) {
+  if (state.arguments_json.empty()) return QJsonObject{};
+  QJsonParseError parse_error;
+  const QJsonDocument document = QJsonDocument::fromJson(
+      QByteArray::fromStdString(state.arguments_json), &parse_error);
+  if (parse_error.error != QJsonParseError::NoError || !document.isObject()) {
+    *error = "invalid_plan_state";
+    return std::nullopt;
+  }
+  return document.object();
+}
+
+bool make_script_object(const QJsonObject& input, QJsonObject* output,
+                        std::string* error) {
+  const QString script =
+      input.value(QStringLiteral("script")).toString();
+  const QString placement =
+      input.value(QStringLiteral("placement")).toString();
+  const bool wall_placement =
+      placement == QStringLiteral("wall") ||
+      (placement.isEmpty() && input.value(QStringLiteral("wall")).isDouble());
+  const bool floor_placement =
+      placement == QStringLiteral("floor") ||
+      (placement.isEmpty() &&
+       !input.value(QStringLiteral("wall")).isDouble());
+  const bool valid_placement =
+      (floor_placement && input.value(QStringLiteral("x")).isDouble() &&
+       input.value(QStringLiteral("y")).isDouble() &&
+       input.value(QStringLiteral("width")).toDouble() > 0.0 &&
+       input.value(QStringLiteral("depth")).toDouble() > 0.0 &&
+       input.value(QStringLiteral("height")).toDouble() > 0.0) ||
+      (wall_placement && input.value(QStringLiteral("wall")).isDouble() &&
+       input.value(QStringLiteral("wall")).toInt() >= 0 &&
+       input.value(QStringLiteral("offset")).isDouble() &&
+       input.value(QStringLiteral("offset")).toDouble() >= 0.0 &&
+       input.value(QStringLiteral("width")).toDouble() > 0.0 &&
+       input.value(QStringLiteral("height")).toDouble() > 0.0);
+  if (script.trimmed().isEmpty() || !valid_placement) {
+    *error = "invalid_script_object_placement";
+    return false;
+  }
+  bool script_ok = false;
+  std::string script_message = "script did not build";
+  const auto parsed = parse_script(script.toStdString());
+  if (const auto* failure = std::get_if<ScriptFailure>(&parsed)) {
+    script_message = failure->message;
+  } else {
+    const auto built =
+        build_script_model(std::get<ScriptProgram>(parsed));
+    if (const auto* failure = std::get_if<ScriptFailure>(&built)) {
+      script_message = failure->message;
+    } else if (std::get<ScriptBuild>(built).solids.empty()) {
+      script_message = "script produced no solids";
+    } else {
+      script_ok = true;
+    }
+  }
+  if (!script_ok) {
+    *error = "script_object_invalid: " + script_message;
+    return false;
+  }
+  QJsonObject object = input;
+  object.remove(QStringLiteral("placement"));
+  object.insert(QStringLiteral("type_id"),
+                wall_placement ? QStringLiteral("script_wall_object")
+                               : QStringLiteral("script_object"));
+  if (wall_placement) {
+    object.remove(QStringLiteral("x"));
+    object.remove(QStringLiteral("y"));
+    object.remove(QStringLiteral("depth"));
+  } else {
+    object.insert(QStringLiteral("wall"), -1);
+  }
+  if (!object.contains(QStringLiteral("sill")))
+    object.insert(QStringLiteral("sill"), 0.0);
+  *output = object;
+  return true;
 }
 
 }  // namespace
@@ -105,346 +204,317 @@ HouseAiAgent::HouseAiAgent(sketchcad::AiProvider& provider, std::string goal,
       progress_(std::move(progress)),
       token_callback_(std::move(token_callback)) {}
 
-HouseAiAgentResult HouseAiAgent::run(int max_detail_steps) {
+HouseAiAgentResult HouseAiAgent::run(int max_steps) {
   HouseAiAgentResult result;
-  max_detail_steps = std::max(1, max_detail_steps);
-
-  report(progress_, 0, "plan", "stage 1: build plan", true);
-  sketchcad::ProviderRequest plan_request =
-      sketchcad::build_house_plan_request(goal_, images_);
-  plan_request.tool_schema_json = house_plan_tool_schema_json();
-  plan_request.system_prompt =
-      std::string(kPlanStagePrompt) + "\n" + kDeclarationPrompt;
-  if (token_callback_) {
-    plan_request.stream_callback = [this](const sketchcad::ProviderStreamEvent& event) {
-      token_callback_(event.content, event.reasoning);
-    };
-  }
-  const sketchcad::ProviderResponse plan_response =
-      provider_.complete(plan_request);
-  result.steps = 1;
-  result.text = plan_response.text;
-  if (!plan_response.error.empty()) {
-    fail(result, plan_response.error, plan_response.text);
-    return result;
-  }
-  const sketchcad::ProviderToolCall* plan_call = nullptr;
-  const sketchcad::ProviderToolCall* declaration_call = nullptr;
-  for (const sketchcad::ProviderToolCall& call : plan_response.calls) {
-    if (call.name == kHouseDeclarationTool) {
-      declaration_call = &call;
-    } else if (call.name == sketchcad::kHousePlanTool) {
-      plan_call = &call;
-    }
-  }
-  if (declaration_call) {
-    QJsonParseError declaration_error;
-    const QJsonDocument declaration_doc = QJsonDocument::fromJson(
-        QByteArray::fromStdString(declaration_call->arguments_json),
-        &declaration_error);
-    const QString declaration =
-        declaration_error.error == QJsonParseError::NoError &&
-                declaration_doc.isObject()
-            ? declaration_doc.object().value(QStringLiteral("declaration")).toString()
-            : QString();
-    if (declaration.trimmed().isEmpty()) {
-      fail(result, "ai_invalid_house_declaration", plan_response.text);
-      return result;
-    }
-    const auto compiled =
-        sketchcad::compile_house_declaration(declaration.toStdString());
-    if (!compiled.ok) {
-      fail(result, "ai_invalid_house_declaration: " + compiled.error,
-           plan_response.text);
-      return result;
-    }
-    result.ok = true;
-    result.done = true;
-    result.declaration = declaration.toStdString();
-    result.text = plan_response.text;
-    result.steps = 1;
-    result.arguments_json.clear();
-    return result;
-  }
-  if (!plan_call) {
-    fail(result, "ai_no_tool_call", plan_response.text);
-    return result;
-  }
-  QJsonParseError plan_error;
-  const QJsonDocument plan_doc = QJsonDocument::fromJson(
-      QByteArray::fromStdString(plan_call->arguments_json), &plan_error);
-  if (plan_error.error != QJsonParseError::NoError || !plan_doc.isObject()) {
-    fail(result, "ai_invalid_plan", plan_response.text);
-    return result;
-  }
-  const QJsonObject plan = plan_only_json(plan_doc.object());
-  if (!plan.contains(QStringLiteral("house_depth")) &&
-      !plan.contains(QStringLiteral("floors"))) {
-    fail(result, "ai_plan_missing", plan_response.text);
-    return result;
-  }
-
-  sketchcad::ProviderToolCall first_call = *plan_call;
-  if (first_call.id.empty()) first_call.id = "call_plan_0";
+  max_steps = std::max(1, max_steps);
+  HouseAiState state;
   std::vector<sketchcad::ProviderMessage> history;
-  sketchcad::ProviderMessage plan_assistant;
-  plan_assistant.role = "assistant";
-  plan_assistant.content = plan_response.text;
-  plan_assistant.tool_calls = {first_call};
-  plan_assistant.reasoning = plan_response.reasoning;
-  history.push_back(std::move(plan_assistant));
-  sketchcad::ProviderMessage plan_tool;
-  plan_tool.role = "tool";
-  plan_tool.tool_call_id = first_call.id;
-  plan_tool.content = R"({"ok":true})";
-  history.push_back(std::move(plan_tool));
+  std::vector<std::string> feedback;
+  std::optional<std::string> last_snapshot;
+  bool unresolved_failure = false;
+  bool completed = false;
+  bool validation_sent = false;
+  int tool_step = 0;
 
-  QJsonObject merged = plan;
-  std::string last_text = plan_response.text;
-  result.done = false;
-  for (int step = 0; step < max_detail_steps; ++step) {
-    const std::string plan_json =
-        QJsonDocument(merged).toJson(QJsonDocument::Compact).toStdString();
-    const QString plan_image = plan_image_data_url(merged, 768);
-    const std::optional<std::string> snapshot =
-        snapshot_provider_ ? snapshot_provider_(plan_json) : std::nullopt;
-    if (plan_image.isEmpty()) {
-      fail(result, "ai_plan_render_failed", last_text);
-      return result;
+  const auto accept_state =
+      [this](const HouseAiState& candidate,
+             std::optional<std::string>* snapshot, std::string* error,
+             bool* provider_attempted) -> bool {
+    *provider_attempted = false;
+    if (apply_provider_) {
+      *provider_attempted = true;
+      const HouseAiApplyResult applied = apply_provider_(candidate);
+      if (!applied.ok) {
+        *error = applied.error.empty() ? "house_apply_failed" : applied.error;
+        return false;
+      }
+      *snapshot = applied.snapshot;
+      return true;
     }
+    if (!candidate.declaration.empty()) {
+      const auto compiled =
+          compile_house_declaration(candidate.declaration);
+      if (!compiled.ok) {
+        *error = compiled.error;
+        return false;
+      }
+      return true;
+    }
+    return validate_plan_json(candidate.arguments_json, error);
+  };
+
+  for (int step = 0; step < max_steps; ++step) {
     std::vector<std::string> request_images = images_;
-    request_images.push_back(plan_image.toStdString());
-    if (snapshot && !snapshot->empty()) request_images.push_back(*snapshot);
-    std::vector<std::string> feedback{
-        "Current plan JSON: " + plan_json,
-        "Add missing details for the house. The plan image is authoritative."};
-    sketchcad::ProviderRequest details_request{
-        goal_, "{}", details_tool_schema_json(), feedback, history,
-        request_images};
-    details_request.system_prompt =
-        std::string(kDetailsStagePrompt) + "\n" + kDeclarationPrompt + "\n" +
-        kScriptObjectPrompt;
+    if (!state.arguments_json.empty()) {
+      QJsonParseError plan_error;
+      const QJsonDocument plan_document = QJsonDocument::fromJson(
+          QByteArray::fromStdString(state.arguments_json), &plan_error);
+      if (plan_error.error == QJsonParseError::NoError &&
+          plan_document.isObject()) {
+        const QString plan_image =
+            plan_image_data_url(plan_document.object(), 768);
+        if (!plan_image.isEmpty())
+          request_images.push_back(plan_image.toStdString());
+      }
+    }
+    if (last_snapshot && !last_snapshot->empty())
+      request_images.push_back(*last_snapshot);
+
+    sketchcad::ProviderRequest request{
+        goal_, state_observation(state), details_tool_schema_json(), feedback,
+        history, request_images};
+    request.system_prompt =
+        std::string(sketchcad::house_agent_system_prompt()) + "\n" +
+        kDeclarationPrompt + "\n" + kScriptObjectPrompt + "\n" + kAgentPrompt;
     if (token_callback_) {
-      details_request.stream_callback = [this](
+      request.stream_callback = [this](
           const sketchcad::ProviderStreamEvent& event) {
         token_callback_(event.content, event.reasoning);
       };
     }
-    const sketchcad::ProviderResponse response =
-        provider_.complete(details_request);
+    const sketchcad::ProviderResponse response = provider_.complete(request);
     ++result.steps;
-    if (!response.text.empty()) last_text = response.text;
-    result.text = last_text;
-    if (!response.error.empty()) {
-      fail(result, response.error, last_text);
-      return result;
+    if (!response.text.empty()) {
+      if (!result.text.empty()) result.text += "\n\n";
+      result.text += response.text;
     }
-    if (response.calls.empty()) {
-      result.ok = true;
-      result.done = true;
+    if (!response.error.empty()) {
+      result.errors.push_back(response.error);
       break;
     }
 
+    std::vector<sketchcad::ProviderToolCall> calls = response.calls;
+    for (std::size_t i = 0; i < calls.size(); ++i) {
+      if (calls[i].id.empty())
+        calls[i].id =
+            "call_step_" + std::to_string(step) + "_" + std::to_string(i);
+    }
     sketchcad::ProviderMessage assistant;
     assistant.role = "assistant";
     assistant.content = response.text;
     assistant.reasoning = response.reasoning;
-    assistant.tool_calls = response.calls;
-    for (std::size_t i = 0; i < assistant.tool_calls.size(); ++i) {
-      if (assistant.tool_calls[i].id.empty())
-        assistant.tool_calls[i].id =
-            "call_step_" + std::to_string(step) + "_" + std::to_string(i);
+    assistant.tool_calls = calls;
+    history.push_back(std::move(assistant));
+
+    if (calls.empty()) {
+      if (state_empty(state)) {
+        result.errors.push_back("ai_no_tool_call");
+        break;
+      }
+      if (!validation_sent) {
+        validation_sent = true;
+        feedback.clear();
+        feedback.push_back(
+            "VALIDATION: the attached images show the current house. Compare "
+            "them with the request and the current state. If the house "
+            "matches, reply with a short DONE and no tool calls. If it does "
+            "not, list the defects and fix them with tools; do not rebuild "
+            "the house from scratch.");
+        continue;
+      }
+      completed = true;
+      break;
     }
-    history.push_back(assistant);
-    bool applied = false;
-    for (const sketchcad::ProviderToolCall& call : response.calls) {
-      sketchcad::ProviderMessage tool;
-      tool.role = "tool";
-      tool.tool_call_id = call.id;
-      bool step_ok = false;
-      if (call.name != sketchcad::kHousePlanTool &&
-          call.name != kHousePlanObjectTool &&
-          call.name != kHouseDeclarationTool &&
-          call.name != kHouseScriptObjectTool) {
-        tool.content = R"({"ok":false,"error":"unknown_tool"})";
-      } else if (call.name == kHouseScriptObjectTool) {
-        QJsonParseError script_error;
-        const QJsonDocument script_doc = QJsonDocument::fromJson(
-            QByteArray::fromStdString(call.arguments_json), &script_error);
-        const QJsonObject script_object =
-            script_error.error == QJsonParseError::NoError &&
-                    script_doc.isObject()
-                ? script_doc.object()
-                : QJsonObject{};
-        const QString script =
-            script_object.value(QStringLiteral("script")).toString();
-        const QString placement =
-            script_object.value(QStringLiteral("placement")).toString();
-        const bool wall_placement =
-            placement == QStringLiteral("wall") ||
-            (placement.isEmpty() &&
-             script_object.value(QStringLiteral("wall")).isDouble());
-        const bool floor_placement =
-            placement == QStringLiteral("floor") ||
-            (placement.isEmpty() &&
-             !script_object.value(QStringLiteral("wall")).isDouble());
-        const bool valid_placement =
-            (floor_placement &&
-             script_object.value(QStringLiteral("x")).isDouble() &&
-             script_object.value(QStringLiteral("y")).isDouble() &&
-             script_object.value(QStringLiteral("width")).toDouble() > 0.0 &&
-             script_object.value(QStringLiteral("depth")).toDouble() > 0.0 &&
-             script_object.value(QStringLiteral("height")).toDouble() > 0.0) ||
-            (wall_placement &&
-             script_object.value(QStringLiteral("wall")).isDouble() &&
-             script_object.value(QStringLiteral("wall")).toInt() >= 0 &&
-             script_object.value(QStringLiteral("offset")).isDouble() &&
-             script_object.value(QStringLiteral("offset")).toDouble() >= 0.0 &&
-             script_object.value(QStringLiteral("width")).toDouble() > 0.0 &&
-             script_object.value(QStringLiteral("height")).toDouble() > 0.0);
-        if (script.trimmed().isEmpty() || !valid_placement) {
-          tool.content =
-              R"({"ok":false,"error":"invalid_script_object_placement"})";
+
+    bool failed = false;
+    for (std::size_t i = 0; i < calls.size(); ++i) {
+      const sketchcad::ProviderToolCall& call = calls[i];
+      ++tool_step;
+      bool ok = false;
+      std::string error;
+      bool state_changed = false;
+      bool provider_attempted = false;
+      HouseAiState candidate = state;
+      std::optional<std::string> candidate_snapshot;
+
+      if (call.name == sketchcad::kHousePlanTool) {
+        if (!state.declaration.empty()) {
+          error =
+              "declaration_active: call set_house_declaration to revise the "
+              "whole house";
         } else {
-          bool script_ok = false;
-          std::string script_message = "script did not build";
-          const auto parsed = sketchcad::parse_script(script.toStdString());
-          if (const auto* failure =
-                  std::get_if<sketchcad::ScriptFailure>(&parsed)) {
-            script_message = failure->message;
-          } else {
-            const auto built = sketchcad::build_script_model(
-                std::get<sketchcad::ScriptProgram>(parsed));
-            if (const auto* failure =
-                    std::get_if<sketchcad::ScriptFailure>(&built)) {
-              script_message = failure->message;
-            } else if (std::get<sketchcad::ScriptBuild>(built).solids.empty()) {
-              script_message = "script produced no solids";
-            } else {
-              script_ok = true;
+          QJsonParseError parse_error;
+          const QJsonDocument document = QJsonDocument::fromJson(
+              QByteArray::fromStdString(call.arguments_json), &parse_error);
+          if (parse_error.error != QJsonParseError::NoError ||
+              !document.isObject()) {
+            error = "invalid_detail_json";
+          } else if (auto current =
+                         current_plan_object(state, &error)) {
+            candidate.arguments_json =
+                QJsonDocument(merge_detail_json(*current, document.object()))
+                    .toJson(QJsonDocument::Compact)
+                    .toStdString();
+            candidate.declaration.clear();
+            if (accept_state(candidate, &candidate_snapshot, &error,
+                             &provider_attempted)) {
+              ok = true;
+              state_changed = true;
             }
           }
-          if (!script_ok) {
-            QJsonObject error{{QStringLiteral("ok"), false},
-                              {QStringLiteral("error"),
-                               QStringLiteral("script_object_invalid")},
-                              {QStringLiteral("message"),
-                               QString::fromStdString(script_message)}};
-            tool.content = QJsonDocument(error)
-                               .toJson(QJsonDocument::Compact)
-                               .toStdString();
-          } else {
-            QJsonObject object = script_object;
-            object.remove(QStringLiteral("placement"));
-            object.insert(QStringLiteral("type_id"),
-                          wall_placement ? QStringLiteral("script_wall_object")
-                                         : QStringLiteral("script_object"));
-            if (wall_placement) {
-              object.remove(QStringLiteral("x"));
-              object.remove(QStringLiteral("y"));
-              object.remove(QStringLiteral("depth"));
-            } else {
-              object.insert(QStringLiteral("wall"), -1);
-            }
-            if (!object.contains(QStringLiteral("sill")))
-              object.insert(QStringLiteral("sill"), 0.0);
+        }
+      } else if (call.name == kHousePlanObjectTool) {
+        if (!state.declaration.empty()) {
+          error =
+              "declaration_active: call set_house_declaration to revise the "
+              "whole house";
+        } else {
+          QJsonParseError parse_error;
+          const QJsonDocument document = QJsonDocument::fromJson(
+              QByteArray::fromStdString(call.arguments_json), &parse_error);
+          if (parse_error.error != QJsonParseError::NoError ||
+              !document.isObject()) {
+            error = "invalid_plan_object";
+          } else if (!document.object().contains(QStringLiteral("type_id")) ||
+                     !document.object().contains(QStringLiteral("wall"))) {
+            error = "invalid_plan_object";
+          } else if (auto current = current_plan_object(state, &error)) {
             QJsonArray objects =
-                merged.value(QStringLiteral("plan_objects")).toArray();
-            objects.append(object);
-            merged.insert(QStringLiteral("plan_objects"), objects);
-            QJsonObject ok{{QStringLiteral("ok"), true}};
-            tool.content = QJsonDocument(ok).toJson(QJsonDocument::Compact)
-                               .toStdString();
-            step_ok = true;
-            applied = true;
+                current->value(QStringLiteral("plan_objects")).toArray();
+            objects.append(document.object());
+            current->insert(QStringLiteral("plan_objects"), objects);
+            candidate.arguments_json =
+                QJsonDocument(*current).toJson(QJsonDocument::Compact).toStdString();
+            candidate.declaration.clear();
+            if (accept_state(candidate, &candidate_snapshot, &error,
+                             &provider_attempted)) {
+              ok = true;
+              state_changed = true;
+            }
+          }
+        }
+      } else if (call.name == kHouseScriptObjectTool) {
+        if (!state.declaration.empty()) {
+          error =
+              "declaration_active: call set_house_declaration to revise the "
+              "whole house";
+        } else {
+          QJsonParseError parse_error;
+          const QJsonDocument document = QJsonDocument::fromJson(
+              QByteArray::fromStdString(call.arguments_json), &parse_error);
+          if (parse_error.error != QJsonParseError::NoError ||
+              !document.isObject()) {
+            error = "invalid_script_object_placement";
+          } else if (auto current = current_plan_object(state, &error)) {
+            QJsonObject object;
+            if (make_script_object(document.object(), &object, &error)) {
+              QJsonArray objects =
+                  current->value(QStringLiteral("plan_objects")).toArray();
+              objects.append(object);
+              current->insert(QStringLiteral("plan_objects"), objects);
+              candidate.arguments_json = QJsonDocument(*current)
+                                             .toJson(QJsonDocument::Compact)
+                                             .toStdString();
+              candidate.declaration.clear();
+              if (accept_state(candidate, &candidate_snapshot, &error,
+                               &provider_attempted)) {
+                ok = true;
+                state_changed = true;
+              }
+            }
           }
         }
       } else if (call.name == kHouseDeclarationTool) {
-        QJsonParseError declaration_error;
-        const QJsonDocument declaration_doc = QJsonDocument::fromJson(
-            QByteArray::fromStdString(call.arguments_json),
-            &declaration_error);
+        QJsonParseError parse_error;
+        const QJsonDocument document = QJsonDocument::fromJson(
+            QByteArray::fromStdString(call.arguments_json), &parse_error);
         const QString declaration =
-            declaration_error.error == QJsonParseError::NoError &&
-                    declaration_doc.isObject()
-                ? declaration_doc.object()
+            parse_error.error == QJsonParseError::NoError &&
+                    document.isObject()
+                ? document.object()
                       .value(QStringLiteral("declaration"))
                       .toString()
                 : QString();
         if (declaration.trimmed().isEmpty()) {
-          tool.content =
-              R"({"ok":false,"error":"invalid_house_declaration"})";
+          error = "invalid_house_declaration";
         } else {
           const auto compiled =
-              sketchcad::compile_house_declaration(declaration.toStdString());
+              compile_house_declaration(declaration.toStdString());
           if (!compiled.ok) {
-            QJsonObject error{{QStringLiteral("ok"), false},
-                              {QStringLiteral("error"),
-                               QStringLiteral("house_declaration_compile_failed")},
-                              {QStringLiteral("message"),
-                               QString::fromStdString(compiled.error)}};
-            tool.content = QJsonDocument(error)
-                               .toJson(QJsonDocument::Compact)
-                               .toStdString();
+            error = "house_declaration_compile_failed: " + compiled.error;
           } else {
-            QJsonObject ok{{QStringLiteral("ok"), true}};
-            tool.content = QJsonDocument(ok).toJson(QJsonDocument::Compact).toStdString();
-            report(progress_, step + 1, call.name, call.arguments_json, true);
-            result.ok = true;
-            result.done = true;
-            result.declaration = declaration.toStdString();
-            result.arguments_json.clear();
-            result.text = last_text;
-            return result;
+            candidate = HouseAiState{};
+            candidate.declaration = declaration.toStdString();
+            if (accept_state(candidate, &candidate_snapshot, &error,
+                             &provider_attempted)) {
+              ok = true;
+              state_changed = true;
+            }
           }
         }
       } else {
-        QJsonParseError detail_error;
-        const QJsonDocument detail_doc = QJsonDocument::fromJson(
-            QByteArray::fromStdString(call.arguments_json), &detail_error);
-        if (detail_error.error != QJsonParseError::NoError ||
-            !detail_doc.isObject()) {
-          tool.content = R"({"ok":false,"error":"invalid_detail_json"})";
-        } else if (call.name == kHousePlanObjectTool) {
-          const QJsonObject object = detail_doc.object();
-          if (!object.contains(QStringLiteral("type_id")) ||
-              !object.contains(QStringLiteral("wall"))) {
-            tool.content = R"({"ok":false,"error":"invalid_plan_object"})";
-          } else {
-            QJsonArray objects =
-                merged.value(QStringLiteral("plan_objects")).toArray();
-            objects.append(object);
-            merged.insert(QStringLiteral("plan_objects"), objects);
-            tool.content = R"({"ok":true})";
-            step_ok = true;
-            applied = true;
-          }
-        } else {
-          merged = merge_detail_json(merged, detail_doc.object());
-          tool.content = R"({"ok":true})";
-          step_ok = true;
-          applied = true;
-        }
+        error = "unknown_tool";
       }
-      report(progress_, step + 1, call.name, call.arguments_json, step_ok,
-             step_ok ? std::string{} : "tool failed");
-      history.push_back(std::move(tool));
+
+      if (ok && state_changed) {
+        state = candidate;
+        if (apply_provider_) last_snapshot = candidate_snapshot;
+      } else if (!ok && provider_attempted && !state_empty(state) &&
+                 apply_provider_) {
+        // The controller may have partially changed before rejecting an
+        // invalid candidate. Re-apply the last accepted state so visual
+        // feedback and the next step use it.
+        (void)apply_provider_(state);
+      }
+
+      QJsonObject tool_content{{QStringLiteral("ok"), ok}};
+      if (!ok) {
+        tool_content.insert(QStringLiteral("error"),
+                            QString::fromStdString(error));
+        result.errors.push_back(error);
+        feedback.push_back(error);
+      }
+      report(progress_, tool_step, call.name, call.arguments_json, ok, error);
+      history.push_back({"tool",
+                         QJsonDocument(tool_content)
+                             .toJson(QJsonDocument::Compact)
+                             .toStdString(),
+                         {},
+                         call.id,
+                         {}});
+      if (!ok) {
+        failed = true;
+        for (std::size_t j = i + 1; j < calls.size(); ++j) {
+          ++tool_step;
+          const std::string skipped = "not executed after previous failure";
+          report(progress_, tool_step, calls[j].name,
+                 calls[j].arguments_json, false, skipped);
+          const QJsonObject skipped_content{
+              {QStringLiteral("ok"), false},
+              {QStringLiteral("error"), QString::fromStdString(skipped)}};
+          history.push_back({"tool",
+                             QJsonDocument(skipped_content)
+                                 .toJson(QJsonDocument::Compact)
+                                 .toStdString(),
+                             {},
+                             calls[j].id,
+                             {}});
+        }
+        break;
+      }
     }
-    if (!applied && step + 1 == max_detail_steps) break;
-    if (step + 1 == max_detail_steps) {
-      result.ok = true;
-      result.done = true;
+    if (failed) {
+      unresolved_failure = true;
+      if (step + 1 >= max_steps) break;
+    } else {
+      unresolved_failure = false;
+      feedback.clear();
     }
   }
 
-  result.arguments_json =
-      QJsonDocument(merged).toJson(QJsonDocument::Compact).toStdString();
-  if (result.steps == 1) {
-    result.ok = false;
-    result.errors.push_back("ai_no_detail_step");
-  } else if (!result.done) {
-    result.ok = true;
-    result.done = true;
+  result.step_limit_reached = !completed && result.steps >= max_steps;
+  if (result.step_limit_reached)
+    result.errors.push_back("ai_step_limit_reached");
+  result.done = completed;
+  result.ok = completed && !unresolved_failure && !state_empty(state);
+  if (result.ok) {
+    if (!state.declaration.empty())
+      result.declaration = state.declaration;
+    else
+      result.arguments_json = state.arguments_json;
+  } else {
+    result.arguments_json.clear();
+    result.declaration.clear();
   }
   return result;
 }

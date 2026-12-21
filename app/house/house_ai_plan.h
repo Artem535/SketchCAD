@@ -21,7 +21,8 @@ std::string house_plan_tool_schema_json();
 // Details schema: set_facade_parameters, typed library objects and house-decl.
 std::string details_tool_schema_json();
 
-// Adds detail fields that are not part of the authoritative plan geometry.
+// Overwrites provided fields in the current plan and keeps fields that are not
+// present, so later tool calls may change any plan or detail field.
 QJsonObject merge_detail_json(const QJsonObject& plan,
                               const QJsonObject& details);
 
