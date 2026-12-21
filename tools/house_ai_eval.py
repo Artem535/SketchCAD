@@ -33,6 +33,10 @@ def main():
     summary = []
     previous_house = None
     previous_render = None
+    best_score = None
+    best_round = None
+    best_house = None
+    best_render = None
     goal = args.goal
     for round_number in range(1, args.rounds + 1):
         round_dir = os.path.join(args.outdir, f"round-{round_number}")
@@ -74,9 +78,23 @@ def main():
         })
         house = os.path.join(round_dir, "house.house")
         render = os.path.join(round_dir, "render.png")
-        if os.path.exists(house):
+        if (score is not None and
+                (best_score is None or score > best_score)):
+            best_score = score
+            best_round = round_number
+            if os.path.exists(house):
+                best_house = house
+            if os.path.exists(render):
+                best_render = render
+        # Always continue from the best-scoring state; a bad judge pass must
+        # not make the next round start from a regression.
+        if best_house:
+            previous_house = best_house
+        elif os.path.exists(house):
             previous_house = house
-        if os.path.exists(render):
+        if best_render:
+            previous_render = best_render
+        elif os.path.exists(render):
             previous_render = render
         print(f"  score={score} geometry={judge.get('geometry')} "
               f"materials={judge.get('materials')}", flush=True)
@@ -95,14 +113,14 @@ def main():
             + "\nUse set_house_model only. State unsupported details as assumptions. Return DONE."
         )
     if summary:
-        latest = summary[-1]
+        final_round = best_round if best_round is not None else summary[-1]["round"]
         for name in ("house.house", "render.png", "scene.json", "judge.json", "report.json"):
-            source = os.path.join(args.outdir, f"round-{latest['round']}", name)
+            source = os.path.join(args.outdir, f"round-{final_round}", name)
             if os.path.exists(source):
                 shutil.copyfile(source, os.path.join(args.outdir, "final-" + name))
         with open(os.path.join(args.outdir, "summary.json"), "w", encoding="utf-8") as stream:
             json.dump(summary, stream, ensure_ascii=False, indent=2)
-        print(f"final score: {latest['score']}", flush=True)
+        print(f"best round: {final_round} score: {best_score}", flush=True)
     return 0
 
 

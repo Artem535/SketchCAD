@@ -29,7 +29,8 @@ python3 tools/house_ai_eval.py --image <reference.png> --rounds 3   --outdir bui
 `--previous-render`, формирует следующий goal из issues/next_changes и
 останавливается при достижении `--target-score` (по умолчанию 80).
 Каждый раунд сохраняется в `round-N/`, итог — в `summary.json` и
-`final-*`.
+`final-*`. Если оценка ухудшилась, следующая итерация стартует с лучшего
+раунда, а не с регрессии; `final-*` копируется из лучшего раунда.
 
 == Что сохраняется
 
