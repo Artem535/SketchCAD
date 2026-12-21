@@ -70,14 +70,16 @@ material wood_frame wood_honey
   отклоняются: их прямоугольная семантика неприменима; для крыши используй
   `roof_segment`, а остальные ограничения описаны в
   `house-plan-wings.adoc`.
-* `roof_segment hip x X y Y width W depth D rise R overhang O` и
-  `roof_segment gable ridge x|y ... thickness T` добавляют явный
+* `roof_segment hip ...`, `roof_segment gable ridge x|y ...` и
+  `roof_segment lean-to ...` добавляют явный
   roof-объект (`roof`/`roof_gable_x`/`roof_gable_y`) к плану. Это путь для
   polygon-контуров и составных крыш; с командой `roof` не комбинируется.
   Геометрия сегмента задаётся в плановых координатах; `sill` — высота стен.
 * `stoop front offset O width W depth D top T thickness T steps N` создаёт
-  крыльцо-площадку со ступенями без колонн и навеса. Пока только для
-  прямоугольного плана.
+  крыльцо-площадку со ступенями без колонн и навеса. Для polygon-контура
+  используется `stoop wall N offset ... width ... depth ... top ... thickness
+  ... steps ...`, где `N` — сегмент контура; площадка и ступени ставятся
+  наружу от стены.
 * `roof gable ridge y rise H overhang OH thickness T` создаёт основную
   двускатную кровлю `roof_gable_y`; при объединённом навесе (без `separate`)
   создаётся один `roof_gable_carport`, а `center` и `thickness` задают его

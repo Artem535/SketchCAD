@@ -188,7 +188,11 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
                 .contains(QStringLiteral("roof_segment hip")));
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("roof_segment lean-to")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
                 .contains(QStringLiteral("stoop front")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("stoop wall N")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);
     for (const auto& request : provider.requests) {

@@ -115,6 +115,23 @@ TEST(HousePlanWingsTest, RoofSegmentsPlaceGableWithRidge) {
   EXPECT_EQ(it->parameter_overrides.at("overhang"), "400");
 }
 
+
+TEST(HousePlanWingsTest, RoofSegmentsSupportLeanTo) {
+  const std::string text = u_house() +
+      "roof_segment lean-to x 5500 y 4000 width 11000 depth 8000 "
+      "rise 1200 overhang 400 thickness 180\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const auto& objects = compiled.house.levels[0].objects;
+  const auto it = std::find_if(objects.begin(), objects.end(), [](const auto& o) {
+    return o.type_id == "roof_lean_to";
+  });
+  ASSERT_NE(it, objects.end());
+  EXPECT_DOUBLE_EQ(it->width, 11000.0);
+  EXPECT_DOUBLE_EQ(it->depth, 8800.0);
+  EXPECT_DOUBLE_EQ(it->height, 1200.0);
+  EXPECT_EQ(it->parameter_overrides.at("rise"), "1200");
+}
 TEST(HousePlanWingsTest, StoopBuildsDeckAndStepsWithoutCanopy) {
   const auto compiled = compile_house_declaration(R"(house "stoop"
 units mm
@@ -134,6 +151,27 @@ stoop front offset 500 width 2000 depth 1200 top 300 thickness 150 steps 3
   EXPECT_EQ(steps, 3);
   EXPECT_EQ(roofs, 0);
   EXPECT_EQ(columns, 0);
+}
+
+TEST(HousePlanWingsTest, StoopOnPolygonWallUsesWallNormal) {
+  const std::string text = u_house() +
+      "stoop wall 0 offset 500 width 2000 depth 1200 top 300 thickness 150 "
+      "steps 3\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const auto& objects = compiled.house.levels[0].objects;
+  const auto deck = std::find_if(objects.begin(), objects.end(), [](const auto& o) {
+    return o.type_id == "porch_deck";
+  });
+  ASSERT_NE(deck, objects.end());
+  EXPECT_DOUBLE_EQ(deck->x, 1500.0);
+  EXPECT_DOUBLE_EQ(deck->y, -600.0);
+  EXPECT_DOUBLE_EQ(deck->width, 2000.0);
+  EXPECT_DOUBLE_EQ(deck->depth, 1200.0);
+  int steps = 0;
+  for (const auto& object : objects)
+    if (object.type_id == "porch_step") ++steps;
+  EXPECT_EQ(steps, 3);
 }
 TEST(HousePlanWingsTest, RejectsOutOfRangeWallIndex) {
   const auto compiled = compile_house_declaration(R"(house "bad"
