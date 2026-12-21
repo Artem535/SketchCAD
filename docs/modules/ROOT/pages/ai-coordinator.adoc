@@ -1,5 +1,7 @@
 = Общий AI-координатор приложения
 
+Issue: https://github.com/Artem535/SketchCAD/issues/377[#377].
+
 :toc:
 
 == Назначение
