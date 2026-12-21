@@ -164,6 +164,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_ai_worker.cpp app/house/house_ai_worker.h
     app/house/house_ai_plan.cpp app/house/house_ai_plan.h
     app/house/house_ai_agent.cpp app/house/house_ai_agent.h
+    app/house/house_ai_types.h
     app/house/house_object_builder.cpp app/house/house_object_builder.h)
   target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
   target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

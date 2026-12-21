@@ -12,6 +12,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "sketchcad/facade_layout.h"
@@ -354,6 +355,17 @@ class HouseController : public QObject {
   void ai_finished(quint64 generation, bool ok, const QString& error,
                    const QString& arguments_json, const QString& declaration,
                    const QString& text);
+  struct AiBackup {
+    bool plan_mode = false;
+    sketchcad::HouseProject project;
+    sketchcad::FacadeParams facade;
+    QString shape;
+    double house_width = 0.0;
+    double house_depth = 0.0;
+    std::array<std::vector<sketchcad::FacadeOpening>, 4> openings;
+    int active_wall = 0;
+  };
+  void restore_ai_backup();
   void sync_camera_state();
   bool current_filament_camera(SketchcadFilamentCamera* camera);
   bool preset_filament_camera(SketchcadFilamentCamera* camera) const;
@@ -374,6 +386,7 @@ class HouseController : public QObject {
   QString ai_status_;
   QString ai_error_;
   QString ai_text_;
+  std::optional<AiBackup> ai_backup_;
   QString filament_error_;
   QString preview_url_;
   QString preview_error_;

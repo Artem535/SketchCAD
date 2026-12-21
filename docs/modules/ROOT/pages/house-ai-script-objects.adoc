@@ -12,7 +12,9 @@
 
 == Кастомные скриптовые объекты
 
-В этапе деталей доступен инструмент `place_house_script_object`:
+Инструмент `place_house_script_object` доступен в едином цикле AI-агента
+вместе с `set_facade_parameters`, `place_house_object` и
+`set_house_declaration`:
 
 [source,json]
 ----
@@ -42,7 +44,9 @@
 == Проверки
 
 * `HouseAiAgentTest::placesHouseScriptObject`,
-  `HouseAiAgentTest::usesHouseDeclarationTool`;
+  `HouseAiAgentTest::usesHouseDeclarationTool`,
+  `HouseAiAgentTest::runsSingleValidatedLoopWithAllTools`,
+  `HouseAiAgentTest::feedsDeclarationCompileErrorBack`;
 * `HouseAiPlanTest::planSchemaOffersHouseDeclarationTool`,
   `HouseAiPlanTest.detailsSchemaExposesTypedObjectTool`;
 * `HouseControllerTest::ai_script_object_is_placed_in_plan`,

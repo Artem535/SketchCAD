@@ -20,6 +20,15 @@ TEST(HousePlan, RequestCarriesLocalSchemaPromptAndImages) {
   EXPECT_NE(request.system_prompt.find("400 mm"), std::string::npos);
 }
 
+TEST(HousePlan, AgentPromptAllowsIterativeTools) {
+  const std::string prompt = sketchcad::house_agent_system_prompt();
+  EXPECT_NE(prompt.find("facade planner"), std::string::npos);
+  EXPECT_NE(prompt.find("400 mm"), std::string::npos);
+  EXPECT_NE(prompt.find("step by step"), std::string::npos);
+  EXPECT_EQ(prompt.find("exactly once"), std::string::npos);
+  EXPECT_EQ(prompt.find("Do not call any other tool"), std::string::npos);
+}
+
 TEST(HousePlan, ReadsOptionalHouseDimensionsAndFloors) {
   const auto parsed = sketchcad::parse_house_plan(
       R"({"wall_width":6000,"house_depth":8000,"floor_count":2})");
