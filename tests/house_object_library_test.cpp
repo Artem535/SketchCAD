@@ -35,7 +35,7 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
   }
   for (const char* id : {"window", "window_trim", "window_sill", "door",
                          "white_window", "white_window_trim", "white_window_sill",
-                         "dark_chimney",
+                         "dark_chimney", "canopy", "canopy_trim", "brick_block",
                          "glazing", "window_curtain", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_panel", "porch", "step",
                          "roof_gable_y", "roof_trim_gable_y", "roof_gable_carport",
@@ -170,6 +170,23 @@ TEST(HouseObjectLibrary, WhiteWindowAndDarkChimneyObjects) {
   EXPECT_EQ(chimney->source, "house-objects/chimney.sketchcad");
   for (const char* id : {"width", "depth", "height"}) {
     EXPECT_NE(parameter(*chimney, id), nullptr) << id;
+  }
+}
+
+TEST(HouseObjectLibrary, CanopyAndBrickBlockObjects) {
+  const auto* canopy = find("canopy");
+  ASSERT_NE(canopy, nullptr);
+  EXPECT_EQ(canopy->family, sketchcad::HouseObjectFamily::kRoof);
+  EXPECT_EQ(canopy->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
+  const auto* trim = find("canopy_trim");
+  ASSERT_NE(trim, nullptr);
+  EXPECT_EQ(trim->family, sketchcad::HouseObjectFamily::kFinish);
+  const auto* block = find("brick_block");
+  ASSERT_NE(block, nullptr);
+  for (const char* id : {"width", "depth", "height"}) {
+    EXPECT_NE(parameter(*canopy, id), nullptr) << id;
+    EXPECT_NE(parameter(*trim, id), nullptr) << id;
+    EXPECT_NE(parameter(*block, id), nullptr) << id;
   }
 }
 

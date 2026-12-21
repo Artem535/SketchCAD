@@ -90,6 +90,7 @@ struct EntrySpec {
   double depth = 0.0;
   int steps = 0;
   double path = 0.0;
+  bool canopy = false;
 };
 
 constexpr double kPorchColumnSize = 220.0;
@@ -546,6 +547,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       bool has_depth = false;
       bool has_steps = false;
       for (std::size_t index = 2; index < words.size();) {
+        if (words[index] == "canopy") {
+          value.canopy = true;
+          ++index;
+          continue;
+        }
         if (index + 1 >= words.size()) {
           result.error = error_at(line_number, "entry property needs a value");
           return result;
@@ -1207,6 +1213,44 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
               path_start - entry->path / 2.0, entry->width, entry->path, 10.0,
               ground - 10.0, "Дорожка")) {
         result.error = "cannot place entry path";
+        return result;
+      }
+    }
+    if (entry->canopy) {
+      const double canopy_width = entry->width + 2200.0;
+      const double canopy_depth = 1200.0;
+      const double canopy_top = wall_height - 280.0;
+      const double canopy_bottom = canopy_top - 210.0;
+      const double center_x = entry->offset + entry->width / 2.0;
+      if (!add_floor_object("canopy", center_x, -canopy_depth / 2.0,
+                            canopy_width, canopy_depth, 180.0,
+                            canopy_top - 180.0, "Козырёк") ||
+          !add_floor_object("canopy_trim", center_x, -canopy_depth / 2.0,
+                            canopy_width, canopy_depth, 30.0,
+                            canopy_top - 210.0, "Подшивка козырька") ||
+          !add_floor_object("canopy_trim", center_x,
+                            -canopy_depth + 30.0, canopy_width, 60.0, 180.0,
+                            canopy_top - 180.0, "Лобовая доска козырька") ||
+          !add_floor_object("canopy_trim",
+                            center_x - canopy_width / 2.0 + 30.0,
+                            -canopy_depth / 2.0, 60.0, canopy_depth, 180.0,
+                            canopy_top - 180.0, "Боковая доска козырька") ||
+          !add_floor_object("canopy_trim",
+                            center_x + canopy_width / 2.0 - 30.0,
+                            -canopy_depth / 2.0, 60.0, canopy_depth, 180.0,
+                            canopy_top - 180.0, "Боковая доска козырька") ||
+          !add_floor_object("brick_block",
+                            center_x - canopy_width / 2.0 + 100.0, -175.0,
+                            200.0, 350.0, canopy_bottom, 0.0,
+                            "Боковая тумба крыльца") ||
+          !add_floor_object("brick_block",
+                            center_x + canopy_width / 2.0 - 100.0, -175.0,
+                            200.0, 350.0, canopy_bottom, 0.0,
+                            "Боковая тумба крыльца") ||
+          !add_floor_object("brick_block", center_x, -175.0, canopy_width,
+                            350.0, 300.0, canopy_bottom - 300.0,
+                            "Перемычка крыльца")) {
+        result.error = "cannot place entry canopy";
         return result;
       }
     }

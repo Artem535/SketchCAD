@@ -227,6 +227,9 @@ TEST(HouseProjectIo, CompilesBrickHipHouseFromReference) {
   EXPECT_EQ(count("porch_deck"), 0);
   EXPECT_EQ(count("porch_step"), 0);
   EXPECT_EQ(count("porch"), 4);
+  EXPECT_EQ(count("canopy"), 1);
+  EXPECT_EQ(count("canopy_trim"), 4);
+  EXPECT_EQ(count("brick_block"), 3);
   EXPECT_EQ(count("dark_chimney"), 1);
   EXPECT_EQ(count("chimney"), 0);
   EXPECT_EQ(count("chimney_cap"), 1);
@@ -287,6 +290,17 @@ TEST(HouseProjectIo, CompilesBrickHipHouseFromReference) {
   EXPECT_DOUBLE_EQ(path->height, 10.0);
   EXPECT_DOUBLE_EQ(path->sill, -460.0);
   EXPECT_DOUBLE_EQ(path->y, -5400.0);
+  const auto canopy = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "canopy";
+      });
+  ASSERT_NE(canopy, objects.end());
+  EXPECT_DOUBLE_EQ(canopy->x, 4000.0);
+  EXPECT_DOUBLE_EQ(canopy->y, -600.0);
+  EXPECT_DOUBLE_EQ(canopy->width, 3600.0);
+  EXPECT_DOUBLE_EQ(canopy->depth, 1200.0);
+  EXPECT_DOUBLE_EQ(canopy->height, 180.0);
+  EXPECT_DOUBLE_EQ(canopy->sill, 3040.0);
   const auto chimney = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "dark_chimney";

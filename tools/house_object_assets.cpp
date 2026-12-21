@@ -474,6 +474,9 @@ int main(int argc, char** argv) {
   objects.push_back({"script_object", sketchcad::Sketch{}, 0.0});
   objects.push_back({"script_wall_object", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
+  objects.push_back({"canopy", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"canopy_trim", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"brick_block", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable", sketchcad::Sketch{}, 0.0});
   objects.push_back({"carport_roof", sketchcad::Sketch{}, 0.0});
   objects.push_back({"roof_gable_carport", sketchcad::Sketch{}, 0.0});
@@ -517,6 +520,9 @@ int main(int argc, char** argv) {
   };
   const std::vector<ScriptBox> script_boxes = {
       {"column", 250.0, 250.0, 3000.0, false},
+      {"canopy", 3600.0, 1200.0, 180.0, false},
+      {"canopy_trim", 3600.0, 1200.0, 180.0, false},
+      {"brick_block", 200.0, 350.0, 3010.0, false},
       {"column_base", 320.0, 320.0, 450.0, false},
       {"gable_band", 5640.0, 120.0, 80.0, false},
       {"chimney", 500.0, 500.0, 800.0, false},

@@ -139,6 +139,30 @@ std::vector<HouseObjectType> make_library() {
                      parameter("overhang", "mm", 700.0)};
   library.push_back(roof);
 
+  HouseObjectType canopy =
+      type("canopy", "Козырёк крыльца", HouseObjectFamily::kRoof,
+           HouseObjectPlacement::kFloorPlan, "roof", "canopy");
+  canopy.parameters = {parameter("width", "mm", 3600.0),
+                       parameter("depth", "mm", 1200.0),
+                       parameter("height", "mm", 180.0)};
+  library.push_back(canopy);
+
+  HouseObjectType canopy_trim =
+      type("canopy_trim", "Белый трим козырька", HouseObjectFamily::kFinish,
+           HouseObjectPlacement::kFloorPlan, "roof", "canopy_trim");
+  canopy_trim.parameters = {parameter("width", "mm", 3600.0),
+                            parameter("depth", "mm", 1200.0),
+                            parameter("height", "mm", 180.0)};
+  library.push_back(canopy_trim);
+
+  HouseObjectType brick_block =
+      type("brick_block", "Кирпичный выступ", HouseObjectFamily::kOther,
+           HouseObjectPlacement::kFloorPlan, "column", "brick_block");
+  brick_block.parameters = {parameter("width", "mm", 200.0),
+                            parameter("depth", "mm", 350.0),
+                            parameter("height", "mm", 3010.0)};
+  library.push_back(brick_block);
+
   HouseObjectType roof_gable =
       type("roof_gable", "Двускатная кровля", HouseObjectFamily::kRoof,
            HouseObjectPlacement::kRoof, "roof", "roof_gable");

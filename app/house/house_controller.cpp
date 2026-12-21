@@ -187,7 +187,8 @@ sketchcad::FacadeBoxKind house_object_kind(
     return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
   if (type.id == "roof_trim_gable_y" || type.id == "roof_trim_lean_to" ||
-      type.id == "roof_trim_gable_carport" || type.id == "gable_band")
+      type.id == "roof_trim_gable_carport" || type.id == "gable_band" ||
+      type.id == "canopy_trim")
     return sketchcad::FacadeBoxKind::kGutter;
   if (type.id == "entry_door")
     return sketchcad::FacadeBoxKind::kRoof;
