@@ -124,8 +124,9 @@ apksigner verify --verbose build/android-output/sketchcad-android-arm64-debug.ap
   safe-area/status bar. В ландшафте также не хватает высоты для
   полноценного рейла. Это требует отдельной адаптации под планшет.
 * Android-Keychain (`QtKeychain` Android-keychain backend) собрался и
-  включён в APK, но реальное сохранение ключа в AndroidKeyStore на
-  эмуляторе не проверялось.
+  включён в APK; отдельный probe записал и прочитал секрет через
+  AndroidKeyStore на эмуляторе (см. раздел «Spike сборки библиотек под
+  Android»). В UI самого SketchCAD эта операция не проверялась.
 * Part/3D-режим (OCCT) в APK отсутствует.
 
 == Повторная проверка на ветке feat/mitsuba-backend-375
@@ -194,17 +195,160 @@ cmake --build build/android-x86_64 --target apk -j 8
   экземпляр с `-gpu guest`, державший `cache.img.qcow2`
   (`build/android-emulator-tcg-swiftshader.log`).
 
-=== Mitsuba/photo на Android не собраны
+=== Mitsuba/photo не входят в APK приложения
 
-Path tracing не входит в Android-сборку: `sketchcad_house` и
-`app/photo/photo_render_backend.cpp` компилируются только при включённом
-modeling (`SKETCHCAD_WITH_HOUSE`), в `build/android-x86_64/build.ninja` их
-ноль целей, в APK нет строк/файлов `mitsuba`, `render_house_scene.py` или
-venv. Backend запускает внешний `build/mitsuba-venv/bin/python` и
+Path tracing не входит в Android-сборку приложения: `sketchcad_house`,
+`app/photo/photo_render_backend.cpp` и `app/photo/mitsuba_embed.cpp`
+компилируются только при включённом modeling (`SKETCHCAD_WITH_HOUSE`,
+`SKETCHCAD_BUILD_MITSUBA_EMBED`). В проверенном APK нет строк/файлов
+`mitsuba`, `render_house_scene.py` или venv. Python-backend запускает
+внешний `build/mitsuba-venv/bin/python` и
 `tools/mitsuba/render_house_scene.py` через `QProcess`, то есть требует
-host-процесс Python/Mitsuba, которого в Android-APK нет. Конфигурация с
-`-DSKETCHCAD_BUILD_MODELING=ON` падает на
+host-процесс Python/Mitsuba, которого в Android-APK нет; C++ embed-backend
+также не включён. Конфигурация приложения с
+`-DSKETCHCAD_BUILD_MODELING=ON` падала на
 `find_package(OpenCASCADE 8.0.0)` — для Android-триплета OCCT не установлен
-(`build/android-x86_64-modeling-probe.log`). Поэтому Mitsuba, LuxCore,
-Blender и Filament на Android не собраны и не запускались; это не проверка
-path tracing на Android.
+(`build/android-x86_64-modeling-probe.log`). Это проверка состава APK, а не
+сборки библиотек: отдельные Android-spike для OCCT, Filament и Mitsuba
+описаны в следующем разделе. В составе SketchCAD APK path tracing
+отсутствует.
+
+== Spike сборки библиотек под Android (2026-12-21)
+
+Отдельная проверка: собираются ли библиотеки под Android, без интеграции в
+APK SketchCAD. NDK r30, Android API 28, NDK-триплеты `arm64-android-release`
+(OCCT) и `arm64-android` с `ANDROID_PLATFORM=android-28` (Mitsuba).
+Исходники SketchCAD и файлы `tools/mitsuba` при этом не менялись.
+
+=== OCCT 8.0.0
+
+Порт vcpkg `opencascade#1` собран в `--classic` для
+`arm64-android-release`, NDK r30, статические библиотеки, release-only.
+Команда (install-root сначала был в `/tmp`, затем нужный subset скопирован в
+`build/android-spike/opencascade-arm64`):
+
+[source,shell]
+----
+export VCPKG_ROOT="$HOME/Soft/vcpkg"
+export ANDROID_NDK_HOME="$HOME/android/sdk/ndk/30.0.16248370"
+export ANDROID_SDK_ROOT="$HOME/android/sdk"
+T=/tmp/occt-vcpkg-root
+"$VCPKG_ROOT/vcpkg" install opencascade --classic \
+  --triplet arm64-android-release --host-triplet x64-linux \
+  --x-install-root="$T" \
+  --x-buildtrees-root=/tmp/occt-vcpkg-buildtrees \
+  --x-packages-root=/tmp/occt-vcpkg-packages \
+  --downloads-root=/tmp/occt-vcpkg-downloads \
+  --clean-buildtrees-after-build --clean-packages-after-build
+# затем нужные lib/include/share из "$T/arm64-android-release" скопированы
+# в build/android-spike/opencascade-arm64
+----
+
+* Сборка успешна: `vcpkg_exit=0`, `opencascade:arm64-android-release`: 8.5
+  мин. Лог: `build/android-spike-opencascade-arm64-install.log`.
+* Сохранены 18 статических библиотек (`TKernel`, `TKMath`, `TKG2d`, `TKG3d`,
+  `TKGeomBase`, `TKBRep`, `TKGeomAlgo`, `TKTopAlgo`, `TKPrim`, `TKBO`,
+  `TKBool`, `TKFillet`, `TKOffset`, `TKMesh`, `TKShHealing`, `TKDESTEP`,
+  `TKXSBase`, `TKDESTL`), заголовки `include/opencascade` и
+  `share/opencascade/OpenCASCADEConfig.cmake`. Каталог
+  `build/android-spike/opencascade-arm64` занимает 1.4G.
+* Потребительский probe `build/android-spike/occt_probe/main.cpp` создаёт
+  `BRepPrimAPI_MakeBox(10,20,30)` и компилируется/линкуется NDK r30 под
+  `aarch64-linux-android28` со статическими TK-библиотеками. Бинарь
+  `build/android-spike/occt_probe/occt_probe_arm64` (ARM64), лог
+  `build/android-spike-occt-arm64-probe-build.log`; запуск на устройстве
+  не выполнялся.
+* Важно: переменная окружения `VCPKG_BUILD_TYPE=release` в classic-режиме не
+  отключила debug-сборку; использован готовый community-триплет
+  `arm64-android-release`.
+
+=== Filament 1.82.0
+
+Использован официальный Android native SDK
+`filament-v1.82.0-android-native.tgz` из GitHub Releases (100 МиБ): в нём
+есть статические библиотеки для `arm64-v8a` и `x86_64`. Сборка самого
+Filament из исходников не выполнялась.
+
+Probe `build/android-spike/filament_probe/main.cpp`:
+
+[source,cpp]
+----
+filament::Engine* engine = filament::Engine::create();
+if (engine == nullptr) return 2;
+engine->destroy(&engine);
+return 0;
+----
+
+* Оба ABI собираются NDK r30 (`aarch64-linux-android28` и
+  `x86_64-linux-android28`) с `libfilament.a`, `libbackend.a`, `libbluevk.a`,
+  `libfilabridge.a`, `libfilaflat.a`, `libutils.a`, `libgeometry.a`,
+  `libsmol-v.a`, `libibl.a`, `libabseil.a`, `libzstd.a` и системными
+  `EGL`/`GLESv3`/`Vulkan`. Бинари:
+  `build/android-spike/filament_probe/out/filament_probe_arm64` и
+  `..._x86_64`.
+* x86_64-бинар загружен в эмулятор и выполнен: `exit=0` (ненулевой
+  `Engine::create()`); лог `build/android-spike-filament-x86_64-run.log`.
+  arm64-бинар только собран.
+
+=== Mitsuba 3.9.1
+
+Исходники Mitsuba 3.9.1 из рабочего дерева (`build/mitsuba3-src`, с
+локальными правками текущей ветки) скопированы в отдельный каталог и
+собраны NDK r30 для `arm64-v8a`:
+
+[source,shell]
+----
+cmake -S build/android-spike/mitsuba3-src-android -B /tmp/mitsuba-arm64-build \
+  -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+  -DMI_NATIVE_FLAGS=-march=armv8-a \
+  -DMI_ENABLE_PYTHON=OFF -DMI_ENABLE_LLVM=OFF -DMI_ENABLE_CUDA=OFF \
+  -DMI_ENABLE_METAL=OFF -DMI_ENABLE_EMBREE=OFF -DMI_DEFAULT_VARIANTS=scalar_rgb \
+  -DDRJIT_ENABLE_LLVM=ON -DDRJIT_ENABLE_CUDA=OFF -DDRJIT_ENABLE_METAL=OFF \
+  -DDRJIT_ENABLE_OPTIX=OFF
+----
+
+* Собраны `libmitsuba.so`, `mitsuba`, библиотеки Dr.Jit/OpenEXR/libpng и
+  **100 плагинов** (включая `plugins/path.so`). Итоговые ARM64-файлы:
+  `build/android-spike/mitsuba-arm64-out` (55 МиБ). Логи:
+  `build/android-spike-mitsuba-arm64-configure.log`,
+  `build/android-spike-mitsuba-arm64-build-all.log`.
+* Для Android понадобились два небольших guard в скопированном исходнике:
+  `RTLD_DEEPBIND` в `src/core/plugin.cpp` отсутствует в bionic, а
+  `pthread_getaffinity_np` в `src/core/util.cpp` отсутствует — оставлен
+  `sysconf()`. Патч сохранён в `build/android-spike/mitsuba-android.patch`;
+  `tools/mitsuba` не менялся.
+* Дополнительно при линковке передан пустой `libpthread.a` (bionic уже
+  содержит pthread в libc): `build/android-spike/stub-libs/arm64`.
+* Сборка **scalar_rgb** и с выключенными Embree/JIT/LLVM/CUDA/Metal/Python.
+  Рендер и path tracing на Android не запускались; интеграция C++ embed
+  backend в APK не выполнялась.
+
+=== QtKeychain 0.16.0 / AndroidKeyStore
+
+Кроме сборки QtKeychain в составе SketchCAD APK проверен отдельный
+x86_64-APK `build/android-output/keychain-probe-x86_64-debug.apk`
+(23 МиБ), собранный CMake с кит-ом Qt 6.12.1 `android_x86_64` и
+QtKeychain 0.16.0. Probe записывает секрет через `WritePasswordJob` и читает
+его через `ReadPasswordJob`.
+
+* APK подписан debug-ключом, `org.qtproject.example.keychain_probe`,
+  `native-code: 'x86_64'`; установлен на AVD Android 34 x86_64.
+* На эмуляторе получено: `KC_WRITE_DONE 0 ""` и
+  `KC_READ_DONE 0 "" "hello-android-keystore"` — AndroidKeyStore backend
+  работает end-to-end. Лог: `build/android-spike-keychain-probe-logcat.txt`;
+  исходник probe: `build/android-spike/keychain_probe/`.
+* В UI SketchCAD запись/чтение AndroidKeyStore по-прежнему не проверялись.
+
+=== Итог и границы
+
+* Подтверждено, что OCCT 8.0.0, Mitsuba 3.9.1, QtKeychain 0.16.0
+  собираются для Android; Filament 1.82.0 официально поставляется и
+  линкуется Android-native probe-ом, а x86_64 probe запускается.
+* Это **не** означает Android-поддержку приложения: APK SketchCAD остаётся
+  2D-сборкой, `SKETCHCAD_BUILD_MODELING`/`SKETCHCAD_WITH_HOUSE` в нём не
+  включены, OCCT/Mitsuba/Filament в APK не интегрированы. Part/3D-режим
+  по-прежнему требует modeling, а его `SKETCHCAD_BUILD_3D_SPIKE` в CMake
+  явно ограничен Linux/X11 GLX.
+* Не проверены: запуск OCCT/Mitsuba на реальном arm64-устройстве, рендер
+  Mitsuba, source-сборка Filament, AndroidKeyStore в UI SketchCAD.
