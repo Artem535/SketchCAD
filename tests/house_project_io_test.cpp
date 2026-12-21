@@ -65,14 +65,23 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("roof_gable_carport"), 1);
   EXPECT_EQ(count("roof_gable"), 0);
   EXPECT_EQ(count("gable_panel"), 1);
+  EXPECT_EQ(count("gable_infill"), 0);
   EXPECT_EQ(count("plinth"), 1);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);
   EXPECT_EQ(count("porch"), 1);
   EXPECT_EQ(count("carport_roof"), 0);
   EXPECT_EQ(count("column"), 4);
-  EXPECT_EQ(count("gutter_y"), 3);
-  EXPECT_EQ(count("downspout"), 3);
+  EXPECT_EQ(count("gutter"), 0);
+  EXPECT_EQ(count("gutter_y"), 2);
+  EXPECT_EQ(count("downspout"), 2);
+  const auto roof = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "roof_gable_carport";
+      });
+  ASSERT_NE(roof, objects.end());
+  EXPECT_EQ(roof->parameter_overrides.at("overhang"), "350");
+  EXPECT_EQ(roof->parameter_overrides.at("center"), "300");
   for (const HousePlanObject& object : objects)
     EXPECT_TRUE(valid_house_plan_object(object)) << object.type_id;
   ProjectData project;
@@ -84,6 +93,27 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
   EXPECT_EQ(std::get<ProjectData>(decoded).house->levels.front().objects.size(),
             objects.size());
+}
+
+TEST(HouseProjectIo, RoofOverhangAndCenterReachCombinedRoof) {
+  const auto result = compile_house_declaration(R"(
+house "roof-params"
+units mm
+footprint 9000 10000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 840 overhang 900 center 250
+gable front
+carport left 3000 7000 5000 4
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  const auto& objects = result.house.levels.front().objects;
+  const auto roof = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "roof_gable_carport";
+      });
+  ASSERT_NE(roof, objects.end());
+  EXPECT_EQ(roof->parameter_overrides.at("overhang"), "900");
+  EXPECT_EQ(roof->parameter_overrides.at("center"), "250");
 }
 
 TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {

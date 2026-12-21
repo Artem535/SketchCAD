@@ -22,32 +22,41 @@ carport, plinth. Компилятор строит из них обычный `H
 house "gable-carport"
 units mm
 view iso_left
-footprint 9000 10000
+footprint 5640 10000
 walls height 3000 thickness 250 finish plaster
-roof gable ridge y rise 2200 overhang 700
+roof gable ridge y rise 840 overhang 350 center 300 thickness 180
 colors wall #f7f4ee roof #6f6a64 trim #f0ede6 panel #b98a4f plinth #7a6b58
 gable front
 gutters
 plinth 500
-window front 1600 1500 1200 900 columns 2 rows 2 layers 2
-window front 5600 1500 1200 900 columns 2 rows 2 layers 2
-chimney 4500 6500 500 500 2600 700 200
-carport left 4500 6000 4000 600 4
+window front 1020 1300 1500 1100 columns 2 rows 2 layers 2
+window front 3620 1300 1500 1100 columns 2 rows 2 layers 2
+chimney 2820 6500 500 500 2600 700 200
+carport left 3000 7000 5000 4
 ----
 
 * Размеры окон в примере подобраны по фото: 1300×1500, sill 1100;
   цвета включают `panel` (деревянный фронтон) и `plinth` (каменный цоколь).
 * `window` создаёт `window`, `window_trim`, `window_sill`, `glazing` с
   overrides `columns`, `rows`, `glazing_layers`.
-* `carport left` создаёт площадку и колонны; позиции распределяются по
-  глубине. Если есть `roof gable`, общая кровля с навесом создаётся одним
-  объектом `roof_gable_carport` (main roof + lean-to carport).
-* `roof gable` создаёт `roof_gable`; `ridge y` — направление конька.
+* `carport left width depth centerY columns` создаёт площадку и колонны;
+  позиции распределяются по глубине. Высота колонок выводится из плоскости
+  левого ската кровли.
+* `roof gable ridge y rise H overhang OH center C thickness T` создаёт один
+  объект `roof_gable_carport`, если есть навес: левый скат — одна
+  непрерывная плоскость от конька до карниза навеса. `center` сдвигает
+  конёк вправо и задаёт уклон; `overhang` — короткий свес; `thickness` —
+  толщина оболочки. Отдельного lean-to или `carport_roof` нет.
 * `plinth` и `chimney` создают файловые объекты, а не процедурную подгонку.
-* `gable front` добавляет отдельный файловый фронтон (`gable_panel`) у
-  переднего свеса крыши.
+* Кровля ставится на стену: нижняя поверхность оболочки находится на
+  уровне карниза, фронтон и колонки заканчиваются у этой нижней поверхности;
+  высота колонок выводится из уклона продолженного левого ската.
+* `gable front` добавляет деревянный фронтон (`gable_panel`) в плоскости
+  стены; его конёк совпадает с `center` кровли. Допустимы `gable right`,
+  `left`, `back` для других торцов.
 * `gutters` добавляет желоба (`gutter_y`) и водосточные трубы (`downspout`)
-  на карнизах; для навеса — отдельный жёлоб и трубу.
+  на карнизах; левый карниз навеса находится в плоскости продолженного
+  ската.
 * `view iso_left` выбирает ракурс, при котором левый навес виден спереди.
 * `colors ... plinth` задаёт цвет цоколя.
 
@@ -60,6 +69,8 @@ carport left 4500 6000 4000 600 4
 == Ограничения MVP
 
 * Поддержаны только gable-крыша с коньком вдоль Y и навес слева.
+* Кровля с навесом — один файловый объект `roof_gable_carport`; параметры
+  `center`/`overhang`/`thickness` доступны из плана.
 * Атрибуты advanced/overrides можно править после компиляции обычным
   способом.
 * Пиксельное сравнение с фото не является критерием: критерий — семантика

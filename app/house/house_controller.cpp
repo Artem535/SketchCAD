@@ -2456,6 +2456,20 @@ void HouseController::build_plan_geometry() {
   }
   impl_->plan_walls = plan.walls;
   plan_opening_cut_count_ = 0;
+  bool plan_has_file_roof = false;
+  bool plan_has_file_gable_roof = false;
+  for (const auto& level : impl_->plan_levels) {
+    for (const auto& object : level.objects) {
+      if (object.wall >= 0) continue;
+      if (object.type_id == "roof_gable" ||
+          object.type_id == "roof_gable_carport") {
+        plan_has_file_gable_roof = true;
+        plan_has_file_roof = true;
+      } else if (object.type_id == "roof") {
+        plan_has_file_roof = true;
+      }
+    }
+  }
   if (impl_->plan_walls.empty()) {
     error_.clear();
     return;
@@ -2699,7 +2713,8 @@ void HouseController::build_plan_geometry() {
       return;
     }
   }
-  if (plan_roof_enabled_ && plan_roof_type_ == QStringLiteral("gable") &&
+  if (!plan_has_file_gable_roof && plan_roof_enabled_ &&
+      plan_roof_type_ == QStringLiteral("gable") &&
       impl_->plan_levels.size() == 1) {
     PlanRectangle gable_envelope;
     const sketchcad::HouseLevel& level = impl_->plan_levels.front();
@@ -3019,16 +3034,7 @@ void HouseController::build_plan_geometry() {
       error_ = QStringLiteral("plan_roof_requires_rectangular_plan");
       return;
     }
-    bool has_file_roof = false;
-    for (const sketchcad::HousePlanObject& object : level.objects) {
-      if (object.wall < 0 &&
-          (object.type_id == "roof" || object.type_id == "roof_gable" ||
-           object.type_id == "roof_gable_carport")) {
-        has_file_roof = true;
-        break;
-      }
-    }
-    if (!has_file_roof) {
+    if (!plan_has_file_roof) {
       PlanRectangle roof_envelope = plan_roof_rectangle(envelope);
       const TopoDS_Compound roof =
           plan_roof_type_ == QStringLiteral("gable")
@@ -5524,7 +5530,10 @@ bool HouseController::set_batten_type(const QString& type) {
 bool HouseController::preset_filament_camera(
     SketchcadFilamentCamera* camera) const {
   if (!camera) return false;
-  if (view_preset_ != QStringLiteral("iso") &&
+  const bool front_view = view_preset_ == QStringLiteral("front");
+  const bool back_view = view_preset_ == QStringLiteral("back");
+  const bool elevation_view = front_view || back_view;
+  if (!elevation_view && view_preset_ != QStringLiteral("iso") &&
       view_preset_ != QStringLiteral("iso_left"))
     return false;
   const QVariantMap bounds = viewer_bounds();
@@ -5556,13 +5565,22 @@ bool HouseController::preset_filament_camera(
   const double pi = 3.14159265358979323846;
   const double azimuth =
       (view_preset_ == QStringLiteral("iso_left") ? -35.0 : 35.0) * pi / 180.0;
-  const double elevation = 8.0 * pi / 180.0;
-  const double dx = std::sin(azimuth) * std::cos(elevation);
+  const double elevation = (elevation_view ? 0.0 : 8.0) * pi / 180.0;
+  double dx = elevation_view ? 0.0 : std::sin(azimuth) * std::cos(elevation);
   const double dy = std::sin(elevation);
-  const double dz = std::cos(azimuth) * std::cos(elevation);
+  double dz = elevation_view ? (front_view ? 1.0 : -1.0)
+                             : std::cos(azimuth) * std::cos(elevation);
   const double fov = 35.0;
-  const double distance = radius / std::sin(fov * pi / 180.0 / 2.0) * 1.15;
-  camera->orthographic = 0;
+  const double distance =
+      (elevation_view ? radius * 3.0
+                      : radius / std::sin(fov * pi / 180.0 / 2.0) * 1.15);
+  const double aspect =
+      render_height_ > 0
+          ? static_cast<double>(render_width_) / render_height_
+          : 16.0 / 9.0;
+  const double ortho_height =
+      std::max((fy1 - fy0) * 1.2, (fx1 - fx0) * 1.1 / std::max(0.1, aspect));
+  camera->orthographic = elevation_view ? 1 : 0;
   camera->eye[0] = cx + dx * distance;
   camera->eye[1] = cy + dy * distance;
   camera->eye[2] = cz + dz * distance;
@@ -5573,7 +5591,7 @@ bool HouseController::preset_filament_camera(
   camera->up[1] = 1.0;
   camera->up[2] = 0.0;
   camera->fov_y = fov;
-  camera->ortho_height = radius * 2.0;
+  camera->ortho_height = elevation_view ? ortho_height : radius * 2.0;
   camera->near_plane = 0.1;
   camera->far_plane = distance + radius * 6.0;
   camera->background[0] = 0.875;

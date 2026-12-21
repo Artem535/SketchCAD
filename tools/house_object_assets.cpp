@@ -608,20 +608,29 @@ int main(int argc, char** argv) {
               {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2200.0}}))
         return 1;
     } else if (object.id == "roof_gable_carport") {
-      const std::string script =
-          "union() {"
-          " translate([0,0,carport_rise]) rotate([-90,0,0])"
-          " linear_extrude(height=depth)"
-          " polygon([[0,0],[width,0],[width/2,-height]]);"
-          " translate([-carport_width,carport_y0,0]) rotate([-90,0,0])"
-          " linear_extrude(height=carport_depth)"
-          " polygon([[0,0],[carport_width,0],[carport_width,-carport_rise]]);"
-          " }";
+      // Ridge along Y. The left slope is one continuous plane that starts at
+      // the carport eave, passes through the house left eave and reaches the
+      // ridge; the ridge is offset right by `center`. The carport is not a
+      // separate roof object or a separate lean-to.
+      const std::string script = R"(
+drop = height*carport_width/(width/2+center);
+union() {
+  translate([0,-overhang,0]) rotate([-90,0,0])
+    linear_extrude(height=depth+2*overhang)
+      polygon([[-carport_width,0],[width/2+center,-(drop+height)],
+               [width/2+center,-(drop+height)+thickness],[-carport_width,thickness]]);
+  translate([0,-overhang,0]) rotate([-90,0,0])
+    linear_extrude(height=depth+2*overhang)
+      polygon([[width/2+center,-(drop+height)],[width+overhang,-drop],
+               [width+overhang,-drop+thickness],
+               [width/2+center,-(drop+height)+thickness]]);
+}
+)";
       if (!write_parametric_script_object(
               root, object.id, script,
-              {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2200.0},
-               {"carport_width", 4500.0}, {"carport_depth", 7000.0},
-               {"carport_y0", 1500.0}, {"carport_rise", 600.0}}))
+              {{"width", 5640.0}, {"depth", 10000.0}, {"height", 840.0},
+               {"overhang", 350.0}, {"center", 300.0},
+               {"thickness", 180.0}, {"carport_width", 3000.0}}))
         return 1;
     } else if (object.id == "carport_roof") {
       const std::string script =
@@ -642,10 +651,11 @@ int main(int argc, char** argv) {
     } else if (object.id == "gable_panel") {
       const std::string script =
           "rotate([-90,0,0]) linear_extrude(height=thickness)"
-          " polygon([[0,0],[width,0],[width/2,-height]]);";
+          " polygon([[0,0],[width,0],[width/2+center,-height]]);";
       if (!write_parametric_script_object(
               root, object.id, script,
-              {{"width", 9000.0}, {"height", 2200.0}, {"thickness", 100.0}}))
+              {{"width", 9000.0}, {"height", 2200.0}, {"thickness", 100.0},
+               {"center", 0.0}}))
         return 1;
     } else if (object.id == "roof") {
       const std::string script =

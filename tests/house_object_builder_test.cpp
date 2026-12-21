@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -45,6 +47,82 @@ TEST(HouseObjectBuilder, EveryObjectFileHasParameterMetadata) {
     EXPECT_FALSE(data.part->parameter_specs.empty()) << type.source;
     EXPECT_FALSE(data.part->parameters.empty()) << type.source;
   }
+}
+
+TEST(HouseObjectBuilder, CombinedRoofParametersControlOverhang) {
+  std::ifstream file(kRoot + "/house-objects/roof_gable_carport.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = sketchcad::decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  ASSERT_TRUE(data.part.has_value());
+  sketchcad::PartDefinition part = *data.part;
+  const auto has_parameter = [&part](const std::string& name) {
+    return std::any_of(part.parameter_specs.begin(),
+                       part.parameter_specs.end(),
+                       [&name](const sketchcad::PartParameterSpec& spec) {
+                         return spec.name == name;
+                       });
+  };
+  EXPECT_TRUE(has_parameter("overhang"));
+  EXPECT_TRUE(has_parameter("center"));
+  const auto narrow = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(narrow));
+  for (auto& parameter : part.parameters)
+    if (parameter.name == "overhang") parameter.expression = "1000";
+  const auto wide = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(wide));
+  Bnd_Box narrow_box;
+  BRepBndLib::Add(std::get<sketchcad::PartBuild>(narrow).body.shape,
+                  narrow_box);
+  Bnd_Box wide_box;
+  BRepBndLib::Add(std::get<sketchcad::PartBuild>(wide).body.shape, wide_box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  narrow_box.Get(x0, y0, z0, x1, y1, z1);
+  const double narrow_x = x1 - x0;
+  const double narrow_y = y1 - y0;
+  wide_box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_GT(x1 - x0, narrow_x + 1.0);
+  EXPECT_GT(y1 - y0, narrow_y + 1.0);
+}
+
+TEST(HouseObjectBuilder, RoofDoesNotIntersectGableOrColumns) {
+  std::ifstream file(kRoot + "/photo-house-declarative.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = sketchcad::decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
+  const auto& project = std::get<sketchcad::ProjectData>(decoded);
+  ASSERT_TRUE(project.house.has_value());
+  const auto& objects = project.house->levels.front().objects;
+  const auto build = [&objects](const char* type) {
+    const auto it = std::find_if(
+        objects.begin(), objects.end(), [type](const auto& object) {
+          return object.type_id == type;
+        });
+    if (it == objects.end()) return sketchcad::HouseObjectBuildResult{};
+    const auto* known = sketchcad::find_house_object_type(type);
+    if (!known) return sketchcad::HouseObjectBuildResult{};
+    return sketchcad::build_house_object_shape(*known, kRoot, *it, 0.0);
+  };
+  const auto roof = build("roof_gable_carport");
+  const auto gable = build("gable_panel");
+  const auto column = build("column");
+  ASSERT_TRUE(roof.ok && gable.ok && column.ok);
+  const auto overlap = [](const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    BRepAlgoAPI_Common common(a, b);
+    if (!common.IsDone()) return -1.0;
+    GProp_GProps properties;
+    BRepGProp::VolumeProperties(common.Shape(), properties);
+    return properties.Mass();
+  };
+  EXPECT_NEAR(overlap(roof.shape, gable.shape), 0.0, 1.0);
+  EXPECT_NEAR(overlap(roof.shape, column.shape), 0.0, 1.0);
 }
 
 TEST(HouseObjectBuilder, MissingSourceIsAnError) {
