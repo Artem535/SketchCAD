@@ -2,8 +2,8 @@
 :toc:
 
 Срез *16 декабря 2026*. Checkout `/home/a.durynin/Projects/C++/SketchCAD`,
-ветка `codex/first-extrusion`; HEAD — текущий локальный коммит (см.
-`git log -1`). История Galaxy переписана 15 декабря 2026, чтобы удалить
+ветка `feat/user-feedback-six-improvements`; HEAD — текущий локальный коммит
+(см. `git log -1`), работа открыта в PR #192. История Galaxy переписана 15 декабря 2026, чтобы удалить
 старые изображения; старые хеши из прежних комментариев недействительны.
 
 16 декабря 2026 ветка `codex/first-extrusion` отправлена fast-forward в
@@ -23,6 +23,1370 @@ xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглени�
 source: использование и изменение разрешены, включая internal business use,
 но распространение копий, форков и сторонних сборок запрещено. Юридическое
 ревью не проводилось; L01 (issue #2) и Qt/LGPL notices остаются открытыми.
+
+== Срез 20 декабря 2026: сварка вершин и общий экспорт 3MF (#240)
+
+* `write_3mf_styles` пишет цвет валидными ресурсами Materials Extension:
+  `<m:colorgroup>` с одним `<m:color>` на уникальный цвет, объект ссылается
+  через `pid` и `pindex="0"`, его треугольники — через `p1="0"`.
+* `mesh_shape` сваривает совпадающие вершины с допуском 1e-5 мм. Раньше
+  вершины писались отдельно на каждую грань: OrcaSlicer/Bambu Studio видели
+  открытые рёбра и `manifold = no`.
+* Новый общий `write_3mf_print_project` пишет проект Bambu Studio/OrcaSlicer
+  (3MF production extension, объекты/части в `3D/Objects`,
+  `model_settings.config`, `project_settings.config`). Раскладка плат,
+  привязка деталей к платам/частям и профиль принтера — аргументы
+  вызывающего; встроенных профилей и проектов в коде нет.
+* Проектные данные Galaxy (профиль печати, раскладка плат, группировка
+  вставок) из кода SketchCAD убраны. `galaxy_speaker_builder` снова пишет
+  только `.sketchcad`-модели, `galaxy_models.3mf` (19 уникальных моделей),
+  STL и манифест; `galaxy_print.3mf` им не создаётся. Профиль печати удалён
+  из `assets/galaxy_speakers` и хранится в папке проекта.
+* Проверки: `script_build_test` 22/22, 3MF-тесты `part_controller_test` 4/4.
+  Проектный `galaxy_print.3mf` проверен в OrcaSlicer 2.5.4 Linux; в Bambu
+  Studio GUI не проверялось. Проектные артефакты лежат в
+  `/home/a.durynin/Documents/galaxy_speakers/`.
+* Старый `galaxy_assembly.3mf` (собранная пара в мировых координатах) удалён:
+  он не был печатной раскладкой. `write_3mf_instances` также удалён.
+
+== Срез 20 декабря 2026: этап 4 — крыша концепт-дома (#238)
+
+Первый срез цифрового концепта (не стройпроект): вальмовая крыша для
+одноэтажного прямоугольного плана.
+
+* `HouseController`: `plan_roof_enabled` (по умолчанию выключен),
+  `plan_roof_height` = 2500, `plan_roof_overhang` = 500; чекбокс «Крыша» в
+  плане. Крыша допускается только при одном этаже и прямоугольном наружном
+  контуре; внутренние перегородки не мешают (`rectangular_envelope`).
+  Иначе ошибка `plan_roof_requires_rectangular_plan`, стены/фасад остаются.
+* Геометрия `hip_roof_shape`: вальмовая крыша по наружным граням стен + свес,
+  карниз на верхе стен, конёк на `plan_roof_height`; отдельный компонент
+  `kRoof`, не входит в слои фасада; `viewer_bounds` учитывает свес/конёк.
+* Проверки: `house_controller_test::plan_roof_builds_only_for_single_rectangular_floor`;
+  `house_qml_test` (чекбокс); X11-смоук `--house-roof-smoke` прошёл:
+  `build/house-roof.png`, `build/house-roof-smoke.log`. Полный CTest —
+  773/773 (`build/house-concept-roof-full-ctest.log`), Filament house 3/3
+  (`build/house-concept-roof-filament-tests.log`).
+* Второй срез: `plan_slab_enabled` (по умолчанию выключен),
+  `plan_slab_thickness` = 300, чекбокс «Перекрытие». Плита kSlab лежит под
+  стенами по наружным граням (верх на отметке этажа, низ на толщину ниже),
+  то же условие одного прямоугольного этажа; ошибка
+  `plan_slab_requires_rectangular_plan`; не в слоях фасада; `viewer_bounds`
+  учитывает низ. X11-смоук обновлён (крыша+плита, `build/house-concept.png`).
+  Полный CTest — 773/773 (`build/house-concept-slab-full-ctest.log`),
+  Filament house 3/3 (`build/house-concept-slab-filament-tests.log`).
+* Третий срез: проёмы наружных стен. В плане раскрыт существующий блок
+  «Проёмы» (`houseWall0..3`), `add_opening`/`openings`/`clear_openings` в
+  plan-mode работают с `house_openings_`. Для одноэтажного прямоугольного
+  плана (внутренние перегородки допускаются) коробки наружных стен режутся
+  насквозь (`BRepAlgoAPI_Cut`), а `plan_facade_layout` передаёт те же проёмы
+  в `layout_house` (рама/панели). Стороны: передняя `y=min`, правая `x=max`,
+  задняя `y=max`, левая `x=min`; задняя/левая зеркальны. Вне среза: проёмы
+  внутренних стен/непрямоугольных планов, сохранение проёмов в проект,
+  стекло/рамы, Filament/3D-PNG с отверстиями. Smoke `--house-roof-smoke`
+  теперь показывает крышу, плиту и окно: `build/house-concept-openings.png`.
+  Полный CTest — 773/773 (`build/house-concept-openings-full-ctest.log`),
+  Filament house 3/3 (`build/house-concept-openings-filament-tests.log`).
+* Девятый срез: сохранение параметров фасада. `HouseProject` получил
+  `facade` (`FacadeParams` + `batten_type`), формат дома — v40; v38/v39 без
+  `facade` читаются с НФС 40×40 defaults. `house_project`/`set_house_project`
+  сохраняют/восстанавливают параметры и тип, пересобирают layout. `shape` и
+  активная стена пока не сохраняются. Проверки:
+  `HouseProjectIo.RoundTripsFacadeSettings`,
+  `house_controller_test::facade_settings_survive_house_project_roundtrip`,
+  полный CTest 778/778 (`build/facade-persist-full-ctest.log`), Filament
+  house 3/3 (`build/facade-persist-filament-tests.log`).
+* Восьмой срез: проёмы ИИ на все стороны. Добавлены
+  `openings_right`/`openings_back`/`openings_left` (локальные координаты
+  стен); `HousePlanParse.house_openings` содержит 4 набора, а одноэтажный
+  ИИ-дом переносит их в `house_openings_` (стены/фасад/проёмы). Многоэтажный
+  тогда игнорировал проёмы (исправлено в четырнадцатом срезе). Проверки: `HousePlan` 7/7,
+  `house_controller_test::ai_single_storey_house_gets_roof_slab_and_front_openings`
+  (правая стена), полный CTest — 777/777
+  (`build/ai-side-openings-full-ctest2.log`; первый прогон дал флейк
+  part_workflow_qml_test, повторные зелёные), Filament house 3/3
+  (`build/ai-side-openings-filament-tests.log`).
+* Десятый срез: шаг НФС по таблице 3 (ЯФАСАД). Контроллер для НФС ставит
+  `max_batten_step=350`, `presentation_layout` — шаг кронштейнов 800;
+  дерево возвращает 400. Профиль 40×40. Обновлены шаги/счётчики:
+  6000×3000 — 19 профилей, шаг 331,11; дом 6000×8000 — 86 профилей, шаг
+  346,09. Проверки: `nfs_profile_defaults_to_40_and_wood_to_45`, полный
+  CTest — 778/778 (`build/nfs-step-full-ctest.log`), Filament house 3/3
+  (`build/nfs-step-filament-tests.log`). Крепёж/лист остаются POC.
+* Седьмой срез: НФС-профиль. `FacadeParams.metal_profile` разрешает минимум
+  40×40 вместо 45×45; `HouseController` по умолчанию ставит НФС 40×40,
+  переключение на дерево — 45×45, обратно — 40×40 (пользовательские размеры
+  сбрасываются на типовые). 40×60 задаётся глубиной 60. Проверки:
+  `nfs_profile_defaults_to_40_and_wood_to_45`, шаги обновлены
+  (`397,33` для 6000×3000); полный CTest — 776/776
+  (`build/nfs-profile-full-ctest.log`), Filament house 3/3
+  (`build/nfs-profile-filament-tests.log`). Шаг кронштейнов 600,
+  крепёж/лист 0.9/1.2, кронштейны/анкеры остаются POC.
+* Восемьдесят четвёртый срез: стриминг дома. `HouseAiWorker` включает
+  SSE-стрим, `HouseAiAgent` получает token-callback и передаёт reasoning/
+  content из провайдера; `HouseController` пишет поток в `ai_text`, а
+  AI-чат показывает его в footer, пока идёт ход. Финальный ответ остаётся
+  `ai_text`/сообщением. Проверки и полный CTest см. issue #310.
+* Восемьдесят седьмой срез: сглаживание дома. Стриминговые токены
+  батчатся (80 мс или 4096 символов), чтобы не перегружать QML; для
+  AI-снимка контроллер временно рендерит 960×540 quality 0 и возвращает
+  прежний размер/качество. Проверки и CTest см. issue #313.
+* Восемьдесят седьмой срез: второй эталон. Добавлены `roof_gable` и
+  `carport_roof`; прямоугольный дом 9000×10000 с двускатной крышей,
+  двумя окнами, трубой/колпаком, цоколем и боковым навесом 4500×6000 на
+  4 колоннах. Фото сохранено, эталон и comparison рендерятся. Проверки:
+  `reference_gable_carport_project_example`,
+  `reference_gable_carport_house_renders`, full CTest/Antora см. issue #314.
+* Восемьдесят шестой срез: автоскролл AI-чата дома. QML подписан на
+  `house.changed`; пока идёт ход, поток `ai_text` (reasoning/content)
+  прокручивает список вниз; существующие автоскроллы части и сообщений
+  сохранены. Проверки и QML см. issue #312.
+* Восемьдесят пятый срез: реальный 3D-снимок в AI-цикле. Контроллер
+  применяет текущий JSON и рендерит Filament после плана и каждого шага;
+  агент получает data URL реального 3D вместе с plan PNG и исходным фото.
+  Проверка fake-provider (3 изображения); полный CTest/Antora см. issue #311.
+* Восемьдесят третий срез: доменный AI-агент. Цикл плана/деталей вынесен
+  из `HouseAiWorker` в `HouseAiAgent` (tool-loop, история, план-изображения,
+  `AgentProgress`); worker остаётся транспортом и отдаёт прогресс в
+  `HouseController.ai_status`; добавлен fake-provider тест порядка
+  plan→image→details→object→final. Проверки и полный CTest см. issue #309.
+* Восемьдесят второй срез: типизированные объекты из AI-шагов. Во второй
+  фазе добавлен инструмент `place_house_object`; объекты копятся в
+  `plan_objects` финального JSON и применяются `HousePlanParse`/`apply_ai_plan`
+  к уровню 0; схематичный план рисует floor-объекты. Проверки:
+  `house_ai_plan_test` 7/7, explicit objects test; полный CTest/Antora см.
+  issue #308.
+* Восемьдесят первый срез: пошаговый plan-first AI. `HouseAiWorker`
+  сначала просит только план, отбрасывает детали, рисует схематичный
+  top-down PNG и передаёт его модели; затем до 6 шагов добавляет детали,
+  сохраняя историю tool-вызовов и перерисовывая план. Финальный JSON
+  применяется прежним `apply_ai_plan`. Проверки `house_ai_plan_test`
+  (filter/merge/render), полный CTest 803/803, Antora; см. issue #307.
+* Восьмидесятый срез: провайдерное размышление для дома. `AiSettings`
+  хранит `reasoningEffort` (`high` по умолчанию), настройки AI предлагают
+  `high/low/max`; `HouseAiWorker` передаёт это значение в
+  OpenAI-compatible `reasoning_effort` (а не только текстовый reasoning).
+  Проверка `reasoning_defaults_high_and_persists`; QML-тесты и полный
+  CTest/Antora см. issue #306.
+* Семьдесят девятый срез: сверка с исходным фото. Фото сохранено в
+  `examples/photo-house-reference-photo.png`; цвет окон/наличников и
+  door_trim стал тёмным деревом, крыша — 1800 мм, дымоход — по центру и
+  короче. L-рендер сравнивается с фото тестом Filament и сохраняет
+  `photo-house-l-comparison.png`. Важно: на фото дом читается как
+  прямоугольный с фронтальным крыльцом, тогда как проект остаётся
+  Г-образным по более раннему решению; это расхождение нужно решить.
+  Полный CTest/Antora см. issue #305.
+* Семьдесят восьмой срез: дверной наличник `door_trim` (2800×2300,
+  проём 2600×2200). L-эталон — 45 объектов; AI-дверь получает
+  door+glazing+door_trim. Проверки: каталог/билдер, L, AI door test,
+  Filament, полный CTest/Antora см. issue #304.
+* Семьдесят седьмой срез: AI-проём от пола (`y<=1 мм`) становится
+  файловой дверью: `door` + `glazing`, без наличника/подоконника;
+  рез сохраняется. Проверка `ai_plan_fills_door_objects`, все 65
+  controller-тестов; полный CTest/Antora см. issue #303.
+* Семьдесят шестой срез: AI-водостоки из файлов. При `gutter:true`
+  одноэтажный AI-план получает 4 желоба, 4 трубы, 4 воронки и 4 отвода;
+  процедурный gutter для него пропускается, `set_plan_gutter(false)`
+  удаляет эти объекты. Проверка `ai_plan_fills_gutter_objects`, все 64
+  controller-теста, Filament gutter; полный CTest/Antora см. issue #302.
+* Семьдесят четвёртый срез: AI-окна получают наличники и подоконники
+  (`window_trim`, `window_sill`), если низ проёма ≥100 мм.
+* Семьдесят пятый срез: AI-цоколь из файла `plinth` (sill=-height);
+  процедурный plinth для такого плана пропускается. Проверки:
+  `ai_plan_fills_plan_objects` (9 объектов), `ai_plan_fills_plinth_object`,
+  все 63 controller-теста; полный CTest/Antora см. issues #300/#301.
+* Семьдесят третий срез: ИИ-план получает roof-объект. Для одноэтажного
+  hip-дома добавляется `roof`-объект (конверт + толщина + 2×свес,
+  sill=высота стены); процедурная hip-крыша для него пропускается.
+  Проверка `ai_plan_fills_plan_objects` (5 объектов, включая roof);
+  полный CTest/Antora см. issue #299.
+* Семьдесят второй срез: ИИ заполняет плановые объекты. После разбора
+  ИИ-плана каждое отверстие превращается в `window` + `glazing` на
+  уровне/стене; старые `openings` остаются совместимым слоем API. При
+  наличии wall-объектов side-отверстия старого конвейера не режут стену
+  повторно; рез идёт от файлового объекта (счётчик резов сохраняется).
+  Проверка `ai_plan_fills_plan_objects`; полный CTest/Antora см. issue #298.
+* Семьдесят первый срез: крыша как файловый объект. `roof.sketchcad`
+  перегенерирован в hip-roof (PartScriptBody: коробка минус 4 призмы).
+  L-эталон содержит roof-объект 13650×9650×2800 на sill=3000; процедурная
+  hip-крыша для проекта с roof-объектом пропускается, fascia остаётся.
+  44 объекта, 5 резов. Проверки: `house_object_builder_test` RoofFileIsHipRoof,
+  L-эталон, Filament; полный CTest/Antora см. issue #297.
+* Семидесятый срез: воронки и отводы водостоков. Добавлены файловые
+  объекты `gutter_funnel` (PartExtrusion с top_scale) и
+  `downspout_elbow` (PartScriptBody, полый четверть-тор). В L-эталоне
+  они стоят на верху и низу каждой трубы; 43 объекта, 5 резов. Проверки:
+  каталог/билдер, L-эталон, Filament; полный CTest/Antora см. issue #296.
+* Шестьдесят девятый срез: колпак дымохода из файла. Добавлен
+  `chimney_cap` (700×700×200); L/главный эталон получили колпак на
+  корпусе (35 объектов, 5 резов). Проверки: каталог/билдер, L-эталон,
+  Filament; полный CTest/Antora см. issue #295.
+* Шестьдесят восьмой срез: наличники и подоконники. Добавлены файловые
+  объекты `window_trim` и `window_sill`; L/главный эталон получили 4
+  наличника и 4 подоконника (34 объекта, 5 резов). Проверки:
+  каталог/билдер, L-эталон/перезагрузка, Filament; полный CTest/Antora см.
+  issue #294.
+* Шестьдесят седьмой срез: переплёты двери в файле. `door.sketchcad`
+  содержит 8 стеклянных секций (рамка + 3 вертикальные стойки +
+  горизонтальная перекладина); стекло `glazing` видно в каждой. Проверка
+  `DoorFileHasMuntins` (объём > 80 млн мм³), Filament L; полный CTest/Antora
+  см. issue #293.
+* Шестьдесят шестой срез: переплёты окна в файле. `window.sketchcad`
+  содержит рамку и 4 оконных проёма (переплёт); файловый билдер сливает
+  несколько профилей (`extrude(..., true)`). Проверка
+  `WindowFileHasMuntins` (объём > 30 млн мм³), Filament L-рендер; полный
+  CTest/Antora см. issue #292.
+* Шестьдесят пятый срез: цоколь из файлового объекта. `plinth` из
+  `plinth.sketchcad` 12000×8000×500 поставлен с sill=-500; L-эталон — 26
+  объектов, 5 резов; процедурный plinth не используется. Проверки:
+  L-эталон/перезагрузка, Filament, полный CTest/Antora см. issue #291.
+* Шестьдесят четвёртый срез: водостоки из файловых объектов. Общее
+  floor-размещение принимает kFacade/kHouse; L-эталон получил 4 file-желоба
+  по свесам и 4 file-трубы, процедурный gutter выключен; 25 объектов,
+  5 резов. Проверки: `house_object_builder_test` 12/12, L-эталон/перезагрузка,
+  Filament; полный CTest/Antora см. issue #290.
+* Шестьдесят третий срез: дымоход из файла и roof-размещение. Floor/roof-
+  объекты ставятся по x/y; `chimney` из файла добавлен в L-эталон
+  (17 объектов, 5 резов). Файловое размещение переведено на
+  `BRepBuilderAPI_GTransform`/`gp_GTrsf`, чтобы неоднородный масштаб
+  (ширина/высота/глубина) работал корректно. Проверки:
+  `house_object_builder_test` 10/10, L-эталон, Filament; полный CTest/Antora
+  см. issue #289.
+* Шестьдесят второй срез: дверь-объект как рама. `door.sketchcad`
+  перегенерирован из внешнего/внутреннего контура (рама 50 мм, extrusion
+  80 мм), поэтому стекло двери из `glazing` видно. Проверка
+  `DoorFileIsAnOpenFrame` (объём < половины панели), Filament-рендер L;
+  полный CTest/Antora см. issue #288.
+* Шестьдесят первый срез: остекление отдельным файловым объектом. Тип
+  `glazing` + `glazing.sketchcad` (тонкая панель, не режет стену); окна и
+  дверь L-эталона получили 5 стёкол; рендер/OCCT окрашивают их как стекло.
+  Г-эталон — 16 объектов, 5 резов; главный эталон обновлён. Проверки:
+  `house_object_library_test` 7/7, `house_object_builder_test` 8/8,
+  L-эталон, Filament; полный CTest/Antora см. issue #287.
+* Шестидесятый срез: главный эталон переключён на Г-образный проект.
+  `examples/photo-house-reference.sketchcad` теперь равен L-проекту
+  (6 стен, 11 объектов, крыша/желоба, iso_left); старый AI-проект
+  генерируется тестом как `photo-house-reference-ai.sketchcad` в build.
+  Проверка обновлена; полный CTest/Antora см. issue #286.
+* Пятьдесят девятый срез: Filament-рендер плана из OCCT-компонентов.
+  `plan_render_layout` триангулирует готовые компоненты (стены с резами,
+  файловые окна/двери/колонны, площадку/ступень, крышу) и отдаёт их
+  Filament треугольниками; ортогональность стен проверяется. Проверки:
+  Filament-тест эталона, новый `reference_l_shaped_house_renders` (L-проект
+  → PNG), старый AI-рендер; полный CTest/Filament см. issue #285.
+* Пятьдесят восьмой срез: окно-объект из файла — рамка. `window.sketchcad`
+  перегенерирован из внешнего/внутреннего контура (рамка 50 мм, extrusion
+  100 мм); 3D-окно теперь проём, а не сплошная панель. Проверка:
+  `WindowFileIsAnOpenFrame` (объём < половины сплошной панели), полный
+  CTest/Antora см. issue #284.
+* Пятьдесят седьмой срез: floor-объекты плана. `HousePlanObject` получил
+  x/y/depth; `add_floor_plan_object`; файловый билдер ставит floor-объекты
+  по центру x/y, масштабирует width/depth/height, sill может быть
+  отрицательным; проект v56. Г-эталон теперь 11 объектов: 5 окон/двери,
+  4 колонны, площадка и ступень; 5 резов. Проверки:
+  `house_object_builder_test` 7/7, `plan_floor_object_api_adds_column`,
+  Г-эталон/перезагрузка, полный CTest/Antora см. issue #283.
+* Пятьдесят шестой срез: Г-образный эталонный проект. Добавлен
+  `examples/photo-house-l-plan.sketchcad` (v55): Г-стены 12000×8000 с
+  вырезом 4500×2500, прямоугольная вальмовая крыша 2800/700, 5 файловых
+  объектов (2 окна фронта, 2 окна левой стены, дверь крыльца), 5 резов.
+  Проверки: генерация и декодирование примера, reload, 6 стен; полный
+  CTest/Antora см. issue #282. Колонны/площадка крыльца ещё не добавлены.
+* Пятьдесят пятый срез: плановые окна/двери режут стены. В
+  `build_plan_geometry` для объекта с `cuts_opening` вырезается проём по
+  offset/width/sill/height с учётом направления и толщины стены; счётчик
+  `plan_opening_cut_count` доступен. Проверка: добавление окна через API
+  увеличивает счётчик, удаление возвращает; полный CTest/Antora см. issue
+  #281.
+* Пятьдесят четвёртый срез: прямоугольная крыша над Г-образным планом.
+  Крыша/конёк/карниз/желоба и границы вида используют
+  `plan_bounds_envelope` вместо требования ровно четырёх стен; Г-план
+  остаётся Г-образным. Остальные элементы с прямоугольным конвертом не
+  расширены. Проверка: `plan_roof_covers_l_shaped_plan`, полный CTest/Antora
+  см. issue #280.
+* Пятьдесят третий срез: API плановых объектов. `plan_objects` +
+  `add_plan_object`/`remove_plan_object` в `HouseController`; проверка
+  типа/стены/offset+width/sill+height; пересборка 3D и проекта v55.
+  Проверки: `plan_object_api_adds_and_removes_window`,
+  `plan_object_api_rejects_invalid_placement`, полный CTest/Antora см. issue
+  #279. UI-размещение на эскизе ещё не сделано.
+* Пятьдесят второй срез: 3D дома включает файловые объекты плана.
+  `build_plan_geometry` обходит `HouseLevel::objects`, строит каждый объект
+  из его .sketchcad через `build_house_object_shape` и добавляет OCCT-форму
+  в overall/компоненты. Проверка: план + окно из файла даёт дополнительный
+  компонент; полный CTest/Antora см. issue #278. Фикстура/старые проёмы ещё
+  не переведены на плановые объекты.
+* Пятьдесят первый срез: размещение файлового объекта по плану.
+  Перегрузка `build_house_object_shape(type, root, object, wall,
+  floor_elevation)`: масштаб по width/height, offset вдоль стены,
+  floor+sill, центрирование по толщине стены, локальная Y → Z. Проверки:
+  `house_object_builder_test` (5), включая окно на стенах вдоль X и Y;
+  полный CTest/Antora см. issue #277. Дом ещё не собирается из плановых
+  объектов.
+* Пятидесятый срез: 3D-билдер читает .sketchcad-файл объекта.
+  `build_house_object_shape(type, root)` загружает `source` через
+  `decode_project`, строит OCCT-форму из `extrusion_height` или `part`;
+  файл без геометрии/отсутствие файла — ошибка. Проверки:
+  `house_object_builder_test` (3), полный CTest/Antora см. issue #276.
+  Ещё нет размещения формы по плановому объекту/стене и 3D-визуализации
+  файлового объекта в доме.
+* Сорок девятый срез: файловые источники объектов. У
+  `HouseObjectType` появился `source` вида
+  `house-objects/<id>.sketchcad`; 16 стартовых файлов лежат в
+  `examples/house-objects` (валидные .sketchcad с эскизом и extrude).
+  Каталог/контроллер отдают `source`; тест проверяет существование и
+  декодирование каждого файла. 3D-билдер ещё НЕ читает файл — это следующий
+  срез; процедурное поле `builder` пока оставлено как legacy. Проверки:
+  `house_object_library_test` 7/7, `house_controller_test` 54/54, полный
+  CTest/Antora см. issue #275.
+* Сорок восьмой срез: типизированные объекты плана. `HousePlanObject`
+  (type_id/wall/offset/width/height/sill/label) добавлен в `HouseLevel`;
+  .sketchcad v55 хранит список объектов уровня, старые версии читаются.
+  Проверки: `house_plan_object_test` (3), `HouseProjectIo` round-trip
+  объектов, полный CTest/Antora см. issue #274. 2D/3D/ИИ ещё не используют
+  объекты.
+* Сорок седьмой срез: каталог библиотеки объектов плагина. Добавлены
+  `house_object_library` (окна/двери/колонны/кровля/крыльцо/ступень/перила/
+  цоколь/желоб/труба/дымоход и фасадные системы) и
+  `HouseController::object_library` для QML. Плановые объекты и 3D-билдеры
+  ещё не подключены. Проверки: `house_object_library_test` (6),
+  `object_library_exposes_plugin_catalog`, полный CTest/Antora см. issue
+  #273.
+* Сорок шестой срез: уточнение пропорций эталона. Дом 18000×8000, крыльцо
+  6200×2200 (под крышей), свес 700, крыша 2800; окна/дверь/труба
+  переставлены; JSON и проект обновлены. Проверки:
+  `reference_photo_house_fixture_applies`, рендер
+  `photo-house-reference.png`, полный CTest/Antora см. issue #270. Глубина
+  по-прежнему оценка; автоматической метрики нет.
+* Сорок пятый срез: камера предпросмотра по `view_preset`. При отсутствии
+  подключённого 3D-вида Filament-предпросмотр строит камеру по границам
+  (`iso` — справа, `iso_left` — слева, подъём 8°); при подключённом виде
+  используется текущая камера. Эталонный рендер теперь фронт-слева и
+  обновлён. Проверки: `controller_preview_follows_view_preset_without_view`,
+  `reference_photo_house_fixture_renders`, полный CTest/Antora см. issue
+  #269.
+* Сорок четвёртый срез: сохранение ракурса. `view_preset` в проекте v54,
+  контроллере и кнопке «Ракурс фото»; при подключении вида/открытии проекта
+  применяется сохранённый стандартный вид. Эталонный проект сохранён с
+  `iso_left` (фронт слева), JSON/проект/рендер — те же допущения. Проверки:
+  `view_preset_validates_and_roundtrips`,
+  `HouseProjectIo` round-trip v54, `house_qml_test` (кнопка), полный
+  CTest/Antora см. issue #268. Произвольный orbit/масштаб не сохраняется.
+* Сорок третий срез: сохранение сравнения с фото. `save_reference_comparison`
+  складывает PNG слева фото-эталон, справа текущий рендер, приводит к высоте
+  720 и сохраняет; при отсутствии референса/рендера — ошибки. В «Рендере» —
+  кнопка «Сравнить…» и диалог сохранения. Проверки:
+  `reference_comparison_requires_preview`,
+  `reference_photo_house_fixture_renders` (файл сравнения),
+  `house_qml_test`, полный CTest/Antora см. issue #267. Это визуальная
+  сводка, без метрики/выравнивания камеры.
+* Сорок второй срез: крыльцо под общим свесом. `terrace.under_roof` в
+  AI/проекте v53/UI; при true вальмовая крыша удлиняется в сторону террасы
+  на её глубину, отдельный навес не строится, колонны доходят до белого
+  софита, контур кровли покрывает крыльцо. Эталонный проект/рендер
+  обновлены: `under_roof=true`. Проверки: `HousePlan` (under_roof),
+  `reference_photo_house_fixture_applies`, `house_filament_test`,
+  `HouseProjectIo` v53, полный CTest/Antora см. issue #266. Это приближение,
+  не Г-образный план/врезка.
+* Сорок первый срез: эталонный проект. Собран
+  `examples/photo-house-reference.sketchcad` (формат v52, один этаж) из
+  эталонного JSON; его можно открыть в редакторе и наложить фото через
+  «Фото-эталон…». Проверки: `house_controller_test::reference_photo_house_project_file_decodes`
+  и `reference_photo_house_project_example`, `house_filament_test`
+  (эталонный рендер), полный CTest/Antora см. issue #265. Скрытые стороны и
+  глубина — допущения, не ИИ-разбор.
+* Сороковой срез: софит/карниз навеса террасы. Белые планки по четырём
+  сторонам навеса и белый софит снизу (`kGutter`, trim_color) видны в
+  OCCT/Filament; `photo-house-reference.png` обновлён. Навес остаётся
+  отдельной плитой, но окантовка ближе к общему карнизу. Новых полей/формата
+  нет. Проверки: `house_controller_test`, `house_filament_test`, полный
+  CTest/Antora см. issue #264.
+* Тридцать девятый срез: ракурс фото. Добавлен стандартный вид
+  `iso_left` (`V3d_XnegYnegZpos`, фронт слева); в 3D-виде «Дом» — кнопка
+  «Ракурс фото». Перспектива сохраняется; это приближение, не калибровка по
+  точкам. Проверки: `viewer3d_test` (iso_left), `house_qml_test` (кнопка
+  переключает standardView), полный CTest/Antora см. issue #263.
+* Тридцать восьмой срез: калибровка эталона. В
+  `examples/photo-house-reference.json` поднята крыша (2800), увеличен свес
+  (800), окна уменьшены до 1400×1200, дверь 2400×2200, скорректированы
+  положения проёмов и цвет стен; `photo-house-reference.png` обновлён.
+  Проверки: `reference_photo_house_fixture_applies`,
+  `reference_photo_house_fixture_renders`, полный CTest/ Antora см. issue
+  #262. Автоматической метрики сходства и совпадения ракурса нет.
+* Тридцать седьмой срез: цвет трубы. Труба вынесена из стенового компонента
+  и окрашивается цветом крыши (`kRoof`); эталонный рендер показывает
+  коричневую трубу. Новых полей/формата нет. Проверки:
+  `house_controller_test` (труба/границы), `house_filament_test` (эталонный
+  рендер), полный CTest см. issue #261.
+* Тридцать шестой срез: цвет карнизов и водостоков. `trim_color` (#RRGGBB,
+  default #f0ede6) в AI/проекте v52/UI; карнизные планки вынесены из
+  кровельного компонента в `kGutter`, водостоки тоже `kGutter`; коньковая
+  планка остаётся цветом крыши. Эталонный пример обновлён: `trim_color`
+  #f0ede6, `gutter` true, белые карнизы/трубы на рендере. Проверки:
+  `HousePlan` 20/20, `ai_house_trim_color_applies_and_validates`,
+  `HouseProjectIo` v52, `house_qml_test`, `house_filament_test`, полный
+  CTest см. issue #260. Труба пока цветом стены.
+* Тридцать пятый срез: эталонный пример по фото. В
+  `examples/photo-house-reference.json` — ручной AI-совместимый план:
+  15000×10000, один этаж, вальмовая крыша, светлая штукатурка, цоколь,
+   труба, крыльцо 6000×3000 с четырьмя колоннами и одной ступенью,
+  остеклённая дверь/окна, допущения. `house_controller_test` применяет и
+  проверяет параметры, `house_filament_test` рендерит
+  `photo-house-reference.png`. Это ручная оценка по изображению, не
+  автоматический ИИ-разбор.
+* Тридцать четвёртый срез: переплёты и остеклённые двери. Окна получили
+  вертикальные импосты и перекладину (вид `kDoor`), двери шириной ≥1600 мм —
+  стекло и переплёты, узкие — глухое полотно. Новых полей/формата нет;
+  эвристика визуальная. Проверки: `house_controller_test` (вставки/счётчики),
+  `house_filament_test` (кадр плана с проёмами), полный CTest см. issue #258.
+* Тридцать третий срез: акцентная стена. `accent` (side/finish/color) в
+  AI/проекте v51/UI; облицовка 30 мм на одной наружной стене, вырезанная по
+  проёмам, вид `kAccent`; текстурный выбор finish в Filament, цвет в OCCT.
+  Ошибки `ai_accent_invalid`/`ai_accent_requires_floor`/`plan_accent_invalid`.
+  Проверки: `HousePlan` 18/18, `ai_house_accent_wall_applies_and_validates`,
+  `house_filament_test::controller_renders_accent_wall_through_filament`
+  (`ai-house-accent.png`), `house_qml_test`, `HouseProjectIo` round-trip v51,
+  полный CTest см. issue #257. Несколько акцентов/полосы/многоэтажные планы не
+  моделируются.
+* Тридцать второй срез: материалы террасы. Площадка/ступени — `kSlab`,
+  навес — `kRoof`, колонны — `kDoor`, перила — `kWindowFrame`; структура
+  вынесена из стенового компонента в отдельные, цвет навеса/колонн пока
+  фиксирован. Проверки: `house_controller_test` (терраса без ошибок),
+  `house_filament_test::controller_renders_terrace_details_through_filament`
+  (`ai-house-terrace-details.png`), полный CTest см. issue #256.
+* Тридцать первый срез: перила и ступени террасы. `terrace.railing` и
+  `terrace.steps` (0..3) в AI/проекте v50/UI; поручни/стойки по трём сторонам
+  (вид `kWindowFrame`), ступени у наружного края (вид `kSlab`). Проверки:
+  `HousePlan` 17/17, `ai_house_terrace_railing_and_steps_applies`,
+  `house_filament_test::controller_renders_terrace_details_through_filament`
+  (`ai-house-terrace-details.png`), `house_qml_test`, `HouseProjectIo`
+  round-trip v50, полный CTest см. issue #255. Материал навеса/колонн и
+  профили перил не моделируются.
+* Тридцатый срез: наличники/подоконники. Вставки проёмов дополнены наружными
+  белыми планками 80 мм вокруг окна/двери, подоконником окна (вынос 120 мм,
+  высота 80 мм) и порогом двери (180 мм); используется `kWindowFrame`,
+  привязка к проверкам проёмов, OCCT/Filament. Новых полей/формата нет.
+  Проверки: `house_controller_test` (вставки/компоненты не ломаются),
+  `house_filament_test` (кадр плана с проёмами), полный CTest см. issue
+  #254.
+* Двадцать девятый срез: фото-эталон. В «Рендере» — выбор фото-эталона,
+  наложение на рендер, переключатель и прозрачность; контроллер проверяет
+  изображение (`reference_photo_invalid`) и отдаёт `reference_photo_url`.
+  Референс живёт только в сессии (не в проекте v49); это визуальная сверка,
+  не метрика и не фотограмметрия. Проверки: `house_controller_test::reference_photo_loads_and_rejects_invalid`,
+  `house_qml_test` (элементы, загрузка/очистка, наложение), полный CTest см.
+  issue #253.
+* Двадцать восьмой срез: водостоки. `gutter` (bool) в AI-схеме/промпте,
+  проекте v49, UI; желоба по четырём свесам и две трубы у углов (вид
+  `kGutter`, фиксированный металл) для одноэтажного прямоугольного дома с
+  крышей; ошибки `ai_gutter_requires_roof`/`plan_gutter_requires_roof`.
+  Проверки: `HousePlan` 16/16, `ai_house_gutter_applies_and_requires_roof`,
+  `house_qml_test` (чекбокс), `house_filament_test::controller_renders_gutter_through_filament`,
+  `HouseProjectIo` round-trip v49, полный CTest см. issue #252. Цвет/материал
+  водостоков и многоэтажные/непрямоугольные планы не моделируются.
+* Двадцать седьмой срез: цоколь. `plinth` (height/thickness/color) в
+  AI-схеме/промпте, парсере, проекте v48 и форме; пояс по периметру
+  одноэтажного прямоугольного плана, отдельный вид `kPlinth` и цвет в
+  OCCT/Filament. Ошибки `ai_plinth_invalid`/`ai_plinth_requires_floor`/
+  `plan_plinth_invalid`. Проверки: `HousePlan` 15/15,
+  `ai_house_plinth_applies_and_validates`, `house_qml_test` (поля),
+  `house_filament_test::controller_renders_plinth_through_filament`,
+  `HouseProjectIo` round-trip v48, полный CTest см. issue #251. Облицовка
+  цоколя камнем/плиткой и многоэтажные планы не моделируются.
+* Двадцать шестой срез: форма крыши. `roof_type` (`hip`/`gable`) в
+  AI-схеме/промпте, проекте v47 и ComboBox «Форма крыши». Двускатная: два
+  ската, фронтоны (стеновые треугольники), карнизы и коньковая планка в OCCT
+  и Filament; вальмовая сохранена. Ошибки
+  `ai_roof_type_invalid`/`plan_roof_type_invalid`; геометрия стен/проёмов не
+  меняется. Проверки: `HousePlan` 14/14,
+  `ai_house_roof_type_applies_and_validates`, `house_qml_test` (ComboBox),
+  `house_filament_test::controller_renders_gable_roof_through_filament`
+  (`ai-house-gable.png`), `HouseProjectIo` round-trip v47, полный CTest см.
+  issue #250. Сложные/несимметричные скаты и водостоки не моделируются.
+* Двадцать пятый срез: явные допущения. `assumptions` (до 16×500)
+  в AI-схеме/промпте, парсере, проекте v46 и форме «Дом» (многострочное поле
+  + подпись «цифровой концепт, не стройпроект»). При отсутствии допущений от
+  ИИ подставляется общая строка о скрытых сторонах/размерах; ошибки
+  `ai_assumptions_invalid`/`plan_assumptions_invalid` состояние не меняют;
+  текст не влияет на геометрию. Проверки: `HousePlan` 13/13,
+  `ai_house_assumptions_are_applied_and_defaulted`, `house_qml_test`
+  (поле/применение), `HouseProjectIo` round-trip v46, полный CTest см. issue
+  #249.
+* Двадцать четвёртый срез: окна и двери. Проёмы прямоугольных этажей
+  получили вставки: рама 60 мм, стекло окна (`opening.y > 0`) или полотно
+  двери (`opening.y == 0`). Новые виды `kWindowFrame`/`kGlass`/`kDoor` —
+  отдельные компоненты/боксы, не входят в фасадные слои и видны при скрытом
+  фасаде; OCCT и Filament-план получают их напрямую. Проверки:
+  `plan_openings_add_window_and_door_inserts` (компоненты +2 окно, +1 дверь,
+  возврат после очистки), `house_filament_test` (кадр с проёмами/вставками,
+  `plan-openings.png`), полный CTest см. issue #248. Открывание створок,
+  откосы/подоконники и материалы рам отдельно не моделируются.
+* Двадцать третий срез: библиотека отделки стен. `wall_finish`
+  (panels/plaster/brick/stone/wood) в AI/проекте/UI; непанельная отделка
+  выключает план-фасад, панели включают. Filament меняет процедурную
+  текстуру базовой стены (штукатурка/камень/дерево), OCCT получает цвет;
+  ошибки `ai_finish_invalid`/`plan_finish_invalid`; формат дома v45.
+  Проверки: `HousePlan` 12/12, `house_controller_test::ai_house_wall_finish_switches_facade_and_validates`,
+  `house_qml_test` (ComboBox), `house_filament_test::controller_renders_wall_finish_through_filament`,
+  `HouseProjectIo` round-trip v45, полный CTest см. issue #247. Акцентные
+  вставки/текстуры по стенам отдельно — дальше.
+* Двадцать второй срез: цвета отделки. `wall_color`/`roof_color`/
+  `panel_color` (#RRGGBB) в AI-схеме/промпте, парсере и форме; проверка
+  формата (`ai_color_invalid`/`plan_color_invalid`), отсутствующие поля не
+  сбрасывают текущий цвет. Цвета стали динамическими в OCCT и Filament через
+  переопределение базовых цветов; геометрия/текстуры не менялись. Формат
+  дома v44. Проверки: `HousePlan` 11/11, `HouseProjectIo` round-trip v44,
+  `house_qml_test` (поля/применение), `house_filament_test::controller_renders_finish_colors_through_filament`,
+  полный CTest см. issue #245. Тип материала/библиотека фасадных отделок —
+  следующий срез.
+* Двадцать первый срез: терраса/крыльцо. `terrace` в AI-схеме/промпте
+  (side/offset/width/depth/height/columns); контроллер проверяет сторону,
+  размеры и контур, только одноэтажный прямоугольный план
+  (`ai_terrace_invalid`/`ai_terrace_requires_floor`). Площадка, стойки и
+  плоский навес — в компоненте стены (OCCT), Filament-плане и
+  `viewer_bounds`; формат дома v43. Проверки: `HousePlan` 10/10,
+  `ai_house_with_terrace_applies_and_validates`, `HouseProjectIo` round-trip
+  v43, `house_filament_test::controller_renders_terrace_through_filament`,
+  полный CTest см. issue #244. В «Доме» добавлены чекбокс «Крыльцо/терраса»,
+  сторона и поля смещения/ширины/глубины/высоты/стоек (QML-тест). Отдельный
+  материал навеса/перила/лестница не моделируются.
+* Двадцатый срез: труба из фото. `chimney` в AI-схеме/промпте;
+  `HousePlanParse::chimney`; контроллер проверяет размеры/контур и требует
+  одноэтажную прямоугольную крышу (иначе `ai_chimney_invalid` /
+  `ai_chimney_requires_roof`, состояние не меняется). Труба — бокс + колпак
+  в компоненте стены (OCCT), боксы в Filament-плане и `viewer_bounds`;
+  UI: чекбокс «Труба» и X/Y/Ш/Г/Выс; формат дома v42. Проверки: `HousePlan`
+  9/9, `house_controller_test::ai_house_with_chimney_applies_and_validates`,
+  `HouseProjectIo` round-trip v42, `house_qml_test` (туба),
+  `house_filament_test::controller_renders_chimney_through_filament`, полный
+  CTest см. issue #243. Материал дымохода/флюгарка не моделируются.
+* Девятнадцатый срез: крыша из фото. ИИ-схема/промпт получили
+  необязательные `roof_height` и `roof_overhang`; `HousePlanParse` хранит их
+  наличие, контроллер применяет к одноэтажному прямоугольному дому с крышей
+  (иначе поля проверяются, но крыша не создаётся). Ошибки `ai_roof_invalid`
+  состояние не меняют. Проверки: `HousePlan` 8/8 (schema/prompt/parse),
+  `house_controller_test::ai_house_with_roof_parameters_applies_and_validates`
+  (15000×9200, 3200/600), полный CTest см. issue #242. Также добавлен
+  фильтр вырожденных NFS-боксов (< 1e-6), чтобы большие дома не роняли
+  OCCT `MakeBox` на нулевых кронштейнах.
+* Восемнадцатый срез: настройки качества/разрешения Filament-рендера и
+  сохранение. `render_quality` 0/1/2 управляет MSAA/AO/картой теней,
+  `render_width`/`render_height` — размером (320…4096, по умолчанию
+  1920×1080); в «Доме» — ComboBox качества и разрешения (HD…4K), настройки
+  применяются к предпросмотру и сохранению. Настройки не сохраняются в
+  проекте. `save_preview` дописывает `.png`, если расширения нет; тест
+  `render_preview_shows_then_saves` проверяет путь без расширения. Проверки:
+  `house_controller_test`, `house_qml_test`, `house_filament_test` (960×540,
+  draft/high), полный CTest см. issue #241.
+* Семнадцатый срез: полноценная крыша в Filament-рендере. В план-рендер
+  передаются треугольники вальмовой крыши и бокс плиты; в рендерере
+  расширены material kind'ы (roof/slab/fastener), добавлены черепичная
+  текстура, конёк и лобовые доски. Те же конёк/доски добавлены в OCCT-крышу.
+  Тест `house_filament_test::controller_renders_s86_concept_with_roof`
+  загружает `examples/s86-concept.sketchcad` и сохраняет `s86-roof.png`.
+  Проверки: полный CTest 778/778, Filament house 3/3, Antora. Дополнительно
+  NFS-презентация для повёрнутых стен дома получила метаданные `FacadeBox.wall`
+  и локальные координаты (back/right/left). Ключевой свет в Filament
+  перенаправлен на камеро-видимую правую стену: тёмная стена S86 больше не
+  проваливается в синий.
+* Шестнадцатый срез: Filament-план показывает проёмы. `plan_render_layout`
+  разбивает прямоугольные стены уровня на боксы по сетке границ проёмов и
+  выбрасывает ячейки внутри отверстий; это работает для каждого этажа и
+  использует те же `house_openings_`. Filament-рендер AI-дома с двумя этажами
+  и окном теперь отличается от версии без окна. Проверка:
+  `house_filament_test::controller_renders_multi_storey_openings_through_filament`
+  (2 кадра, сравнение), полный CTest 778/778
+  (`build/filament-holes-full-ctest.log`), Filament house 3/3
+  (`build/filament-holes-filament-tests2.log`). Крыша/плита в Filament-план
+  по-прежнему не входят; 3D-PNG-план не сделан.
+* Пятнадцатый срез: сохранение формы и активной стены. `HouseFacadeSettings`
+  получил `shape`, `house_width`, `house_depth`, `active_wall`; формат дома —
+  v41. `house_project`/`set_house_project` сохраняют/восстанавливают их и
+  пересобирают layout (для `house` — `layout_house`, для `wall` —
+  `layout_facade`). Старые v40 без полей получают `wall`/6000×8000/0.
+  Проверки: `HouseProjectIo.RoundTripsFacadeSettings` (shape house, 9000×7000,
+  активная стена 2), `house_controller_test::facade_shape_and_active_wall_survive_house_project_roundtrip`,
+  полный CTest 778/778 (`build/shape-state-full-ctest.log`), Filament house
+  3/3 (`build/shape-state-filament-tests.log`).
+* Четырнадцатый срез: проёмы многоэтажного плана. Один и тот же
+  `house_openings_` применяется к каждому прямоугольному этажу: резы стен в
+  `build_plan_geometry` подбирают этаж по `base_z`/`top_z`, а
+  `plan_facade_layout` уже передавал проёмы на каждый этаж. ИИ для
+  многоэтажного дома больше не игнорирует проёмы; разные наборы по этажам
+  не поддерживаются. Для диагностики добавлен
+  `plan_opening_cut_count()`: одно окно в двухэтажном доме даёт 2 реза.
+  Проверки: `ai_multi_storey_house_applies_global_openings` (2 реза),
+  `ai_single_storey_house_gets_roof_slab_and_front_openings` (2 реза для
+  переднего/правого), полный CTest 778/778
+  (`build/multifloor-open-full-ctest.log`), Filament house 3/3
+  (`build/multifloor-open-filament-tests2.log`). Filament по-прежнему не
+  показывает отверстия в плане (это отдельная задача).
+* Тринадцатый срез: слой «Крепёж» НФС. На каждом кронштейне на лицевой
+  плоскости профиля добавлены две заклёпки POC (4×4×2) по рисунку
+  инструкции; слой `fastener` скрывается вместе с фасадом, дерево его не
+  получает. НФС по умолчанию теперь 8 компонентов (было 7), счётчики
+  профилей/панелей не меняются. RED: `facade_layers().size()` был 7.
+  Проверки: `nfs_fasteners_have_a_layer`, `house_controller_test`, полный
+  CTest 778/778 (`build/fastener-full-ctest.log`), Filament house 3/3
+  (`build/fastener-filament-tests2.log`). Filament-рендерер расширен до 12
+  видов коробок (roof/slab/fastener). Анкеры в стену/дюбели и отдельные тела
+  заклёпок не моделируются — это POC.
+* Двенадцатый срез: числовые поля крыши/плиты в форме плана. Рядом с
+  переключателями «Крыша»/«Перекрытие» добавлены поля «Крыша» (подъём),
+  «Свес», «Плита» (толщина) и «Применить»; они меняют
+  `plan_roof_height`/`plan_roof_overhang`/`plan_slab_thickness`. RED:
+  `house_qml_test` не находил `housePlanRoofHeight`; после реализации поля
+  принимают 2200/400/250. Проверки: `house_qml_test`, полный CTest 778/778
+  (`build/roof-ui-full-ctest.log`), Filament house 3/3
+  (`build/roof-ui-filament-tests.log`).
+* Одиннадцатый срез: ИИ-план может быть непрямоугольным замкнутым
+  ортогональным контуром (L-образным). Проверка `analyze_profiles` требует
+  замкнутой сети; прямоугольный путь по-прежнему допускает перегородки,
+  непрямоугольный — только замкнутые стены без разрывов. Для непрямоугольного
+  плана крыша/плита выключены, наружные проёмы не применяются, фасад на плане
+  строится по наружным стенам. Проверка
+  `house_controller_test::ai_house_with_l_shaped_walls_builds_plan` (6 стен,
+  фасад есть, крыша/плита выключены); полный CTest — 778/778
+  (`build/ai-nonrect-full-ctest.log`), Filament house 3/3
+  (`build/ai-nonrect-filament-tests.log`).
+* Шестой срез: ИИ может строить план из отрезков. У элемента `floors`
+  необязательный `walls` (`{x0,y0,x1,y1}`); наружные стены должны быть
+  непрерывным прямоугольным контуром, перегородки и дверные разрывы
+  допускаются. `plan_from_wall_specs` строит Sketch, `rectangular_envelope`
+  проверяет контур, наружные габариты вычисляются по нему. Ошибки:
+  `ai_house_walls_invalid` и `ai_house_walls_require_closed_profiles`,
+  состояние не меняется. Одноэтажный прямоугольный план с walls получает
+  крышу/плиту/проёмы
+  передней стены; многоэтажный — без них. Проверки: `HousePlan` (walls в
+  схеме/парсере), `house_controller_test::ai_house_with_wall_segments_builds_plan`,
+  полный CTest 776/776 (`build/ai-walls-full-ctest.log`), Filament house 3/3
+  (`build/ai-walls-filament-tests.log`).
+* Пятый срез: ИИ-дом интегрирован с концептом. Для одноэтажного ИИ-дома
+  `openings` становятся проёмами передней стены, автоматически включаются
+  крыша и плита; для многоэтажного ИИ-дома проёмы тогда игнорировались
+  (исправлено в четырнадцатом срезе), крыша/плита
+  выключены. Тест `house_controller_test::ai_single_storey_house_gets_roof_slab_and_front_openings`;
+  полный CTest — 775/775 (`build/house-ai-concept-full-ctest.log`),
+  Filament house 3/3 (`build/house-ai-concept-filament-tests.log`).
+* Четвёртый срез: сохранение концепта. `HouseProject` получил
+  `settings` (крыша/плита/фасад/четыре набора проёмов); формат дома — v39,
+  v38 без `settings` читается со значениями по умолчанию. `house_project`/
+  `set_house_project` переносят настройки, `ProjectSession`/recovery — через
+  существующий HouseProject. Параметры фасада (панели/обрешётка) пока не
+  сохраняются. Проверки: `HouseProjectIo` (4 теста, включая v38),
+  `house_controller_test::concept_settings_survive_house_project_roundtrip`,
+  полный CTest — 775/775 (`build/house-concept-persist-full-ctest2.log`;
+  первый прогон дал флейк `part_workflow_qml_test`, повторный зелёный),
+  Filament house 3/3 (`build/house-concept-persist-filament-tests.log`).
+* Пример S86: `examples/s86-concept.sketchcad` (v39, один этаж
+  15000×9200, 20 стен, перегородки, наружные проёмы, крыша/плита/фасад);
+  smoke `--house-s86-smoke <png> [project]` загружает его и снимает
+  3D-вид: `build/s86-concept.png`, `build/s86-smoke2.log`. Планировка
+  приблизительная, восстановлена по изображению; не стройпроект. Проверка
+  `HouseProjectIo.DecodesApproximateS86ConceptSample`; полный CTest —
+  776/776 (`build/s86-sample-full-ctest.log`), Filament house 3/3
+  (`build/s86-sample-filament-tests.log`).
+* Вне среза: проёмы внутренних стен/непрямоугольных планов, помещения/рамы/
+  стекло, крыша для нескольких этажей и непрямоугольных контуров, кровельные
+  материалы/водосток, Filament/3D-PNG, параметры фасада в проекте,
+  стройпроект. Концепт S86 использует 15×9,2 м; файл задачи —
+  xref:house-concept.adoc[].
+
+== Срез 20 декабря 2026: этап 3 — ИИ строит прямоугольный дом (#237)
+
+Первый срез ИИ-планировщика дома: по тексту/изображению он может вернуть
+прямоугольный дом (ширина/глубина/число одинаковых этажей) и параметры
+фасада. Сложные планы и проёмы — вне среза.
+
+* `house_plan` schema/prompt/`HousePlanParse` получили необязательные
+  `house_depth` и `floor_count`; без них прежний путь плоского фасада.
+  `wall_width` — наружная ширина, `house_depth` — наружная глубина,
+  `wall_height` — высота этажа, `wall_thickness` — толщина стен.
+* `HouseController::apply_ai_plan` при `house_depth>0` строит одинаковые
+  прямоугольные планы этажей (по осям `wall_width-thickness` ×
+  `house_depth-thickness`), этажи на `N*wall_height`, включает режим плана и
+  «Фасад на план», применяет фасад; активный план загружается в «Эскиз»
+  (при ошибке загрузки состояние не меняется). `floor_count` 1–10;
+  `floor_count` без глубины — `ai_house_depth_required`; невалидные габариты
+  не меняют прежнее состояние.
+* Проверки: `HousePlan` 6/6 (включая новые поля), `house_controller_test`
+  `ai_plan_applies_valid_parameters...` и
+  `ai_house_plan_builds_rectangular_levels`, `house_filament_test`
+  `controller_renders_ai_house_through_filament` (PNG
+  `build/filament-run/filament/ai-house.png`). Полный CTest — 773/773
+  (`build/house-ai-full-ctest.log`), Filament `house_filament_test` —
+  `build/house-ai-filament-test.log`.
+* Расширение: необязательный массив `floors` (`{width, depth, height}`)
+  позволяет ИИ задать разные прямоугольные габариты этажей; он важнее
+  `house_depth`/`floor_count`. Тесты: `HousePlan` и
+  `house_controller_test::ai_house_plan_builds_different_floor_footprints`.
+  Полный CTest — 773/773 (`build/house-ai-floors-full-ctest.log`), Filament
+  `house_filament_test` — `build/house-ai-floors-filament-test.log`.
+* Единый AI-чат уже передаёт изображение в House-планировщик; реальный
+  сетевой ответ не проверяется без ключа/сети.
+* Вне среза: произвольные планы/комнаты, проёмы, точные НФС-профили,
+  болты/крепёж, обучение модели; старый AI-выход с болтами ещё не сверен.
+
+== Срез 19 декабря 2026: этап 2 — фасад на прямоугольном плане (#236)
+
+Первый срез этапа 2: перенести существующий фасад на стены плана. Ограничение
+среза — каждый этаж ровно из четырёх ортогональных стен; произвольные контуры
+и проёмы позже.
+
+* `HouseController::plan_facade_enabled` (по умолчанию выключен),
+  `set_plan_facade_enabled`; чекбокс «Фасад на план» в плане.
+* `rectangular_level` распознаёт прямоугольник; `plan_facade_layout` строит
+  `layout_house` по размерам плана (+толщина стен), применяет
+  `presentation_layout` (НФС/дерево, швы панелей), исключает `kWall` и
+  переносит боксы на наружные грани этажа/отметку. Слои фасада подчиняются
+  галочкам; базовые стены плана остаются видимыми при «Скрыть фасад».
+* 3D-вид получает компоненты фасада (`build_plan_geometry`); Filament-рендер
+  плана добавляет те же боксы (`plan_render_layout`). Непрямоугольный план
+  возвращает `plan_facade_requires_rectangular_level` и оставляет стены.
+* Проверки: `house_controller_test::plan_facade_requires_rectangular_level`
+  (вкл/выкл, прямоугольник/треугольник, компоненты), `house_qml_test`
+  (чекбокс), `house_filament_test` рендерит прямоугольник с фасадом
+  (`build/filament-run/filament/plan-facade.png`). Полный CTest — 772/772
+  (`build/house-plan-facade-full-ctest.log`), Filament plan-facade тест —
+  `build/house-plan-facade-filament-test2.log`. Файл активной задачи —
+  xref:house-plan-facade.adoc[].
+* Расширение среза: ортогональные замкнутые планы (L-образные и т.п.).
+  `plan_facade_layout` для не-прямоугольников вызывает `analyze_profiles`,
+  определяет наружную сторону каждой стены точками по обе стороны,
+  отбрасывает интерьерные/свободные стены и строит `layout_facade` +
+  `presentation_layout` на каждую наружную ортогональную стену. Наклонная
+  наружная стена — `plan_facade_requires_orthogonal_walls`; незамкнутый план —
+  `plan_facade_requires_closed_plan`; стены остаются. Тесты:
+  `house_controller_test::plan_facade_requires_rectangular_level` (L-план),
+  `house_filament_test::controller_renders_l_shaped_plan_facade_through_filament`
+  (PNG `build/filament-run/filament/plan-facade-l.png`). Полный CTest —
+  773/773 (`build/house-facade-polygons-full-ctest.log`), Filament L-тест —
+  `build/house-facade-polygons-filament-test.log`.
+* Вне среза: наклонные фасады, проёмы, точные НФС-профили/болты/крепёж,
+  3D-PNG стен плана.
+
+== Срез 19 декабря 2026: этап 1 «Дома» — ядро плана и этажей (в работе, #235)
+
+Пользователь уточнил, что «Дом» задумывался как расширение эскизов: план
+помещения, этажи, затем фасад и ИИ по чертежам. Текущий «Дом» —
+фасадный конфигуратор ЯФАСАД, не инженерно точный. Решение: план этажа
+рисуется в существующем «Эскизе»; работа идёт поэтапно: план/этажи →
+фасад → ИИ. Синие скриншоты с болтами — старый AI-выход, пользователь
+пришлёт промпт/файл для сверки с ЯФАСАД (пока не получен).
+
+* `docs/modules/ROOT/pages/house-plan.adoc` — спека этапа 1 (Antora).
+  Issue #235. Вне этапа: крыша, проёмы, помещения, точный НФС.
+* Первый вертикальный срез ядра: `include/sketchcad/house_levels.h`,
+  `src/house_levels.cpp`. `HouseLevel` (имя, отметка, высота, толщина,
+  `Sketch`-план); `PlanWall` (ось, толщина, base/top); `build_level_walls` —
+  неконструктивные `SketchLine` становятся стенами, конструктивные
+  игнорируются, нелинейные кривые и вырожденные линии дают ошибку;
+  `build_house_walls` ставит уровни на их отметки. Ядро Qt/OCCT-free.
+* Тесты: `tests/house_levels_test.cpp` — 5 случаев (прямоугольный план,
+  конструктивная линия, неподдерживаемая окружность, два этажа, невалидные
+  размеры). RED: `build/house-levels-red-build.log`; зелёные:
+  `build/house-levels-test.log`, `build/house-levels-related-tests.log`
+  (17/17 HouseLevels/FacadeLayout/HousePlan).
+* План-режим: `HouseController::set_plan_provider` (main передаёт текущий
+  `Sketch`), `use_current_sketch_as_plan`, `refresh_plan`, `clear_plan`;
+  кнопки «План из эскиза» / «Убрать план» и строка стен; 3D-стены строятся
+  произвольно ориентированными OCCT-боксами в viewport. В плане кнопки
+  PNG/3D PNG/Filament отключены, `plan_render_not_supported`; фасадный
+  конфигуратор не ломается. X11 smoke:
+  `house plan smoke: replaced=1 entered=1 used=1 ... mode=1 walls=4
+  geometry=1 saved=1`, скриншот `build/house-plan-smoke.png`.
+  Тесты: `house_controller_test` — `plan_from_current_sketch_builds_walls`;
+  `house_qml_test` — кнопки/переключение/disabled render. Полный CTest —
+  770/770 (`build/house-plan-mode-full-ctest.log`);
+  Filament house-тесты — 3/3 (`build/house-plan-mode-filament-tests.log`).
+* Этажи (в памяти сессии): `add_plan_level` (пустой этаж на отметке верха
+  предыдущего), `set_active_plan_level`, `plan_level_count`/`active_plan_level`;
+  активный план загружается в «Эскиз» через
+  `SketchController::load_plan_sketch`; 3D показывает все этажи. В «Доме» —
+  кнопки этажей и «Добавить этаж». Проверки: `house_controller_test` —
+  `plan_levels_add_and_switch` (сценарий с loader/refresh), `house_qml_test` —
+  добавление/переключение этажа. Полный CTest — 770/770
+  (`build/house-floors-full-ctest.log`), Filament house — 3/3
+  (`build/house-floors-filament-tests.log`), plan smoke —
+  `build/house-floors-plan-smoke.log`.
+* Сохранение дома: корневой формат `.sketchcad` v38 (`house.levels[]` с
+  вложенными sketch-планами, `house.active`); `ProjectData.house`,
+  `house_project_io`, `ProjectSession` house export/import (open/new/restore),
+  recovery-чекпоинты включают дом; `HouseController::house_project` /
+  `set_house_project`, колбэки в main. Активный план после загрузки становится
+  базовым Sketch. Проверки: `HouseProjectIo` 2/2,
+  `project_session_test::house_levels_survive_save_and_open`,
+  `house_controller_test::plan_project_roundtrip`. Полный CTest — 772/772
+  (`build/house-project-full-ctest.log`), Filament house+session — 4/4
+  (`build/house-project-filament-tests.log`).
+* Этажи: `rename_active_plan_level`, `remove_active_plan_level` (последний
+  запрещён), `plan_level_names`/`active_plan_name`; в QML появились поле
+  имени, кнопки «Переименовать»/«Удалить»; во вкладке «Эскиз» — бейдж
+  `sketchPlanBadge`. Проверки: `house_controller_test::plan_levels_add_and_switch`
+  (rename/remove), `house_qml_test` (rename/remove и badge в Sketch). Полный
+  CTest — 772/772 (`build/house-rename-full-ctest.log`), Filament house —
+  3/3 (`build/house-rename-filament-tests.log`), 2D `qml_test` —
+  `build/house-rename-2d-qml.log` (бейдж безопасен без `house`).
+* Filament-рендер плана: для ортогональных стен `plan_render_layout`
+  превращает стены в Y-up `FacadeBox` (kWall), `render_preview("filament")`
+  и `render_filament` используют его; наклонные стены дают
+  `plan_render_requires_orthogonal_walls`. 3D-вид по-прежнему поддерживает
+  произвольный угол. Проверка: `house_filament_test` рендерит план 4×3 м
+  (`build/filament-run/filament/plan-filament.png`), отклоняет диагональ.
+  Полный CTest — 772/772 (`build/house-planrender-full-ctest.log`), Filament
+  house-тесты — 3/3 (`build/house-planrender-filament-tests.log`).
+* Пока НЕ сделано: 3D-PNG-рендер стен плана, фасад на плане. Следующий
+  шаг — переход к этапу 2 (фасад на стенах из плана); фасадный
+  конфигуратор не ломаем.
+* Фасадный POC остаётся как есть; инженерная точность НФС (профили
+  40×40/40×60, крепёж/болты/отверстия) — отдельная задача этапа 2/сверки.
+
+== Срез 19 декабря 2026: ViewCube следует за камерой, иконка AI-чата (#233–#234)
+
+Пользователь показал Blender-гизмо и уточнил базу: виджет камеры обязан
+меняться при движении камеры; затем спросил про единый AI-чат.
+
+* #233: `ViewCube` уже пересчитывается из `CadView.cameraState` на каждом
+  `changed`. Offscreen Qt Quick тест не рендерит FBO, поэтому для проверки
+  динамики он передаёт `report_camera_state` с другой ориентацией и требует
+  смены подписей/путей граней; реальную орбиту проверяет X11-прогон
+  `build/viewcube-orbit-x11-test.log` (PASS). Основные тесты — см. срез #233
+  выше; свежий полный CTest — 765/765 (`build/chat-icon-full-ctest.log`).
+* #234: кнопка `openAi` в шапке получила иконку `chat.svg`
+  (Lucide `message-square`) вместо `help`, tooltip и `Accessible.name`
+  «AI-чат». Единый чат (`aiPanel`, одна история, House/Render →
+  `house.plan_ai`, остальные → `AiController`) не менялся; проверки:
+  `house_qml_test` (`openAi.iconName == "chat"`), `ai_controller_test`,
+  `part_workflow_qml_test` — 3/3; 2D `qml_test` — `build/chat-icon-2d-qml.log`;
+  Filament house-тесты — 2/2 (`build/chat-icon-filament-tests.log`).
+  Снимок шапки — `build/chat-icon-house.window.png`.
+* Ограничения виджета камеры прежние: только «Дом», 2D-проекция куба, без
+  drag-вращения и клавиатуры; камера/проекция не сохраняются в `.sketchcad`.
+
+== Срез 19 декабря 2026: ViewCube и переключатель проекции (#233)
+
+Пользователь попросил вернуть управляемость вьюпорта после включения
+перспективы: переключатель «Орто/Перспектива» и виджет камеры как в Blender —
+куб с нажимными плоскостями.
+
+* `app/ViewCube.qml` — оверлей в правом верхнем углу вьюпорта «Дома»:
+  ориентационный куб по `CadView.cameraState` (мировые оси; видны грани,
+  обращённые к камере), грани окрашены по осям (X красный, Y зелёный,
+  Z синий) и подписаны «Спереди/Сзади/Слева/Справа/Сверху/Снизу». Нажатие
+  грани вызывает `set_standard_view`; чекбокс «Перспектива» переключает
+  `set_perspective`, кнопки «Вписать» (`fit_all`) и «Изо» (`iso`).
+* Для Z-up добавлены стандартные виды `backzup` (+Y) и `bottom` (−Z) в
+  `CadView`/`CadRenderer`; существующие виды не изменились.
+* Куб нарисован через `QtQuick.Shapes` (PathSvg), а не Canvas, чтобы не
+  перерисовывать JS-Canvas на каждом кадре орбиты. `houseViewCube` содержит
+  6 граней; видимость и точки пересчитываются из камеры.
+* Проверки: `viewer3d_test` — `backzup`/`bottom`; `house_qml_test` — объекты
+  `houseViewCube/houseProjection/houseFitView/houseIsoView`, чекбокс
+  true→false→true, 6 граней, нажатие грани «Сверху» даёт `top`, кнопка «Изо»
+  возвращает `iso`. RED — `build/viewcube-red-build.log`,
+  `build/viewcube-red-tests.log`; зелёные — `build/viewcube-click-test.log`,
+  `build/viewcube-iso-test.log`, `build/viewcube-qml-test2.log`. X11-снимок —
+  `build/viewcube-color-house.window.png`. Полный CTest — 765/765
+  (`build/viewcube-full-ctest.log`), 2D `qml_test` —
+  `build/viewcube-final-2d-qml.log`, Filament house-тесты — 2/2
+  (`build/viewcube-final-filament-tests.log`), render-smoke —
+  `build/viewcube-final-render-smoke.log` (`camera=1 perspective=1`).
+* Ограничения: виджет только в «Доме»; это 2D-проекция куба, без
+  drag-вращения самого куба и без клавиатурной навигации; камера/проекция
+  по-прежнему не пишутся в `.sketchcad`; перспектива вьюпорта остаётся
+  включённой по умолчанию.
+
+== Срез 19 декабря 2026: фотореалистичный PBR-рендер и обрешётка НФС/дерево (#232)
+
+Пользователь отклонил POC-рендер как «фальшивый» и попросил фотореалистичность,
+а обрешётку — как на рисунке «Обрешетка НФС Grand Line». Выбрано: оба варианта
+обрешётки переключателем (по умолчанию НФС), вьюпорт и рендер перспективные с
+HDRI-небом.
+
+* `HouseController::batten_type` (`nfs` по умолчанию / `wood`), комбобокс
+  `houseBattenType`. Для `nfs` `presentation_layout` заменяет прямоугольный
+  брус на серый Г-профиль (полка + две боковые стенки, 1.2 мм) и белые
+  кронштейны с шагом 600 мм (POC-допущение; НФС-инструкция оставляет шаг
+  проекту). Профиль/кронштейны входят в слой «Обрешётка», счётчики и
+  раскладка не меняются. Дерево — прежний брус. В презентации панели
+  ужимаются на 4 мм по краям для читаемых швов. Компонентов по умолчанию 7
+  (с проёмом 8).
+* `CadView::set_perspective` (команда `kPerspective`); `HousePane` открывает
+  вьюпорт в перспективе. `CadView::perspective` — свойство, проверяется
+  QML-тестом и smoke. Filament получает перспективную камеру и HDRI-skybox.
+* PBR-материал `house_surface.mat`: `baseColorMap` + `normalMap`, UV0 в
+  мировых метрах (1 текстура на метр). В `house_filament_renderer.cpp`
+  процедурно генерируются base-color и normal-карты для кирпичной стены,
+  панелей, дерева, металла и земли; включены SSAO, MSAA 4x, карта теней 2048.
+  Цвет стены тёплый `#b9ad99`. Full HD 1920×1080 сохранён.
+* Тесты: `house_controller_test` — переключение `nfs`/`wood`, различие
+  рендеров, счётчики; `house_filament_test` — `controller_renders_nfs_frame`
+  (скрыты панели/углы/J-профиль/отлив, PNG `nfs-frame.png` 1920×1080);
+  `viewer3d_test` — `perspective`; `house_qml_test` — `houseView.perspective`,
+  `houseBattenType`. RED: `build/photoreal-red-build.log`. Зелёные:
+  `build/photoreal-final-default-tests.log` (3/3),
+  `build/photoreal-final-filament-tests.log` (2/2),
+  `build/photoreal-frame-test.log` (HouseFilamentTest 9/9),
+  `build/photoreal-final3-smoke.log` (`camera=1 perspective=1 ...`);
+  `build/photoreal-final2-2d-qml.log` (2D `qml_test`), PNG
+  `build/photoreal-final3.render.png`, `build/filament-run/filament/nfs-frame.png`.
+  Полный обычный CTest — 765/765 (`build/photoreal-full-ctest2.log`).
+
+Ограничения: текстуры процедурные (не фотосканы), геометрия коробочная без
+bevel; Г-профиль НФС вписан в текущий габарит бруса (точные 40×40/40×60 —
+отдельный инженерный шаг), шаг кронштейнов 600 мм — POC; сам вьюпорт «Дома»
+по-прежнему сбрасывается в изометрию при повторном открытии, камера для
+рендера не сохраняется в проект; программный 3D-PNG и плоский фасад —
+фиксированная камера, только Full HD; House AI одноходовый, история чата не
+пишется в `.sketchcad`. Вкладка «Рендер» и AI-чат доступны только в
+desktop-сборке с `ai`; Filament — только при `SKETCHCAD_BUILD_FILAMENT=ON`.
+
+== Срез 19 декабря 2026: камера, слои, вкладка «Рендер», единый AI-чат (#227–#230)
+
+Поставлена цель довести рендер-сценарий и AI-чат до согласованного
+состояния; работа идёт в ветке `feat/plugin-house-facade` (PR #215).
+
+* #227 — Filament-рендер использует камеру 3D-вида «Дом». `CadRenderer`
+  после кадра отдаёт `CadCameraState` (eye/center/up, проекция, FOVy/scale,
+  near/far, фон) в `CadView::cameraState`; `HouseController` переводит
+  Z-up камеру в Y-up сцену и передаёт `SketchcadFilamentCamera` через C ABI.
+  Для ортографической камеры вьюпорта рендер ортографический, фон — цвет
+  вьюпорта (HDRI остаётся светом, skybox не используется); для перспективной
+  — HDRI-skybox. Без вида/камеры — прежний fixed fallback. Коммит `e8f6181`.
+  Проверки: `build/camera-default-tests.log` (3/3),
+  `build/camera-filament-tests.log` (3/3),
+  `build/camera-filament-run.log` (HouseFilamentTest 8/8),
+  `build/camera-house-smoke-filament.log` (`camera=1 camera_render=1`).
+* #228 — скрытие слоёв фасада: `facade_layers`, `set_facade_layer_visible`,
+  `set_facade_visible`; скрытые коробки исключаются из OCCT-вида (без
+  `fit_all`) и PNG/Filament-рендеров; счётчики/раскладка не меняются. QML:
+  `houseLayer_<id>` и `houseToggleFacade`. Коммит `fbd72a3`.
+  RED `build/visibility-red-controller.log`; зелёные
+  `build/visibility-tests.log` (2/2), `build/visibility-filament-tests.log`
+  (3/3).
+* #229 — первая версия вкладки «Рендер» (коммит `dc2010f`): собственный
+  скрытый `CadView`, авто-рендер после жеста и 1600×900. Пользователь
+  отклонил этот сценарий («нужна как в blender: камера в вьюпорт, потом
+  кнопка рендер; качество далеко не full hd»); #231 заменяет его.
+* #230 — единый AI-чат: `AiChatPanel.qml` (`aiPanel`, кнопка `openAi` в
+  шапке) вместо локальных AI-блоков `PartPane`/`HousePane`. Один
+  `ListModel` истории; house/render → `house.plan_ai`, остальные workspace →
+  `AiController`; для Part история передаётся `set_conversation` и
+  синхронизируется из `ai.conversation`. `aiApply` только в Part-контексте;
+  House применяет сразу. Коммит `4fc232a`. RED
+  `build/unified-chat-red-qml2.log`; зелёные
+  `build/unified-chat-tests-default.log` (house/ai/part 3/3),
+  `build/unified-chat-tests-filament.log` (house/part; AI-тест
+  `build/unified-chat-filament-ai-test.log`), `build/render-smoke-chat.log`.
+* #231 — рендер как в Blender: камера выбирается в 3D-виде «Дом»;
+  `HouseController` запоминает последнюю валидную камеру вьюпорта
+  (`render_camera_ready`) и переживает уничтожение `HousePane`. Кнопка
+  `houseFilamentRender` с текстом «Рендер» вызывает
+  `render_preview("filament")` и переключает на `render`; при ошибке остаётся
+  в «Доме». `RenderPane` больше не содержит `CadView`, не двигает камеру и
+  не рендерит сама — это полнооконный просмотрщик результата с кнопками
+  «Рендер» (повтор по сохранённой камере), «Сохранить…», «К камере» и
+  всплывающими слоями. Filament, программный 3D и плоская фронтальная
+  визуализация формируются 1920×1080 (Full HD); Filament с MSAA 4x и картой
+  теней 2048. RED `build/blender-red-controller.log`,
+  `build/blender-red-filament.log`; зелёные
+  `build/blender-tests-default2.log` (house/controller 2/2),
+  `build/blender-tests-filament2.log` (house 2/2),
+  `build/blender-smoke2.log`: `enter=1 camera=1 frames=1 ready=1
+  button_text=1 moved=1 clicked=1 viewer=1 no_cad=1 image_visible=1
+  preview=1 hd=1 saved=1 again_clicked=1`; PNG
+  `build/blender-smoke2.render.png` 1920×1080; `build/blender-house-smoke.log`
+  для полного дома.
+  Полный обычный CTest — 765/765 (`build/blender-full-ctest.log`);
+  2D-приложение и `qml_test` — `build/blender-2d-build.log`,
+  `build/blender-2d-qml.log`.
+  2D-приложение и `qml_test` — `build/unified-chat-2d-build.log`,
+  `build/unified-chat-2d-qml.log`.
+
+Ограничения текущего среза: программный 3D-PNG и плоская фронтальная
+визуализация по-прежнему с фиксированной камерой (только Full HD); сам
+вьюпорт «Дома» при повторном открытии сбрасывается в Z-up изометрию, а
+последняя камера используется только для рендера. Filament-рендер в
+ортографическом вьюпорте не показывает HDRI-небо (фон — цвет вьюпорта;
+HDRI только свет); перспективный skybox остаётся для перспективной камеры.
+PBR-материалы простые, без текстур панелей/крыши. House AI по-прежнему
+одноходовый (общая история видна, но в запрос house_plan не попадает);
+история чата не пишется в `.sketchcad`; панель чата перекрывает правую
+часть workspace, а не сжимает вьюпорт. Вкладка «Рендер» и глобальная кнопка
+чата доступны только в desktop-сборке с `ai`; обычная 2D-сборка не
+получает `ai`/`house` и должна компилироваться с guard-ами.
+
+== Срез 19 декабря 2026: экспериментальный Filament-рендер фасада (#221)
+
+Ветка `feat/plugin-house-facade` (PR #215), новый issue #221. Пользователь
+попросил попробовать Filament как настоящий PBR-рендерер и затем уточнял
+HDRI, небо и тени. Реализован *необязательный* desktop-рендер:
+`SKETCHCAD_BUILD_FILAMENT=OFF` по умолчанию, Filament SDK 1.82.0 (Linux,
+Apache 2.0), Clang + libc++ для изолированной обёртки. Filament-код собран в
+`libsketchcad_house_filament.so` с libc++ и C ABI (`house_filament_abi.h`);
+Qt-часть (`house_filament_image.cpp`, libstdc++) не включает заголовки
+Filament. Через C ABI передаются только `FacadeBox`-массив, размеры, путь
+HDRI и буфер RGBA.
+
+Сделано: рендер коробок `FacadeLayout` в PBR-материалы по видам, карта HDRI
+`assets/hdri/meadow_2_1k.hdr` (Poly Haven, CC0; `assets/hdri/LICENSE.txt`)
+через `IBLPrefilterContext`/`Skybox`/`IndirectLight`, перспективная камера
+(FOV 35°, азимут 35°, возвышение 0°), служебная видимая зелёная плоскость
+земли с тенями, ключевой directional-свет (`castShadows`) и заполняющий
+свет. `house_filament_test` проверяет дом/стену, цвета, различие картинок,
+ошибки пустого layout/битой HDRI и сохранение 1600×900 через
+`HouseController::render_filament`. В QML — кнопка «Рендер Filament PNG…»
+только при `house.filament_available` и строка `houseFilamentError`. В
+обычной сборке кнопка скрыта.
+
+После отклика пользователя закрыты UI-дефекты: #224 сначала добавил Y-up
+вид `isoy`, но пользователь попросил высоту по Z; #226 это заменяет:
+OCCT-геометрия разворачивается `(x, y, z) → (x, −z, y)`, высота идёт по Z,
+страница «Дом» открывает Z-up `iso`; `HouseController::viewer_bounds` отдаёт
+Z-up габарит. `CadView` получил `standardView`, сбрасываемый ручной орбитой.
+#225 — рендеры стали preview-first: кнопки «Рендер PNG…», «Рендер 3D PNG…» и
+«Рендер Filament PNG…» сначала показывают общий диалог предпросмотра с
+«Сохранить…» и «Закрыть», и только «Сохранить…» открывает выбор файла. В
+контроллере — `render_preview`, `save_preview`, `clear_preview`,
+`preview_url`, `preview_error`.
+
+Важные детали, найденные при проверке: `Renderer::readPixels` отдаёт буфер
+в порядке сверху-вниз, поэтому дополнительный переворот строк убран
+(иначе отлив/земля были сверху); HDRI загружается без переворота — строки
+сверху вниз совпадают с equirect-раскладкой Filament. Ортографическая камера с
+`Skybox` давала радиально искажённый фон, поэтому Filament-рендер
+использует перспективу. Ключевой свет намеренно направлен спереди-слева,
+а не по солнцу HDRI: у `meadow_2` солнце за камерой, и такая расстановка
+даёт читаемые тени. Это записано как ограничение POC: для строгой привязки
+тени к солнцу нужно вычислять направление по карте.
+
+Проверки: Filament-сборка `house_filament_test` — 7/7
+(`build/house-preview-filament-run.log`), `house_controller_test` +
+`house_qml_test` + `house_filament_test` — 3/3
+(`build/house-preview-filament-tests2.log`), PNG
+`build/filament-run/filament/{house,wall,controller}.png`; обычная
+(без Filament) сборка и `house_controller_test`/`house_qml_test` — 2/2
+(`build/house-preview-tests2.log`), Z-up: `house_controller_test` +
+`house_qml_test` + `viewer3d_test` — 3/3 (`build/house-zup-tests.log`),
+Filament-сборка — 4/4 (`build/house-zup-filament-tests.log`), `qml_smoke` — 1/1
+(`build/filament-default-smoke.log`), real-GL `--house-smoke` в
+Filament-сборке — `enter=1 pane=1 view=1 geometry=1 render=1 render3d=1
+house=1 frames=1 saved=1` и `live battens=74 panels=200 render=1 saved=1`
+(`build/filament-house-smoke2.log`). RED: `build/filament-red/red2.log`
+(`render_house_filament_image` не определён), `build/house-yup-red-after-issue.log`
+(`standardView` пуст), `build/house-preview-red-controller-build.log` и
+`build/house-preview-red-qml.log` (нет preview API/диалога), `build/house-zup-red-controller.log`
+(нет `viewer_bounds`) и `build/house-zup-red-qml.log` (`isoy` вместо `iso`).
+Полный обычный CTest — 765/765 (`build/house-latest-full-ctest.log`).
+
+Ограничения: только Linux desktop/OpenGL (Xvfb/llvmpipe для headless); не
+Android и не планшет; нет живого viewport — только PNG по кнопке; нет
+текстур/швов панелей, крыши, пола и внутренних фасадов; SDK и libc++ не
+устанавливаются автоматически; HDRI 1k и статичная; служебная земля,
+направление ключевого света и экспозиция подобраны вручную; `readPixels`
+не для интерактивного FPS. `app/ai/part_snapshot.cpp` и неотслеживаемые
+каталоги не трогались.
+
+== Срез 19 декабря 2026: плагинная система и плагин «Дом» (#213, #214, #216, #217, #218, #219)
+
+Ветка `feat/plugin-house-facade` от `feat/user-feedback-six-improvements`
+(HEAD `733fe81`, #212). Пользователь попросил перейти на плагинную систему,
+разделить и рабочие пространства, и инструменты эскиза, и сделать плагин
+проектирования домов; внешние плагины в перспективе — через WASM. Для
+коллеги нужен полный навесной фасад ЯФАСАД на стене 6×3 м по страницам
+13–15 инструкции (разделы 9.3–9.9, 10, 11.1–11.5, 6.1/6.9/6.10).
+
+* #213, xref:plugin-system.adoc[] — плагинная система SketchCAD. QML-синглтон
+  `PluginRegistry` (`SketchCAD.Plugins 1.0`) с JSON-манифестами, валидацией,
+  порядком вкладов, `runtime: builtin|wasm` (WASM пока только описывается и
+  помечается недоступным). Встроенные плагины: `sketch`, `sketch-draw`,
+  `sketch-edit`, `sketch-dimension`, `part`, `assembly`, `drawing`; `house`
+  регистрируется в 3D-сборке. `Main.qml` строит переключатель режимов
+  (`mode_<id>`) и 12 инструментов эскиза (`tool_<id>`) из реестра;
+  `objectName`, доступность в 2D/assembly-only и прежнее поведение сохранены.
+  #216: плагин `sketch-features` добавляет 7 действий `kind: action`
+  (текст, шрифт, массив, круглый массив, симметрия, ромбы, соты) — все 19
+  вкладов панели эскиза идут из реестра, прежние `objectName` и доступность
+  `sketch.has_support_reference` сохранены; AI и «Скрипт» пока остаются в
+  оболочке — зафиксированное ограничение.
+* #214, xref:house-facade.adoc[] — плагин «Дом». Ядро `facade_layout`
+  (без Qt/OCCT) строит детерминированную коробочную раскладку: вертикальная
+  обрешётка с равномерным шагом ≤400 мм (для 6000×3000 — 16 брусьев, шаг
+  397 мм), нижний зазор ≥30, вентзазор ≥50, сечение ≥45×45, панели
+  рядами 1536×306 со смещением 200 мм (10 рядов, 40 панелей), L-образные
+  наружные углы с зазором 6–10 мм, верхний J-профиль, отлив, рама 100–150 мм
+  вокруг проёмов; ошибки параметров — стабильными ключами и без потери
+  последней валидной модели. `sketchcad_house` собирает OCCT-компаунд с
+  цветами материалов, показывает его в обычном `CadView` и рендерит плоский
+  фасад в PNG 1200×640 через `QPainter` без OpenGL. Страница `HousePane.qml`
+  даёт форму параметров и проёмов, «Пересобрать» и «Рендер PNG…». Проект
+  `.sketchcad` не меняется.
+* #219, xref:house-facade.adoc[] (раздел «Многостенный прямоугольный дом») —
+  прямоугольный дом 6000×8000 из четырёх наружных стен: ядро `HouseParams` /
+  `house_wall_params` / `layout_house`, повороты локальных коробок на 90°,
+  проёмы по стенам, суммарные счётчики (74 бруса, 200 панелей, 10 рядов) и
+  ошибки с префиксом стены (`front_step_too_large`). `HouseController`:
+  `shape` (`wall|house`), `house_width`/`house_depth`, активная стена,
+  проёмы активной стены, атомарное применение; 3D/аксонометрия — весь дом,
+  плоский рендер — активная стена. QML: переключатель «Стена»/«Дом», поля
+  плана, выбор активной стены; форма переведена на Flickable. Ограничения:
+  стены/угловые профили перекрываются и дублируются в углах, крыши и
+  внутренних фасадов нет.
+* #218, xref:house-facade.adoc[] (раздел «Интерфейс и рендер») — программный
+  3D-рендер фасада 1600×900: ортографическая аксонометрия (азимут 35°,
+  возвышение 20°), градиентное небо, плоскость земли, направленный свет и
+  контуры граней; порядок — по слоям материалов (стена → обрешётка → панели →
+  углы/J-профиль → отлив) с глубиной внутри слоя, чтобы большая грань стены
+  не перекрывала панели. Кнопка «Рендер 3D PNG…» в форме. Без OpenGL.
+* #217, xref:house-facade.adoc[] (раздел «AI-путь по фото») — AI-план для
+  плагина «Дом»: `house_plan` (локальная схема инструмента
+  `set_facade_parameters`, системный промпт, разбор и `FacadeParams`),
+  `ProviderRequest.system_prompt` и учёт локальной схемы в
+  `OpenAiCompatibleProvider` (без них — прежние инструменты детали).
+  `HouseController::plan_ai` отправляет фото через `QtHttpTransport` в
+  рабочем потоке, применяет только валидный план через `layout_facade` и
+  показывает статус/ошибку/ответ; без ключа запрос не уходит. В
+  `HousePane.qml` — блок «AI по фото».
+
+Проверки: полный modeling Release CTest **765/765**
+(`build/house-multiwall-full-ctest.log`), core-only CTest **583/583**
+(`build/house-multiwall-core-ctest.log`), Werror-сборка чистая
+(`build/house-multiwall-werror-build.log`), 2D `qml_test` **31/31**
+(`build/house-multiwall-2d-qml.log`). Real-GL `--house-smoke` под
+Xvfb/llvmpipe: `enter=1 pane=1 view=1 geometry=1 render=1 render3d=1 house=1
+frames=1 saved=1` и live-дом `battens=74 panels=200 render=1 saved=1`
+(`build/house-smoke.log`, `build/house-smoke.png`,
+`build/house-smoke.png.3d.png`, `build/house-smoke.png.house.3d.png`,
+`build/house-smoke.png.house.window.png`). RED-логи:
+`build/plugin-facade-red.log`
+(нет `facade_layout.h`), `build/plugin-registry-red.log` (нет
+`plugin_registry.h`), `build/plugin-tools-red.log` (12 вкладов вместо 19).
+Ограничения: панельный рельеф/текстура, кронштейны и саморезы, утеплитель,
+радиусные углы, наращивание угла >3 м и приоконные планки/отливы по
+стр. 16–22 не моделируются; реальный сетевой AI-smoke с ключом не выполнялся
+(проверены контракт, парсер, применение и UI без ключа); у дома нет крыши,
+внутренних фасадов и обработки пересечений в углах; программный
+3D-рендер многостенного дома использует слойную сортировку и может
+показывать внутренние грани; фотореалистичный рендер с
+текстурами/трассировкой — следующий шаг; Android не проверялся.
+
+== Срез 16 декабря 2026: отклик пользователя (#186–#191)
+
+Ветка `feat/user-feedback-six-improvements` от `main` (HEAD `5eb906c`).
+Реализованы шесть задач по отклику пользователя; каждый пункт имеет
+отдельную Antora-спецификацию и GitHub issue:
+
+* #186, xref:drawing-full-dimensions.adoc[] — автоматический чертёж
+  извлекает из B-Rep не только общие X/Y/Z, но и цепочки координат
+  плоских граней/осей цилиндров (уступы, толщины, положение центров),
+  а также сгруппированные выноски `n×Ø`/`n×R`. Извлечённые размеры
+  входят в `PartDrawing.auto_dimensions` и правую панель.
+* #187, xref:face-pick-visual-orientation.adoc[] — выбор грани в 3D стал
+  двухшаговым: подсветка + карточка «Создать эскиз на грани»/«Отмена
+  выбора», без автоматического создания фичи. Кадр строится канонически
+  от центра габарита грани и совпадает с `body_frame`; опора эскиза
+  показывает фактические контуры всех копланарных граней, включая
+  отверстия (несколько петель, `OddEvenFill`).
+* #188, xref:script-parameters-ui.adoc[] — верхнеуровневые скалярные
+  присваивания скрипта стали параметрами: парсер хранит их имена,
+  значения и байтовые диапазоны RHS, `ScriptController` отдаёт
+  `parameters`/`code`/`set_parameter`, а диалог — панель «Параметры».
+  Правка переписывает только RHS, пересобирает модель и при ошибке
+  сохраняет прежний код/модель.
+* #189, xref:icon-set.adoc[] — 27 самодельных SVG заменены официальными
+  Lucide (ISC), добавлены `mirror`, `settings`, `key`; лицензия и
+  соответствие имён — в `app/icons/README.md` и
+  `app/icons/LICENSE-lucide.txt`.
+* #190, xref:ai-settings-ui.adoc[] и #191,
+  xref:secure-key-storage.adoc[] — экран настроек AI (`baseUrl`, модель,
+  парольный ключ) в шапке; несекретные значения хранятся в QSettings,
+  ключ — только через Qt Keychain (`Qt6Keychain`, сервис `SketchCAD`,
+  `ai-api-key`, без plaintext fallback). AI-запрос использует сохранённые
+  URL/модель/ключ. CMake находит `Qt6Keychain` или получает 0.16.0 через
+  `FetchContent`; для Linux-fallback CI ставит `libsecret-1-dev`.
+
+Проверки: Release CTest **699/699** (`build/issue186-191-release-ctest.log`),
+core-only **542/542** (`build/issue186-191-core-ctest.log`), 2D Qt-сборка
+**550/550** (`build/issue186-191-qt2d-ctest.log`), Werror-сборка чистая
+(`build/issue186-191-werror-build.log`), `git diff --check` чист.
+Real-GL `--face-pick-smoke` под Xvfb прошёл:
+`picked=1 no_auto=1 selected_saved=1 confirm=1 top_sketch=1 left=1`.
+Скриншоты: `build/issue187-face-selected.png`,
+`build/issue187-face-sketch.png`, `build/issue189-app-icons.png`; QML-тесты
+сохраняют `settings_dialog.png`, `script_parameters.png`,
+`picked_plane.png` рядом с бинарником. При открытии настроек показывается
+один статус ключа; строка результата операции не дублирует его.
+Создан PR https://github.com/Artem535/SketchCAD/pull/192[#192] с закрытием
+#186–#194; ветка отправлена в origin.
+
+== Срез 16 декабря 2026: попытка Android-сборки (#193)
+
+В ту же ветку добавлена проверенная сборка 2D-приложения под Android:
+Qt 6.12.1 Android-киты `android_arm64_v8a`/`android_x86_64`, NDK r30,
+Android SDK 36, JDK 17, vcpkg-триплеты `arm64-android`/`x64-android`,
+моделирование/OCCT выключено. Собраны и подписаны debug-ключом APK
+`build/android-output/sketchcad-android-arm64-debug.apk` и
+`sketchcad-android-x86_64-debug.apk`; x86_64 APK установлен и запущен на
+эмуляторе Android 34. Команды и ограничения — в
+xref:android-build.adoc[].
+
+Блокер Clang/NDK: reflect-cpp не принимает placeholder-преобразование к
+типам с внутренним сцеплением из анонимного namespace внутри
+`std::optional`. Wire-структуры в `ai_provider.cpp`,
+`openai_provider.cpp`, `project_io.cpp`, `recovery_io.cpp` перенесены в
+именованные per-file namespace; публичный API и JSON не менялись.
+Проверки после изменения: Release **699/699**, core **542/542**, 2D Qt
+**550/550**, Werror-сборка чистая. Это 2D-приложение: Part/3D-режим в
+APK отсутствует. На телефонном эмуляторе UI обрезается (safe-area и
+планшетная раскладка не адаптированы); AndroidKeyStore и тач на планшете
+не проверялись. CI-джоба для Android пока нет; push и PR — тот же #192.
+
+Ограничения среза: чертёж не ставит допуски и осевое положение цилиндров,
+не размеряет наклонные грани/неосевые цилиндры; параметры скрипта
+редактируются только в одноразовом диалоге (не в дереве импортированной
+детали) и только для верхнеуровневых скаляров; выбор грани работает для
+плоских граней и не имеет stable topological naming; keychain-операции
+ждут асинхронный job во вложенном event loop; Android/тач не проверялись.
+Ранее существовавшее несвязанное изменение `app/ai/part_snapshot.cpp` не
+входит в этот срез.
+
+== Срез 16 декабря 2026: выбор любой плоской грани (#194)
+
+Пользователь уточнил: шесть увеличенных плоскостей по габаритам — не то
+поведение. Нужен выбор любой плоской грани, как в Fusion. Выбран вариант
+«любая грань + подтверждение».
+
+* Удалены `PartController::support_planes`, команды/декларации
+  `CadView::set_support_planes`/`clear_support_planes`/`pick_support_plane`
+  и отрисовка шести плоскостей в `CadRenderer`.
+* Единый вход — кнопка «Выбрать грань в 3D» (`pickAnyFace`) в блоке
+  «Где создать новый эскиз?». Она использует существующий
+  `CadView::pick_face`/`add_fixed_plane_sketch`, поэтому выбирается любая
+  плоская грань текущего тела: наклонная, внутренняя, с отверстиями.
+  Выбранная грань подсвечивается, рядом появляются «Создать»/«Отмена».
+  Старая кнопка «Плоскость» слева и верхняя карточка подтверждения удалены.
+* Список сторон, «На опоре» и «Эскиз на верхней грани» оставлены как
+  быстрые действия; они больше не показывают фиктивные плоскости в 3D.
+* Исправлен `selectedBodyId` для скриптового тела без активного эскиза.
+
+Проверки: RED зафиксирован в `build`-логе разработки (старая кнопка
+`pickSupportPlane3d` ещё присутствовала, `pickAnyFace` не находилась).
+После исправления QML-набор **21/21**; Release **699/699**, core
+**542/542**, 2D Qt **550/550**, Werror-сборка чистая, Antora зелёная.
+`--face-pick-smoke`: `mode=1 picked=1 selected_saved=1 confirm=1
+top_sketch=1`. Ручная real-GL проверка на тестовой детали из рукописного
+чертежа выбрала верхнюю грань основания (`z=10`) и верх перемычки
+(`z=15`) — не шесть габаритных плоскостей. Скриншоты:
+`build/issue194-any-face-bracket.png`, `build/issue194-face-selected.png`;
+подробности — xref:plane-highlight.adoc[].
+
+Ограничения: выбираются только плоские грани текущего тела; именованные
+вспомогательные плоскости, средние плоскости и построение по трём точкам
+не входят, смещение выбранной грани добавлено позже
+(xref:offset-plane-sketch.adoc[]); на планшете грань подсвечивается после
+касания (hover-подсветки нет); стабильного топологического имени у грани
+нет.
+
+== Следующий этап: расширение CAD (в работе)
+
+Пользователь после проверки выбора плоскости попросил развивать CAD по всем
+трём направлениям: 2D-профили и тела (скрипт/AI), машиностроительные
+3D-операции (фаска, оболочка, отверстие, массивы/зеркала), параметрика и
+удобство (вспомогательные/смещённые плоскости, устойчивые ссылки на грани,
+дерево/параметры). Первый инкремент — 2D-профили и `linear_extrude` в
+скрипте: xref:script-profiles.adoc[], issue #195. План:
+`docs/superpowers/plans/2026-12-16-script-profiles.md` (Tasks 1–6).
+`polygon`/`square`/`circle`, 2D-`union`/`difference`, плоскостные
+`translate`/`rotate`, `linear_extrude` и `rotate_extrude` реализованы.
+Тесты: `script_model_test` — 17/17, `script_build_test` — 26/26.
+Следующий инкремент направления 3D — фаска в Part-режиме:
+xref:solid-edge-chamfer.adoc[], issue #197. Реализованы
+`PartChamferAllEdges`/`PartChamferEdges`, предпросмотр/подтверждение/отмена,
+QML-кнопки и поле размера, формат проекта v34. Затем в скрипт/AI добавлены
+`chamfer(distance)`/`fillet(radius)` для всех рёбер 3D-результата:
+xref:script-edge-tools.adoc[], issue #198. Тесты:
+`script_model_test` — 19/19, `script_build_test` — 28/28; chamfer-срезы
+`PartRebuild` 2/2, `ProjectIo` 2/2, `PartController` 2/2, QML
+`main_shell_preview_cancel_confirm_and_history`. Полный прогон после
+инкрементов: Release **720/720**, core **552/552**, 2D Qt **560/560**,
+Werror-сборка чистая, Antora зелёная. Спецификации:
+xref:script-profiles.adoc[], xref:script-revolve.adoc[],
+xref:solid-edge-chamfer.adoc[], xref:script-edge-tools.adoc[],
+issues #195–#198. Затем начато направление параметрики/удобства: поле
+«Смещение плоскости, мм» после выбора грани, fixed-опора со сдвигом начала и
+QML/C++-тесты: xref:offset-plane-sketch.adoc[], issue #199. В скрипт/AI
+добавлен `mirror([x,y,z])` для 3D-результата:
+xref:script-mirror.adoc[], issue #200 (массивы остаются через `for`).
+Тесты: `script_model_test` — 21/21, `script_build_test` — 30/30.
+Затем в Part-режим добавлена оболочка: толщина стенки внутрь и одна открытая
+семантическая сторона, формат проекта v35: xref:part-shell.adoc[], issue #201.
+В скрипт/AI добавлена оболочка `shell(thickness, opening="top")`:
+xref:script-shell.adoc[], issue #202. Полный прогон: Release **730/730**, core
+**557/557**, 2D Qt **565/565**, Werror-сборка чистая, Antora зелёная.
+Затем добавлено редактирование параметров выбранной операции в дереве:
+радиус скругления, размер фаски, толщина/сторона оболочки:
+xref:part-feature-parameters.adoc[], issue #203. Тесты контроллера и QML
+проверяют изменение, Undo/Redo и отказ неверных значений. В скрипт добавлено
+2D-зеркало профиля внутри `linear_extrude`/`rotate_extrude`:
+xref:script-2d-mirror.adoc[], issue #204 (нормаль в XY; z ≠ 0 — ошибка).
+Полный прогон: Release **732/732**, core **557/557**, 2D Qt **565/565**,
+Werror-сборка чистая, Antora зелёная. Затем добавлено сквозное отверстие по
+выбранной грани: fixed-эскиз с окружностью и through_cut одной транзакцией,
+диалог диаметра/смещений, Undo/Redo: xref:part-through-hole.adoc[],
+issue #205. Затем добавлены «Массив тела» и «Зеркало тела» для любого 3D-тела:
+xref:part-body-array.adoc[], issue #206. Копии объединяются; несоприкасающиеся
+остаются несколькими solid в одном теле-компаунде. Формат проекта v36,
+QML-диалоги и Undo/Redo. Полный прогон: Release **734/734**, core
+**558/558**, 2D Qt **566/566**, Werror-сборка чистая, Antora зелёная.
+Затем добавлено перемещение выбранной операции в дереве на одну позицию:
+xref:part-feature-reorder.adoc[], issue #207. Порядок проверяется через
+`valid_part_definition` и пересборку; Undo/Redo, кнопки «Выше»/«Ниже»,
+блокировка на краях. Полный прогон: Release **734/734**, core **558/558**,
+2D Qt **566/566**, Werror-сборка чистая, Antora зелёная. Затем добавлен эскиз на средней плоскости двух параллельных граней:
+xref:part-midplane-sketch.adoc[], issue #208. Первая грань → «Средняя
+плоскость» → вторая грань создают fixed-эскиз посередине; Undo/Redo,
+формат не меняется. Полный прогон: Release **734/734**, core **558/558**,
+2D Qt **566/566**, Werror-сборка чистая, Antora зелёная. Затем добавлена устойчивая привязка эскиза к выбранной плоской грани:
+xref:stable-face-sketch.adoc[], issue #209. `SketchSupport::face` хранит
+нормализованный дескриптор bbox-центра/нормали/X-оси; пересборка сопоставляет
+его с гранью и переносит смещение. При неоднозначности — явная ошибка;
+несопоставимая плоскость даёт fixed fallback. Формат v37, вырезы/эмбосс
+поддерживают face-поддержку. Полный прогон: Release **736/736**, core
+**559/559**, 2D Qt **567/567**, Werror-сборка чистая, Antora зелёная.
+Затем добавлены цвета компонентов сборки:
+xref:assembly-component-colors.adoc[], issue #210. Внешние модели
+окрашиваются по первому видимому слою, внутренние тела — по слою операции,
+STL остаётся цветом по умолчанию; цвет также отдаётся в
+`assembly_components()`. Рендер использует `AIS_ColoredShape`. Полный прогон:
+Release **736/736**, core **559/559**, 2D Qt **567/567**, Werror-сборка
+чистая, Antora зелёная. QML-тесты идут с offscreen/software backend без
+захвата FBO, поэтому цветной рендер дополнительно проверен
+`--project-smoke` на редукторе. Три направления цели закрыты.
+Необязательные дальнейшие улучшения: именованные переиспользуемые
+плоскости, перевод средней плоскости и отверстия из диалога на
+stable-поддержку, drag-and-drop в дереве.
+
+Затем исправлена запись обязательного корневого поля `parameters` для
+проектов версий 12+: слои, зеркало/текст эскиза без script больше не дают
+нечитаемый файл: xref:project-root-parameters.adoc[], issue #211. Полный
+прогон: Release **739/739**, core **562/562**, 2D Qt **570/570**,
+Werror-сборка чистая, Antora зелёная. Отдельно проверено, что редуктор
+строится и без script: 6 моделей только из обычных эскизов/выдавливаний/
+вырезов/кругового массива, 11 компонентов, 0 пересечений; артефакты лежат в
+`~/Documents/sketchcad_gearbox_noscript`.
+
+Затем добавлен штатный генератор прямой шестерни в Part-режиме:
+xref:part-gear-generator.adoc[], issue #212. Для пустой детали диалог
+строит эвольвентное приближение (20°), выдавливание, кольцевые вырезы
+ступицы и отверстие обычными операциями; вырезы соосны оси даже при
+нечётном числе зубьев. Появилась иконка Lucide `cog`. Полный прогон:
+Release **746/746**, core **567/567**, 2D Qt **575/575**, Werror-сборка
+чистая, Antora зелёная. Ограничение: сборка вращает модель вокруг центра
+габаритов, поэтому у нечётнозубой шестерни поворот в сборке может
+смещать её; общий центр вращения сборки не менялся. На этом генераторе
+пересобран no-script редуктор: 6 моделей, 11 компонентов, 0 пересечений;
+шестерни 18T/36T теперь по 8 операций, обе сборки загружаются через
+`--project-smoke`.
 
 == Срез 15 декабря 2026: Galaxy как набор моделей (#174–#178)
 

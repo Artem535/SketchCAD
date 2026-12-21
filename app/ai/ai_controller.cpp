@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "ai_key.h"
+#include "ai_settings.h"
 #include "drawing_image.h"
 #include "part_snapshot.h"
 #include "reference_trace.h"
@@ -77,9 +78,10 @@ sketchcad::GeometryCheck check_geometry(
 void AiWorker::run(const QString& goal, const QString& image_path,
                    quint64 generation,
                    const sketchcad::PartDefinition& context,
-                   const QString& conversation) {
+                   const QString& conversation, const QString& base_url,
+                   const QString& model, const QString& api_key) {
   AiBuildResult result;
-  const auto key = load_ai_key();
+  const auto key = api_key;
   if (key.isEmpty()) {
     result.errors << "AI key is not configured";
     emit finished(generation, std::move(result));
@@ -127,8 +129,7 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   }
   QtHttpTransport transport;
   const sketchcad::OpenAiCompatibleConfig config{
-      key.toStdString(), default_ai_model().toStdString(),
-      default_ai_base_url().toStdString(),
+      key.toStdString(), model.toStdString(), base_url.toStdString(),
       qEnvironmentVariable("AI_REASONING_EFFORT", "high").toStdString(),
       qEnvironmentVariable("AI_STREAM", "1") != QStringLiteral("0")};
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
@@ -236,8 +237,16 @@ void AiWorker::run(const QString& goal, const QString& image_path,
   emit finished(generation, std::move(result));
 }
 
-AiController::AiController(PartController& part, QObject* parent)
+AiController::AiController(PartController& part, AiSettings* settings,
+                           QObject* parent)
     : QObject(parent), part_(part) {
+  if (settings) {
+    settings_ = settings;
+  } else {
+    owned_settings_ =
+        std::make_unique<AiSettings>(make_memory_secret_store());
+    settings_ = owned_settings_.get();
+  }
   qRegisterMetaType<AiBuildResult>("AiBuildResult");
   qRegisterMetaType<sketchcad::PartDefinition>("sketchcad::PartDefinition");
   worker_ = new AiWorker();
@@ -283,13 +292,18 @@ QVariantList AiController::features() const {
 void AiController::run(const QString& goal, const QString& image_path) {
   if (running_ || goal.trimmed().isEmpty()) return;
   if (previewing()) part_.cancel();
-  if (load_ai_key().isEmpty()) {
+  QString key = settings_ ? settings_->api_key() : QString();
+  if (key.isEmpty()) key = load_ai_key();
+  if (key.isEmpty()) {
     error_ = QStringLiteral(
-        "AI key is not configured. Set AI_API_KEY or a local key file.");
+        "AI key is not configured. Open settings to enter the key.");
     status_ = QStringLiteral("Ключ не настроен");
     emit changed();
     return;
   }
+  const QString base_url = settings_ ? settings_->base_url()
+                                     : default_ai_base_url();
+  const QString model = settings_ ? settings_->model() : default_ai_model();
   running_ = true;
   has_result_ = false;
   live_preview_ = false;
@@ -319,7 +333,10 @@ void AiController::run(const QString& goal, const QString& image_path) {
                             Q_ARG(QString, image_path),
                             Q_ARG(quint64, generation),
                             Q_ARG(sketchcad::PartDefinition, context),
-                            Q_ARG(QString, transcript));
+                            Q_ARG(QString, transcript),
+                            Q_ARG(QString, base_url),
+                            Q_ARG(QString, model),
+                            Q_ARG(QString, key));
 }
 
 void AiController::progress(quint64 generation, const QString& line) {
@@ -430,6 +447,13 @@ void AiController::clear_conversation() {
   steps_.clear();
   emit changed();
 }
+
+void AiController::set_conversation(const QVariantList& conversation) {
+  if (running_) return;
+  conversation_ = conversation;
+  emit changed();
+}
+
 
 void AiController::cancel() {
   if (previewing()) part_.cancel();

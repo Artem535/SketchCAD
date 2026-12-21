@@ -14,6 +14,7 @@
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -301,12 +302,16 @@ TEST(ScriptBuild, WritesOneThreeMfObjectPerBody) {
                           std::istreambuf_iterator<char>());
   EXPECT_NE(bytes.find("<object id=\"2\""), std::string::npos);
   EXPECT_NE(bytes.find("<item objectid=\"2\"/>"), std::string::npos);
-  EXPECT_NE(bytes.find("basematerials"), std::string::npos);
-  EXPECT_NE(bytes.find("#3B82F6FF"), std::string::npos);
-  EXPECT_NE(bytes.find("pindex=\"1\""), std::string::npos);
+  EXPECT_EQ(bytes.find("<m:basematerials"), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"3\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:color color=\"#3B82F6FF\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("<m:color color=\"#F5E6C8FF\"/>"), std::string::npos);
+  EXPECT_NE(bytes.find("pindex=\"0\""), std::string::npos);
+  EXPECT_NE(bytes.find("p1=\"0\""), std::string::npos);
 }
 
-TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
+TEST(ScriptBuild, ThreeMfGroupsEqualColorsAndWritesObjectNames) {
   BRepPrimAPI_MakeBox first(gp_Pnt(0, 0, 0), 10, 10, 10);
   BRepPrimAPI_MakeBox second(gp_Pnt(20, 0, 0), 10, 10, 10);
   BRepPrimAPI_MakeBox third(gp_Pnt(40, 0, 0), 10, 10, 10);
@@ -335,15 +340,338 @@ TEST(ScriptBuild, ThreeMfGroupsEqualMaterialsAndWritesObjectNames) {
       ++result;
     return result;
   };
-  EXPECT_EQ(count("<m:base "), std::size_t(2));
-  EXPECT_EQ(count("pindex=\"0\""), std::size_t(2));
+  EXPECT_EQ(count("<m:colorgroup id=\""), std::size_t(2));
+  EXPECT_EQ(count("<m:color color=\"#1B1F24FF\"/>"), std::size_t(1));
+  EXPECT_EQ(count("<m:color color=\"#E8E6E3FF\"/>"), std::size_t(1));
+  EXPECT_EQ(count("<m:basematerials"), std::size_t(0));
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<m:colorgroup id=\"5\""), std::string::npos);
+  EXPECT_EQ(count("pid=\"4\""), std::size_t(2));
+  EXPECT_NE(bytes.find("pid=\"5\""), std::string::npos);
+  EXPECT_EQ(count("pindex=\"0\""), std::size_t(3));
+  EXPECT_EQ(count("p1=\"0\""), std::size_t(36));
   EXPECT_NE(bytes.find("name=\"Housing left\""), std::string::npos);
   EXPECT_NE(bytes.find("name=\"L &amp; R\""), std::string::npos);
   EXPECT_NE(bytes.find("name=\"Inlay &amp; stars\""), std::string::npos);
-  EXPECT_NE(bytes.find("name=\"Graphite\" displaycolor=\"#1B1F24FF\""),
+}
+
+TEST(ScriptBuild, WeldsCoincidentVerticesInThreeMfMeshes) {
+  BRepPrimAPI_MakeBox box(10.0, 10.0, 10.0);
+  box.Build();
+  ASSERT_TRUE(box.IsDone());
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-welded.3mf";
+  ASSERT_TRUE(write_3mf(box.Shape(), path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto count = [&](const std::string& needle) {
+    std::size_t result = 0;
+    for (std::size_t at = bytes.find(needle); at != std::string::npos;
+         at = bytes.find(needle, at + 1))
+      ++result;
+    return result;
+  };
+  EXPECT_EQ(count("<vertex "), std::size_t(8));
+  EXPECT_EQ(count("<triangle "), std::size_t(12));
+}
+
+TEST(ScriptBuild, WritesPrintProjectWithPlatesPartsAndExtruders) {
+  BRepPrimAPI_MakeBox body(gp_Pnt(0, 0, 0), 10, 10, 10);
+  BRepPrimAPI_MakeBox inlay(gp_Pnt(0, 0, 0), 5, 5, 5);
+  body.Build();
+  inlay.Build();
+  ASSERT_TRUE(body.IsDone());
+  ASSERT_TRUE(inlay.IsDone());
+  const std::vector<ThreeMfPrintPlate> plates{
+      {"Section",
+       1,
+       {{0, {50, 50, 0}, {0, 0, 0}, "Body", 1},
+        {1, {100, 50, 0}, {0, 0, 0}, "Inlay", 2}}},
+      {"Baffle", 1, {{0, {100, 100, 0}, {0, 0, 0}, "Baffle", 1}}},
+  };
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-print.3mf";
+  ASSERT_TRUE(write_3mf_print_project(
+      {body.Shape(), inlay.Shape()}, plates, 2, 256.0, 256.0, 250.0,
+      R"({"printable_area":["0x0","256x0","256x256","0x256"]})",
+      path.string()));
+  std::ifstream file(path, std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto count = [&](const std::string& needle) {
+    std::size_t result = 0;
+    for (std::size_t at = bytes.find(needle); at != std::string::npos;
+         at = bytes.find(needle, at + 1))
+      ++result;
+    return result;
+  };
+  EXPECT_EQ(bytes.substr(0, 2), "PK");
+  EXPECT_NE(bytes.find("requiredextensions=\"p\""), std::string::npos);
+  EXPECT_NE(bytes.find("p:path=\"/3D/Objects/object_1.model\""),
             std::string::npos);
-  EXPECT_NE(bytes.find("name=\"Silver\" displaycolor=\"#E8E6E3FF\""),
+  EXPECT_NE(bytes.find("p:path=\"/3D/Objects/object_2.model\""),
+            std::string::npos);
+  EXPECT_NE(bytes.find("p:path=\"/3D/Objects/object_3.model\""),
+            std::string::npos);
+  EXPECT_NE(bytes.find("Metadata/model_settings.config"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("Metadata/project_settings.config"),
+            std::string::npos);
+  EXPECT_EQ(count("<plate>"), std::size_t(2));
+  EXPECT_NE(bytes.find("<metadata key=\"plater_id\" value=\"1\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<metadata key=\"plater_id\" value=\"2\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<metadata key=\"plater_name\" value=\"\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<metadata key=\"extruder\" value=\"2\"/>"),
+            std::string::npos);
+  EXPECT_NE(bytes.find("<object id=\"2\""), std::string::npos);
+  EXPECT_NE(bytes.find("<object id=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("<item objectid=\"2\""), std::string::npos);
+  EXPECT_NE(bytes.find("<item objectid=\"4\""), std::string::npos);
+  EXPECT_NE(bytes.find("transform=\"1 0 0 0 1 0 0 0 1 307.2 0 0\""),
             std::string::npos);
 }
+
+bool rejected(std::string_view code) {
+  const auto parsed = parse_script(code);
+  if (!std::holds_alternative<ScriptProgram>(parsed)) return true;
+  return std::holds_alternative<ScriptFailure>(
+      build_script_model(std::get<ScriptProgram>(parsed)));
+}
+
+TEST(ScriptBuild, ExtrudesSquarePolygonAndCircleProfiles) {
+  const auto square = build("linear_extrude(height=5) square([10,10]);");
+  ASSERT_EQ(square.solids.size(), std::size_t(1));
+  EXPECT_NEAR(square.volume, 500.0, 1e-6);
+  const auto circle = build("linear_extrude(height=5) circle(d=10);");
+  EXPECT_NEAR(circle.volume, std::numbers::pi_v<double> * 25.0 * 5.0, 1e-2);
+  const auto polygon = build(R"(
+linear_extrude(height=5) polygon([[0,0],[10,0],[10,10],[0,10]]);
+)");
+  EXPECT_NEAR(polygon.volume, 500.0, 1e-6);
+}
+
+TEST(ScriptBuild, LinearExtrudeScaleTapers) {
+  const auto result =
+      build("linear_extrude(height=10, scale=0.5) square([10,10]);");
+  ASSERT_EQ(result.solids.size(), std::size_t(1));
+  const double expected = 10.0 / 3.0 * (100.0 + 25.0 +
+                                        std::sqrt(100.0 * 25.0));
+  EXPECT_NEAR(result.volume, expected, 1e-3);
+  EXPECT_NEAR(result.bounds[2], 0.0, 1e-6);
+  EXPECT_NEAR(result.bounds[5], 10.0, 1e-6);
+  EXPECT_TRUE(rejected("linear_extrude(height=5, scale=0) square([10,10]);"));
+}
+
+TEST(ScriptBuild, ExtrudesProfileWithHoleAndCenter) {
+  const auto with_hole = build(R"(
+linear_extrude(height=5) difference() {
+  square([20,20]);
+  translate([10,10]) circle(d=10);
+}
+)");
+  ASSERT_EQ(with_hole.solids.size(), std::size_t(1));
+  EXPECT_NEAR(with_hole.volume,
+              (20.0 * 20.0 - std::numbers::pi_v<double> * 25.0) * 5.0, 1e-1);
+  const auto centered =
+      build("linear_extrude(height=5, center=true) square([10,10]);");
+  EXPECT_NEAR(centered.bounds[2], -2.5, 1e-6);
+  EXPECT_NEAR(centered.bounds[5], 2.5, 1e-6);
+}
+
+TEST(ScriptBuild, ExtrudesTransformedAndUnionedProfiles) {
+  const auto moved =
+      build("linear_extrude(height=5) translate([10,0]) square([10,10]);");
+  EXPECT_NEAR(moved.bounds[0], 10.0, 1e-6);
+  EXPECT_NEAR(moved.bounds[3], 20.0, 1e-6);
+  const auto rotated =
+      build("linear_extrude(height=5) rotate([0,0,90]) square([10,20]);");
+  EXPECT_NEAR(rotated.bounds[0], -20.0, 1e-6);
+  EXPECT_NEAR(rotated.bounds[3], 0.0, 1e-6);
+  const auto disjoint = build(R"(
+linear_extrude(height=5) union() {
+  square([10,10]);
+  translate([20,0,0]) square([10,10]);
+}
+)");
+  EXPECT_EQ(disjoint.solids.size(), std::size_t(2));
+}
+
+TEST(ScriptBuild, RejectsUsing2DOutsideExtrudeAndBad2DTransforms) {
+  EXPECT_TRUE(rejected("square([10,10]);"));
+  EXPECT_TRUE(rejected("linear_extrude(height=5) cube([10,10,10]);"));
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) translate([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) rotate([0,90,0]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "difference() { cube([10,10,10]); square([5,5]); }"));
+}
+
+TEST(ScriptBuild, RevolvesProfilesFullHalfAndTouchingAxis) {
+  const auto full = build(R"(
+rotate_extrude(angle=360) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(full.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0,
+              1e-1);
+  const auto half = build(R"(
+rotate_extrude(angle=180) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(half.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0 /
+                  2.0,
+              1e-1);
+  const auto cylinder = build("rotate_extrude() square([10,20]);");
+  EXPECT_NEAR(cylinder.volume,
+              std::numbers::pi_v<double> * 10.0 * 10.0 * 20.0, 1e-1);
+}
+
+TEST(ScriptBuild, RevolvesProfileWithHoleAnd2DTransform) {
+  const auto hollow = build(R"(
+rotate_extrude() difference() {
+  translate([10,0]) square([20,20]);
+  translate([15,5]) square([10,10]);
+}
+)");
+  EXPECT_NEAR(hollow.volume,
+              std::numbers::pi_v<double> *
+                  ((30.0 * 30.0 - 10.0 * 10.0) * 20.0 -
+                   (25.0 * 25.0 - 15.0 * 15.0) * 10.0),
+              1e-1);
+  const auto rotated = build(R"(
+rotate_extrude() rotate([0,0,-90]) translate([10,0]) square([5,10]);
+)");
+  EXPECT_NEAR(rotated.volume, std::numbers::pi_v<double> * 10.0 * 10.0 * 5.0,
+              1e-1);
+}
+
+TEST(ScriptBuild, RejectsInvalidRotateExtrudeGeometry) {
+  EXPECT_TRUE(rejected("rotate_extrude() cube([10,10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() translate([-5,0]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() translate([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude() rotate([90,0,0]) square([10,10]);"));
+}
+
+TEST(ScriptBuild, ChamfersAndFilletsAllEdges) {
+  const auto chamfer = build("chamfer(2) cube([20,20,20]);");
+  EXPECT_LT(chamfer.volume, 8000);
+  EXPECT_GT(chamfer.volume, 7000);
+  EXPECT_NEAR(chamfer.bounds[0], 0.0, 1e-6);
+  EXPECT_NEAR(chamfer.bounds[3], 20.0, 1e-6);
+  const auto fillet = build("fillet(2) cube([20,20,20]);");
+  EXPECT_LT(fillet.volume, 8000);
+  EXPECT_GT(fillet.volume, 7000);
+  const auto smaller_chamfer = build("chamfer(1) cube([20,20,20]);");
+  EXPECT_GT(smaller_chamfer.volume, chamfer.volume);
+  const auto smaller_fillet = build("fillet(1) cube([20,20,20]);");
+  EXPECT_GT(smaller_fillet.volume, fillet.volume);
+}
+
+TEST(ScriptBuild, RejectsBadEdgeToolChildren) {
+  EXPECT_TRUE(rejected("chamfer(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("fillet(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("chamfer(100) cube([20,20,20]);"));
+  EXPECT_TRUE(rejected("fillet(100) cube([20,20,20]);"));
+}
+
+TEST(ScriptBuild, MirrorsCubesAndComposesWithTransforms) {
+  const auto mirrored = build(R"(
+mirror([1,0,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(mirrored.volume, 1000.0, 1e-6);
+  EXPECT_NEAR(mirrored.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(mirrored.bounds[3], -20.0, 1e-6);
+  const auto two_d = build(R"(
+mirror([1,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(two_d.bounds[0], -30.0, 1e-6);
+  const auto grouped = build(R"(
+mirror([1,0,0]) {
+  cube([10,10,10]);
+  translate([20,0,0]) cube([10,10,10]);
+}
+)");
+  EXPECT_NEAR(grouped.volume, 2000.0, 1e-6);
+  EXPECT_NEAR(grouped.bounds[0], -30.0, 1e-6);
+  EXPECT_NEAR(grouped.bounds[3], 0.0, 1e-6);
+  const auto composed = build(R"(
+translate([100,0,0]) mirror([1,0,0]) translate([20,0,0]) cube([10,10,10]);
+)");
+  EXPECT_NEAR(composed.bounds[0], 70.0, 1e-6);
+  EXPECT_NEAR(composed.bounds[3], 80.0, 1e-6);
+}
+
+TEST(ScriptBuild, RejectsInvalidMirrorGeometry) {
+  EXPECT_TRUE(rejected("mirror([0,0,0]) cube([10,10,10]);"));
+  EXPECT_TRUE(rejected("mirror([1,0,0]) square([10,10]);"));
+}
+
+
+TEST(ScriptBuild, ShellHollowsCubesAndOpensSelectedSide) {
+  const auto top = build("shell(2) cube([20,20,20]);");
+  EXPECT_NEAR(top.volume, 3392.0, 1e-2);
+  EXPECT_NEAR(top.bounds[0], 0.0, 1e-6);
+  EXPECT_NEAR(top.bounds[3], 20.0, 1e-6);
+  EXPECT_NEAR(top.bounds[5], 20.0, 1e-6);
+  const auto bottom = build(
+      "shell(thickness=2, opening=\"bottom\") cube([20,20,20]);");
+  EXPECT_NEAR(bottom.volume, 3392.0, 1e-2);
+  const auto front = build(
+      "shell(2, \"front\") cube([20,20,20]);");
+  EXPECT_NEAR(front.volume, 3392.0, 1e-2);
+}
+
+TEST(ScriptBuild, RejectsBadShellChildrenAndSizes) {
+  EXPECT_TRUE(rejected("shell(2) square([10,10]);"));
+  EXPECT_TRUE(rejected("shell(100) cube([20,20,20]);"));
+}
+
+
+TEST(ScriptBuild, Mirrors2DProfilesInExtrudeAndRevolve) {
+  const auto extruded = build(R"(
+linear_extrude(height=5) mirror([1,0,0]) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(extruded.volume, 1000.0, 1e-6);
+  EXPECT_NEAR(extruded.bounds[0], -20.0, 1e-6);
+  EXPECT_NEAR(extruded.bounds[3], -10.0, 1e-6);
+  const auto revolved = build(R"(
+rotate_extrude(angle=360) mirror([0,1,0]) translate([10,0]) square([10,20]);
+)");
+  EXPECT_NEAR(revolved.volume,
+              std::numbers::pi_v<double> * (20.0 * 20.0 - 10.0 * 10.0) * 20.0,
+              1e-1);
+  EXPECT_NEAR(revolved.bounds[2], -20.0, 1e-6);
+  EXPECT_NEAR(revolved.bounds[5], 0.0, 1e-6);
+}
+
+TEST(ScriptBuild, RejectsOutOfPlane2DMirror) {
+  EXPECT_TRUE(rejected(
+      "linear_extrude(height=5) mirror([0,0,1]) square([10,10]);"));
+  EXPECT_TRUE(rejected(
+      "rotate_extrude(angle=360) mirror([1,0,1]) square([10,10]);"));
+}
+
+TEST(ScriptBuild, RejectsPrintProjectPartsOutsideTheBed) {
+  BRepPrimAPI_MakeBox box(10.0, 10.0, 10.0);
+  box.Build();
+  ASSERT_TRUE(box.IsDone());
+  const std::vector<ThreeMfPrintPlate> plates{
+      {"Outside", 1, {{0, {300, 0, 0}, {0, 0, 0}, "Body", 1}}}};
+  const auto path = std::filesystem::temp_directory_path() /
+                    "sketchcad-print-outside.3mf";
+  EXPECT_FALSE(write_3mf_print_project({box.Shape()}, plates, 1, 256.0, 256.0,
+                                       250.0, "{}", path.string()));
+  EXPECT_FALSE(std::filesystem::exists(path));
+}
+
 }  // namespace
 }  // namespace sketchcad

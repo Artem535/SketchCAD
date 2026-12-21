@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Build and test
 
-Dependencies (Ceres, Eigen, GoogleTest) come from the vcpkg manifest (`vcpkg.json`, pinned baseline); Qt 6.5+ (Quick, Test) comes from the system/SDK (set `CMAKE_PREFIX_PATH` if needed).
+Dependencies (Ceres, Eigen, GoogleTest) come from the vcpkg manifest (`vcpkg.json`, pinned baseline); Qt 6.5+ (Quick, Test) comes from the system/SDK (set `CMAKE_PREFIX_PATH` if needed). Qt Keychain (Qt 6) provides the platform secret store; CMake finds an installed `Qt6Keychain` package or fetches 0.16.0, with `libsecret-1-dev` needed for the Linux fallback build.
 
 ```bash
 cmake -S . -B build/desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"

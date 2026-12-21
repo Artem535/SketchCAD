@@ -13,9 +13,13 @@
 
 #include <TopExp_Explorer.hxx>
 
+#include <functional>
 #include <optional>
+#include <utility>
 
 #include "ai_controller.h"
+#include "ai_settings.h"
+#include "keychain_secret_store.h"
 #include "cad_view.h"
 #include "part_controller.h"
 #include "project_session.h"
@@ -476,6 +480,11 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(window->property("partMode").toBool());
     QVERIFY(!window->property("drawingMode").toBool());
     QTRY_VERIFY(item("startExtrusion"));
+    auto* part_loader = window->findChild<QObject*>("partPane");
+    QVERIFY(part_loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(part_loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(part_loader->property("item"));
+    QVERIFY(pane);
     // Selected-edge workflow: the pick itself needs the GL renderer, so this
     // offscreen test drives the same controller state that a tap produces.
     const auto revision_after_base = sketch.document().revision();
@@ -541,12 +550,106 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(part.can_confirm());
     click("confirmFillet");
     QVERIFY(!part.previewing());
+    const double before_fillet_edit = part.volume();
+    const QString fillet_id =
+        part.features().last().toMap().value("id").toString();
+    pane->setProperty("selectedId", fillet_id);
+    QTRY_VERIFY(item("featureRadius"));
+    item("featureRadius")->setProperty("text", "3");
+    auto* radius_apply = item("featureRadiusApply");
+    QVERIFY(radius_apply);
+    QVERIFY(QMetaObject::invokeMethod(radius_apply, "clicked"));
+    QVERIFY(part.volume() < before_fillet_edit);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_fillet_edit) < 1e-4);
     QVERIFY(sketch.undo()); // remove fillet; retain base extrusion
     QVERIFY(part.has_extrusion());
     QVERIFY(sketch.undo());
     QVERIFY(!part.has_extrusion());
     QVERIFY(sketch.redo());
     QVERIFY(part.has_extrusion());
+    QTRY_VERIFY(item("beginChamfer"));
+    const double before_chamfer = part.volume();
+    click("beginChamfer");
+    QVERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("chamfer"));
+    QVERIFY(item("chamferDistance"));
+    click("cancelExtrusion");
+    QVERIFY(!part.previewing());
+    click("beginChamfer");
+    QVERIFY(part.can_confirm());
+    click("confirmChamfer");
+    QVERIFY(!part.previewing());
+    QVERIFY(part.volume() < before_chamfer);
+    const double before_chamfer_edit = part.volume();
+    const QString chamfer_id =
+        part.features().last().toMap().value("id").toString();
+    pane->setProperty("selectedId", chamfer_id);
+    QTRY_VERIFY(item("featureDistance"));
+    item("featureDistance")->setProperty("text", "3");
+    auto* distance_apply = item("featureDistanceApply");
+    QVERIFY(distance_apply);
+    QVERIFY(QMetaObject::invokeMethod(distance_apply, "clicked"));
+    QVERIFY(part.volume() < before_chamfer_edit);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_chamfer_edit) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_chamfer) < 1e-4);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < before_chamfer);
+    QVERIFY(sketch.undo());
+    QVERIFY(part.has_extrusion());
+    QVERIFY(part.toggle_edge(edge_reference));
+    QTRY_VERIFY(item("chamferSelected"));
+    QVERIFY(item("chamferSelected")->isVisible());
+    click("chamferSelected");
+    QVERIFY(part.previewing());
+    QCOMPARE(part.preview_kind(), QStringLiteral("chamfer"));
+    QCOMPARE(part.selected_edge_count(), 1);
+    click("cancelExtrusion");
+    QVERIFY(!part.previewing());
+    QCOMPARE(part.selected_edge_count(), 1);
+    click("chamferSelected");
+    QTRY_VERIFY(part.can_confirm());
+    click("confirmChamfer");
+    QVERIFY(!part.previewing());
+    QCOMPARE(part.selected_edge_count(), 0);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_chamfer) < 1e-4);
+    QTRY_VERIFY(item("beginShell"));
+    const double before_shell = part.volume();
+    click("beginShell");
+    auto* shell_dialog = window->findChild<QObject*>("shellDialog");
+    QVERIFY(shell_dialog);
+    QTRY_VERIFY(shell_dialog->property("visible").toBool());
+    QTRY_VERIFY(item("shellThickness"));
+    QTRY_VERIFY(item("shellOpening"));
+    QCOMPARE(item("shellOpening")->property("currentIndex").toInt(), 0);
+    click("shellCancel");
+    QTRY_VERIFY(!shell_dialog->property("visible").toBool());
+    QVERIFY(std::abs(part.volume() - before_shell) < 1e-4);
+    click("beginShell");
+    auto* shell_thickness = item("shellThickness");
+    QVERIFY(shell_thickness);
+    shell_thickness->setProperty("text", "2");
+    click("shellApply");
+    QTRY_VERIFY(part.volume() < before_shell);
+    QTRY_VERIFY(!shell_dialog->property("visible").toBool());
+    const double shell_with_two = part.volume();
+    const QString shell_id =
+        part.features().last().toMap().value("id").toString();
+    pane->setProperty("selectedId", shell_id);
+    QTRY_VERIFY(item("shellFeatureThickness"));
+    QTRY_VERIFY(item("shellFeatureOpening"));
+    item("shellFeatureThickness")->setProperty("text", "3");
+    auto* shell_apply = item("shellFeatureApply");
+    QVERIFY(shell_apply);
+    QVERIFY(QMetaObject::invokeMethod(shell_apply, "clicked"));
+    QVERIFY(std::abs(part.volume() - shell_with_two) > 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - shell_with_two) < 1e-4);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_shell) < 1e-4);
     QTRY_VERIFY(item("constructionExtrusion"));
     click("constructionExtrusion");
     click("changeHeight");
@@ -1297,6 +1400,68 @@ class PartWorkflowQmlTest : public QObject {
     QTRY_VERIFY(!dialog->property("visible").toBool());
   }
 
+
+  void gear_dialog_creates_a_gear() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto item = [&](const char* name) -> QQuickItem* {
+      if (auto* found = window->findChild<QQuickItem*>(name)) return found;
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto* gear_button = item("gearGenerator");
+    QVERIFY(gear_button);
+    QVERIFY(QMetaObject::invokeMethod(gear_button, "clicked"));
+    auto* dialog = window->findChild<QObject*>("gearDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto* teeth = item("gearTeeth");
+    auto* apply = item("gearApply");
+    auto* error = item("gearError");
+    QVERIFY(teeth && apply && error);
+    teeth->setProperty("text", "4");
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(!part.has_extrusion());
+    QTRY_VERIFY(!error->property("text").toString().isEmpty());
+    teeth->setProperty("text", "18");
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QTRY_VERIFY(part.has_extrusion());
+    QTRY_COMPARE(int(part.features().size()), 8);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(!part.can_add_gear());
+  }
+
   void offset_dialog_creates_a_new_sketch() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;
@@ -1411,7 +1576,7 @@ class PartWorkflowQmlTest : public QObject {
     auto* export_mf = window->findChild<QObject*>("export3mf");
     QVERIFY(export_mf);
     QVERIFY(export_mf->property("visible").toBool());
-    auto* pick_plane = window->findChild<QObject*>("pickPlane");
+    auto* pick_plane = window->findChild<QObject*>("pickAnyFace");
     QVERIFY(pick_plane);
     QVERIFY(pick_plane->property("visible").toBool());
     auto* part_script = window->findChild<QObject*>("openScriptPart");
@@ -1502,6 +1667,618 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(width);
     QVERIFY(std::abs(*width - 120) < 1e-6);
   }
+  void any_planar_face_requires_explicit_confirmation() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20, 20, 5]);"), 0));
+    const auto before = part.features().size();
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    // The six bounding-box planes are gone; the button now picks any planar
+    // face, including a non-axis-aligned one.
+    QVERIFY(!window->findChild<QObject*>("pickSupportPlane3d"));
+    auto* pick_any_face = find_visual(QStringLiteral("pickAnyFace"));
+    QVERIFY(pick_any_face);
+    QVERIFY(pick_any_face->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(pick_any_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    auto* cad = window->findChild<QObject*>("cadView");
+    QVERIFY(cad);
+    const QVariantList inclined{10., 10., 5., 0., 0.6, 0.8, 1., 0., 0.};
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, inclined)));
+    QTRY_VERIFY(pane->property("selectedPlane").toList() == inclined);
+    QVERIFY(!pane->property("pickingPlane").toBool());
+    QCOMPARE(part.features().size(), before);
+    auto* confirm = find_visual(QStringLiteral("createPickedPlaneSketch"));
+    QVERIFY(confirm);
+    QVERIFY(confirm->isVisible());
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/picked_plane.png"));
+    auto* cancel = find_visual(QStringLiteral("cancelPickedPlane"));
+    QVERIFY(cancel);
+    QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+    QTRY_VERIFY(pane->property("selectedPlane").isNull());
+    QCOMPARE(part.features().size(), before);
+
+    QVERIFY(QMetaObject::invokeMethod(pick_any_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, inclined)));
+    QTRY_VERIFY(find_visual(QStringLiteral("createPickedPlaneSketch")));
+    QVERIFY(window->property("partMode").toBool());
+    auto* confirm_again = find_visual(QStringLiteral("createPickedPlaneSketch"));
+    auto* offset = find_visual(QStringLiteral("offsetPlaneDistance"));
+    QVERIFY(offset);
+    QVERIFY(offset->isVisible());
+    offset->setProperty("text", "5");
+    QVERIFY(QMetaObject::invokeMethod(confirm_again, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(!window->property("partMode").toBool());
+    const auto* added = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(added);
+    QVERIFY(added->support.is_fixed());
+    QVERIFY(std::abs(added->support.fixed.normal[1] - 0.6) < 1e-9);
+    QVERIFY(std::abs(added->support.fixed.normal[2] - 0.8) < 1e-9);
+    QVERIFY(std::abs(added->support.fixed.origin[0] - 10.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[1] - 13.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.origin[2] - 9.0) < 1e-6);
+
+  }
+
+  void picked_face_creates_a_through_hole() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20, 20, 5]);"), 0));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto* pick_face = find_visual(QStringLiteral("pickAnyFace"));
+    QVERIFY(pick_face);
+    QVERIFY(QMetaObject::invokeMethod(pick_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    auto* cad = pane->findChild<QObject*>("cadView");
+    QVERIFY(cad);
+    const QVariantList top{10., 10., 5., 0., 0., 1., 1., 0., 0.};
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, top)));
+    QTRY_VERIFY(pane->property("selectedPlane").toList() == top);
+    const int before = part.features().size();
+    const double before_volume = part.volume();
+    auto* hole_button = find_visual(QStringLiteral("pickedPlaneHole"));
+    QVERIFY(hole_button);
+    QVERIFY(QMetaObject::invokeMethod(hole_button, "clicked"));
+    auto* dialog = window->findChild<QObject*>("holeDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto* diameter = find_visual(QStringLiteral("holeDiameter"));
+    QVERIFY(diameter);
+    diameter->setProperty("text", "6");
+    auto* apply = find_visual(QStringLiteral("holeApply"));
+    QVERIFY(apply);
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 2);
+    QTRY_VERIFY(part.volume() < before_volume - 1.0);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - before_volume) < 1e-4);
+    QCOMPARE(part.features().size(), before);
+    QVERIFY(sketch.redo());
+    QVERIFY(part.volume() < before_volume - 1.0);
+  }
+
+  void body_array_dialogs_create_pattern_and_mirror() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(
+        QStringLiteral("translate([20,0,0]) cube([10,10,10]);"), 0));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    const int before = part.features().size();
+    const double original = part.volume();
+
+    auto* mirror = find_visual(QStringLiteral("beginBodyMirror"));
+    QVERIFY(mirror);
+    QVERIFY(QMetaObject::invokeMethod(mirror, "clicked"));
+    auto* mirror_dialog = window->findChild<QObject*>("bodyMirrorDialog");
+    QVERIFY(mirror_dialog);
+    QTRY_VERIFY(mirror_dialog->property("visible").toBool());
+    auto* mirror_axis = find_visual(QStringLiteral("bodyMirrorAxis"));
+    QVERIFY(mirror_axis);
+    mirror_axis->setProperty("currentIndex", 0);
+    auto* mirror_apply = find_visual(QStringLiteral("bodyMirrorApply"));
+    QVERIFY(mirror_apply);
+    QVERIFY(QMetaObject::invokeMethod(mirror_apply, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(part.volume() > original);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+
+    auto* pattern = find_visual(QStringLiteral("beginBodyPattern"));
+    QVERIFY(pattern);
+    QVERIFY(QMetaObject::invokeMethod(pattern, "clicked"));
+    auto* pattern_dialog = window->findChild<QObject*>("bodyPatternDialog");
+    QVERIFY(pattern_dialog);
+    QTRY_VERIFY(pattern_dialog->property("visible").toBool());
+    for (const auto& entry : {std::pair<const char*, const char*>{
+             "bodyPatternCountX", "2"},
+                              {"bodyPatternCountY", "2"},
+                              {"bodyPatternStepX", "20"},
+                              {"bodyPatternStepY", "20"}}) {
+      auto* field = find_visual(QString::fromLatin1(entry.first));
+      QVERIFY(field);
+      field->setProperty("text", entry.second);
+    }
+    auto* pattern_apply = find_visual(QStringLiteral("bodyPatternApply"));
+    QVERIFY(pattern_apply);
+    QVERIFY(QMetaObject::invokeMethod(pattern_apply, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(std::abs(part.volume() - 4000.0) < 1e-2);
+    QVERIFY(sketch.undo());
+    QVERIFY(std::abs(part.volume() - original) < 1e-4);
+  }
+
+  void feature_reorder_buttons_move_selected_operation() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QVERIFY(part.add_fixed_plane_sketch(
+        QVariantList{10., 10., 20., 0., 0., 1., 1., 0., 0.}));
+    QVERIFY(part.add_shell(2, 0, QString()));
+    const auto initial = part.features();
+    QCOMPARE(initial.size(), 3);
+    const QString script_id = initial[0].toMap().value("id").toString();
+    const QString sketch_id = initial[1].toMap().value("id").toString();
+    const QString shell_id = initial[2].toMap().value("id").toString();
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    auto* up = find_visual(QStringLiteral("featureMoveUp"));
+    auto* down = find_visual(QStringLiteral("featureMoveDown"));
+    QVERIFY(up);
+    QVERIFY(down);
+    pane->setProperty("selectedId", sketch_id);
+    QTRY_VERIFY(down->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(down, "clicked"));
+    QTRY_COMPARE(part.features()[1].toMap().value("id").toString(), shell_id);
+    QCOMPARE(part.features()[2].toMap().value("id").toString(), sketch_id);
+    QVERIFY(sketch.undo());
+    QCOMPARE(part.features()[1].toMap().value("id").toString(), sketch_id);
+    pane->setProperty("selectedId", script_id);
+    QTRY_VERIFY(!up->isEnabled());
+    pane->setProperty("selectedId", shell_id);
+    QTRY_VERIFY(!down->isEnabled());
+  }
+
+  void picked_faces_create_a_midplane_sketch() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    const int before = part.features().size();
+    auto* pick_face = find_visual(QStringLiteral("pickAnyFace"));
+    QVERIFY(pick_face);
+    QVERIFY(QMetaObject::invokeMethod(pick_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    auto* cad = pane->findChild<QObject*>("cadView");
+    QVERIFY(cad);
+    const QVariantList top{10., 10., 20., 0., 0., 1., 1., 0., 0.};
+    const QVariantList bottom{10., 10., 0., 0., 0., -1., 1., 0., 0.};
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, top)));
+    QTRY_VERIFY(pane->property("selectedPlane").toList() == top);
+    auto* mid_button = find_visual(QStringLiteral("startMidPlanePick"));
+    QVERIFY(mid_button);
+    QVERIFY(QMetaObject::invokeMethod(mid_button, "clicked"));
+    QTRY_VERIFY(pane->property("midPlaneFirst").toList() == top);
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, bottom)));
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(!window->property("partMode").toBool());
+    const auto* added = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(added);
+    QVERIFY(added->support.is_fixed());
+    QVERIFY(std::abs(added->support.fixed.origin[2] - 10.0) < 1e-6);
+    QVERIFY(std::abs(added->support.fixed.normal[2] - 1.0) < 1e-9);
+  }
+
+  void picked_face_sketch_uses_stable_face_support() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ScriptController script;
+    ProjectSession project(sketch);
+    QTemporaryDir dir;
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QVERIFY(part.import_script_body(QStringLiteral("cube([20,20,20]);"), 0));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    QVERIFY(QMetaObject::invokeMethod(window, "enterPartMode"));
+    QTRY_VERIFY(window->property("partMode").toBool());
+    auto* loader = window->findChild<QObject*>("partPane");
+    QVERIFY(loader);
+    QTRY_VERIFY(qvariant_cast<QObject*>(loader->property("item")) != nullptr);
+    auto* pane = qvariant_cast<QObject*>(loader->property("item"));
+    QVERIFY(pane);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    const int before = part.features().size();
+    auto* pick_face = find_visual(QStringLiteral("pickAnyFace"));
+    QVERIFY(pick_face);
+    QVERIFY(QMetaObject::invokeMethod(pick_face, "clicked"));
+    QTRY_VERIFY(pane->property("pickingPlane").toBool());
+    auto* cad = pane->findChild<QObject*>("cadView");
+    QVERIFY(cad);
+    const QVariantList top{10., 10., 20., 0., 0., 1., 1., 0., 0.};
+    QVERIFY(QMetaObject::invokeMethod(cad, "face_picked",
+                                      Q_ARG(QVariantList, top)));
+    QTRY_VERIFY(pane->property("selectedPlane").toList() == top);
+    auto* create = find_visual(QStringLiteral("createPickedPlaneSketch"));
+    QVERIFY(create);
+    QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
+    QTRY_COMPARE(part.features().size(), before + 1);
+    QTRY_VERIFY(!window->property("partMode").toBool());
+    const auto* added = std::get_if<sketchcad::PartSketch>(
+        &sketch.document().part_definition()->features.back().operation);
+    QVERIFY(added);
+    QVERIFY(added->support.is_face());
+  }
+
+  void assembly_project_exposes_component_colors() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto write_project = [&](const QString& path,
+                                   const sketchcad::PartDefinition& definition) {
+      const auto encoded = sketchcad::encode_project(
+          sketchcad::ProjectData{sketchcad::Sketch{}, 0, std::nullopt,
+                                 definition, 4});
+      if (!encoded) return false;
+      QFile file(path);
+      if (!file.open(QIODevice::WriteOnly)) return false;
+      return file.write(encoded->data(), qint64(encoded->size())) ==
+             qint64(encoded->size());
+    };
+    const auto colored_model = [](const char* color) {
+      sketchcad::PartDefinition model{
+          {{1, sketchcad::PartScriptBody{"cube([10, 10, 10]);", 0}}}};
+      model.layers.push_back(sketchcad::PartLayer{"main", color, true, ""});
+      return model;
+    };
+    const QString red_path = dir.filePath(QStringLiteral("red.sketchcad"));
+    const QString green_path = dir.filePath(QStringLiteral("green.sketchcad"));
+    QVERIFY(write_project(red_path, colored_model("#FF0000FF")));
+    QVERIFY(write_project(green_path, colored_model("#00FF00FF")));
+    sketchcad::PartDefinition assembly;
+    sketchcad::AssemblyModel red;
+    red.id = 1;
+    red.name = "Red";
+    red.path = red_path.toStdString();
+    red.translation = {-15, 0, 0};
+    assembly.assembly.models.push_back(red);
+    sketchcad::AssemblyModel green;
+    green.id = 2;
+    green.name = "Green";
+    green.path = green_path.toStdString();
+    green.translation = {15, 0, 0};
+    assembly.assembly.models.push_back(green);
+    assembly.assembly.next_model_id = 3;
+    const QString assembly_path =
+        dir.filePath(QStringLiteral("assembly.sketchcad"));
+    QVERIFY(write_project(assembly_path, assembly));
+
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    ProjectSession project(sketch);
+    QTemporaryDir recovery_dir;
+    auto store = std::make_unique<recovery::Store>(recovery_dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    project.request_open();
+    project.accept_file(QUrl::fromLocalFile(assembly_path));
+    QTRY_VERIFY(part.assembly_only());
+    QTRY_VERIFY(window->property("assemblyMode").toBool());
+    QTRY_VERIFY(!part.assembly_loading());
+    QTRY_COMPARE(part.assembly_components().size(), 2);
+    QTRY_VERIFY(part.assembly_components().at(0).toMap()
+                    .value("present").toBool());
+    QTRY_VERIFY(part.assembly_components().at(1).toMap()
+                    .value("present").toBool());
+    const auto rows = part.assembly_components();
+    QCOMPARE(QColor(rows.at(0).toMap().value("color").toString()),
+             QColor(255, 0, 0));
+    QCOMPARE(QColor(rows.at(1).toMap().value("color").toString()),
+             QColor(0, 255, 0));
+  }
+
+  void settings_dialog_saves_connection_and_secret() {
+    qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
+    SketchController sketch;
+    PartController part(sketch);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto secret_store = make_memory_secret_store();
+    AiSettings settings(secret_store, dir.filePath("ai-settings.ini"));
+    AiController ai(part, &settings);
+    ScriptController script;
+    ProjectSession project(sketch);
+    auto store = std::make_unique<recovery::Store>(dir.path());
+    QVERIFY(store->start());
+    RecoveryCoordinator recovery(sketch, project, std::move(store));
+    project.set_recovery(&recovery);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("sketch", &sketch);
+    engine.rootContext()->setContextProperty("project", &project);
+    engine.rootContext()->setContextProperty("recovery", &recovery);
+    engine.rootContext()->setContextProperty("part", &part);
+    engine.rootContext()->setContextProperty("ai", &ai);
+    engine.rootContext()->setContextProperty("script", &script);
+    engine.rootContext()->setContextProperty("aiSettings", &settings);
+    engine.load(QUrl("qrc:/Main.qml"));
+    QVERIFY(!engine.rootObjects().isEmpty());
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
+    QVERIFY(window);
+    QTest::qWait(100);
+    auto* open = window->findChild<QObject*>("openSettings");
+    QVERIFY(open);
+    QVERIFY(open->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
+    auto* settings_dialog = window->findChild<QObject*>("settingsDialog");
+    QTRY_VERIFY(settings_dialog);
+    QTRY_VERIFY(settings_dialog->property("visible").toBool());
+    QTest::qWait(100);
+    auto* base_url = window->findChild<QObject*>("settingsBaseUrl");
+    auto* model = window->findChild<QObject*>("settingsModel");
+    auto* key = window->findChild<QObject*>("settingsApiKey");
+    auto* save = window->findChild<QObject*>("settingsSave");
+    QVERIFY(base_url && model && key && save);
+    auto* operation_status = window->findChild<QObject*>("settingsStatus");
+    QVERIFY(operation_status);
+    QVERIFY(operation_status->property("text").toString().isEmpty());
+    base_url->setProperty("text", "https://gateway.example/v1");
+    model->setProperty("text", "model-x");
+    key->setProperty("text", "sk-qml-secret");
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QTRY_VERIFY(settings.has_key());
+    QCOMPARE(settings.base_url(), QStringLiteral("https://gateway.example/v1"));
+    QCOMPARE(settings.model(), QStringLiteral("model-x"));
+    QCOMPARE(key->property("text").toString(), QString());
+    QCOMPARE(settings.metaObject()->indexOfProperty("apiKey"), -1);
+    QFile settings_file(dir.filePath("ai-settings.ini"));
+    QVERIFY(settings_file.open(QIODevice::ReadOnly));
+    QVERIFY(!settings_file.readAll().contains("sk-qml-secret"));
+    auto* status = window->findChild<QObject*>("settingsKeyStatus");
+    QVERIFY(status);
+    QTRY_VERIFY(status->property("text").toString().contains(
+        QStringLiteral("сохранён")));
+    QCOMPARE(operation_status->property("text").toString(),
+             QStringLiteral("Адрес и модель сохранены."));
+    QVERIFY(status->property("text").toString() !=
+            operation_status->property("text").toString());
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/settings_dialog.png"));
+    auto* remove = window->findChild<QObject*>("settingsRemoveKey");
+    QVERIFY(remove);
+    QVERIFY(remove->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+    QTRY_VERIFY(!settings.has_key());
+  }
+
   void script_dialog_builds_the_layout() {
     qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
     SketchController sketch;
@@ -1530,11 +2307,15 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(open);
     QVERIFY(open->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
-    QTRY_VERIFY(window->findChild<QObject*>("scriptDialog"));
+    auto* script_dialog = window->findChild<QObject*>("scriptDialog");
+    QTRY_VERIFY(script_dialog);
+    QTRY_VERIFY(script_dialog->property("visible").toBool());
+    QTest::qWait(100);
     auto* code = window->findChild<QObject*>("scriptCode");
     QVERIFY(code);
     code->setProperty("text", QStringLiteral(R"(
-cube([10, 10, 10]);
+width = 10;
+cube([width, 10, 10]);
 translate([20, 0, 0]) cube([5, 5, 5]);
 )"));
     auto* build = window->findChild<QObject*>("buildScript");
@@ -1542,6 +2323,29 @@ translate([20, 0, 0]) cube([5, 5, 5]);
     QVERIFY(QMetaObject::invokeMethod(build, "clicked"));
     QTRY_COMPARE(script.solids(), 2);
     QVERIFY(std::abs(script.volume() - 1125.0) < 1e-3);
+    QTRY_COMPARE(script.parameters().size(), 1);
+    const auto find_visual = [&](const QString& name) -> QQuickItem* {
+      std::function<QQuickItem*(QQuickItem*)> find =
+          [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->objectName() == name) return parent;
+        for (auto* child : parent->childItems())
+          if (auto* found = find(child)) return found;
+        return nullptr;
+      };
+      return find(window->contentItem());
+    };
+    QTRY_VERIFY(find_visual(QStringLiteral("scriptParametersPanel")));
+    QTRY_VERIFY(find_visual(QStringLiteral("scriptParameter_width")));
+    auto* parameter = find_visual(QStringLiteral("scriptParameter_width"));
+    QVERIFY(parameter);
+    QCOMPARE(parameter->property("text").toString(), QStringLiteral("10"));
+    parameter->setProperty("text", "20");
+    QVERIFY(QMetaObject::invokeMethod(parameter, "editingFinished"));
+    QTRY_VERIFY(std::abs(script.volume() - 2125.0) < 1e-3);
+    QVERIFY(code->property("text").toString().contains(
+        QStringLiteral("width = 20;")));
+    QVERIFY(window->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/script_parameters.png"));
     auto* preview = window->findChild<QObject*>("scriptPreview");
     QVERIFY(preview);
     QVERIFY(preview->property("visible").toBool());
@@ -1553,7 +2357,7 @@ translate([20, 0, 0]) cube([5, 5, 5]);
     QVERIFY(import->property("enabled").toBool());
     QVERIFY(QMetaObject::invokeMethod(import, "clicked"));
     QTRY_VERIFY(part.has_body());
-    QVERIFY(std::abs(part.volume() - 1125.0) < 1e-3);
+    QVERIFY(std::abs(part.volume() - 2125.0) < 1e-3);
   }
 
   void assembly_project_autostarts_and_imports_models() {

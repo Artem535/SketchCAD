@@ -85,6 +85,35 @@ TEST(SketchFrame, BodySupportsCenterTheSketchOnTheBoundingBox) {
   EXPECT_FALSE(body_frame({60, 0, 0, 0, 40, 16}, BodyFace::kTop));
 }
 
+TEST(SketchFrame, CanonicalFaceFramesMatchTheSemanticFaceBases) {
+  const auto top = canonical_plane_frame({30, 20, 16}, {0, 0, 1});
+  const auto bottom = canonical_plane_frame({30, 20, 0}, {0, 0, -1});
+  const auto front = canonical_plane_frame({30, 0, 8}, {0, -1, 0});
+  const auto back = canonical_plane_frame({30, 40, 8}, {0, 1, 0});
+  const auto right = canonical_plane_frame({60, 20, 8}, {1, 0, 0});
+  const auto left = canonical_plane_frame({0, 20, 8}, {-1, 0, 0});
+  ASSERT_TRUE(top && bottom && front && back && right && left);
+  expect_near(top->u, V{1, 0, 0});
+  expect_near(top->v, V{0, 1, 0});
+  expect_near(bottom->u, V{1, 0, 0});
+  expect_near(bottom->v, V{0, -1, 0});
+  expect_near(front->u, V{1, 0, 0});
+  expect_near(front->v, V{0, 0, 1});
+  expect_near(back->u, V{1, 0, 0});
+  expect_near(back->v, V{0, 0, -1});
+  expect_near(right->u, V{0, 1, 0});
+  expect_near(right->v, V{0, 0, 1});
+  expect_near(left->u, V{0, -1, 0});
+  expect_near(left->v, V{0, 0, 1});
+  for (const auto* frame : {&*top, &*bottom, &*front, &*back, &*right,
+                            &*left})
+    expect_valid_frame(*frame);
+  const auto oblique = canonical_plane_frame({1, 2, 3}, {1, 1, 1});
+  ASSERT_TRUE(oblique);
+  expect_valid_frame(*oblique);
+  EXPECT_FALSE(canonical_plane_frame({0, 0, 0}, {0, 0, 0}));
+}
+
 TEST(SketchFrame, PlacementMapsLocalCoordinatesIntoWorldSpace) {
   const auto frame = body_frame({0, 0, 0, 60, 40, 16}, BodyFace::kRight);
   ASSERT_TRUE(frame);

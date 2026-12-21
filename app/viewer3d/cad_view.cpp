@@ -6,6 +6,7 @@
 #include <QPointer>
 
 #include <cmath>
+#include <utility>
 
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch_edit.h"
@@ -107,6 +108,13 @@ bool CadView::set_standard_view(const QString& name) {
   else if (name == QStringLiteral("left")) kind = CommandKind::kViewLeft;
   else if (name == QStringLiteral("right")) kind = CommandKind::kViewRight;
   else if (name == QStringLiteral("iso")) kind = CommandKind::kViewIso;
+  else if (name == QStringLiteral("iso_left")) kind = CommandKind::kViewIsoLeft;
+  else if (name == QStringLiteral("photo_left"))
+    kind = CommandKind::kViewIsoLeft;
+  else if (name == QStringLiteral("photo_front"))
+    kind = CommandKind::kViewFront;
+  else if (name == QStringLiteral("backzup")) kind = CommandKind::kViewBackZUp;
+  else if (name == QStringLiteral("bottom")) kind = CommandKind::kViewBottom;
   else if (name == QStringLiteral("frontz")) kind = CommandKind::kViewFrontZ;
   else if (name == QStringLiteral("backz")) kind = CommandKind::kViewBackZ;
   else if (name == QStringLiteral("back")) kind = CommandKind::kViewBackY;
@@ -114,6 +122,12 @@ bool CadView::set_standard_view(const QString& name) {
   else if (name == QStringLiteral("righty")) kind = CommandKind::kViewRightYUp;
   else if (name == QStringLiteral("isoy")) kind = CommandKind::kViewIsoYUp;
   else return false;
+  standard_view_ =
+      name == QStringLiteral("photo_left")
+          ? QStringLiteral("iso_left")
+          : (name == QStringLiteral("photo_front") ? QStringLiteral("front")
+                                                    : name);
+  emit changed();
   command(kind);
   return true;
 }
@@ -124,8 +138,30 @@ void CadView::command(CommandKind kind, double x, double y) {
   update();
 }
 void CadView::fit_all() { command(CommandKind::kFit); }
-void CadView::start_orbit(double x, double y) { command(CommandKind::kStartOrbit, x, y); }
-void CadView::orbit(double x, double y) { command(CommandKind::kOrbit, x, y); }
+void CadView::set_perspective(bool enabled) {
+  if (perspective_ == enabled) return;
+  perspective_ = enabled;
+  Command cmd{CommandKind::kPerspective};
+  cmd.perspective = enabled;
+  commands_.push_back(cmd);
+  update();
+  emit changed();
+}
+
+void CadView::start_orbit(double x, double y) {
+  if (!standard_view_.isEmpty()) {
+    standard_view_.clear();
+    emit changed();
+  }
+  command(CommandKind::kStartOrbit, x, y);
+}
+void CadView::orbit(double x, double y) {
+  if (!standard_view_.isEmpty()) {
+    standard_view_.clear();
+    emit changed();
+  }
+  command(CommandKind::kOrbit, x, y);
+}
 void CadView::pan(double dx, double dy) { command(CommandKind::kPan, dx, dy); }
 void CadView::zoom(double factor) {
   if (factor > 0 && factor >= .1 && factor <= 10) command(CommandKind::kZoom, factor);
@@ -141,6 +177,10 @@ bool CadView::pick_face(double x, double y) {
   if (!std::isfinite(x) || !std::isfinite(y)) return false;
   command(CommandKind::kPickFace, x, y);
   return true;
+}
+
+void CadView::clear_face_highlight() {
+  command(CommandKind::kClearFaceHighlight);
 }
 
 bool CadView::pick_assembly_reference(double x, double y, int mode) {
@@ -238,8 +278,40 @@ void CadView::report_render(const QString& error) {
   }
 }
 
+void CadView::report_camera_state(const CadCameraState& state) {
+  camera_state_ = state;
+  QVariantMap map;
+  map.insert(QStringLiteral("valid"), state.valid);
+  map.insert(QStringLiteral("eye"),
+             QVariantList{state.eye[0], state.eye[1], state.eye[2]});
+  map.insert(QStringLiteral("center"),
+             QVariantList{state.center[0], state.center[1], state.center[2]});
+  map.insert(QStringLiteral("up"),
+             QVariantList{state.up[0], state.up[1], state.up[2]});
+  map.insert(QStringLiteral("orthographic"), state.orthographic);
+  map.insert(QStringLiteral("fovY"), state.fov_y);
+  map.insert(QStringLiteral("orthoHeight"), state.ortho_height);
+  map.insert(QStringLiteral("aspect"), state.aspect);
+  map.insert(QStringLiteral("near"), state.near_plane);
+  map.insert(QStringLiteral("far"), state.far_plane);
+  map.insert(QStringLiteral("background"),
+             QVariantList{state.background[0], state.background[1],
+                          state.background[2]});
+  camera_state_map_ = map;
+  emit changed();
+}
+
 void CadView::show_shape(const TopoDS_Shape& shape) {
   external_shape_ = shape;
+  external_components_.clear();
+  ++revision_;
+  update();
+}
+
+void CadView::show_colored_shape(const TopoDS_Shape& shape,
+                                 std::vector<CadColoredShape> components) {
+  external_shape_ = shape;
+  external_components_ = std::move(components);
   ++revision_;
   update();
 }

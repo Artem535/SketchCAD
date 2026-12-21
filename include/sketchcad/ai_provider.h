@@ -56,6 +56,9 @@ struct ProviderRequest {
   std::vector<std::string> feedback;
   std::vector<ProviderMessage> history;
   std::vector<std::string> images;
+  // Optional request-local system prompt and tool schema. Empty keeps the
+  // part-building default so existing callers are unchanged.
+  std::string system_prompt;
   // Called for each streamed delta while the request is in flight.
   ProviderStreamCallback stream_callback;
 };

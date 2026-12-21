@@ -8,6 +8,7 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -89,6 +90,42 @@ bool same_triplet(const std::array<double, 3>& a,
                   const std::array<double, 3>& b) {
   return std::abs(a[0] - b[0]) <= 1e-9 && std::abs(a[1] - b[1]) <= 1e-9 &&
          std::abs(a[2] - b[2]) <= 1e-9;
+}
+
+std::optional<QColor> parse_assembly_color(const std::string& text) {
+  const QString value = QString::fromStdString(text);
+  if ((value.size() != 7 && value.size() != 9) || value.front() != '#')
+    return std::nullopt;
+  bool ok = true;
+  const auto byte = [&](int offset) {
+    bool local = false;
+    const int parsed = value.mid(offset, 2).toInt(&local, 16);
+    ok = ok && local;
+    return parsed;
+  };
+  const int red = byte(1);
+  const int green = byte(3);
+  const int blue = byte(5);
+  const int alpha = value.size() == 9 ? byte(7) : 255;
+  if (!ok) return std::nullopt;
+  return QColor(red, green, blue, alpha);
+}
+
+std::optional<QColor> primary_layer_color(
+    const std::vector<sketchcad::PartLayer>& layers) {
+  std::optional<QColor> fallback;
+  for (const auto& layer : layers) {
+    if (!layer.visible) continue;
+    const auto color = parse_assembly_color(layer.color);
+    if (!color) continue;
+    if (layer.name == "main") return color;
+    if (!fallback) fallback = color;
+  }
+  return fallback;
+}
+
+QString qml_assembly_color(const std::optional<QColor>& color) {
+  return color && color->isValid() ? color->name(QColor::HexArgb) : QString();
 }
 
 std::optional<sketchcad::AssemblyConstraintKind> constraint_kind_from_text(
@@ -361,10 +398,22 @@ QVariantList PartController::assembly_components() const {
       visible = placement.visible;
       break;
     }
+    QString color_text;
+    for (const auto& feature : part->features)
+      if (feature.id == id) {
+        for (const auto& layer : part->layers)
+          if (layer.name == feature.layer) {
+            color_text =
+                qml_assembly_color(parse_assembly_color(layer.color));
+            break;
+          }
+        break;
+      }
     rows.push_back(QVariantMap{
         {QStringLiteral("id"), QStringLiteral("body:%1").arg(id)},
         {QStringLiteral("source"), QStringLiteral("body")},
         {QStringLiteral("name"), title},
+        {QStringLiteral("color"), color_text},
         {QStringLiteral("translation"),
          QVariantList{translation[0], translation[1], translation[2]}},
         {QStringLiteral("rotation"),
@@ -390,6 +439,7 @@ QVariantList PartController::assembly_components() const {
         {QStringLiteral("id"), QStringLiteral("mesh:%1").arg(mesh.id)},
         {QStringLiteral("source"), QStringLiteral("mesh")},
         {QStringLiteral("name"), QString::fromStdString(mesh.name)},
+        {QStringLiteral("color"), QString()},
         {QStringLiteral("translation"),
          QVariantList{mesh.translation[0], mesh.translation[1],
                       mesh.translation[2]}},
@@ -410,10 +460,14 @@ QVariantList PartController::assembly_components() const {
       message = cached->second.error;
     else
       present = true;
+    QString color_text;
+    if (cached != assembly_model_cache_.end() && cached->second.color)
+      color_text = qml_assembly_color(cached->second.color);
     rows.push_back(QVariantMap{
         {QStringLiteral("id"), QStringLiteral("model:%1").arg(model.id)},
         {QStringLiteral("source"), QStringLiteral("model")},
         {QStringLiteral("name"), QString::fromStdString(model.name)},
+        {QStringLiteral("color"), color_text},
         {QStringLiteral("translation"),
          QVariantList{model.translation[0], model.translation[1],
                       model.translation[2]}},
@@ -490,6 +544,7 @@ const AssemblyModelCacheEntry* PartController::load_assembly_model(
   const auto& build = std::get<sketchcad::PartBuild>(built);
   entry.shape = build.body.shape;
   entry.bounds = build.body.bounds;
+  entry.color = primary_layer_color(project.part->layers);
   return &assembly_model_cache_.emplace(key, std::move(entry)).first->second;
 }
 
@@ -508,6 +563,7 @@ bool PartController::start_assembly_load() {
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_shape_.reset();
+  assembly_colored_components_.clear();
   assembly_load_revision_ = document_.revision();
   revision_seen_ = document_.revision();
   emit changed();
@@ -553,6 +609,7 @@ void PartController::apply_assembly_snapshot(
   assembly_conflicts_ = std::move(snapshot.conflicts);
   assembly_model_cache_ = std::move(snapshot.models);
   assembly_stl_cache_ = std::move(snapshot.stls);
+  assembly_colored_components_ = std::move(snapshot.colors);
   assembly_loading_ = false;
   update_assembly_diagnosis();
   publish();
@@ -566,6 +623,7 @@ AssemblyGeometrySnapshot PartController::take_assembly_snapshot() {
   snapshot.conflicts = std::move(assembly_conflicts_);
   snapshot.models = std::move(assembly_model_cache_);
   snapshot.stls = std::move(assembly_stl_cache_);
+  snapshot.colors = std::move(assembly_colored_components_);
   return snapshot;
 }
 
@@ -623,6 +681,7 @@ bool PartController::enter_assembly_mode() {
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_shape_.reset();
+  assembly_colored_components_.clear();
   assembly_stl_cache_.clear();
   assembly_model_cache_.clear();
   assembly_dof_ = -1;
@@ -645,6 +704,7 @@ void PartController::leave_assembly_mode() {
   assembly_loading_ = false;
   assembly_mode_ = false;
   assembly_shape_.reset();
+  assembly_colored_components_.clear();
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_stl_cache_.clear();
@@ -662,6 +722,7 @@ void PartController::clear_assembly_state() {
   assembly_loading_ = false;
   assembly_mode_ = false;
   assembly_shape_.reset();
+  assembly_colored_components_.clear();
   assembly_message_.clear();
   assembly_conflicts_.clear();
   assembly_stl_cache_.clear();
@@ -1335,6 +1396,7 @@ bool PartController::remove_assembly_constraint(const QString& id) {
 
 void PartController::update_assembly_geometry() {
   assembly_shape_.reset();
+  assembly_colored_components_.clear();
   assembly_message_.clear();
   assembly_conflicts_.clear();
   const auto part = document_.part_definition();
@@ -1365,6 +1427,7 @@ void PartController::update_assembly_geometry() {
                  : mesh ? tr("STL %1").arg(id) : tr("Тело %1").arg(id);
   };
   std::vector<PlacedComponent> placed_components;
+  std::vector<CadColoredShape> colored_components;
   TopoDS_Compound compound;
   BRep_Builder builder;
   builder.MakeCompound(compound);
@@ -1390,6 +1453,12 @@ void PartController::update_assembly_geometry() {
         break;
       }
     if (!layer_effective_visible(part->layers, layer_name)) continue;
+    std::optional<QColor> layer_color;
+    for (const auto& layer : part->layers)
+      if (layer.name == layer_name) {
+        layer_color = parse_assembly_color(layer.color);
+        break;
+      }
     const std::array<double, 3> translation =
         placement ? placement->translation : std::array<double, 3>{0, 0, 0};
     const std::array<double, 3> rotation =
@@ -1402,6 +1471,8 @@ void PartController::update_assembly_geometry() {
     }
     builder.Add(compound, *moved);
     any = true;
+    if (layer_color)
+      colored_components.push_back({*moved, *layer_color});
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
           {display_name(false, false, id), *bounds, *moved, true});
@@ -1465,11 +1536,14 @@ void PartController::update_assembly_geometry() {
     }
     builder.Add(compound, *moved);
     any = true;
+    if (cached->second.color)
+      colored_components.push_back({*moved, *cached->second.color});
     if (const auto bounds = sketchcad::shape_bounds(*moved))
       placed_components.push_back(
           {display_name(false, true, model.id), *bounds, *moved, true});
   }
   if (any) assembly_shape_ = compound;
+  assembly_colored_components_ = std::move(colored_components);
   std::vector<sketchcad::AssemblyCheckShape> checks;
   checks.reserve(placed_components.size());
   for (const auto& component : placed_components)

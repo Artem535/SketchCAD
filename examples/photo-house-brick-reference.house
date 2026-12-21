@@ -1,0 +1,18 @@
+# Single-storey brick bungalow with a hip roof, derived from the reference
+# photo: white window frames, dark entry door/chimney, front stoop and path.
+house "brick-hip"
+units mm
+view photo_front
+footprint 8000 5500
+walls height 3500 thickness 250 finish brick
+roof hip rise 2000 overhang 700
+gutters
+colors wall #57362b roof #3f4144 trim #f3efe6 panel #f3efe6 plinth #3f4042
+plinth 450
+window front 900 1200 1700 1000 white frame 90 columns 4 rows 3 layers 2
+window front 2400 500 1700 1000 white frame 90 columns 2 rows 3 layers 2
+window front 5100 500 1700 1000 white frame 90 columns 2 rows 3 layers 2
+window front 5900 1200 1700 1000 white frame 90 columns 4 rows 3 layers 2
+door front 3500 1000 2100 0
+entry front offset 3300 width 1400 depth 800 steps 2 path 8000 canopy
+chimney 3200 2750 550 550 2300 800 220 dark

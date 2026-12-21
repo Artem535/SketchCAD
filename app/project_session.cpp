@@ -43,6 +43,16 @@ bool ProjectSession::busy() const { return phase_ != Phase::kIdle; }
 void ProjectSession::set_recovery(RecoveryCoordinator* recovery) {
   recovery_ = recovery;
 }
+void ProjectSession::set_house_export(HouseExport export_house) {
+  house_export_ = std::move(export_house);
+}
+void ProjectSession::set_house_import(HouseImport import_house) {
+  house_import_ = std::move(import_house);
+}
+std::optional<sketchcad::HouseProject> ProjectSession::current_house_project() const {
+  if (house_export_) return house_export_();
+  return house_;
+}
 void ProjectSession::request_restore(const QString& session_id) {
   if (busy() || !recovery_) return;
   restore_id_ = session_id;
@@ -83,7 +93,9 @@ void ProjectSession::proceed() {
       recovered_ = false;
       recovered_from_ = QUrl{};
       if (recovery_) recovery_->installed(false);
+      house_.reset();
       emit document_replaced();
+      if (house_import_) house_import_(std::nullopt);
       finish();
       return;
     case Action::kOpen:
@@ -156,6 +168,7 @@ void ProjectSession::accept_file(const QUrl& selected) {
     fail(project_file::Error::kInvalidProject);
     return;
   }
+  auto house = data.house;
   auto candidate = document_.prepare_replacement(
       std::move(data.sketch), data.revision, true, data.extrusion_height,
       std::move(data.part), data.next_feature_id);
@@ -166,17 +179,20 @@ void ProjectSession::accept_file(const QUrl& selected) {
   }
   if (!retire_for_replacement()) return;
   document_.swap(*candidate);
+  house_ = std::move(house);
   file_url_ = selected;
   recovered_ = false;
   recovered_from_ = QUrl{};
   if (recovery_) recovery_->installed(false);
   emit document_replaced();
+  if (house_import_) house_import_(house_);
   finish();
 }
 void ProjectSession::save(const QUrl& destination) {
   const auto error = project_file::write(
       destination, {document_.base_sketch(), document_.revision(), document_.extrusion_height(),
-                    document_.part_definition(), document_.next_feature_id()});
+                    document_.part_definition(), document_.next_feature_id(),
+                    current_house_project()});
   if (error) {
     fail(*error);
     return;
@@ -214,6 +230,7 @@ void ProjectSession::restore() {
     return;
   }
   auto data = std::get<sketchcad::RecoveryData>(std::move(claimed));
+  auto house = data.project.house;
   auto candidate = document_.prepare_replacement(
       std::move(data.project.sketch), data.project.revision, false,
       data.project.extrusion_height, std::move(data.project.part),
@@ -233,11 +250,13 @@ void ProjectSession::restore() {
   }
   // The model and history are prepared before claim adoption; swap cannot fail.
   document_.swap(*candidate);
+  house_ = std::move(house);
   file_url_ = QUrl{};
   recovered_ = true;
   recovered_from_ = QUrl(QString::fromStdString(data.meta.original_url));
   recovery_->installed(true);
   emit document_replaced();
+  if (house_import_) house_import_(house_);
   finish();
   recovery_->refresh();
 }

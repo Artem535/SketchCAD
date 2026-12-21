@@ -6,6 +6,7 @@
 #include <QtTest>
 
 #include "sketch_controller.h"
+#include "sketchcad/house_levels.h"
 class ProjectSessionTest : public QObject {
   Q_OBJECT
   void line(SketchController& c) {
@@ -99,6 +100,41 @@ class ProjectSessionTest : public QObject {
     QCOMPARE(close.count(), 1);
     QVERIFY(!p.dirty());
   }
+  void house_levels_survive_save_and_open() {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("house.sketchcad"));
+    sketchcad::HouseProject house;
+    sketchcad::HouseLevel level;
+    level.name = "1";
+    level.height = 2800.0;
+    const auto a = level.plan.create_point(sketchcad::Position{0, 0});
+    const auto b = level.plan.create_point(sketchcad::Position{2000, 0});
+    QVERIFY(a && b);
+    QVERIFY(level.plan.create_line(*a, *b));
+    house.levels.push_back(level);
+
+    SketchController first;
+    ProjectSession save(first);
+    save.set_house_export([&house] { return std::optional<sketchcad::HouseProject>{house}; });
+    save.request_save_as();
+    save.accept_file(QUrl::fromLocalFile(path));
+    QVERIFY(QFile::exists(path));
+
+    SketchController second;
+    ProjectSession open(second);
+    std::optional<sketchcad::HouseProject> imported;
+    open.set_house_import(
+        [&imported](const std::optional<sketchcad::HouseProject>& value) {
+          imported = value;
+        });
+    open.request_open();
+    open.accept_file(QUrl::fromLocalFile(path));
+    QVERIFY(imported.has_value());
+    QCOMPARE(imported->levels.size(), 1u);
+    QCOMPARE(imported->levels[0].height, 2800.0);
+    QCOMPARE(second.document().sketch().snapshot().entities.size(), 3u);
+  }
+
   void failed_open_and_successful_open_preserve_contract() {
     QTemporaryDir dir;
     SketchController c;

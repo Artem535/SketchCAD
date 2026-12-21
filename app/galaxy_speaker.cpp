@@ -1614,6 +1614,7 @@ bool write_galaxy_assembly_artifacts(const GalaxyAssembly& assembly,
           QDir(output_dir).filePath(QStringLiteral("galaxy_models.3mf")).toStdString()))
     return fail(QStringLiteral("Не удалось записать 3MF уникальных моделей."));
 
+
   const QString stl_dir =
       QDir(output_dir).filePath(QStringLiteral("galaxy_models_stl"));
   if (!QDir().mkpath(stl_dir))

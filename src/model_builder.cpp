@@ -107,6 +107,8 @@ std::string parameter_error_text(const ParameterFailure& failure) {
       return "parameter " + name + ": division by zero";
     case ParameterError::kNotFinite:
       return "parameter " + name + ": result is not finite";
+    case ParameterError::kOutOfRange:
+      return "parameter " + name + ": value out of range";
     case ParameterError::kNone:
       break;
   }
@@ -1135,6 +1137,16 @@ std::vector<DimensionObservation> collect_dimensions(
                    std::get_if<PartFilletEdges>(&feature.operation)) {
       add("fillet", "radius", fillet->radius, "mm", feature_name,
           "edges=" + std::to_string(fillet->edges.size()));
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferAllEdges>(&feature.operation)) {
+      add("chamfer", "distance", chamfer->distance, "mm", feature_name);
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferEdges>(&feature.operation)) {
+      add("chamfer", "distance", chamfer->distance, "mm", feature_name,
+          "edges=" + std::to_string(chamfer->edges.size()));
+    } else if (const auto* shell = std::get_if<PartShell>(&feature.operation)) {
+      add("shell", "thickness", shell->thickness, "mm", feature_name,
+          "opening=" + std::to_string(static_cast<int>(shell->opening)));
     } else if (const auto* box =
                    std::get_if<PartBoxPrimitive>(&feature.operation)) {
       add("box", "width", 2.0 * box->half_extents[0], "mm", feature_name);
@@ -1244,6 +1256,22 @@ ModelObservation observe_model(
       row.parameters["radius"] = fillet->radius;
       row.parameters["edges"] = double(fillet->edges.size());
       result.tip = feature.id;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferAllEdges>(&feature.operation)) {
+      row.kind = "chamfer_all";
+      row.parameters["distance"] = chamfer->distance;
+      result.tip = feature.id;
+    } else if (const auto* chamfer =
+                   std::get_if<PartChamferEdges>(&feature.operation)) {
+      row.kind = "chamfer_edges";
+      row.parameters["distance"] = chamfer->distance;
+      row.parameters["edges"] = double(chamfer->edges.size());
+      result.tip = feature.id;
+    } else if (const auto* shell = std::get_if<PartShell>(&feature.operation)) {
+      row.kind = "shell";
+      row.parameters["thickness"] = shell->thickness;
+      row.parameters["opening"] = double(static_cast<int>(shell->opening));
+      result.tip = feature.id;
     } else if (const auto* script =
                    std::get_if<PartScriptBody>(&feature.operation)) {
       row.kind = "script";
@@ -1314,6 +1342,19 @@ ModelObservation observe_model(
     } else if (const auto* pattern =
                    std::get_if<PartPattern>(&feature.operation)) {
       row.kind = "pattern";
+      row.parameters["count_x"] = pattern->count_x;
+      row.parameters["count_y"] = pattern->count_y;
+      row.parameters["step_x"] = pattern->step_x;
+      row.parameters["step_y"] = pattern->step_y;
+      result.tip = feature.id;
+    } else if (const auto* mirror =
+                   std::get_if<PartBodyMirror>(&feature.operation)) {
+      row.kind = "body_mirror";
+      row.parameters["axis"] = double(static_cast<int>(mirror->axis));
+      result.tip = feature.id;
+    } else if (const auto* pattern =
+                   std::get_if<PartBodyPattern>(&feature.operation)) {
+      row.kind = "body_pattern";
       row.parameters["count_x"] = pattern->count_x;
       row.parameters["count_y"] = pattern->count_y;
       row.parameters["step_x"] = pattern->step_x;

@@ -3,6 +3,8 @@
 Tracked by https://github.com/Artem535/SketchCAD/issues/114[#114].
 Связано с xref:part-frames.adoc[], xref:part-parameters.adoc[] и
 xref:workspace-plan.adoc[].
+Визуальный выбор и фактический контур грани — в
+xref:face-pick-visual-orientation.adoc[].
 
 == Назначение
 

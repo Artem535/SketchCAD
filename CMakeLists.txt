@@ -9,13 +9,19 @@ add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model
             src/sketch_tool.cpp src/sketch_tool_chamfer.cpp src/sketch_view.cpp src/constraint_solver.cpp
             src/constraint_diagnostics.cpp src/drag.cpp
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
-            src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp src/sketch_fill.cpp
-            src/assembly_solver.cpp)
+            src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp src/sketch_fill.cpp src/gear_generator.cpp
+            src/assembly_solver.cpp src/facade_layout.cpp src/house_plan.cpp src/house_levels.cpp src/house_project_io.cpp src/house_object_library.cpp
+            src/house_declarative.cpp)
 target_include_directories(sketchcad_core PUBLIC include)
 target_link_libraries(sketchcad_core PRIVATE Ceres::ceres reflectcpp::reflectcpp)
 enable_testing()
 find_package(GTest REQUIRED)
 include(GoogleTest)
+add_executable(house_object_assets tools/house_object_assets.cpp)
+target_link_libraries(house_object_assets PRIVATE sketchcad_core)
+add_executable(house_decl_compile tools/house_decl_compile.cpp)
+target_link_libraries(house_decl_compile PRIVATE sketchcad_core)
+
 add_executable(sketch_test tests/sketch_test.cpp)
 target_link_libraries(sketch_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(sketch_test)
@@ -24,18 +30,24 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})
 endforeach()
 
+target_compile_definitions(house_object_library_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(project_io_test PRIVATE PROJECT_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+target_compile_definitions(house_project_io_test PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(recovery_io_test PRIVATE RECOVERY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 
 option(SKETCHCAD_BUILD_MODELING "Build experimental OCCT modeling" OFF)
 option(SKETCHCAD_BUILD_APP "Build Qt Quick app" ON)
 option(SKETCHCAD_BUILD_3D_SPIKE "Build experimental Linux GLX viewer" OFF)
+option(SKETCHCAD_BUILD_FILAMENT "Build optional Filament desktop house renderer" OFF)
+set(SKETCHCAD_FILAMENT_ROOT "" CACHE PATH "Filament SDK root (filament-v1.82.0-linux)")
+set(SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR "" CACHE PATH "Optional libc++ include directory")
+set(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR "" CACHE PATH "Optional libc++ library directory")
 if(SKETCHCAD_BUILD_3D_SPIKE AND NOT SKETCHCAD_BUILD_MODELING)
  message(FATAL_ERROR "SKETCHCAD_BUILD_3D_SPIKE requires SKETCHCAD_BUILD_MODELING")
 endif()
@@ -46,14 +58,75 @@ endif()
 if(SKETCHCAD_BUILD_APP)
  find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 QuickTest Test Network)
  set(CMAKE_AUTOMOC ON)
+ find_package(Qt6Keychain CONFIG QUIET)
+ set(_sketchcad_fetched_qtkeychain OFF)
+ if(NOT TARGET Qt6Keychain::Qt6Keychain)
+  include(FetchContent)
+  set(BUILD_WITH_QT6 ON CACHE BOOL "Build QtKeychain with Qt6" FORCE)
+  set(BUILD_TEST_APPLICATION OFF CACHE BOOL "Build QtKeychain test app" FORCE)
+  set(BUILD_TRANSLATIONS OFF CACHE BOOL "Build QtKeychain translations" FORCE)
+  set(BUILD_QTQUICK_DEMO OFF CACHE BOOL "Build QtKeychain demo" FORCE)
+  set(_sketchcad_build_testing ${BUILD_TESTING})
+  set(_sketchcad_automoc ${CMAKE_AUTOMOC})
+  if(DEFINED BUILD_SHARED_LIBS)
+    set(_sketchcad_shared_defined ON)
+    set(_sketchcad_shared_saved ${BUILD_SHARED_LIBS})
+  else()
+    set(_sketchcad_shared_defined OFF)
+  endif()
+  set(BUILD_TESTING OFF CACHE BOOL "Disable fetched dependency tests" FORCE)
+  set(CMAKE_AUTOMOC OFF)
+  # QtKeychain's CMakeLists declares its own BUILD_SHARED_LIBS option; keep the
+  # fetched dependency static so it does not change this project's libraries.
+  set(BUILD_SHARED_LIBS OFF)
+  FetchContent_Declare(qtkeychain
+    GIT_REPOSITORY https://github.com/frankosterfeld/qtkeychain.git
+    GIT_TAG 0.16.0
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(qtkeychain)
+  set(_sketchcad_fetched_qtkeychain ON)
+  if(NOT _sketchcad_shared_defined)
+    unset(BUILD_SHARED_LIBS CACHE)
+    unset(BUILD_SHARED_LIBS)
+  elseif(_sketchcad_shared_saved)
+    set(BUILD_SHARED_LIBS ${_sketchcad_shared_saved})
+  endif()
+  set(CMAKE_AUTOMOC ${_sketchcad_automoc})
+  set(BUILD_TESTING ${_sketchcad_build_testing} CACHE BOOL "Build project tests" FORCE)
+ endif()
+ if(TARGET qt6keychain AND NOT TARGET Qt6Keychain::Qt6Keychain)
+  add_library(Qt6Keychain::Qt6Keychain ALIAS qt6keychain)
+ endif()
+ if(_sketchcad_fetched_qtkeychain AND TARGET qt6keychain)
+  # A project configured with -Werror must not make third-party warnings fatal.
+  if(MSVC)
+   target_compile_options(qt6keychain PRIVATE /WX-)
+  else()
+   target_compile_options(qt6keychain PRIVATE -Wno-error)
+  endif()
+ endif()
+ add_library(sketchcad_settings app/ai/ai_key.cpp app/ai/ai_key.h
+   app/ai/ai_settings.cpp app/ai/ai_settings.h
+   app/ai/keychain_secret_store.cpp app/ai/keychain_secret_store.h)
+ target_include_directories(sketchcad_settings PUBLIC app/ai)
+ target_link_libraries(sketchcad_settings PUBLIC Qt6::Core Qt6Keychain::Qt6Keychain)
+ add_executable(ai_settings_test tests/ai_settings_test.cpp)
+ target_link_libraries(ai_settings_test PRIVATE sketchcad_settings Qt6::Test)
+ add_test(NAME ai_settings_test COMMAND ai_settings_test)
+ set_tests_properties(ai_settings_test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
  set(SKETCHCAD_QML app/Main.qml app/SketchViewport.qml app/DimensionEditor.qml
    app/Inspector.qml app/Theme.qml app/Help.qml app/HelpPopup.qml app/RecoveryDialog.qml
-   app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml)
+   app/PartPane.qml app/AssemblyPane.qml app/DrawingPane.qml app/ScriptDialog.qml app/ScriptPreview.qml
+  app/SettingsDialog.qml app/HousePane.qml app/HouseObjectParameters.qml
+  app/RenderPane.qml app/AiChatPanel.qml app/ViewCube.qml)
  file(GLOB SKETCHCAD_ICONS CONFIGURE_DEPENDS app/icons/*.svg)
  add_library(sketchcad_controller app/project_session.cpp app/project_file.cpp app/recovery_store.cpp app/recovery_coordinator.cpp app/sketch_controller.cpp
-  app/sketch_controller.h)
+  app/sketch_controller.h app/plugins/plugin_registry.cpp app/plugins/plugin_registry.h)
  target_include_directories(sketchcad_controller PUBLIC app)
- target_link_libraries(sketchcad_controller PUBLIC sketchcad_core Qt6::Core)
+ target_link_libraries(sketchcad_controller PUBLIC sketchcad_core Qt6::Core Qt6::Qml)
+ add_executable(plugin_registry_test tests/plugin_registry_test.cpp)
+ target_link_libraries(plugin_registry_test PRIVATE sketchcad_controller Qt6::Test)
+ add_test(NAME plugin_registry_test COMMAND plugin_registry_test)
  add_executable(project_session_test tests/project_session_test.cpp)
  target_link_libraries(project_session_test PRIVATE sketchcad_controller Qt6::Test)
  add_test(NAME project_session_test COMMAND project_session_test)
@@ -77,8 +150,8 @@ if(SKETCHCAD_BUILD_APP)
   Qt6::Test)
  add_test(NAME sketch_controller_test COMMAND sketch_controller_test)
  qt_add_executable(sketchcad app/main.cpp)
- target_link_libraries(sketchcad PRIVATE sketchcad_controller Qt6::Quick
-  Qt6::QuickControls2)
+ target_link_libraries(sketchcad PRIVATE sketchcad_controller sketchcad_settings
+  Qt6::Quick Qt6::QuickControls2)
  qt_add_resources(sketchcad "qml" PREFIX "/" BASE app
    FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
  # Part mode: the OCCT pane loads only when the optional backend is linked in;
@@ -86,19 +159,181 @@ if(SKETCHCAD_BUILD_APP)
  if(TARGET sketchcad_part)
   target_link_libraries(sketchcad PRIVATE sketchcad_part)
   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_MODELING)
+  add_library(sketchcad_house app/house/house_controller.cpp app/house/house_controller.h
+    app/house/house_plugin.cpp app/house/house_plugin.h
+    app/house/house_ai_worker.cpp app/house/house_ai_worker.h
+    app/house/house_ai_plan.cpp app/house/house_ai_plan.h
+    app/house/house_ai_agent.cpp app/house/house_ai_agent.h
+    app/house/house_ai_types.h
+    app/house/house_object_builder.cpp app/house/house_object_builder.h)
+  target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
+  target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(sketchcad_house PUBLIC sketchcad_part sketchcad_viewer3d
+    sketchcad_modeling sketchcad_core Qt6::Gui Qt6::Quick)
+  target_link_libraries(sketchcad PRIVATE sketchcad_house)
+  target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_HOUSE)
+  add_executable(house_ai_agent_test tests/house_ai_agent_test.cpp)
+  target_link_libraries(house_ai_agent_test PRIVATE sketchcad_house Qt6::Test)
+  add_test(NAME house_ai_agent_test COMMAND house_ai_agent_test)
+  set_tests_properties(house_ai_agent_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
+  add_executable(house_ai_plan_test tests/house_ai_plan_test.cpp)
+  target_link_libraries(house_ai_plan_test PRIVATE sketchcad_house Qt6::Test)
+  add_test(NAME house_ai_plan_test COMMAND house_ai_plan_test)
+  set_tests_properties(house_ai_plan_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
+  add_executable(house_controller_test tests/house_controller_test.cpp)
+  target_link_libraries(house_controller_test PRIVATE sketchcad_house Qt6::Test)
+  target_compile_definitions(house_controller_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME house_controller_test COMMAND house_controller_test)
+  add_executable(house_object_builder_test tests/house_object_builder_test.cpp)
+  target_link_libraries(house_object_builder_test PRIVATE sketchcad_house GTest::gtest_main)
+  target_compile_definitions(house_object_builder_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME house_object_builder_test COMMAND house_object_builder_test)
+  set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
+  add_executable(house_qml_test tests/house_qml_test.cpp)
+  target_link_libraries(house_qml_test PRIVATE sketchcad_house sketchcad_part
+    sketchcad_controller sketchcad_viewer3d Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+  qt_add_resources(house_qml_test "house_test_qml" PREFIX "/" BASE app
+    FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+  add_test(NAME house_qml_test COMMAND house_qml_test)
+  set_tests_properties(house_qml_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
  endif()
  add_library(sketchcad_ai_http app/ai/qt_http_transport.cpp app/ai/qt_http_transport.h)
  target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
+ if(TARGET sketchcad_house)
+  target_link_libraries(sketchcad_house PUBLIC sketchcad_ai_http sketchcad_settings)
+ endif()
+ if(SKETCHCAD_BUILD_FILAMENT)
+  if(NOT TARGET sketchcad_house)
+   message(STATUS "SKETCHCAD_BUILD_FILAMENT requires the house target; Filament renderer skipped")
+  else()
+   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "SKETCHCAD_BUILD_FILAMENT requires Clang for its libc++-isolated target")
+   endif()
+   if(NOT SKETCHCAD_FILAMENT_ROOT)
+    message(FATAL_ERROR "SKETCHCAD_BUILD_FILAMENT requires SKETCHCAD_FILAMENT_ROOT")
+   endif()
+   set(_filament_include "${SKETCHCAD_FILAMENT_ROOT}/include")
+   set(_filament_libdir "${SKETCHCAD_FILAMENT_ROOT}/lib/x86_64")
+   if(NOT EXISTS "${_filament_include}/filament/Engine.h" OR
+      NOT EXISTS "${_filament_libdir}/libfilament.a")
+    message(FATAL_ERROR "SKETCHCAD_FILAMENT_ROOT does not contain the Filament Linux SDK: ${SKETCHCAD_FILAMENT_ROOT}")
+   endif()
+   if(NOT EXISTS "${SKETCHCAD_FILAMENT_ROOT}/bin/matc")
+    message(FATAL_ERROR "Filament material compiler matc is missing from ${SKETCHCAD_FILAMENT_ROOT}/bin")
+   endif()
+   set(_libcxx_paths)
+   if(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR)
+    list(APPEND _libcxx_paths "${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR}")
+   endif()
+   find_library(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY NAMES c++ PATHS ${_libcxx_paths})
+   find_library(SKETCHCAD_FILAMENT_LIBCXXABI_LIBRARY NAMES c++abi PATHS ${_libcxx_paths})
+   if(NOT SKETCHCAD_FILAMENT_LIBCXX_LIBRARY OR NOT SKETCHCAD_FILAMENT_LIBCXXABI_LIBRARY)
+    message(FATAL_ERROR "libc++/libc++abi not found; pass SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR or install libc++ development files")
+   endif()
+
+   set(_filament_hdri "${CMAKE_CURRENT_SOURCE_DIR}/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr")
+   set(_filament_hdri_dir "${CMAKE_CURRENT_BINARY_DIR}/assets/hdri")
+   file(COPY "${_filament_hdri}" DESTINATION "${_filament_hdri_dir}")
+   set(_filament_hdri_build "${_filament_hdri_dir}/kloofendal_48d_partly_cloudy_puresky_1k.hdr")
+   set(_filament_material_src "${CMAKE_CURRENT_SOURCE_DIR}/assets/filament/house_surface.mat")
+   set(_filament_material "${CMAKE_CURRENT_BINARY_DIR}/house_surface.filamat")
+   add_custom_command(
+    OUTPUT "${_filament_material}"
+    COMMAND "${SKETCHCAD_FILAMENT_ROOT}/bin/matc" -a opengl -p desktop
+            -o "${_filament_material}" "${_filament_material_src}"
+    DEPENDS "${_filament_material_src}"
+    COMMENT "Compiling Filament house material"
+    VERBATIM)
+   add_custom_target(sketchcad_house_filament_material DEPENDS "${_filament_material}")
+
+   add_library(sketchcad_house_filament SHARED
+    app/house/house_filament_renderer.cpp app/house/house_filament_abi.h)
+   target_include_directories(sketchcad_house_filament PRIVATE
+    app/house "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${_filament_include}" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb")
+   target_compile_definitions(sketchcad_house_filament PRIVATE
+    SKETCHCAD_FILAMENT_MATERIAL="${_filament_material}"
+    SKETCHCAD_HDRI_PATH="${_filament_hdri_build}")
+   add_dependencies(sketchcad_house_filament sketchcad_house_filament_material)
+   if(SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR)
+    target_compile_options(sketchcad_house_filament PRIVATE
+     -nostdinc++ -isystem "${SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR}")
+   else()
+    target_compile_options(sketchcad_house_filament PRIVATE -stdlib=libc++)
+   endif()
+   target_link_options(sketchcad_house_filament PRIVATE -stdlib=libc++)
+   if(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR)
+    target_link_options(sketchcad_house_filament PRIVATE
+     "-L${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR}"
+     "-Wl,-rpath,${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR}")
+   endif()
+   target_link_libraries(sketchcad_house_filament PRIVATE
+    "${_filament_libdir}/libfilament-iblprefilter.a"
+    "${_filament_libdir}/libfilament.a"
+    "${_filament_libdir}/libbackend.a"
+    "${_filament_libdir}/libfilaflat.a"
+    "${_filament_libdir}/libfilabridge.a"
+    "${_filament_libdir}/libutils.a"
+    "${_filament_libdir}/libzstd.a"
+    "${_filament_libdir}/libsmol-v.a"
+    "${_filament_libdir}/libbluegl.a"
+    "${_filament_libdir}/libbluevk.a"
+    "${_filament_libdir}/libwebgpu_dawn.a"
+    "${_filament_libdir}/libstb.a"
+    "${SKETCHCAD_FILAMENT_LIBCXX_LIBRARY}"
+    "${SKETCHCAD_FILAMENT_LIBCXXABI_LIBRARY}"
+    EGL GL X11 xcb dl pthread)
+
+   add_library(sketchcad_house_filament_image STATIC
+    app/house/house_filament_image.cpp app/house/house_filament_image.h
+    app/house/house_filament_abi.h)
+   target_include_directories(sketchcad_house_filament_image PUBLIC app)
+   target_compile_definitions(sketchcad_house_filament_image PRIVATE
+    SKETCHCAD_HDRI_PATH="${_filament_hdri_build}")
+   target_link_libraries(sketchcad_house_filament_image PUBLIC
+    sketchcad_house_filament sketchcad_core Qt6::Gui)
+   target_link_libraries(sketchcad_house PUBLIC sketchcad_house_filament_image)
+   target_compile_definitions(sketchcad_house PRIVATE SKETCHCAD_WITH_FILAMENT)
+   target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_FILAMENT)
+
+   add_executable(house_filament_test tests/house_filament_test.cpp)
+   target_link_libraries(house_filament_test PRIVATE
+    sketchcad_house_filament_image sketchcad_house sketchcad_core
+    Qt6::Test Qt6::Gui)
+   target_compile_definitions(house_filament_test PRIVATE
+    SKETCHCAD_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/filament"
+    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+   find_program(XVFB_RUN_EXECUTABLE xvfb-run)
+   if(XVFB_RUN_EXECUTABLE)
+    add_test(NAME house_filament_test COMMAND
+     ${XVFB_RUN_EXECUTABLE} -a -s "-screen 0 1280x800x24 +extension GLX +render"
+     $<TARGET_FILE:house_filament_test>)
+    set_tests_properties(house_filament_test PROPERTIES
+     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 180)
+   else()
+    message(STATUS "xvfb-run not found; house_filament_test built without a CTest entry")
+   endif()
+  endif()
+ endif()
  add_executable(ai_smoke app/ai/main.cpp)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)
  if(TARGET sketchcad_part)
   add_library(sketchcad_ai app/ai/ai_controller.cpp app/ai/ai_controller.h
-    app/ai/ai_key.cpp app/ai/ai_key.h app/ai/reference_trace.cpp
+    app/ai/reference_trace.cpp
     app/ai/reference_trace.h app/ai/part_snapshot.cpp
     app/ai/part_snapshot.h)
   target_include_directories(sketchcad_ai PUBLIC app/ai)
   target_link_libraries(sketchcad_ai PUBLIC sketchcad_ai_http sketchcad_part
-    sketchcad_modeling Qt6::Gui)
+    sketchcad_modeling sketchcad_settings Qt6::Gui)
+  if(TARGET house_qml_test)
+   target_link_libraries(house_qml_test PRIVATE sketchcad_ai)
+  endif()
   target_link_libraries(sketchcad PRIVATE sketchcad_ai)
   add_executable(ai_controller_test tests/ai_controller_test.cpp)
   target_link_libraries(ai_controller_test PRIVATE sketchcad_ai Qt6::Test)

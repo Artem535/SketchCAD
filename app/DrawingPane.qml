@@ -33,6 +33,9 @@ Rectangle {
         case "overall_x":
         case "overall_y":
         case "overall_z": return qsTr("Габарит")
+        case "linear": return qsTr("Линейный размер")
+        case "diameter": return qsTr("Диаметр")
+        case "radius": return qsTr("Радиус")
         case "extrusion": return qsTr("Выдавливание")
         case "cut_depth": return qsTr("Глубина выреза")
         case "emboss": return qsTr("Рельеф")
