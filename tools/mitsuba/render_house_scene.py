@@ -8,10 +8,13 @@ ground only; environment follows the LuxCore/Blender kits in the next slice.
 import argparse
 import json
 import math
+import random
 import re
 from pathlib import Path
 
 import mitsuba as mi
+import numpy as np
+import trimesh
 
 mi.set_variant("scalar_rgb")
 
@@ -77,6 +80,110 @@ def triangle_uv(point, normal):
     if nx >= ny:
         return y, z
     return x, z
+
+
+def append_box_triangles(triangles, center, size):
+    cx, cy, cz = center
+    hx, hy, hz = size[0] / 2.0, size[1] / 2.0, size[2] / 2.0
+    corners = [(cx - hx, cy - hy, cz - hz), (cx + hx, cy - hy, cz - hz),
+               (cx + hx, cy + hy, cz - hz), (cx - hx, cy + hy, cz - hz),
+               (cx - hx, cy - hy, cz + hz), (cx + hx, cy - hy, cz + hz),
+               (cx + hx, cy + hy, cz + hz), (cx - hx, cy + hy, cz + hz)]
+    for a, b, c, d in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
+                       (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+        triangles.append((corners[a], corners[b], corners[c]))
+        triangles.append((corners[a], corners[c], corners[d]))
+
+
+def fence_triangles(start, end, ground, along_x):
+    triangles = []
+    if along_x:
+        cx = (start[0] + end[0]) / 2.0
+        length = abs(end[0] - start[0])
+        for offset in (0.35, 0.78):
+            append_box_triangles(triangles, (cx, start[1], ground + offset), (length, 0.035, 0.075))
+        count = max(2, int(length / 0.14) + 1)
+        for index in range(count):
+            x = min(start[0], end[0]) + 0.3 + index * (length - 0.6) / max(1, count - 1)
+            append_box_triangles(triangles, (x, start[1], ground + 0.58), (0.07, 0.025, 0.95))
+        for index in range(max(2, int(length / 2.0) + 1)):
+            x = min(start[0], end[0]) + index * length / max(1, max(2, int(length / 2.0)))
+            append_box_triangles(triangles, (x, start[1], ground + 0.62), (0.10, 0.10, 1.18))
+    else:
+        cy = (start[1] + end[1]) / 2.0
+        length = abs(end[1] - start[1])
+        for offset in (0.35, 0.78):
+            append_box_triangles(triangles, (start[0], cy, ground + offset), (0.035, length, 0.075))
+        count = max(2, int(length / 0.14) + 1)
+        for index in range(count):
+            y = min(start[1], end[1]) + 0.3 + index * (length - 0.6) / max(1, count - 1)
+            append_box_triangles(triangles, (start[0], y, ground + 0.58), (0.025, 0.07, 0.95))
+        for index in range(max(2, int(length / 2.0) + 1)):
+            y = min(start[1], end[1]) + index * length / max(1, max(2, int(length / 2.0)))
+            append_box_triangles(triangles, (start[0], y, ground + 0.62), (0.10, 0.10, 1.18))
+    return triangles
+
+
+def glb_triangles(geometry, with_uv):
+    vertices = np.asarray(geometry.vertices, dtype=float)
+    converted = np.column_stack((vertices[:, 0], -vertices[:, 2], vertices[:, 1]))
+    uv = getattr(geometry.visual, "uv", None)
+    triangles = []
+    for face in np.asarray(geometry.faces):
+        if with_uv and uv is not None:
+            triangles.append(tuple(
+                (converted[index][0], converted[index][1], converted[index][2],
+                 float(uv[index][0]), float(uv[index][1])) for index in face))
+        else:
+            triangles.append(tuple(
+                (converted[index][0], converted[index][1], converted[index][2])
+                for index in face))
+    return triangles
+
+
+def transform_triangles(triangles, location, rotation, scale):
+    c, s = math.cos(rotation), math.sin(rotation)
+    result = []
+    for triangle in triangles:
+        points = []
+        for point in triangle:
+            x, y, z = point[0], point[1], point[2]
+            transformed = (scale * (c * x - s * y) + location[0],
+                           scale * (s * x + c * y) + location[1],
+                           scale * z + location[2])
+            points.append(transformed + ((point[3], point[4]) if len(point) > 3 else ()))
+        result.append(tuple(points))
+    return result
+
+
+def environment_texture(asset, material_name, assets_root):
+    folder = assets_root / "environment" / asset
+    names = {
+        "island_tree_02": ("island_tree_02_diff_1k.jpg", "island_tree_02_nor_gl_1k.jpg"),
+        "island_tree_02_leaves": ("island_tree_02_leaves_diff_1k.jpg", "island_tree_02_leaves_nor_gl_1k.jpg"),
+        "island_tree_02_branches": ("island_tree_02_branches_diff_1k.jpg", "island_tree_02_branches_nor_gl_1k.jpg"),
+        "boulder_01": ("boulder_01_diff_1k.jpg", "boulder_01_nor_gl_1k.jpg"),
+    }
+    if material_name not in names:
+        return None, None
+    albedo, normal = names[material_name]
+    return folder / "textures" / albedo, folder / "textures" / normal
+
+
+def environment_bsdf(color, texture=None):
+    if texture is not None and Path(texture).exists():
+        return {"type": "diffuse", "reflectance": {
+            "type": "bitmap", "filename": str(Path(texture).resolve()),
+            "wrap_mode": "repeat", "raw": False}}
+    return {"type": "diffuse", "reflectance": {"type": "rgb", "value": list(color)}}
+
+
+def glb_material_color(material):
+    factor = getattr(material, "baseColorFactor", None)
+    if factor is None or len(factor) < 3:
+        return [0.5, 0.5, 0.5]
+    values = [float(v) for v in factor[:3]]
+    return [v / 255.0 if max(values) > 1.0 else v for v in values]
 
 
 def camera_args(scene_data, width, height):
@@ -194,6 +301,137 @@ def main():
         "bsdf": {"type": "diffuse", "reflectance": {
             "type": "bitmap", "filename": str(lawn.resolve()),
             "wrap_mode": "repeat", "raw": False}}}
+
+    env_enabled = photo.get("environment", "garden") != "none"
+    if env_enabled:
+        bounds = scene_data["bounds"]
+        x0 = bounds["min"][0] * 0.001
+        x1 = bounds["max"][0] * 0.001
+        y0 = -bounds["max"][2] * 0.001
+        y1 = -bounds["min"][2] * 0.001
+        garden_on = bool(photo.get("garden", True))
+        bed_x0 = max(x0 + 0.5, 0.2)
+        bed_x1 = min(x1 - 0.25, 3.8)
+        bed_y0 = y0 - 1.45
+        bed_y1 = y0 - 0.15
+        bed_ok = garden_on and bed_x1 - bed_x0 > 1.0 and bed_y1 - bed_y0 > 0.5
+
+        grass_choice = photo.get("grass", "mixed")
+        variant_letters = {"lush": "a", "olive": "b", "dry": "c", "dark": "d"}
+        letters = ((variant_letters[grass_choice],) if grass_choice in variant_letters
+                   else ("a", "b", "c", "d"))
+        grass_variants = {}
+        for letter in letters:
+            asset = trimesh.load(str(assets_root / "environment" / "grass_patch" /
+                                      f"grass_patch_{letter}.glb"), force="scene")
+            entries = []
+            for geometry in asset.geometry.values():
+                material = geometry.visual.material
+                entries.append({
+                    "triangles": glb_triangles(geometry, False),
+                    "bsdf": environment_bsdf(glb_material_color(material))})
+            grass_variants[letter] = entries
+        merged = {letter: [[] for _ in entries] for letter, entries in grass_variants.items()}
+        rng = random.Random(17)
+        patch_index = 0
+        regions = [
+            (x0 - 4.2, x1 + 4.2, y0 - 10.0, y0 - 0.35),
+            (x0 - 4.2, x0 - 0.3, y0 - 0.35, y1 + 1.0),
+            (x1 + 0.3, x1 + 4.2, y0 - 0.35, y1 + 1.0),
+        ]
+        for x_start, x_end, y_start, y_end in regions:
+            count_x = max(1, int(math.ceil((x_end - x_start) / 1.3)))
+            count_y = max(1, int(math.ceil((y_end - y_start) / 1.3)))
+            for ix in range(count_x):
+                for iy in range(count_y):
+                    x = x_start + (ix + 0.5) * (x_end - x_start) / count_x
+                    y = y_start + (iy + 0.5) * (y_end - y_start) / count_y
+                    if bed_ok and bed_x0 - 0.3 < x < bed_x1 + 0.3 and bed_y0 - 0.3 < y < bed_y1 + 0.3:
+                        continue
+                    if x0 - 0.25 < x < x1 + 0.25 and y0 - 0.25 < y < y1 + 0.25:
+                        continue
+                    letter = letters[patch_index % len(letters)]
+                    scale = 1.5 / 1.3 * rng.uniform(0.94, 1.02)
+                    rotation = rng.uniform(0.0, math.tau)
+                    for index, entry in enumerate(grass_variants[letter]):
+                        merged[letter][index].extend(transform_triangles(
+                            entry["triangles"], (x, y, ground), rotation, scale))
+                    patch_index += 1
+        for letter, entries in grass_variants.items():
+            for index, entry in enumerate(entries):
+                if not merged[letter][index]:
+                    continue
+                ply_path = work / f"env_grass_{letter}_{index}.ply"
+                write_ply(ply_path, merged[letter][index], with_uv=False)
+                scene_dict[f"env_grass_{letter}_{index}"] = {
+                    "type": "ply", "filename": str(ply_path), "bsdf": entry["bsdf"]}
+
+        tree_limit = int(photo.get("trees", 3))
+        if tree_limit > 0:
+            tree_asset = trimesh.load(str(assets_root / "environment" / "island_tree_02" /
+                                          "island_tree_02.gltf"), force="scene")
+            tree_entries = []
+            for index, geometry in enumerate(tree_asset.geometry.values()):
+                material = geometry.visual.material
+                material_name = getattr(material, "name", "") or "island_tree_02"
+                texture, _ = environment_texture("island_tree_02", material_name, assets_root)
+                bsdf = environment_bsdf(glb_material_color(material), texture)
+                ply_path = work / f"env_tree_{index}.ply"
+                write_ply(ply_path, glb_triangles(geometry, True), with_uv=True)
+                tree_entries.append((ply_path, bsdf))
+            tree_specs = [
+                (x0 - 4.5, y1 + 0.6, 2.0, 1.7),
+                (x1 + 2.8, y1 + 2.6, 2.35, 0.4),
+                (x1 + 0.4, y1 + 5.5, 2.55, 2.6),
+                (x0 - 1.0, y1 + 4.0, 2.15, 0.9),
+                (x1 + 4.2, y1 + 1.2, 2.0, 2.0)]
+            for instance, (x, y, scale, rotation) in enumerate(tree_specs[:tree_limit]):
+                for index, (ply_path, bsdf) in enumerate(tree_entries):
+                    scene_dict[f"env_tree_{instance}_{index}"] = {
+                        "type": "ply", "filename": str(ply_path), "bsdf": bsdf,
+                        "to_world": (mi.ScalarTransform4f.translate([x, y, ground]) @
+                                     mi.ScalarTransform4f.rotate(axis=[0, 0, 1],
+                                                                  angle=math.degrees(rotation)) @
+                                     mi.ScalarTransform4f.scale(scale))}
+
+        if garden_on:
+            soil = assets_root / "environment" / "brown_mud" / "albedo.jpg"
+            bed_ply = work / "env_garden_bed.ply"
+            vertices = []
+            for x, y in ((bed_x0, bed_y0), (bed_x1, bed_y0), (bed_x1, bed_y1), (bed_x0, bed_y1)):
+                vertices.append((x, y, ground + 0.04, x * 0.55, y * 0.55))
+            write_ply(bed_ply, [(vertices[0], vertices[1], vertices[2]),
+                                (vertices[0], vertices[2], vertices[3])], with_uv=True)
+            scene_dict["env_garden_bed"] = {
+                "type": "ply", "filename": str(bed_ply),
+                "bsdf": environment_bsdf((0.25, 0.18, 0.12), soil)}
+            boulder = trimesh.load(str(assets_root / "environment" / "boulder_01" /
+                                       "boulder_01.gltf"), force="scene")
+            boulder_entries = []
+            for index, geometry in enumerate(boulder.geometry.values()):
+                texture, _ = environment_texture("boulder_01", "boulder_01", assets_root)
+                bsdf = environment_bsdf(glb_material_color(geometry.visual.material), texture)
+                ply_path = work / f"env_boulder_{index}.ply"
+                write_ply(ply_path, glb_triangles(geometry, True), with_uv=True)
+                boulder_entries.append((ply_path, bsdf))
+            for instance, (x, y, scale) in enumerate([
+                    (bed_x0 + 0.55, bed_y0 + 0.45, 0.30),
+                    (bed_x1 - 0.45, bed_y0 + 0.85, 0.24)]):
+                for index, (ply_path, bsdf) in enumerate(boulder_entries):
+                    scene_dict[f"env_boulder_{instance}_{index}"] = {
+                        "type": "ply", "filename": str(ply_path), "bsdf": bsdf,
+                        "to_world": (mi.ScalarTransform4f.translate([x, y, ground + 0.05]) @
+                                     mi.ScalarTransform4f.scale(scale))}
+
+        if photo.get("fence", True):
+            fence_ply = work / "env_fence.ply"
+            fence = []
+            fence.extend(fence_triangles((x1 + 3.4, y0 - 2.2), (x1 + 3.4, y1 + 1.2), ground, False))
+            fence.extend(fence_triangles((x0 - 2.0, y1 + 2.2), (x1 + 3.4, y1 + 2.2), ground, True))
+            write_ply(fence_ply, fence, with_uv=False)
+            scene_dict["env_fence"] = {
+                "type": "ply", "filename": str(fence_ply),
+                "bsdf": environment_bsdf((0.95, 0.93, 0.90))}
 
     sky = photo.get("sky", "partly_cloudy")
     hdri_name = ("kloofendal_43d_clear_puresky_4k.hdr"
