@@ -1,0 +1,84 @@
+= Второй фото-бэкенд: LuxCore (v0)
+
+Issue: https://github.com/Artem535/SketchCAD/issues/373[#373].
+
+:toc:
+
+== Цель
+
+Проверить и заложить второй фото-бэкенд без обязательного Blender: LuxCore
+2.11 (Apache 2.0, C++/Python API) читает нейтральную сцену дома и рендерит
+кадр. Первый срез — Python-прототип на `pyluxcore`; после него — C++/app
+адаптер `PhotoRenderBackend`. Затем аналогичный путь для Mitsuba 3.
+
+Blender/Cycles остаётся эталоном; Filament и Android не меняются.
+
+== Срез v0: Python-прототип
+
+* `tools/luxcore/render_house_scene.py` читает
+  `sketchcad-house-scene-v1` JSON (миллиметры, Y-up), переводит в Z-up метры.
+* Строит PLY-меши по материалам (boxes → треугольники, triangles из JSON),
+  материалы `matte` по `kind_materials`/`kind_colors`, грунт, камеру
+  `photo_left` по тем же границам/ракурсу, что Blender-скрипт, и HDRI
+  `infinite`-свет. Используется `PATHCPU`, `SOBOL`, OIDN/денойз при наличии.
+* Пишет PNG 960×540 (или `--width/--height/--samples`), печатает время.
+* В v0 нет травы/деревьев/ограды: цель — проверить геометрию, камеру, свет и
+  сам факт рендера без Blender. Окружение — следующий срез.
+* Срез v0.1: PBR albedo/normal-карты материалов, UV по граням (как в
+  Blender-скрипте), `matte` + `glass`; tint и roughness-карты пока не
+  перенесены.
+* Зависимость: `pyluxcore==2.11.2` в отдельном venv (не входит в CMake/поставку).
+* Проверка v0: эталон отрендерен за ~13 с (960×540, CPU); камера/рамка
+  откалиброваны приблизительно, точное совпадение с Cycles — следующий срез.
+
+== Приёмка v0
+
+. В отдельном venv установлен `pyluxcore`; скрипт запускается headless.
+. Для эталона `photo-house-gable-carport` создаётся PNG с домом, камерой
+   photo_left, небом и тенями; файл не пустой.
+. Время рендера и размер фиксируются в issue; картинка приложена.
+. С PBR-картами видны текстуры кровли/камня/дерева; окна — стеклянный
+   материал. Камера/рамка пока приблизительные.
+. Blender- и остальные тесты дома не меняются; Android не проверяется.
+
+== Ограничения v0
+
+* Python-прототип, не встроен в приложение; C++/Qt-адаптер — следующий срез.
+* Окружение перенесено в v0.3, кроме кустов/маленьких деревьев; PBR
+  albedo/normal подключены, tint/roughness-карты и металлик упрощены.
+* Нет общего `PhotoRenderBackend`-интерфейса и сравнения с Cycles по метрикам.
+* `pyluxcore` — внешняя зависимость только для спайка; для поставки нужен
+  C++ build или внешний сервис.
+
+== Срез v0.2: C++/Qt PhotoRenderBackend
+
+* В приложении появился интерфейс `sketchcad::photo::PhotoRenderBackend`
+  (`app/photo/photo_render_backend.h`) с реализациями `BlenderPhotoRenderBackend`
+  и `LuxCorePhotoRenderBackend`. Оба возвращают PNG data URL для готового
+  scene JSON; движки остаются внешними процессами.
+* `HouseController::render_photo_snapshot()` теперь выбирает backend:
+  `SKETCHCAD_PHOTO_BACKEND=blender` (по умолчанию) или `luxcore`.
+  LuxCore-путь использует `SKETCHCAD_LUXCORE_PYTHON`
+  (или `build/luxcore-venv/bin/python`) и
+  `SKETCHCAD_LUXCORE_SCRIPT` (или `tools/luxcore/render_house_scene.py`).
+* AI-цикл получает снимок 640×360 от выбранного backend; при отсутствии
+  LuxCore/Blender остаётся 3D fallback.
+* Тест `house_blender_test::luxcore_photo_snapshot_renders_through_controller`
+  проверяет PNG через C++-адаптер; при отсутствии venv тест пропускается.
+* Это всё ещё не встроенная C++-библиотека LuxCore: процесс Python остаётся
+  внешней зависимостью; следующий срез — окружение (трава/деревья/ограда),
+  затем Mitsuba 3.
+
+== Срез v0.3: окружение
+
+* LuxCore-скрипт переносит окружение из тех же CC0-ассетов: PBR-газон,
+  четыре варианта 3D-травы (сеткой с перекрытием), 3D-деревья (`island_tree_02`),
+  камни, грядка с `brown_mud` и процедурная белая ограда.
+* Для загрузки GLB используется `trimesh` (в отдельном venv), геометрия
+  переводится в PLY с UV; трансформации инстансов — через LuxCore SDL.
+* Учитываются `photo.trees`, `photo.fence`, `photo.garden`, `photo.grass`,
+  `photo.environment`; `environment=none` оставляет плоскую землю.
+* Маленькие деревья-кусты и кусты `shrub_*` в LuxCore пока не перенесены;
+  tint/roughness/металлик и точная камера — следующие срезы.
+* C++-адаптер и AI-цикл автоматически получают эту сцену; тест
+  `house_blender_test` — 7/7.

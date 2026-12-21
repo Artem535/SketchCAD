@@ -1,5 +1,7 @@
 #include "house/house_controller.h"
 
+#include "photo/photo_render_backend.h"
+
 #include <QColor>
 #include <QDir>
 #include <QFile>
@@ -6294,49 +6296,15 @@ sketchcad::FacadeLayout HouseController::visible_layout() const {
 
 QString HouseController::render_photo_snapshot(const QString& scene_path) const {
   if (scene_path.isEmpty() || !QFileInfo::exists(scene_path)) return {};
-  QString blender = qEnvironmentVariable("SKETCHCAD_BLENDER").trimmed();
-  QString script = qEnvironmentVariable("SKETCHCAD_BLENDER_SCRIPT").trimmed();
-#ifdef SKETCHCAD_BLENDER_EXECUTABLE
-  if (blender.isEmpty()) blender = QStringLiteral(SKETCHCAD_BLENDER_EXECUTABLE);
-#endif
-#ifdef SKETCHCAD_BLENDER_SCRIPT
-  if (script.isEmpty()) script = QStringLiteral(SKETCHCAD_BLENDER_SCRIPT);
-#endif
-  const QString assets_root =
-      QStringLiteral(SKETCHCAD_SOURCE_DIR) + QStringLiteral("/assets");
-  const QString image_path = scene_path + QStringLiteral(".png");
-  if (blender.isEmpty() || script.isEmpty() ||
-      !QFileInfo::exists(blender) || !QFileInfo::exists(script))
-    return {};
-  QProcess process;
-  const QStringList arguments{
-      QStringLiteral("--background"), QStringLiteral("--factory-startup"),
-      QStringLiteral("--python"), script, QStringLiteral("--"),
-      QStringLiteral("--scene"), scene_path, QStringLiteral("--output"),
-      image_path, QStringLiteral("--assets-root"), assets_root,
-      QStringLiteral("--hdri"),
-      assets_root +
-          QStringLiteral("/hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr"),
-      QStringLiteral("--width"), QStringLiteral("640"),
-      QStringLiteral("--height"), QStringLiteral("360"),
-      QStringLiteral("--samples"), QStringLiteral("8")};
-  process.start(blender, arguments);
-  if (!process.waitForStarted(5000) ||
-      !process.waitForFinished(180000) ||
-      process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-    QFile::remove(image_path);
-    return {};
-  }
-  QFile image(image_path);
-  if (!image.open(QIODevice::ReadOnly)) {
-    QFile::remove(image_path);
-    return {};
-  }
-  const QByteArray bytes = image.readAll();
-  QFile::remove(image_path);
-  if (bytes.isEmpty()) return {};
-  return QStringLiteral("data:image/png;base64,") +
-         QString::fromLatin1(bytes.toBase64());
+  sketchcad::photo::PhotoRenderOptions options;
+  options.width = 640;
+  options.height = 360;
+  options.samples = 8;
+  options.seconds = 4.0;
+  QString error;
+  const auto backend = sketchcad::photo::make_photo_render_backend(&error);
+  if (!backend) return {};
+  return backend->render(scene_path, options, &error);
 }
 
 bool HouseController::render_preview(const QString& kind) {

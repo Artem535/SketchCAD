@@ -100,6 +100,28 @@ class HouseBlenderTest : public QObject {
     QCOMPARE(image.height(), 360);
   }
 
+  void luxcore_photo_snapshot_renders_through_controller() {
+    const QString python = QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                           QStringLiteral("/build/luxcore-venv/bin/python");
+    if (!QFileInfo::exists(python)) QSKIP("LuxCore venv is not installed");
+    HouseController house;
+    QString error;
+    QVERIFY2(compile_gable_carport(&house, &error), qPrintable(error));
+    QVERIFY2(house.export_render_scene(scene_path(), &error), qPrintable(error));
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "luxcore");
+    qputenv("SKETCHCAD_LUXCORE_PYTHON", python.toUtf8());
+    const QString snapshot = house.render_photo_snapshot(scene_path());
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    qunsetenv("SKETCHCAD_LUXCORE_PYTHON");
+    QVERIFY(snapshot.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes = QByteArray::fromBase64(
+        snapshot.mid(snapshot.indexOf(',') + 1).toLatin1());
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+  }
+
   void environment_assets_are_present() {
     const QString root = QStringLiteral(SKETCHCAD_SOURCE_DIR) + "/assets/";
     for (const QString& file : {
