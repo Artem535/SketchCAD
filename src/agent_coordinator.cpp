@@ -20,6 +20,11 @@ struct MaterialsArgs {
   std::string slot;
   std::string material_id;
 };
+struct PhotoRenderArgs {
+  std::optional<int> width;
+  std::optional<int> height;
+  std::optional<int> samples;
+};
 struct CoordinatorToolResult {
   bool ok = false;
   std::string summary;
@@ -34,6 +39,7 @@ namespace {
 using coordinator_wire::CoordinatorToolResult;
 using coordinator_wire::DelegateArgs;
 using coordinator_wire::MaterialsArgs;
+using coordinator_wire::PhotoRenderArgs;
 using coordinator_wire::WorkspaceOpenArgs;
 
 std::string tool_result_json(const CoordinatorToolResult& result) {
@@ -54,7 +60,8 @@ std::string AgentCoordinator::system_prompt() {
          "tools. Use workspace_open to switch tabs when needed. Use "
          "house_delegate for a house, facade, material, photo brief or "
          "scene task, part_delegate for a sketch or solid part task, and "
-         "materials_assign for a material slot assignment. "
+         "materials_assign for a material slot assignment, and photo_render "
+         "for the final photograph. "
          "Give the delegate a self-contained goal. Keep house and part "
          "work in separate delegated tasks; do not combine their "
          "instructions in one tool call. Delegate one task at a time and "
@@ -80,7 +87,11 @@ std::string AgentCoordinator::tool_schema_json() {
          "{\"name\":\"materials_assign\",\"parameters\":{\"type\":\"object\","
          "\"properties\":{\"slot\":{\"type\":\"string\"},"
          "\"material_id\":{\"type\":\"string\"}},\"required\":"
-         "[\"slot\",\"material_id\"],\"additionalProperties\":false}}]}";
+         "[\"slot\",\"material_id\"],\"additionalProperties\":false}},"
+         "{\"name\":\"photo_render\",\"parameters\":{\"type\":\"object\","
+         "\"properties\":{\"width\":{\"type\":\"integer\"},"
+         "\"height\":{\"type\":\"integer\"},"
+         "\"samples\":{\"type\":\"integer\"}}}}]}";
 }
 
 AgentCoordinator::AgentCoordinator(
@@ -163,6 +174,27 @@ CoordinatorResult AgentCoordinator::run(int max_steps) {
             workspace = target;
             tool_result.ok = true;
             tool_result.summary = "workspace opened: " + target;
+          }
+        }
+      } else if (call.name == "photo_render") {
+        const auto args = rfl::json::read<PhotoRenderArgs>(call.arguments_json);
+        if (!args) {
+          tool_result = failure("invalid photo_render arguments");
+        } else if (!photo_) {
+          tool_result = failure("photo renderer is unavailable");
+        } else {
+          const int width = args->width.value_or(960);
+          const int height = args->height.value_or(540);
+          const int samples = args->samples.value_or(1024);
+          if (width < 320 || width > 4096 || height < 320 || height > 4096 ||
+              samples < 1 || samples > 8192) {
+            tool_result = failure("invalid photo_render quality");
+          } else if (!photo_(width, height, samples, &tool_result.error)) {
+            if (tool_result.error.empty())
+              tool_result.error = "photo render failed";
+          } else {
+            tool_result.ok = true;
+            tool_result.summary = "final photo rendered";
           }
         }
       } else if (call.name == "materials_assign") {

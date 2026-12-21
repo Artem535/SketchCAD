@@ -1,11 +1,13 @@
 #include "coordinator_worker.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QMetaObject>
 #include <QString>
 #include <QUrl>
+#include <QUuid>
 
 #include <algorithm>
 #include <optional>
@@ -258,6 +260,39 @@ void CoordinatorWorker::run(
         emit progress(generation, line);
       });
   coordinator.set_history(history);
+  if (house_) {
+    coordinator.set_photo_provider(
+        [this, generation](int width, int height, int samples,
+                          std::string* error) -> bool {
+          const QString scene_path =
+              QDir(QDir::tempPath())
+                  .filePath(QStringLiteral("sketchcad-coordinator-photo-%1.json")
+                                .arg(QUuid::createUuid().toString(
+                                    QUuid::WithoutBraces)));
+          bool exported = false;
+          QMetaObject::invokeMethod(
+              house_,
+              [this, &scene_path, &exported]() {
+                exported = house_->export_render_scene(scene_path);
+              },
+              Qt::BlockingQueuedConnection);
+          if (!exported) {
+            if (error) *error = "cannot export the house scene";
+            QFile::remove(scene_path);
+            return false;
+          }
+          const QString image =
+              house_->render_photo_image(scene_path, width, height, samples);
+          QFile::remove(scene_path);
+          if (image.isEmpty()) {
+            if (error) *error = "photo render failed";
+            return false;
+          }
+          emit photoReady(generation, image);
+          return true;
+        });
+  }
+
   if (materials_) {
     coordinator.set_materials_provider(
         [this](const std::string& slot, const std::string& material_id,

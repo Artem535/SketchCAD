@@ -320,6 +320,18 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
         }
+        Image {
+            objectName: "coordinatorPhoto"
+            visible: pane.coordinatorAvailable
+                     ? coordinator.photo_url.length > 0
+                     : false
+            source: pane.coordinatorAvailable ? coordinator.photo_url : ""
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 190 : 0
+            fillMode: Image.PreserveAspectFit
+            cache: false
+        }
+
         Label {
             objectName: "aiImageHint"
             visible: pane.imageHint.length > 0

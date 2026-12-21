@@ -46,6 +46,7 @@ TEST(AgentCoordinatorTest, DeclaresOnlyHighLevelTools) {
   EXPECT_NE(schema.find("house_delegate"), std::string::npos);
   EXPECT_NE(schema.find("part_delegate"), std::string::npos);
   EXPECT_NE(schema.find("materials_assign"), std::string::npos);
+  EXPECT_NE(schema.find("photo_render"), std::string::npos);
   EXPECT_EQ(schema.find("set_facade_parameters"), std::string::npos);
   EXPECT_EQ(schema.find("set_house_declaration"), std::string::npos);
   EXPECT_EQ(schema.find("sketch_create"), std::string::npos);
@@ -223,6 +224,39 @@ TEST(AgentCoordinatorTest, AssignsMaterialThroughHighLevelTool) {
   EXPECT_TRUE(result.ok);
   EXPECT_EQ(slot, "wall");
   EXPECT_EQ(material, "white_paint");
+}
+
+
+TEST(AgentCoordinatorTest, RendersPhotoThroughHighLevelTool) {
+  ProviderResponse call;
+  call.calls = {{"photo_render",
+                 R"({"width":960,"height":540,"samples":512})"}};
+  ScriptedProvider provider({call, final_response("Photo is ready")});
+  int width = 0;
+  int height = 0;
+  int samples = 0;
+  AgentCoordinator coordinator(
+      provider, "render the final photo", {},
+      [](const std::string&, std::string*) { return true; },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      },
+      [](const std::string&, const std::vector<std::string>&) {
+        return CoordinatorDelegateResult{};
+      });
+  coordinator.set_photo_provider(
+      [&](int w, int h, int s, std::string*) {
+        width = w;
+        height = h;
+        samples = s;
+        return true;
+      });
+  const auto result = coordinator.run();
+  EXPECT_TRUE(result.ok);
+  EXPECT_EQ(width, 960);
+  EXPECT_EQ(height, 540);
+  EXPECT_EQ(samples, 512);
+  EXPECT_NE(result.text.find("Photo is ready"), std::string::npos);
 }
 
 TEST(AgentCoordinatorTest, ReturnsDelegateFailureToCoordinator) {

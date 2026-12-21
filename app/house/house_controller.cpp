@@ -6295,11 +6295,16 @@ sketchcad::FacadeLayout HouseController::visible_layout() const {
 }
 
 QString HouseController::render_photo_snapshot(const QString& scene_path) const {
+  return render_photo_image(scene_path, 640, 360, 8);
+}
+
+QString HouseController::render_photo_image(const QString& scene_path, int width,
+                                            int height, int samples) const {
   if (scene_path.isEmpty() || !QFileInfo::exists(scene_path)) return {};
   sketchcad::photo::PhotoRenderOptions options;
-  options.width = 640;
-  options.height = 360;
-  options.samples = 8;
+  options.width = width;
+  options.height = height;
+  options.samples = samples;
   options.seconds = 4.0;
   QString error;
   const auto backend = sketchcad::photo::make_photo_render_backend(&error);

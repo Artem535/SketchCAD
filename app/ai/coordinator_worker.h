@@ -34,6 +34,7 @@ class CoordinatorWorker : public QObject {
   void finished(quint64 generation, bool ok, const QString& error,
                 const QString& text);
   void workspaceRequested(const QString& workspace);
+  void photoReady(quint64 generation, const QString& data_url);
 
  private:
   HouseController* house_;

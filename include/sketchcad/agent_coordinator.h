@@ -23,6 +23,8 @@ using CoordinatorObservationFn = std::function<std::string()>;
 using CoordinatorMaterialsFn = std::function<bool(
     const std::string& slot, const std::string& material_id,
     std::string* error)>;
+using CoordinatorPhotoFn = std::function<bool(
+    int width, int height, int samples, std::string* error)>;
 
 struct CoordinatorResult {
   bool ok = false;
@@ -51,6 +53,9 @@ class AgentCoordinator {
   void set_materials_provider(CoordinatorMaterialsFn provider) {
     materials_ = std::move(provider);
   }
+  void set_photo_provider(CoordinatorPhotoFn provider) {
+    photo_ = std::move(provider);
+  }
   static std::string system_prompt();
   static std::string tool_schema_json();
 
@@ -64,6 +69,7 @@ class AgentCoordinator {
   CoordinatorObservationFn observation_;
   AgentProgress progress_;
   CoordinatorMaterialsFn materials_;
+  CoordinatorPhotoFn photo_;
   std::vector<ProviderMessage> history_;
 };
 

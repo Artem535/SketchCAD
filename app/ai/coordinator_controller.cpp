@@ -33,6 +33,8 @@ CoordinatorController::CoordinatorController(HouseController& house,
           &CoordinatorController::worker_finished, Qt::QueuedConnection);
   connect(worker_, &CoordinatorWorker::workspaceRequested, this,
           &CoordinatorController::worker_workspace, Qt::QueuedConnection);
+  connect(worker_, &CoordinatorWorker::photoReady, this,
+          &CoordinatorController::worker_photo, Qt::QueuedConnection);
   connect(&part_, &PartController::changed, this,
           &CoordinatorController::changed);
   thread_.start();
@@ -75,6 +77,7 @@ void CoordinatorController::run(const QString& goal, const QString& image_path) 
   running_ = true;
   error_.clear();
   text_.clear();
+  photo_url_.clear();
   status_ = QStringLiteral("Координатор выбирает действие");
   emit changed();
   const quint64 generation = generation_;
@@ -150,6 +153,7 @@ void CoordinatorController::set_conversation(const QVariantList& conversation) {
 void CoordinatorController::clear() {
   if (running_) return;
   text_.clear();
+  photo_url_.clear();
   error_.clear();
   status_.clear();
   emit changed();
@@ -177,5 +181,12 @@ void CoordinatorController::worker_progress(quint64 generation,
 void CoordinatorController::worker_workspace(const QString& workspace) {
   workspace_ = workspace;
   emit workspaceRequested(workspace);
+  emit changed();
+}
+
+void CoordinatorController::worker_photo(quint64 generation,
+                                         const QString& data_url) {
+  if (generation != generation_ || !running_) return;
+  photo_url_ = data_url;
   emit changed();
 }

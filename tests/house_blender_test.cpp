@@ -160,6 +160,16 @@ class HouseBlenderTest : public QObject {
     QVERIFY(image.loadFromData(bytes, "PNG"));
     QCOMPARE(image.width(), 640);
     QCOMPARE(image.height(), 360);
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
+    const QString final_image = house.render_photo_image(scene_path(), 640, 360, 128);
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    QVERIFY(final_image.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray final_bytes = QByteArray::fromBase64(
+        final_image.mid(final_image.indexOf(',') + 1).toLatin1());
+    QImage final_decoded;
+    QVERIFY(final_decoded.loadFromData(final_bytes, "PNG"));
+    QCOMPARE(final_decoded.width(), 640);
+    QCOMPARE(final_decoded.height(), 360);
 #else
     QSKIP("mitsuba-embedded was not compiled into this build");
 #endif

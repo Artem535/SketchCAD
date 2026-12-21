@@ -128,5 +128,11 @@ OCCT-модели детали). Координатор понимает зап�
 * Добавлен `materials_assign` (slot/material_id). Worker передаёт каталог
   материалов и слоты в observation, а применение идёт через
   `MaterialsController`.
-* Ограничение: `photo_render` ещё не подключён; отмена не прерывает уже
-  начатое применение house-state; реальный сетевой прогон не выполнялся.
+* Добавлен `photo_render` (`width`, `height`, `samples`): worker экспортирует
+  сцену на GUI-потоке, вызывает `HouseController::render_photo_image` и
+  возвращает data URL в общую панель (`coordinatorPhoto`).
+* Проверка: `agent_coordinator_test` 10/10; `coordinator_qml_test` 3/3;
+  `house_blender_test` дополнительно проверяет `render_photo_image` на
+  встроенном Mitsuba (128 spp, 640×360).
+* Ограничение: отмена не прерывает уже начатое применение house-state и
+  активный фото-рендер; реальный сетевой прогон с провайдером не выполнялся.

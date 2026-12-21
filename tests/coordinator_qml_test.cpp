@@ -26,6 +26,7 @@ class FakeCoordinator : public QObject {
   Q_PROPERTY(QString text READ text NOTIFY changed)
   Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
   Q_PROPERTY(bool can_apply READ can_apply NOTIFY changed)
+  Q_PROPERTY(QString photo_url READ photo_url NOTIFY changed)
 
  public:
   bool running() const { return running_; }
@@ -34,6 +35,7 @@ class FakeCoordinator : public QObject {
   QString text() const { return text_; }
   bool previewing() const { return previewing_; }
   bool can_apply() const { return can_apply_; }
+  QString photo_url() const { return photo_url_; }
   bool run_called = false;
   bool apply_called = false;
   QString last_goal;
@@ -80,6 +82,10 @@ class FakeCoordinator : public QObject {
     can_apply_ = can_apply;
     emit changed();
   }
+  void setPhoto(const QString& url) {
+    photo_url_ = url;
+    emit changed();
+  }
   void requestWorkspace(const QString& value) {
     workspace = value;
     emit workspaceRequested(value);
@@ -98,6 +104,7 @@ class FakeCoordinator : public QObject {
   QString status_;
   QString error_;
   QString text_;
+  QString photo_url_;
 };
 
 class CoordinatorQmlTest : public QObject {
@@ -183,6 +190,9 @@ class CoordinatorQmlTest : public QObject {
     click("aiApply");
     QTRY_VERIFY(coordinator.apply_called);
 
+    coordinator.setPhoto(QStringLiteral("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"));
+    QTRY_VERIFY(item("coordinatorPhoto") &&
+                item("coordinatorPhoto")->isVisible());
     coordinator.setPreviewing(false, false);
     goal->setProperty("text", QStringLiteral("измени крышу"));
     click("aiRun");

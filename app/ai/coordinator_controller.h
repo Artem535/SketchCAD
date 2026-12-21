@@ -21,6 +21,7 @@ class CoordinatorController : public QObject {
   Q_PROPERTY(QString text READ text NOTIFY changed)
   Q_PROPERTY(bool previewing READ previewing NOTIFY changed)
   Q_PROPERTY(bool can_apply READ can_apply NOTIFY changed)
+  Q_PROPERTY(QString photo_url READ photo_url NOTIFY changed)
 
  public:
   CoordinatorController(HouseController& house, PartController& part,
@@ -35,6 +36,7 @@ class CoordinatorController : public QObject {
   QString text() const { return text_; }
   bool previewing() const;
   bool can_apply() const;
+  QString photo_url() const { return photo_url_; }
 
   Q_INVOKABLE void run(const QString& goal,
                        const QString& image_path = QString());
@@ -55,6 +57,7 @@ class CoordinatorController : public QObject {
                        const QString& text);
   void worker_progress(quint64 generation, const QString& line);
   void worker_workspace(const QString& workspace);
+  void worker_photo(quint64 generation, const QString& data_url);
 
   HouseController& house_;
   PartController& part_;
@@ -69,4 +72,5 @@ class CoordinatorController : public QObject {
   QString status_;
   QString error_;
   QString text_;
+  QString photo_url_;
 };

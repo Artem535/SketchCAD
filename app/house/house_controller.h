@@ -316,6 +316,10 @@ class HouseController : public QObject {
   // Returns a data URL, or an empty string when Blender is not configured.
   // Used on the AI worker thread for photo feedback.
   QString render_photo_snapshot(const QString& scene_path) const;
+  // Renders an already exported scene at explicit final quality through the
+  // selected photo backend. Safe to call from a worker thread.
+  QString render_photo_image(const QString& scene_path, int width, int height,
+                             int samples) const;
   Q_INVOKABLE bool save_reference_comparison(const QString& path);
   Q_INVOKABLE bool set_reference_photo(const QString& path);
   Q_INVOKABLE void clear_reference_photo();
