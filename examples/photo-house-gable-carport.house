@@ -5,11 +5,11 @@ view iso_left
 footprint 9000 10000
 walls height 3000 thickness 250 finish plaster
 roof gable ridge y rise 2200 overhang 700
-colors wall #f5f1e8 roof #6f6a64 trim #f0ede6 panel #b98a4f
+colors wall #f7f4ee roof #6f6a64 trim #f0ede6 panel #b98a4f plinth #7a6b58
 gable front
 gutters
 plinth 500
-window front 1600 1500 1200 900 columns 2 rows 2 layers 2
-window front 5600 1500 1200 900 columns 2 rows 2 layers 2
+window front 1700 1300 1500 1100 columns 2 rows 2 layers 2
+window front 5700 1300 1500 1100 columns 2 rows 2 layers 2
 chimney 4500 6500 500 500 2600 700 200
-carport left 4500 6000 4000 600 4
+carport left 4500 7000 5000 600 4

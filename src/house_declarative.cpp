@@ -124,6 +124,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::string roof_color = "#6f6a64";
   std::string trim_color = "#f0ede6";
   std::string panel_color;
+  std::string plinth_color = "#6f6a60";
   std::string view_preset = "iso";
   bool has_roof = false;
   std::string roof_type = "gable";
@@ -237,6 +238,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         else if (words[index] == "roof") roof_color = words[index + 1];
         else if (words[index] == "trim") trim_color = words[index + 1];
         else if (words[index] == "panel") panel_color = words[index + 1];
+        else if (words[index] == "plinth") plinth_color = words[index + 1];
         else {
           result.error = error_at(line_number, "unknown color property");
           return result;
@@ -392,6 +394,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.wall_color = wall_color;
   settings.roof_color = roof_color;
   settings.trim_color = trim_color;
+  settings.plinth_color = plinth_color;
   settings.wall_finish = wall_finish;
   settings.panel_color = panel_color.empty() ? wall_color : panel_color;
   settings.roof_enabled = has_roof;
@@ -459,13 +462,28 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
-  if (has_roof &&
-      !add_floor_object("roof_gable", width / 2.0, depth / 2.0,
-                        width + 2.0 * roof_overhang,
-                        depth + 2.0 * roof_overhang, roof_rise, wall_height,
-                        "Двускатная кровля")) {
-    result.error = "cannot place roof object";
-    return result;
+  if (has_roof) {
+    if (carport) {
+      if (carport->center_y - carport->depth / 2.0 < 0.0 ||
+          carport->center_y + carport->depth / 2.0 > depth) {
+        result.error = "carport depth does not fit house depth";
+        return result;
+      }
+      if (!add_floor_object(
+              "roof_gable_carport", (width - carport->width) / 2.0,
+              depth / 2.0, width + carport->width, depth,
+              roof_rise + carport->rise, wall_height - carport->rise,
+              "Кровля с навесом")) {
+        result.error = "cannot place combined roof object";
+        return result;
+      }
+    } else if (!add_floor_object(
+                   "roof_gable", width / 2.0, depth / 2.0,
+                   width + 2.0 * roof_overhang, depth + 2.0 * roof_overhang,
+                   roof_rise, wall_height, "Двускатная кровля")) {
+      result.error = "cannot place roof object";
+      return result;
+    }
   }
   if (has_front_gable) {
     if (!has_roof ||
@@ -497,7 +515,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   if (carport) {
     if (!add_floor_object("porch", -carport->width / 2.0, carport->center_y,
                           carport->width, carport->depth, 200.0, -200.0,
-                          "Площадка навеса") ||
+                          "Площадка навеса")) {
+      result.error = "cannot place carport objects";
+      return result;
+    }
+    if (!has_roof &&
         !add_floor_object("carport_roof", -carport->width / 2.0,
                           carport->center_y, carport->width, carport->depth,
                           carport->rise, wall_height - carport->rise,

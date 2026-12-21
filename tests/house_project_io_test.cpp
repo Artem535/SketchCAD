@@ -45,11 +45,12 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   ASSERT_EQ(result.house.levels.size(), 1u);
   EXPECT_EQ(result.house.settings.roof_type, "gable");
   EXPECT_TRUE(result.house.settings.roof_enabled);
-  EXPECT_EQ(result.house.settings.wall_color, "#f5f1e8");
+  EXPECT_EQ(result.house.settings.wall_color, "#f7f4ee");
   EXPECT_EQ(result.house.settings.roof_color, "#6f6a64");
   EXPECT_EQ(result.house.settings.trim_color, "#f0ede6");
   EXPECT_EQ(result.house.settings.panel_color, "#b98a4f");
   EXPECT_EQ(result.house.settings.view_preset, "iso_left");
+  EXPECT_EQ(result.house.settings.plinth_color, "#7a6b58");
   const auto& objects = result.house.levels.front().objects;
   const auto count = [&objects](const char* type) {
     return std::count_if(objects.begin(), objects.end(),
@@ -61,13 +62,14 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("window_trim"), 2);
   EXPECT_EQ(count("window_sill"), 2);
   EXPECT_EQ(count("glazing"), 2);
-  EXPECT_EQ(count("roof_gable"), 1);
+  EXPECT_EQ(count("roof_gable_carport"), 1);
+  EXPECT_EQ(count("roof_gable"), 0);
   EXPECT_EQ(count("gable_panel"), 1);
   EXPECT_EQ(count("plinth"), 1);
   EXPECT_EQ(count("chimney"), 1);
   EXPECT_EQ(count("chimney_cap"), 1);
   EXPECT_EQ(count("porch"), 1);
-  EXPECT_EQ(count("carport_roof"), 1);
+  EXPECT_EQ(count("carport_roof"), 0);
   EXPECT_EQ(count("column"), 4);
   EXPECT_EQ(count("gutter_y"), 3);
   EXPECT_EQ(count("downspout"), 3);

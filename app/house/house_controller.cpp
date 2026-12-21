@@ -3022,7 +3022,8 @@ void HouseController::build_plan_geometry() {
     bool has_file_roof = false;
     for (const sketchcad::HousePlanObject& object : level.objects) {
       if (object.wall < 0 &&
-          (object.type_id == "roof" || object.type_id == "roof_gable")) {
+          (object.type_id == "roof" || object.type_id == "roof_gable" ||
+           object.type_id == "roof_gable_carport")) {
         has_file_roof = true;
         break;
       }

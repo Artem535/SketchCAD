@@ -471,6 +471,7 @@ int main(int argc, char** argv) {
   objects.push_back({"roof", triangle(13000.0, 3200.0), 8000.0});
   objects.push_back({"roof_gable", sketchcad::Sketch{}, 0.0});
   objects.push_back({"carport_roof", sketchcad::Sketch{}, 0.0});
+  objects.push_back({"roof_gable_carport", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_infill", sketchcad::Sketch{}, 0.0});
   objects.push_back({"gable_panel", sketchcad::Sketch{}, 0.0});
   objects.push_back({"porch", rectangle(4500.0, 2500.0), 300.0});
@@ -605,6 +606,22 @@ int main(int argc, char** argv) {
       if (!write_parametric_script_object(
               root, object.id, script,
               {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2200.0}}))
+        return 1;
+    } else if (object.id == "roof_gable_carport") {
+      const std::string script =
+          "union() {"
+          " translate([0,0,carport_rise]) rotate([-90,0,0])"
+          " linear_extrude(height=depth)"
+          " polygon([[0,0],[width,0],[width/2,-height]]);"
+          " translate([-carport_width,carport_y0,0]) rotate([-90,0,0])"
+          " linear_extrude(height=carport_depth)"
+          " polygon([[0,0],[carport_width,0],[carport_width,-carport_rise]]);"
+          " }";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 9000.0}, {"depth", 10000.0}, {"height", 2200.0},
+               {"carport_width", 4500.0}, {"carport_depth", 7000.0},
+               {"carport_y0", 1500.0}, {"carport_rise", 600.0}}))
         return 1;
     } else if (object.id == "carport_roof") {
       const std::string script =
