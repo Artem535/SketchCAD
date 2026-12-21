@@ -31,6 +31,7 @@ struct WindowSpec {
   int columns = 2;
   int rows = 2;
   int layers = 2;
+  bool curtain = false;
 };
 
 struct ChimneySpec {
@@ -376,7 +377,16 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = error_at(line_number, "invalid window sizes");
         return result;
       }
-      for (std::size_t index = 6; index + 1 < words.size(); index += 2) {
+      for (std::size_t index = 6; index < words.size();) {
+        if (words[index] == "curtain") {
+          window.curtain = true;
+          ++index;
+          continue;
+        }
+        if (index + 1 >= words.size()) {
+          result.error = error_at(line_number, "window property needs a value");
+          return result;
+        }
         if (words[index] == "columns") {
           if (!parse_int(words[index + 1], window.columns) ||
               window.columns < 2 || window.columns > 8) {
@@ -384,7 +394,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             return result;
           }
         } else if (words[index] == "rows") {
-          if (!parse_int(words[index + 1], window.rows) || window.rows < 2 ||
+          if (!parse_int(words[index + 1], window.rows) || window.rows < 1 ||
               window.rows > 8) {
             result.error = error_at(line_number, "invalid window rows");
             return result;
@@ -399,6 +409,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           result.error = error_at(line_number, "unknown window property");
           return result;
         }
+        index += 2;
       }
       windows.push_back(std::move(window));
       continue;
@@ -710,10 +721,21 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                          window.sill - 50.0, "Наличник") ||
         !add_wall_object("window_sill", window.side, window.offset - 50.0,
                          window.width + 100.0, 100.0, window.sill - 50.0,
-                         "Подоконник") ||
-        !add_wall_object("glazing", window.side, window.offset, window.width,
-                         window.height, window.sill, "Стеклопакет",
-                         {{"glazing_layers", parameter_text(window.layers)}})) {
+                         "Подоконник")) {
+      result.error = "cannot place window object";
+      return result;
+    }
+    if (window.curtain) {
+      if (!add_wall_object("window_curtain", window.side, window.offset,
+                           window.width, window.height, window.sill,
+                           "Занавески")) {
+        result.error = "cannot place window curtain";
+        return result;
+      }
+    } else if (!add_wall_object(
+                   "glazing", window.side, window.offset, window.width,
+                   window.height, window.sill, "Стеклопакет",
+                   {{"glazing_layers", parameter_text(window.layers)}})) {
       result.error = "cannot place window object";
       return result;
     }

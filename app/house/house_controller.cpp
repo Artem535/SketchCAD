@@ -184,7 +184,7 @@ sketchcad::FacadeBoxKind house_object_kind(
   if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
   if (type.id == "roof_trim_gable_y" || type.id == "roof_trim_lean_to")
     return sketchcad::FacadeBoxKind::kGutter;
-  if (type.id == "chimney")
+  if (type.id == "chimney" || type.id == "window_curtain")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:

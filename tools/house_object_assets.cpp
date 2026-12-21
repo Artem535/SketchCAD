@@ -300,9 +300,9 @@ bool write_parametric_window(const std::filesystem::path& root) {
   add("inner_half_y", "half_height-frame_width");
   add("cut_half_z", "half_depth+1");
   add("bar_half_x", "bar_width/2");
-  add("bar_half_y", "bar_width/2");
+  add("bar_half_y", "max(0,rows-1)*bar_width/2+0.001");
   add("bars_vertical", "columns-1");
-  add("bars_horizontal", "rows-1");
+  add("bars_horizontal", "max(1,rows-1)");
   add("bar_step_x", "(2*inner_half_x)/columns");
   add("bar_step_y", "(2*inner_half_y)/rows");
   add("bar_start_x", "-(bars_vertical-1)*bar_step_x/2");
@@ -330,9 +330,10 @@ bool write_parametric_window(const std::filesystem::path& root) {
     spec(name, label, PartParameterType::kLength, PartParameterRole::kInput,
          "mm", favorite, minimum, maximum);
   };
-  const auto input_count = [&](const char* name, const char* label) {
+  const auto input_count = [&](const char* name, const char* label,
+                               double minimum) {
     spec(name, label, PartParameterType::kInteger, PartParameterRole::kInput,
-         "count", true, 2, 8);
+         "count", true, minimum, 8);
   };
   const auto derived = [&](const char* name, PartParameterType type,
                            const char* unit) {
@@ -343,8 +344,8 @@ bool write_parametric_window(const std::filesystem::path& root) {
   input_length("depth", "Глубина", false, 40, 300);
   input_length("frame_width", "Ширина рамы", true, 10, 200);
   input_length("bar_width", "Ширина переплёта", true, 10, 200);
-  input_count("columns", "Колонки");
-  input_count("rows", "Ряды");
+  input_count("columns", "Колонки", 2);
+  input_count("rows", "Ряды", 1);
   derived("half_width", PartParameterType::kLength, "mm");
   derived("half_height", PartParameterType::kLength, "mm");
   derived("half_depth", PartParameterType::kLength, "mm");
@@ -467,6 +468,7 @@ int main(int argc, char** argv) {
   objects.push_back({"door_trim", door_trim_ring(), 30.0});
   objects.push_back({"door", door_with_muntins(), 80.0});
   objects.push_back({"glazing", rectangle(1400.0, 1200.0), 4.0});
+  objects.push_back({"window_curtain", sketchcad::Sketch{}, 0.0});
   objects.push_back({"column", rectangle(250.0, 250.0), 3000.0});
   objects.push_back({"script_object", sketchcad::Sketch{}, 0.0});
   objects.push_back({"script_wall_object", sketchcad::Sketch{}, 0.0});
@@ -560,6 +562,23 @@ int main(int argc, char** argv) {
       if (!write_parametric_window(root)) return 1;
     } else if (object.id == "glazing") {
       if (!write_parametric_glazing(root)) return 1;
+    } else if (object.id == "window_curtain") {
+      const std::string script = R"(
+// White curtain panel with vertical folds, placed behind the window sashes.
+union() {
+  translate([-width/2,-height/2,-depth/2])
+    cube([width,height,depth*0.7]);
+  translate([-width*0.36,-height/2,0]) cube([width*0.05,height,depth/2]);
+  translate([-width*0.18,-height/2,0]) cube([width*0.05,height,depth/2]);
+  translate([-width*0.02,-height/2,0]) cube([width*0.05,height,depth/2]);
+  translate([width*0.14,-height/2,0]) cube([width*0.05,height,depth/2]);
+  translate([width*0.30,-height/2,0]) cube([width*0.05,height,depth/2]);
+}
+)";
+      if (!write_parametric_script_object(
+              root, object.id, script,
+              {{"width", 1400.0}, {"height", 1200.0}, {"depth", 30.0}}))
+        return 1;
     } else if (object.id == "railing") {
       if (!write_parametric_railing(root)) return 1;
     } else if (object.id == "window_trim") {

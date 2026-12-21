@@ -34,7 +34,7 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
     EXPECT_TRUE(sketchcad::valid_house_object_type(type)) << type.id;
   }
   for (const char* id : {"window", "window_trim", "window_sill", "door",
-                         "glazing", "column", "roof", "roof_gable",
+                         "glazing", "window_curtain", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_panel", "porch", "step",
                          "roof_gable_y", "roof_trim_gable_y", "roof_lean_to",
                          "roof_trim_lean_to", "entry_door",
@@ -133,6 +133,17 @@ TEST(HouseObjectLibrary, TwoStoryHouseObjects) {
   EXPECT_EQ(railing->placement, sketchcad::HouseObjectPlacement::kFloorPlan);
   for (const char* id : {"length", "height", "post_width", "rail_height"})
     EXPECT_NE(parameter(*railing, id), nullptr) << id;
+}
+
+TEST(HouseObjectLibrary, WindowCurtainObject) {
+  const auto* curtain = find("window_curtain");
+  ASSERT_NE(curtain, nullptr);
+  EXPECT_EQ(curtain->family, sketchcad::HouseObjectFamily::kFinish);
+  EXPECT_EQ(curtain->placement, sketchcad::HouseObjectPlacement::kWall);
+  EXPECT_FALSE(curtain->cuts_opening);
+  for (const char* id : {"width", "height", "sill"}) {
+    EXPECT_NE(parameter(*curtain, id), nullptr) << id;
+  }
 }
 
 TEST(HouseObjectLibrary, RoofTrimObject) {

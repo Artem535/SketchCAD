@@ -67,9 +67,19 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_DOUBLE_EQ(first_window->width, 1200.0);
   EXPECT_DOUBLE_EQ(first_window->height, 1600.0);
   EXPECT_DOUBLE_EQ(first_window->sill, 700.0);
+  EXPECT_EQ(first_window->parameter_overrides.at("columns"), "2");
+  EXPECT_EQ(first_window->parameter_overrides.at("rows"), "1");
   EXPECT_EQ(count("window_trim"), 2);
   EXPECT_EQ(count("window_sill"), 2);
-  EXPECT_EQ(count("glazing"), 2);
+  EXPECT_EQ(count("glazing"), 0);
+  EXPECT_EQ(count("window_curtain"), 2);
+  const auto first_curtain = std::find_if(
+      objects.begin(), objects.end(), [](const HousePlanObject& object) {
+        return object.type_id == "window_curtain";
+      });
+  ASSERT_NE(first_curtain, objects.end());
+  EXPECT_DOUBLE_EQ(first_curtain->width, 1200.0);
+  EXPECT_DOUBLE_EQ(first_curtain->height, 1600.0);
   EXPECT_EQ(count("roof_gable_y"), 1);
   EXPECT_EQ(count("roof_trim_gable_y"), 1);
   EXPECT_EQ(count("roof_gable_carport"), 0);

@@ -29,17 +29,22 @@ roof_trim
 colors wall #f7f4ee roof #6f6a64 trim #ffffff panel #a87545 plinth #7a6b58
 gable front
 plinth 500
-window front 820 1200 1600 700 columns 2 rows 2 layers 2
-window front 3620 1200 1600 700 columns 2 rows 2 layers 2
+window front 820 1200 1600 700 columns 2 rows 1 layers 2 curtain
+window front 3620 1200 1600 700 columns 2 rows 1 layers 2 curtain
 chimney 2000 7000 500 500 3000 700 200
 carport left 3000 7000 5000 4 separate rise 700 overhang 350 thickness 140
 ----
 
 * Размеры окон в примере подобраны по фото: 1200×1600, sill 700 (окно
-  занимает около половины высоты белой стены); цвета включают `panel`
+  занимает около половины высоты белой стены); окна — две вертикальные
+  створки с белыми занавесками (`rows 1 curtain`); цвета включают `panel`
   (деревянный фронтон) и `plinth` (каменный цоколь).
 * `window` создаёт `window`, `window_trim`, `window_sill`, `glazing` с
-  overrides `columns`, `rows`, `glazing_layers`.
+  overrides `columns`, `rows`, `glazing_layers`. `rows` допускает 1..8:
+  при `rows 1` горизонтального переплёта нет, получаются две вертикальные
+  створки. Флаг `curtain` заменяет `glazing` на белый файловый объект
+  `window_curtain` (тканевая занавеска); эталон использует
+  `columns 2 rows 1 layers 2 curtain`.
 * `roof gable ridge y rise H overhang OH thickness T` без `separate`-навеса
   создаёт основную `roof_gable_y`. `center` и объединённая кровля остаются
   для прежнего режима без `separate`.
@@ -213,9 +218,10 @@ porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 
   `porch_column`, `porch_step`, `porch_railing`, `paving`. Все они
   параметрические и пересчитываются из своих `.sketchcad`-файлов.
 * Цвета: `window_trim`, `entry_door` и дерево крыльца (`porch_deck`,
-  `porch_step`, `porch_railing`) — цвет двери; колонны крыльца — цвет рамы
-  окна; отмостка — цвет цоколя; отдельные фронтоны — `panel`. Фронтон,
-  влитый в стену через `gable wall`, получает цвет и отделку стены.
+  `porch_step`, `porch_railing`) — цвет двери; колонны крыльца,
+  `window_curtain` и `chimney` — цвет рамы окна (белый); отмостка — цвет
+  цоколя; отдельные фронтоны — `panel`. Фронтон, влитый в стену через
+  `gable wall`, получает цвет и отделку стены.
 
 Ограничения эталона: один уровень до карниза и фронтон-надстройка без
 отдельного этажа; верхние окна режут `gable_infill`, но не создают
