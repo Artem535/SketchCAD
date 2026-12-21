@@ -23,7 +23,7 @@ ColumnLayout {
     }
 
     function refresh() {
-        objects = house.plan_objects()
+        objects = house.plan_objects
         if (selectedIndex >= objects.length) selectedIndex = 0
         parameters = objects.length > 0
                      ? house.plan_object_parameters(selectedIndex) : []
