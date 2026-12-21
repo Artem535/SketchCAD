@@ -6,6 +6,7 @@ ground only; environment follows the LuxCore/Blender kits in the next slice.
 """
 
 import argparse
+import copy
 import json
 import math
 import random
@@ -27,6 +28,8 @@ def parse_args():
     parser.add_argument("--height", type=int, default=540)
     parser.add_argument("--samples", type=int, default=32)
     parser.add_argument("--assets-root", default="")
+    parser.add_argument("--export-xml", default="",
+                        help="write the constructed scene as Mitsuba XML instead of rendering")
     return parser.parse_args()
 
 
@@ -443,6 +446,42 @@ def main():
     scene_dict["sun"] = {
         "type": "directional", "direction": [0.45, 0.60, -0.68],
         "irradiance": {"type": "rgb", "value": [2.5, 2.2, 1.8]}}
+
+    if args.export_xml:
+        def clone_scene(value):
+            if isinstance(value, dict):
+                return {key: clone_scene(inner) for key, inner in value.items()}
+            if isinstance(value, list):
+                return [clone_scene(inner) for inner in value]
+            return value
+
+        export_scene = clone_scene(scene_dict)
+        object_ids = {}
+        next_id = 0
+
+        def assign_object_ids(node, depth=0):
+            nonlocal next_id
+            if isinstance(node, dict):
+                if depth > 0 and "type" in node and node.get("type") not in ("rgb", "spectrum", "srgb"):
+                    key = id(node)
+                    if key not in object_ids:
+                        object_ids[key] = f"node_{next_id}"
+                        next_id += 1
+                    node.setdefault("id", object_ids[key])
+                for child in node.values():
+                    assign_object_ids(child, depth + 1)
+            elif isinstance(node, (list, tuple)):
+                for child in node:
+                    assign_object_ids(child, depth + 1)
+
+        for top_level in export_scene.values():
+            assign_object_ids(top_level, 1)
+        config = mi.parser.ParserConfig("scalar_rgb")
+        state = mi.parser.parse_dict(config, export_scene)
+        mi.parser.transform_all(config, state)
+        mi.parser.write_file(state, args.export_xml)
+        print(f"Mitsuba XML: {args.export_xml}")
+        return
 
     scene = mi.load_dict(scene_dict)
     image = mi.render(scene, spp=args.samples)
