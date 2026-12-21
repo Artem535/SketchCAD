@@ -30,7 +30,8 @@ constexpr const char* kDeclarationPrompt =
     "footprint W D; walls height H thickness T finish plaster; "
     "roof gable ridge x|y rise R overhang OH center C thickness T; "
     "gable left|right|front|back; window side offset width height sill "
-    "columns C rows R layers L; carport left width depth centerY columns; "
+    "columns C rows R layers L (columns 2..8, rows 1..8, layers 1..3); "
+    "carport left width depth centerY columns; "
     "colors wall #rrggbb roof #rrggbb trim #rrggbb panel #rrggbb plinth "
     "#rrggbb; plinth H; gutters; chimney x y width depth height capWidth "
     "capHeight; view iso|iso_left. Example: house \"simple\"\nunits mm\n"
@@ -41,11 +42,15 @@ constexpr const char* kDeclarationPrompt =
     "daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo "
     "trees 0..8; photo fence on|off; photo garden on|off; photo environment "
     "garden|none. Add them after the house commands when the scene is visible "
-    "in the reference; if unsure omit them and list assumptions. When the "
-    "scene has a photo brief and Blender is available, the latest image is the "
-    "actual Blender photo render; compare it with the reference and revise "
-    "the house/photo commands. Otherwise it is the 3D preview. Do not call "
-    "other tools together with set_house_declaration.";
+    "in the reference; if unsure omit them and list assumptions. When a "
+    "photo render is available, the latest image is the actual photo render; "
+    "compare it with the reference and revise the house/photo commands. "
+    "Otherwise it is the 3D preview. Do not call other tools together with "
+    "set_house_declaration. A declaration replaces the whole house: preserve "
+    "every already-correct dimension, window, roof, carport column, color and "
+    "photo command unless the user explicitly asks to change it. Do not "
+    "rewrite a matching house just to make a new snapshot; fix only the "
+    "field named by a concrete error or request.";
 
 constexpr const char* kScriptObjectPrompt =
     "To add one custom house object, call place_house_script_object with "
@@ -75,7 +80,11 @@ constexpr const char* kAgentPrompt =
     "not stop after the plan: compare the latest snapshot with the request "
     "and add the missing details. When the house is complete and the last "
     "snapshot matches the request, reply with a short summary and no tool "
-    "calls (DONE).";
+    "calls (DONE). Treat the last accepted house as the baseline: use "
+    "set_facade_parameters for focused field changes and only use "
+    "set_house_declaration when a replacement is really needed. Never "
+    "replace an already matching house with optional restyling. If an error "
+    "names one field, fix that field and preserve everything else.";
 
 void report(const sketchcad::AgentProgress& progress, int step,
             const std::string& tool, const std::string& arguments, bool ok,

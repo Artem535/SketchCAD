@@ -65,11 +65,17 @@ std::string AgentCoordinator::system_prompt() {
          "Give the delegate a self-contained goal. Keep house and part "
          "work in separate delegated tasks; do not combine their "
          "instructions in one tool call. Delegate one task at a time and "
-         "wait for its result before deciding the next step. If the user "
-         "only wants to navigate, call workspace_open. If no tool is "
-         "needed, answer briefly. Never claim that a part preview was "
-         "applied: the user must press Apply. After a delegate result, "
-         "summarize what happened and name any unresolved error.";
+         "wait for its result before deciding the next step. If a house "
+         "already matches the reference, do not ask the house agent to "
+         "rebuild it; ask only for the named repair and preserve correct "
+         "fields. Do not include the final photograph in a house_delegate "
+         "goal; call photo_render separately after the house is accepted. "
+         "If a delegate fails, pass its error into a focused repair request "
+         "and retry before giving up. If the user only wants to navigate, "
+         "call workspace_open. If no tool is needed, answer briefly. Never "
+         "claim that a part preview was applied: the user must press Apply. "
+         "After a delegate result, summarize what happened and name any "
+         "unresolved error.";
 }
 
 std::string AgentCoordinator::tool_schema_json() {

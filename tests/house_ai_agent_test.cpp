@@ -176,7 +176,11 @@ class HouseAiAgentTest : public QObject {
                 .contains(QStringLiteral("photo sky partly_cloudy")));
     QVERIFY(schema.contains(QStringLiteral("photo sky")));
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("actual Blender photo render")));
+                .contains(QStringLiteral("actual photo render")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("columns 2..8")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("preserve every already-correct")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);
     for (const auto& request : provider.requests) {
