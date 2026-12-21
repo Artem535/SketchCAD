@@ -57,6 +57,56 @@ class Viewer3dTest : public QObject {
     QVERIFY(!view.pick_face(std::nan(""), 0));
   }
 
+  void z_up_back_and_bottom_views() {
+    CadView view;
+    QVERIFY(view.set_standard_view(QStringLiteral("iso_left")));
+    QCOMPARE(view.standard_view(), QStringLiteral("iso_left"));
+    QVERIFY(view.set_standard_view(QStringLiteral("backzup")));
+    QVERIFY(view.set_standard_view(QStringLiteral("bottom")));
+  }
+
+  void camera_state_is_reported() {
+    CadView view;
+    CadCameraState state;
+    state.valid = true;
+    state.eye = {100, 200, 300};
+    state.center = {0, 0, 0};
+    state.up = {0, 0, 1};
+    state.orthographic = true;
+    state.fov_y = 45;
+    state.ortho_height = 3000;
+    state.near_plane = 1;
+    state.far_plane = 50000;
+    state.background = {0.1, 0.2, 0.3};
+    view.report_camera_state(state);
+    QCOMPARE(view.camera_state().valid, true);
+    QCOMPARE(view.camera_state().ortho_height, 3000.0);
+    const QVariantMap map = view.property("cameraState").toMap();
+    QCOMPARE(map.value(QStringLiteral("orthographic")).toBool(), true);
+    QCOMPARE(map.value(QStringLiteral("eye")).toList().size(), 3);
+  }
+
+  void perspective_is_reported() {
+    CadView view;
+    QVERIFY(!view.perspective());
+    view.set_perspective(true);
+    QVERIFY(view.perspective());
+    view.set_perspective(false);
+    QVERIFY(!view.perspective());
+  }
+
+  void standard_view_reports_and_resets() {
+    CadView view;
+    QVERIFY(view.set_standard_view("isoy"));
+    QCOMPARE(view.standard_view(), QStringLiteral("isoy"));
+    QVERIFY(view.set_standard_view("frontz"));
+    QCOMPARE(view.standard_view(), QStringLiteral("frontz"));
+    QVERIFY(!view.set_standard_view("sideways"));
+    QCOMPARE(view.standard_view(), QStringLiteral("frontz"));
+    view.start_orbit(10, 10);
+    QVERIFY(view.standard_view().isEmpty());
+  }
+
   void assembly_reference_pick_validates_input() {
     CadView view;
     QVERIFY(view.set_standard_view("left"));

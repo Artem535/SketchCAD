@@ -1,0 +1,15 @@
+Meadow 2 (HDRI)
+Source: https://polyhaven.com/a/meadow_2
+Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/meadow_2_1k.hdr
+License: CC0 1.0 Universal (public domain dedication)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+Poly Haven license: https://polyhaven.com/license
+Downloaded: 2026-12-19
+
+Kloofendal 48d Partly Cloudy (Pure Sky) (HDRI)
+Source: https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr
+License: CC0 1.0 Universal (public domain dedication)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+Polyhaven license: https://polyhaven.com/license
+Downloaded: 2026-12-19

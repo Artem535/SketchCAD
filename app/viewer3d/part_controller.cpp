@@ -23,6 +23,7 @@
 #include "sketchcad/sketch_text.h"
 #include "sketchcad/sketch_fill.h"
 #include "sketchcad/sketch_frame.h"
+#include "sketchcad/gear_generator.h"
 #include "sketchcad/sketch_pattern.h"
 #include "sketchcad/shape_export.h"
 
@@ -64,6 +65,9 @@ QString parameter_message(const sketchcad::ParameterFailure& failure) {
       break;
     case E::kNotFinite:
       reason = QObject::tr("результат не является конечным числом");
+      break;
+    case E::kOutOfRange:
+      reason = QObject::tr("значение вне допустимого диапазона");
       break;
     case E::kNone:
       break;
@@ -155,7 +159,9 @@ void PartController::update_sketch_support_reference() {
       if (const auto* value = std::get_if<sketchcad::PartSketch>(
               &feature.operation))
         sketch = value;
-  if (!sketch || (!sketch->support.is_body() && !sketch->support.is_fixed())) {
+  if (!sketch || (!sketch->support.is_body() &&
+                  !sketch->support.is_fixed() &&
+                  !sketch->support.is_face())) {
     controller_.clear_support_reference();
     return;
   }
@@ -180,8 +186,10 @@ void PartController::update_sketch_support_reference() {
     return std::array<double, 3>{
         x ? b[3] : b[0], y ? b[4] : b[1], z ? b[5] : b[2]};
   };
-  std::vector<sketchcad::Position> points;
-  QString label;
+  std::optional<sketchcad::SketchFrame> frame;
+  const TopoDS_Shape* shape = nullptr;
+  QString face;
+  std::vector<sketchcad::Position> fallback;
   if (sketch->support.is_body()) {
     const auto bounds = body_bounds(sketch->support.support);
     if (!bounds) {
@@ -193,7 +201,6 @@ void PartController::update_sketch_support_reference() {
     const double span_z = (*bounds)[5] - (*bounds)[2];
     double width = 0;
     double height = 0;
-    QString face;
     switch (sketch->support.face) {
       case sketchcad::BodyFace::kTop:
         width = span_x;
@@ -230,50 +237,128 @@ void PartController::update_sketch_support_reference() {
       controller_.clear_support_reference();
       return;
     }
-    points = {{-width / 2.0, -height / 2.0},
-              {width / 2.0, -height / 2.0},
-              {width / 2.0, height / 2.0},
-              {-width / 2.0, height / 2.0}};
-    label = tr("Опора: %1 · %2 × %3 мм")
-                .arg(face, format_mm(width), format_mm(height));
+    frame = sketchcad::body_frame(*bounds, sketch->support.face);
+    fallback = {{-width / 2.0, -height / 2.0},
+                {width / 2.0, -height / 2.0},
+                {width / 2.0, height / 2.0},
+                {-width / 2.0, height / 2.0}};
+    for (std::size_t index = 0;
+         index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+      if (body_feature_ids_[index] == sketch->support.support)
+        shape = &bodies_[index].shape;
   } else {
-    const auto frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
-    const auto bounds = fallback_bounds();
-    if (!frame || !bounds) {
-      controller_.clear_support_reference();
-      return;
-    }
-    double min_u = std::numeric_limits<double>::infinity();
-    double max_u = -std::numeric_limits<double>::infinity();
-    double min_v = std::numeric_limits<double>::infinity();
-    double max_v = -std::numeric_limits<double>::infinity();
-    for (int x = 0; x < 2; ++x) {
-      for (int y = 0; y < 2; ++y) {
-        for (int z = 0; z < 2; ++z) {
-          const auto corner = add_corner(*bounds, x, y, z);
-          const double dx = corner[0] - frame->origin[0];
-          const double dy = corner[1] - frame->origin[1];
-          const double dz = corner[2] - frame->origin[2];
-          const double u = dx * frame->u[0] + dy * frame->u[1] +
-                           dz * frame->u[2];
-          const double v = dx * frame->v[0] + dy * frame->v[1] +
-                           dz * frame->v[2];
-          min_u = std::min(min_u, u);
-          max_u = std::max(max_u, u);
-          min_v = std::min(min_v, v);
-          max_v = std::max(max_v, v);
+    if (sketch->support.is_face()) {
+      for (std::size_t index = 0;
+           index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+        if (body_feature_ids_[index] == sketch->support.support) {
+          shape = &bodies_[index].shape;
+          break;
         }
+      if (!shape) {
+        controller_.clear_support_reference();
+        return;
       }
+      const auto plane = sketchcad::resolve_planar_face(
+          *shape, sketch->support.face_reference, sketch->support.offset);
+      if (!plane) {
+        controller_.clear_support_reference();
+        return;
+      }
+      frame = sketchcad::fixed_plane_frame(*plane);
+    } else {
+      frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
     }
-    if (!(max_u > min_u) || !(max_v > min_v)) {
-      controller_.clear_support_reference();
+    face = tr("выбранная грань");
+    const auto bounds = fallback_bounds();
+    if (frame && bounds) {
+      double min_u = std::numeric_limits<double>::infinity();
+      double max_u = -std::numeric_limits<double>::infinity();
+      double min_v = std::numeric_limits<double>::infinity();
+      double max_v = -std::numeric_limits<double>::infinity();
+      for (int x = 0; x < 2; ++x)
+        for (int y = 0; y < 2; ++y)
+          for (int z = 0; z < 2; ++z) {
+            const auto corner = add_corner(*bounds, x, y, z);
+            const double dx = corner[0] - frame->origin[0];
+            const double dy = corner[1] - frame->origin[1];
+            const double dz = corner[2] - frame->origin[2];
+            const double u =
+                dx * frame->u[0] + dy * frame->u[1] + dz * frame->u[2];
+            const double v =
+                dx * frame->v[0] + dy * frame->v[1] + dz * frame->v[2];
+            min_u = std::min(min_u, u);
+            max_u = std::max(max_u, u);
+            min_v = std::min(min_v, v);
+            max_v = std::max(max_v, v);
+          }
+      if (max_u > min_u && max_v > min_v)
+        fallback = {{min_u, min_v},
+                    {max_u, min_v},
+                    {max_u, max_v},
+                    {min_u, max_v}};
+    }
+  }
+  if (committed_ && !shape) shape = &committed_->shape;
+  if (frame && shape && !shape->IsNull()) {
+    const auto loops = sketchcad::face_reference_contours(*shape, *frame);
+    if (!loops.empty()) {
+      double min_u = std::numeric_limits<double>::infinity();
+      double max_u = -std::numeric_limits<double>::infinity();
+      double min_v = std::numeric_limits<double>::infinity();
+      double max_v = -std::numeric_limits<double>::infinity();
+      for (const auto& loop : loops)
+        for (const auto& point : loop) {
+          min_u = std::min(min_u, point.x);
+          max_u = std::max(max_u, point.x);
+          min_v = std::min(min_v, point.y);
+          max_v = std::max(max_v, point.y);
+        }
+      // Count contours nested inside another contour: those are the hole wires
+      // of the selected face.
+      int holes = 0;
+      for (std::size_t index = 0; index < loops.size(); ++index) {
+        if (loops[index].empty()) continue;
+        const auto& point = loops[index].front();
+        bool inside = false;
+        for (std::size_t other = 0; other < loops.size() && !inside; ++other) {
+          if (other == index || loops[other].size() < 3) continue;
+          bool hit = false;
+          const auto& polygon = loops[other];
+          for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size();
+               j = i++) {
+            const auto& a = polygon[i];
+            const auto& b = polygon[j];
+            if (((a.y > point.y) != (b.y > point.y)) &&
+                (point.x < (b.x - a.x) * (point.y - a.y) /
+                                   (b.y - a.y) +
+                               a.x))
+              hit = !hit;
+          }
+          inside = hit;
+        }
+        if (inside) ++holes;
+      }
+      QString label = tr("Опора: %1 · %2 × %3 мм")
+                          .arg(face, format_mm(max_u - min_u),
+                               format_mm(max_v - min_v));
+      if (holes > 0) label += tr(" · отверстий: %1").arg(holes);
+      controller_.set_support_reference(loops, label);
       return;
     }
-    points = {{min_u, min_v}, {max_u, min_v}, {max_u, max_v}, {min_u, max_v}};
-    label = tr("Опора: выбранная грань · %1 × %2 мм")
-                .arg(format_mm(max_u - min_u), format_mm(max_v - min_v));
   }
-  controller_.set_support_reference(points, label);
+  if (fallback.empty()) {
+    controller_.clear_support_reference();
+    return;
+  }
+  double width = 0;
+  double height = 0;
+  for (const auto& point : fallback) {
+    width = std::max(width, point.x - fallback.front().x);
+    height = std::max(height, point.y - fallback.front().y);
+  }
+  const QString label = tr("Опора: %1 · %2 × %3 мм")
+                            .arg(face, format_mm(width), format_mm(height));
+  controller_.set_support_reference(fallback, label);
 }
 
 void PartController::refresh() {
@@ -291,6 +376,7 @@ void PartController::refresh() {
     preview_bounded_cut_ = false;
     preview_ai_ = false;
     preview_fillet_ = false;
+  preview_chamfer_ = false;
     candidate_.reset();
   }
   revision_seen_ = document_.revision();
@@ -362,6 +448,7 @@ bool PartController::begin_fillet(double radius, const QString& body) {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = true;
+  preview_chamfer_ = false;
   previewing_ = true;
   return preview_fillet(radius);
 }
@@ -445,6 +532,22 @@ bool PartController::begin_selected_fillet() {
   return started;
 }
 
+bool PartController::begin_selected_chamfer() {
+  if (selected_edges_.empty()) {
+    error_ = tr("Сначала выберите хотя бы одно ребро в окне детали.");
+    emit changed();
+    return false;
+  }
+  const auto references = selected_edges_;
+  const bool started = begin_chamfer_edges(selected_edges());
+  if (previewing_) {
+    selected_edges_ = references;
+    publish_selection();
+    emit changed();
+  }
+  return started;
+}
+
 bool PartController::begin_fillet_edges(const QVariantList& edges) {
   if (!has_extrusion() || edges.isEmpty()) return false;
   // Malformed input is rejected before any state changes; well-formed
@@ -469,6 +572,7 @@ bool PartController::begin_fillet_edges(const QVariantList& edges) {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = true;
+  preview_chamfer_ = false;
   previewing_ = true;
   return preview_fillet(1);
 }
@@ -482,6 +586,88 @@ bool PartController::preview_fillet(double radius) {
   else if (auto* selected = std::get_if<sketchcad::PartFilletEdges>(&operation))
     selected->radius = radius;
   else return false;
+  error_.clear();
+  candidate_ = build(*candidate_definition_);
+  publish();
+  emit changed();
+  return candidate_.has_value();
+}
+
+bool PartController::begin_chamfer(double distance, const QString& body) {
+  if (!has_extrusion()) return false;
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back({*id, sketchcad::PartChamferAllEdges{tip, distance}});
+  candidate_definition_ = std::move(part);
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_bounded_cut_ = false;
+  preview_ai_ = false;
+  preview_fillet_ = false;
+  preview_chamfer_ = true;
+  previewing_ = true;
+  return preview_chamfer(distance);
+}
+
+bool PartController::begin_chamfer_edges(const QVariantList& edges) {
+  if (!has_extrusion() || edges.isEmpty()) return false;
+  std::vector<sketchcad::EdgeReference> references;
+  for (const auto& item : edges) {
+    const auto reference = parse_edge_reference(item.toList());
+    if (!reference) return false;
+    references.push_back(*reference);
+  }
+  controller_.prepare_file_operation();
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  for (const auto& feature : part.features)
+    if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+      tip = feature.id;
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartChamferEdges{tip, 1, std::move(references)}});
+  candidate_definition_ = std::move(part);
+  preview_revision_ = document_.revision();
+  preview_cut_ = false;
+  preview_bounded_cut_ = false;
+  preview_ai_ = false;
+  preview_fillet_ = false;
+  preview_chamfer_ = true;
+  previewing_ = true;
+  return preview_chamfer(1);
+}
+
+bool PartController::preview_chamfer(double distance) {
+  if (!previewing_ || !preview_chamfer_ || !candidate_definition_ ||
+      document_.revision() != preview_revision_ ||
+      document_.gesture_active())
+    return false;
+  auto& operation = candidate_definition_->features.back().operation;
+  if (auto* all = std::get_if<sketchcad::PartChamferAllEdges>(&operation))
+    all->distance = distance;
+  else if (auto* selected =
+               std::get_if<sketchcad::PartChamferEdges>(&operation))
+    selected->distance = distance;
+  else
+    return false;
   error_.clear();
   candidate_ = build(*candidate_definition_);
   publish();
@@ -503,6 +689,12 @@ bool PartController::has_extrusion() const {
   return document_.extrusion_height().has_value() || has_body();
 }
 
+bool PartController::can_add_gear() const {
+  return !previewing_ && !has_extrusion() && !document_.part_definition() &&
+         document_.sketch().entities().empty() &&
+         document_.sketch().constraints().empty();
+}
+
 bool PartController::begin_preview() {
   clear_selection_state();
   controller_.prepare_file_operation();
@@ -510,6 +702,7 @@ bool PartController::begin_preview() {
   preview_cut_ = false;
   preview_bounded_cut_ = false;
   preview_fillet_ = false;
+  preview_chamfer_ = false;
   previewing_ = true;
   sync_extrusion_direction();
   input_height_ = document_.extrusion_height().value_or(10);
@@ -559,7 +752,7 @@ bool PartController::begin_preview() {
 bool PartController::preview_height(const QVariant& height) {
   if (!previewing_ || document_.revision() != preview_revision_ ||
       document_.gesture_active()) return false;
-  if (preview_cut_ || preview_fillet_) return false;
+  if (preview_cut_ || preview_fillet_ || preview_chamfer_) return false;
   const auto length = parse_length(height);
   if (!length) {
     error_ = tr("Высота должна быть числом или формулой.");
@@ -613,7 +806,8 @@ bool PartController::preview_height(const QVariant& height) {
 }
 
 bool PartController::set_extrusion_direction(bool inward) {
-  if (!previewing_ || preview_cut_ || preview_fillet_ || preview_ai_ ||
+  if (!previewing_ || preview_cut_ || preview_fillet_ ||
+      preview_chamfer_ || preview_ai_ ||
       document_.revision() != preview_revision_)
     return false;
   if (extrusion_reversed_ == inward) return true;
@@ -643,6 +837,7 @@ bool PartController::confirm() {
   if (!can_confirm()) return false;
   const std::string label = preview_ai_ ? preview_label_
       : preview_fillet_ ? "Fillet"
+      : preview_chamfer_ ? "Chamfer"
       : preview_bounded_cut_ ? "Bounded cut"
       : preview_cut_ ? "Through cut" : "Extrusion";
   const bool ok = candidate_definition_
@@ -655,6 +850,7 @@ bool PartController::confirm() {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = false;
+  preview_chamfer_ = false;
   candidate_.reset();
   candidate_definition_.reset();
   revision_seen_.reset();
@@ -668,6 +864,7 @@ void PartController::cancel() {
   preview_bounded_cut_ = false;
   preview_ai_ = false;
   preview_fillet_ = false;
+  preview_chamfer_ = false;
   candidate_definition_.reset();
   candidate_.reset();
   error_.clear();
@@ -995,7 +1192,11 @@ void PartController::publish() {
   if (!view_) return;
   publish_selection();
   if (assembly_mode_) {
-    view_->show_shape(assembly_shape_ ? *assembly_shape_ : TopoDS_Shape{});
+    if (assembly_shape_ && !assembly_colored_components_.empty())
+      view_->show_colored_shape(*assembly_shape_,
+                                assembly_colored_components_);
+    else
+      view_->show_shape(assembly_shape_ ? *assembly_shape_ : TopoDS_Shape{});
     return;
   }
   const auto& body = previewing_ && candidate_ ? candidate_ : committed_;
@@ -1058,10 +1259,32 @@ bool PartController::validate_part(const sketchcad::PartDefinition& definition) 
 }
 
 QString PartController::render_drawing_sheet(int width, int height) const {
-  if (!committed_) return {};
+  if (!committed_) {
+    drawing_auto_dimensions_.clear();
+    drawing_auto_revision_ = -1;
+    return {};
+  }
+  std::vector<sketchcad::DrawingAutoDimension> auto_dimensions;
   const auto url =
-      sketchcad::render_part_drawing_data_url(definition(), width, height);
-  return url ? QString::fromStdString(*url) : QString();
+      sketchcad::render_part_drawing_data_url(definition(), width, height,
+                                              &auto_dimensions);
+  if (!url) return {};
+  drawing_auto_dimensions_.clear();
+  for (const auto& dimension : auto_dimensions) {
+    const QString view = QString::fromStdString(dimension.view);
+    QString detail = QStringLiteral("view=%1").arg(view);
+    if (dimension.count > 1)
+      detail = QStringLiteral("count=%1; ").arg(dimension.count) + detail;
+    drawing_auto_dimensions_.push_back(
+        QVariantMap{{"kind", QString::fromStdString(dimension.kind)},
+                    {"label", QString::fromStdString(dimension.label)},
+                    {"value", dimension.value},
+                    {"unit", QStringLiteral("mm")},
+                    {"feature", QStringLiteral("geometry")},
+                    {"detail", detail}});
+  }
+  drawing_auto_revision_ = static_cast<qint64>(document_.revision());
+  return QString::fromStdString(*url);
 }
 
 QVariantList PartController::drawing_dimensions() const {
@@ -1078,6 +1301,27 @@ QVariantList PartController::drawing_dimensions() const {
         {"feature", QString::fromStdString(dimension.feature)},
         {"detail", QString::fromStdString(dimension.detail)}});
   }
+  if (drawing_auto_revision_ != static_cast<qint64>(document_.revision())) {
+    // The sheet was not rendered in this revision (for example a test asks
+    // for the list directly): extract the same dimensions without an image.
+    drawing_auto_dimensions_.clear();
+    for (const auto& dimension :
+         sketchcad::collect_part_auto_dimensions(definition())) {
+      const QString view = QString::fromStdString(dimension.view);
+      QString detail = QStringLiteral("view=%1").arg(view);
+      if (dimension.count > 1)
+        detail = QStringLiteral("count=%1; ").arg(dimension.count) + detail;
+      drawing_auto_dimensions_.push_back(
+          QVariantMap{{"kind", QString::fromStdString(dimension.kind)},
+                      {"label", QString::fromStdString(dimension.label)},
+                      {"value", dimension.value},
+                      {"unit", QStringLiteral("mm")},
+                      {"feature", QStringLiteral("geometry")},
+                      {"detail", detail}});
+    }
+    drawing_auto_revision_ = static_cast<qint64>(document_.revision());
+  }
+  for (const auto& row : drawing_auto_dimensions_) rows.push_back(row);
   return rows;
 }
 
@@ -1094,6 +1338,10 @@ sketchcad::PartDefinition PartController::definition() const {
 }
 
 bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
+  return add_offset_plane_sketch(plane, 0.0);
+}
+
+bool PartController::add_offset_plane_sketch(const QVariantList& plane, double offset) {
   if (plane.size() != 9) return false;
   std::array<double, 9> values{};
   for (int index = 0; index < 9; ++index) {
@@ -1101,6 +1349,11 @@ bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
     values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
     if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
       return false;
+  }
+  if (!std::isfinite(offset) || std::abs(offset) > 10000.0) {
+    error_ = tr("Смещение плоскости должно быть конечным числом в пределах ±10000 мм.");
+    emit changed();
+    return false;
   }
   sketchcad::FixedPlane fixed;
   fixed.origin = {values[0], values[1], values[2]};
@@ -1111,6 +1364,9 @@ bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
     emit changed();
     return false;
   }
+  fixed.origin[0] += fixed.normal[0] * offset;
+  fixed.origin[1] += fixed.normal[1] * offset;
+  fixed.origin[2] += fixed.normal[2] * offset;
   if (!document_.part_definition() && !document_.extrusion_height()) {
     error_ = tr("Сначала постройте тело, затем выберите грань.");
     emit changed();
@@ -1130,6 +1386,17 @@ bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
               body_feature_ids_[index] == sketch->support.support) {
             frame = sketchcad::body_frame(bodies_[index].bounds,
                                           sketch->support.face);
+            break;
+          }
+      } else if (sketch->support.is_face()) {
+        for (std::size_t index = 0;
+             index < bodies_.size() && index < body_feature_ids_.size();
+             ++index)
+          if (body_feature_ids_[index] == sketch->support.support) {
+            const auto on_body = sketchcad::resolve_planar_face(
+                bodies_[index].shape, sketch->support.face_reference,
+                sketch->support.offset);
+            if (on_body) frame = sketchcad::fixed_plane_frame(*on_body);
             break;
           }
       }
@@ -1160,8 +1427,507 @@ bool PartController::add_fixed_plane_sketch(const QVariantList& plane) {
   return true;
 }
 
+bool PartController::add_mid_plane_sketch(const QVariantList& first,
+                                          const QVariantList& second) {
+  auto parse = [](const QVariantList& plane, std::array<double, 9>& values) {
+    if (plane.size() != 9) return false;
+    for (int index = 0; index < 9; ++index) {
+      bool ok = false;
+      values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
+      if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
+        return false;
+    }
+    return true;
+  };
+  std::array<double, 9> a{};
+  std::array<double, 9> b{};
+  if (!parse(first, a) || !parse(second, b)) return false;
+  sketchcad::FixedPlane one{a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]};
+  sketchcad::FixedPlane two{b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8]};
+  if (!sketchcad::fixed_plane_frame(one) ||
+      !sketchcad::fixed_plane_frame(two)) {
+    error_ = tr("Плоскость грани некорректна.");
+    emit changed();
+    return false;
+  }
+  auto dot = [](const std::array<double, 3>& left,
+                const std::array<double, 3>& right) {
+    return left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+  };
+  const double alignment = dot(one.normal, two.normal);
+  if (std::abs(alignment) < 1.0 - 1e-6) {
+    error_ = tr("Грани должны быть параллельны.");
+    emit changed();
+    return false;
+  }
+  const double sign = alignment >= 0 ? 1.0 : -1.0;
+  const double first_offset = dot(one.normal, one.origin);
+  const double second_offset = sign * dot(two.normal, two.origin);
+  if (std::abs(first_offset - second_offset) < 1e-6) {
+    error_ = tr("Грани лежат в одной плоскости.");
+    emit changed();
+    return false;
+  }
+  sketchcad::FixedPlane middle;
+  middle.origin = {(one.origin[0] + two.origin[0]) / 2.0,
+                   (one.origin[1] + two.origin[1]) / 2.0,
+                   (one.origin[2] + two.origin[2]) / 2.0};
+  middle.normal = one.normal;
+  middle.x_axis = one.x_axis;
+  if (!sketchcad::fixed_plane_frame(middle)) {
+    error_ = tr("Средняя плоскость некорректна.");
+    emit changed();
+    return false;
+  }
+  return add_fixed_plane_sketch(QVariantList{
+      middle.origin[0], middle.origin[1], middle.origin[2],
+      middle.normal[0], middle.normal[1], middle.normal[2],
+      middle.x_axis[0], middle.x_axis[1], middle.x_axis[2]});
+}
+
+bool PartController::add_face_plane_sketch(const QVariantList& plane,
+                                          double offset, const QString& body) {
+  if (previewing_) return false;
+  std::array<double, 9> values{};
+  bool parsed = plane.size() == 9;
+  for (int index = 0; parsed && index < 9; ++index) {
+    bool ok = false;
+    values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
+    if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
+      parsed = false;
+  }
+  if (!parsed || !std::isfinite(offset) || std::abs(offset) > 10000.0)
+    return add_offset_plane_sketch(plane, offset);
+  sketchcad::FixedPlane picked;
+  picked.origin = {values[0], values[1], values[2]};
+  picked.normal = {values[3], values[4], values[5]};
+  picked.x_axis = {values[6], values[7], values[8]};
+  if (!sketchcad::fixed_plane_frame(picked))
+    return add_offset_plane_sketch(plane, offset);
+  auto part = definition();
+  sketchcad::FeatureId target_id = 0;
+  const sketchcad::Extrusion* target = nullptr;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (valid) {
+      for (std::size_t index = 0;
+           index < bodies_.size() && index < body_feature_ids_.size(); ++index)
+        if (body_feature_ids_[index] == requested) {
+          target_id = requested;
+          target = &bodies_[index];
+          break;
+        }
+      if (!target && bodies_.size() == 1) {
+        for (const auto& feature : part.features)
+          if (feature.id == requested &&
+              !std::holds_alternative<sketchcad::PartSketch>(
+                  feature.operation)) {
+            target_id = requested;
+            target = &bodies_.front();
+            break;
+          }
+      }
+    }
+  } else if (!body_feature_ids_.empty() && !bodies_.empty()) {
+    target_id = body_feature_ids_.back();
+    target = &bodies_.back();
+  } else if (bodies_.size() == 1) {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        target_id = feature.id;
+    if (target_id) target = &bodies_.front();
+  }
+  if (target) {
+    const auto reference =
+        sketchcad::describe_planar_face(target->shape, picked);
+    if (reference) {
+      sketchcad::FixedPlane shifted = picked;
+      shifted.origin[0] += shifted.normal[0] * offset;
+      shifted.origin[1] += shifted.normal[1] * offset;
+      shifted.origin[2] += shifted.normal[2] * offset;
+      if (sketchcad::fixed_plane_frame(shifted)) {
+        for (const auto& feature : part.features) {
+          const auto* sketch =
+              std::get_if<sketchcad::PartSketch>(&feature.operation);
+          if (!sketch) continue;
+          std::optional<sketchcad::SketchFrame> frame;
+          if (sketch->support.is_fixed()) {
+            frame = sketchcad::fixed_plane_frame(sketch->support.fixed);
+          } else if (sketch->support.is_body()) {
+            for (std::size_t index = 0;
+                 index < bodies_.size() && index < body_feature_ids_.size();
+                 ++index)
+              if (body_feature_ids_[index] == sketch->support.support) {
+                frame = sketchcad::body_frame(bodies_[index].bounds,
+                                              sketch->support.face);
+                break;
+              }
+          } else if (sketch->support.is_face()) {
+            for (std::size_t index = 0;
+                 index < bodies_.size() && index < body_feature_ids_.size();
+                 ++index)
+              if (body_feature_ids_[index] == sketch->support.support) {
+                const auto plane_on_body = sketchcad::resolve_planar_face(
+                    bodies_[index].shape, sketch->support.face_reference,
+                    sketch->support.offset);
+                if (plane_on_body)
+                  frame = sketchcad::fixed_plane_frame(*plane_on_body);
+                break;
+              }
+          }
+          if (frame && same_plane(*frame, shifted)) {
+            if (!document_.select_sketch(feature.id)) return false;
+            revision_seen_.reset();
+            notify_document();
+            controller_.fit();
+            error_.clear();
+            return true;
+          }
+        }
+        clear_selection_state();
+        controller_.prepare_file_operation();
+        const auto id = document_.allocate_feature_id();
+        if (!id) return false;
+        part.features.push_back(
+            {*id, sketchcad::PartSketch{
+                      sketchcad::Sketch{},
+                      sketchcad::SketchSupport::face_plane(
+                          target_id, *reference, offset)}});
+        if (!sketchcad::valid_part_definition(part)) {
+          error_ = tr("Эскиз на выбранной грани недопустим.");
+          emit changed();
+          return false;
+        }
+        if (!document_.set_part(std::move(part), "Sketch on face")) {
+          error_ = tr("Не удалось создать эскиз на грани.");
+          emit changed();
+          return false;
+        }
+        if (!document_.select_sketch(*id)) return false;
+        revision_seen_.reset();
+        notify_document();
+        controller_.fit();
+        error_.clear();
+        return true;
+      }
+    }
+  }
+  return add_offset_plane_sketch(plane, offset);
+}
+
+bool PartController::add_shell(double thickness, int opening,
+                               const QString& body) {
+  if (previewing_) return false;
+  if (!std::isfinite(thickness) || thickness <= 0) {
+    error_ = tr("Толщина стенки должна быть положительным числом.");
+    emit changed();
+    return false;
+  }
+  if (opening < 0 || opening > 5) return false;
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!tip || !id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartShell{tip, thickness,
+                                 static_cast<sketchcad::BodyFace>(opening)}});
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Shell")) {
+    error_ = tr("Оболочка не построена для выбранного тела.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+bool PartController::add_through_hole(const QVariantList& plane,
+                                      double diameter, double offset_x,
+                                      double offset_y, const QString& body) {
+  if (previewing_) return false;
+  if (plane.size() != 9) return false;
+  std::array<double, 9> values{};
+  for (int index = 0; index < 9; ++index) {
+    bool ok = false;
+    values[static_cast<std::size_t>(index)] = plane[index].toDouble(&ok);
+    if (!ok || !std::isfinite(values[static_cast<std::size_t>(index)]))
+      return false;
+  }
+  if (!std::isfinite(diameter) || diameter <= 0 ||
+      !std::isfinite(offset_x) || !std::isfinite(offset_y) ||
+      std::abs(offset_x) > 10000.0 || std::abs(offset_y) > 10000.0) {
+    error_ = tr("Диаметр и смещения отверстия должны быть корректными.");
+    emit changed();
+    return false;
+  }
+  sketchcad::FixedPlane fixed;
+  fixed.origin = {values[0], values[1], values[2]};
+  fixed.normal = {values[3], values[4], values[5]};
+  fixed.x_axis = {values[6], values[7], values[8]};
+  if (!sketchcad::fixed_plane_frame(fixed)) {
+    error_ = tr("Плоскость грани некорректна.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  if (!tip) {
+    error_ = tr("Сначала постройте тело.");
+    emit changed();
+    return false;
+  }
+  const auto sketch_id = document_.allocate_feature_id();
+  if (!sketch_id) return false;
+  const auto cut_id = document_.allocate_feature_id();
+  if (!cut_id) return false;
+  sketchcad::Sketch circle_sketch;
+  const auto center =
+      circle_sketch.create_point(sketchcad::Position{offset_x, offset_y});
+  if (!center || !circle_sketch.create_circle(*center, diameter / 2.0)) {
+    error_ = tr("Не удалось построить окружность отверстия.");
+    emit changed();
+    return false;
+  }
+  part.features.push_back(
+      {*sketch_id, sketchcad::PartSketch{
+                       std::move(circle_sketch),
+                       sketchcad::SketchSupport::fixed_plane(fixed)}});
+  part.features.push_back(
+      {*cut_id, sketchcad::PartThroughCut{*sketch_id, tip}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Отверстие недопустимо для выбранного тела.");
+    emit changed();
+    return false;
+  }
+  const auto built = sketchcad::rebuild_part(part);
+  if (!std::holds_alternative<sketchcad::PartBuild>(built)) {
+    error_ = tr("Отверстие не пересекает выбранное тело.");
+    emit changed();
+    return false;
+  }
+  if (!(std::get<sketchcad::PartBuild>(built).body.volume < volume() - 1e-6)) {
+    error_ = tr("Отверстие не пересекает выбранное тело.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Through hole")) {
+    error_ = tr("Не удалось построить отверстие.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+bool PartController::add_body_mirror(int axis, const QString& body) {
+  if (previewing_ || axis < 0 || axis > 2) return false;
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  if (!tip) {
+    error_ = tr("Сначала постройте тело.");
+    emit changed();
+    return false;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartBodyMirror{
+                tip, static_cast<sketchcad::PrimitiveAxis>(axis)}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Зеркало тела недоступно для выбранной последовательности.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Mirror body")) {
+    error_ = tr("Не удалось отразить тело.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
+bool PartController::add_body_pattern(int count_x, int count_y, double step_x,
+                                      double step_y, const QString& body) {
+  if (previewing_) return false;
+  const int copies = count_x * count_y;
+  if (count_x < 1 || count_y < 1 || count_x > 32 || count_y > 32 ||
+      copies < 2 || copies > 64 || !std::isfinite(step_x) ||
+      !std::isfinite(step_y) || std::abs(step_x) > 1000 ||
+      std::abs(step_y) > 1000 || (count_x > 1 && step_x == 0) ||
+      (count_y > 1 && step_y == 0)) {
+    error_ = tr("Параметры массива недопустимы.");
+    emit changed();
+    return false;
+  }
+  auto part = definition();
+  sketchcad::FeatureId tip = 0;
+  if (!body.isEmpty()) {
+    bool valid = false;
+    const auto requested = body.toULongLong(&valid);
+    if (!valid) return false;
+    for (const auto& feature : part.features)
+      if (feature.id == requested &&
+          !std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  } else {
+    for (const auto& feature : part.features)
+      if (!std::holds_alternative<sketchcad::PartSketch>(feature.operation))
+        tip = feature.id;
+  }
+  if (!tip) {
+    error_ = tr("Сначала постройте тело.");
+    emit changed();
+    return false;
+  }
+  const auto id = document_.allocate_feature_id();
+  if (!id) return false;
+  part.features.push_back(
+      {*id, sketchcad::PartBodyPattern{tip, count_x, count_y, step_x, step_y}});
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Массив тела недоступен для выбранной последовательности.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Pattern body")) {
+    error_ = tr("Не удалось построить массив тела.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
+}
+
 bool PartController::add_top_sketch() {
   return add_body_sketch(QStringLiteral("top"));
+}
+
+bool PartController::add_gear(int teeth, double module, double face_width,
+                              double bore_diameter, double hub_diameter,
+                              double hub_protrusion) {
+  if (previewing_) return false;
+  if (!can_add_gear()) {
+    error_ = tr("Шестерню можно создать только в новой детали до построения тела.");
+    emit changed();
+    return false;
+  }
+  const sketchcad::GearParameters parameters{teeth, module, face_width,
+                                             bore_diameter, hub_diameter,
+                                             hub_protrusion};
+  switch (sketchcad::validate_gear_parameters(parameters)) {
+    case sketchcad::GearError::kNone:
+      break;
+    case sketchcad::GearError::kTeeth:
+      error_ = tr("Число зубьев должно быть целым от 8 до 120.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kModule:
+      error_ = tr("Модуль должен быть положительным числом.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kFaceWidth:
+      error_ = tr("Ширина венца должна быть положительной.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kBore:
+      error_ = tr("Отверстие должно быть в диапазоне от 0 до диаметра впадин.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kHubDiameter:
+      error_ = tr("Диаметр ступицы должен быть больше отверстия и меньше диаметра впадин.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kHubProtrusion:
+      error_ = tr("Выступ ступицы должен быть неотрицательным.");
+      emit changed();
+      return false;
+    case sketchcad::GearError::kProfile:
+      error_ = tr("Не удалось построить профиль шестерни.");
+      emit changed();
+      return false;
+  }
+  const auto part = sketchcad::make_gear_part(parameters);
+  if (!part) {
+    error_ = tr("Не удалось построить профиль шестерни.");
+    emit changed();
+    return false;
+  }
+  const auto built = sketchcad::rebuild_part(*part);
+  if (!std::holds_alternative<sketchcad::PartBuild>(built)) {
+    error_ = tr("Не удалось построить тело шестерни.");
+    emit changed();
+    return false;
+  }
+  controller_.prepare_file_operation();
+  if (!document_.set_part(*part, "Gear")) {
+    error_ = tr("Не удалось сохранить шестерню в документе.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
+  return true;
 }
 
 bool PartController::add_base_sketch(const QString& plane) {
@@ -1417,6 +2183,94 @@ bool PartController::set_mirror_axis(const QString& id, bool mirror_x) {
   return true;
 }
 
+bool PartController::set_fillet_radius(const QString& id, double radius) {
+  clear_selection_state();
+  if (!document_.part_definition() || !std::isfinite(radius) || radius <= 0)
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    if (auto* fillet =
+            std::get_if<sketchcad::PartFilletAllEdges>(&feature.operation))
+      fillet->radius = radius;
+    else if (auto* selected =
+                 std::get_if<sketchcad::PartFilletEdges>(&feature.operation))
+      selected->radius = radius;
+    else
+      break;
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit fillet")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_chamfer_distance(const QString& id, double distance) {
+  clear_selection_state();
+  if (!document_.part_definition() || !std::isfinite(distance) || distance <= 0)
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    if (auto* chamfer =
+            std::get_if<sketchcad::PartChamferAllEdges>(&feature.operation))
+      chamfer->distance = distance;
+    else if (auto* selected =
+                 std::get_if<sketchcad::PartChamferEdges>(&feature.operation))
+      selected->distance = distance;
+    else
+      break;
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit chamfer")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
+bool PartController::set_shell_parameters(const QString& id, double thickness,
+                                          int opening) {
+  clear_selection_state();
+  if (!document_.part_definition() || !std::isfinite(thickness) ||
+      thickness <= 0 || opening < 0 || opening > 5)
+    return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  bool found = false;
+  for (auto& feature : part.features) {
+    if (feature.id != requested) continue;
+    auto* shell = std::get_if<sketchcad::PartShell>(&feature.operation);
+    if (!shell) break;
+    shell->thickness = thickness;
+    shell->opening = static_cast<sketchcad::BodyFace>(opening);
+    found = true;
+    break;
+  }
+  if (!found || !sketchcad::valid_part_definition(part)) return false;
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part), "Edit shell")) return false;
+  revision_seen_.reset();
+  notify_document();
+  return true;
+}
+
 bool PartController::add_honeycomb_fill_sketch(double cell, double wall,
                                                double margin, bool flat_top) {
   clear_selection_state();
@@ -1434,7 +2288,8 @@ bool PartController::add_honeycomb_fill_sketch(double cell, double wall,
               &feature.operation))
         source = sketch;
   if (!source ||
-      (!source->support.is_body() && !source->support.is_fixed())) {
+      (!source->support.is_body() && !source->support.is_fixed() &&
+       !source->support.is_face())) {
     error_ = tr("Заполнение доступно в эскизе на грани тела или выбранной плоскости.");
     emit changed();
     return false;
@@ -1535,7 +2390,8 @@ bool PartController::add_diamond_fill_sketch(double step_x, double step_y,
               &feature.operation))
         source = sketch;
   if (!source ||
-      (!source->support.is_body() && !source->support.is_fixed())) {
+      (!source->support.is_body() && !source->support.is_fixed() &&
+       !source->support.is_face())) {
     error_ = tr("Заполнение доступно в эскизе на грани тела или выбранной плоскости.");
     emit changed();
     return false;
@@ -2210,6 +3066,7 @@ bool PartController::begin_ai_preview(
     preview_cut_ = false;
     preview_bounded_cut_ = false;
     preview_fillet_ = false;
+  preview_chamfer_ = false;
   }
   candidate_definition_ = definition;
   preview_ai_ = true;
@@ -2298,9 +3155,11 @@ bool PartController::begin_cut_impl(const QString& id,
   for (const auto& feature : part.features) {
     if (const auto* sketch = std::get_if<sketchcad::PartSketch>(&feature.operation)) {
       if (feature.id == source &&
-          (sketch->support.is_body() || sketch->support.is_fixed())) {
+          (sketch->support.is_body() || sketch->support.is_fixed() ||
+           sketch->support.is_face())) {
         found = true;
-        if (sketch->support.is_body()) sketch_body = sketch->support.support;
+        if (sketch->support.is_body() || sketch->support.is_face())
+          sketch_body = sketch->support.support;
       }
     } else if (const auto* pattern =
                    std::get_if<sketchcad::PartSketchPattern>(&feature.operation)) {
@@ -2310,9 +3169,11 @@ bool PartController::begin_cut_impl(const QString& id,
           if (const auto* source_sketch =
                   std::get_if<sketchcad::PartSketch>(&other.operation)) {
             if (source_sketch->support.is_body() ||
-                source_sketch->support.is_fixed()) {
+                source_sketch->support.is_fixed() ||
+                source_sketch->support.is_face()) {
               found = true;
-              if (source_sketch->support.is_body())
+              if (source_sketch->support.is_body() ||
+                  source_sketch->support.is_face())
                 sketch_body = source_sketch->support.support;
             }
           }
@@ -2327,9 +3188,11 @@ bool PartController::begin_cut_impl(const QString& id,
           if (const auto* source_sketch =
                   std::get_if<sketchcad::PartSketch>(&other.operation)) {
             if (source_sketch->support.is_body() ||
-                source_sketch->support.is_fixed()) {
+                source_sketch->support.is_fixed() ||
+                source_sketch->support.is_face()) {
               found = true;
-              if (source_sketch->support.is_body())
+              if (source_sketch->support.is_body() ||
+                  source_sketch->support.is_face())
                 sketch_body = source_sketch->support.support;
             }
           }
@@ -2396,6 +3259,44 @@ bool PartController::remove_feature(const QString& id) {
   if (!document_.set_part(std::move(part), "Remove feature")) return false;
   revision_seen_.reset();
   notify_document();
+  return true;
+}
+
+bool PartController::move_feature(const QString& id, int direction) {
+  if (previewing_ || (direction != -1 && direction != 1)) return false;
+  if (!document_.part_definition()) return false;
+  bool valid = false;
+  const auto requested = id.toULongLong(&valid);
+  if (!valid) return false;
+  auto part = definition();
+  auto it = std::find_if(
+      part.features.begin(), part.features.end(),
+      [requested](const sketchcad::PartFeature& feature) {
+        return feature.id == requested;
+      });
+  if (it == part.features.end()) return false;
+  const auto index = static_cast<std::size_t>(it - part.features.begin());
+  const auto target = static_cast<std::ptrdiff_t>(index) + direction;
+  if (target < 0 || target >= static_cast<std::ptrdiff_t>(part.features.size()))
+    return false;
+  std::swap(part.features[index], part.features[static_cast<std::size_t>(target)]);
+  if (!sketchcad::valid_part_definition(part)) {
+    error_ = tr("Такой порядок операций недопустим.");
+    emit changed();
+    return false;
+  }
+  clear_selection_state();
+  controller_.prepare_file_operation();
+  if (!document_.set_part(std::move(part),
+                          direction < 0 ? "Move feature up" : "Move feature down")) {
+    error_ = tr("Не удалось переставить операцию.");
+    emit changed();
+    return false;
+  }
+  revision_seen_.reset();
+  notify_document();
+  error_.clear();
+  emit changed();
   return true;
 }
 
@@ -2720,10 +3621,12 @@ QVariantList PartController::features() const {
     bool supported = false, consumed = false;
     if (const auto* s = std::get_if<sketchcad::PartSketch>(&f.operation)) {
       kind = "sketch";
-      supported = s->support.is_body();
+      supported = s->support.is_body() || s->support.is_face();
       QString plane_label = QStringLiteral("XY");
       if (s->support.is_fixed()) {
         plane_label = tr("произвольная плоскость");
+      } else if (s->support.is_face()) {
+        plane_label = tr("выбранная грань");
       } else if (s->support.is_plane()) {
         if (s->support.datum == sketchcad::SketchPlane::kXz) plane_label = QStringLiteral("XZ");
         if (s->support.datum == sketchcad::SketchPlane::kYz) plane_label = QStringLiteral("YZ");
@@ -2777,6 +3680,36 @@ QVariantList PartController::features() const {
       title = tr("Скругление · R%1 мм · рёбер: %2")
                   .arg(fillet->radius)
                   .arg(fillet->edges.size());
+    } else if (const auto* chamfer = std::get_if<sketchcad::PartChamferAllEdges>(&f.operation)) {
+      kind = "chamfer";
+      title = tr("Фаска · %1 мм").arg(chamfer->distance);
+    } else if (const auto* chamfer = std::get_if<sketchcad::PartChamferEdges>(&f.operation)) {
+      kind = "chamfer";
+      title = tr("Фаска · %1 мм · рёбер: %2")
+                  .arg(chamfer->distance)
+                  .arg(chamfer->edges.size());
+    } else if (const auto* shell = std::get_if<sketchcad::PartShell>(&f.operation)) {
+      kind = "shell";
+      QString face = tr("верх");
+      if (shell->opening == sketchcad::BodyFace::kBottom) face = tr("низ");
+      else if (shell->opening == sketchcad::BodyFace::kFront) face = tr("перед");
+      else if (shell->opening == sketchcad::BodyFace::kBack) face = tr("зад");
+      else if (shell->opening == sketchcad::BodyFace::kRight) face = tr("право");
+      else if (shell->opening == sketchcad::BodyFace::kLeft) face = tr("лево");
+      title = tr("Оболочка · %1 мм · %2").arg(shell->thickness).arg(face);
+    } else if (const auto* mirror =
+                   std::get_if<sketchcad::PartBodyMirror>(&f.operation)) {
+      kind = "body_mirror";
+      QString axis = QStringLiteral("X");
+      if (mirror->axis == sketchcad::PrimitiveAxis::kY) axis = QStringLiteral("Y");
+      else if (mirror->axis == sketchcad::PrimitiveAxis::kZ) axis = QStringLiteral("Z");
+      title = tr("Зеркало тела · %1").arg(axis);
+    } else if (const auto* pattern =
+                   std::get_if<sketchcad::PartBodyPattern>(&f.operation)) {
+      kind = "body_pattern";
+      title = tr("Массив тела · %1×%2")
+                  .arg(pattern->count_x)
+                  .arg(pattern->count_y);
     } else if (const auto* cut = std::get_if<sketchcad::PartBoundedCut>(&f.operation)) {
       kind = "cut";
       title = tr("Вырез %1 · %2 мм")
@@ -2825,6 +3758,23 @@ QVariantList PartController::features() const {
             std::get_if<sketchcad::PartSketchText>(&f.operation)) {
       row.insert("height", text->height);
       row.insert("text", QString::fromStdString(text->text));
+    }
+    if (const auto* fillet =
+            std::get_if<sketchcad::PartFilletAllEdges>(&f.operation))
+      row.insert("radius", fillet->radius);
+    else if (const auto* fillet =
+                 std::get_if<sketchcad::PartFilletEdges>(&f.operation))
+      row.insert("radius", fillet->radius);
+    if (const auto* chamfer =
+            std::get_if<sketchcad::PartChamferAllEdges>(&f.operation))
+      row.insert("distance", chamfer->distance);
+    else if (const auto* chamfer =
+                 std::get_if<sketchcad::PartChamferEdges>(&f.operation))
+      row.insert("distance", chamfer->distance);
+    if (const auto* shell =
+            std::get_if<sketchcad::PartShell>(&f.operation)) {
+      row.insert("thickness", shell->thickness);
+      row.insert("opening", static_cast<int>(shell->opening));
     }
     rows.push_back(row);
   }

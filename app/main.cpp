@@ -4,17 +4,27 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFile>
 #include <QFileInfo>
 #include <QQuickStyle>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QUrl>
 #include <cstdio>
 #include <numbers>
 
+#include "ai_settings.h"
 #include "project_session.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
+#ifdef SKETCHCAD_WITH_HOUSE
+#include "house/house_controller.h"
+#include "house/house_plugin.h"
+#include "plugins/plugin_registry.h"
+#include "sketchcad/project_io.h"
+#include "sketchcad/sketch.h"
+#endif
 #ifdef SKETCHCAD_WITH_MODELING
 #include <QDebug>
 #include <QImageWriter>
@@ -41,7 +51,9 @@ int main(int argc, char** argv) {
     qputenv("QSG_RHI_BACKEND", "opengl");
 #endif
   QGuiApplication app(argc, argv);
-  // Before any standard path lookup: names the recovery directory.
+  // Before any standard path lookup: names the recovery directory and the
+  // QSettings scope used by AI settings.
+  QCoreApplication::setOrganizationName("SketchCAD");
   QCoreApplication::setApplicationName("SketchCAD");
   QQuickStyle::setStyle("Material");
   SketchController controller;
@@ -56,13 +68,30 @@ int main(int argc, char** argv) {
              qPrintable(store->root()));
   RecoveryCoordinator recovery(controller, project, std::move(store));
   project.set_recovery(&recovery);
+  AiSettings ai_settings;
 #ifdef SKETCHCAD_WITH_MODELING
   // Part mode: registered before the engine so Main.qml sees the `part`
   // context property; the pane itself is loaded lazily from PartPane.qml.
   qmlRegisterType<CadView>("SketchCAD.Spike", 1, 0, "CadView");
   PartController part(controller);
-  AiController ai(part);
+  AiController ai(part, &ai_settings);
   ScriptController script;
+#ifdef SKETCHCAD_WITH_HOUSE
+  HouseController house;
+  house.set_ai_settings(&ai_settings);
+  house.set_plan_provider([&controller] { return controller.document().sketch(); });
+  house.set_plan_loader([&controller](const sketchcad::Sketch& plan) {
+    return controller.load_plan_sketch(plan);
+  });
+  project.set_house_export([&house] { return house.house_project(); });
+  project.set_house_import(
+      [&house](const std::optional<sketchcad::HouseProject>& saved) {
+        house.set_house_project(saved);
+      });
+  QObject::connect(&controller, &SketchController::changed, &house,
+                   [&house] { house.refresh_plan(); });
+  register_house_plugin(*PluginRegistry::instance());
+#endif
   const auto sync_project_directory = [&project, &part] {
     const QUrl url = project.file_url();
     const QString directory =
@@ -80,10 +109,14 @@ int main(int argc, char** argv) {
   engine.rootContext()->setContextProperty("sketch", &controller);
   engine.rootContext()->setContextProperty("project", &project);
   engine.rootContext()->setContextProperty("recovery", &recovery);
+  engine.rootContext()->setContextProperty("aiSettings", &ai_settings);
 #ifdef SKETCHCAD_WITH_MODELING
   engine.rootContext()->setContextProperty("part", &part);
   engine.rootContext()->setContextProperty("ai", &ai);
   engine.rootContext()->setContextProperty("script", &script);
+#ifdef SKETCHCAD_WITH_HOUSE
+  engine.rootContext()->setContextProperty("house", &house);
+#endif
 #endif
   engine.load(QUrl("qrc:/Main.qml"));
   if (engine.rootObjects().isEmpty()) return 1;
@@ -101,6 +134,230 @@ int main(int argc, char** argv) {
   // edge of the 50x20x20 box, so projection, OCCT picking, selection, preview
   // and commit all run against the real renderer. Offscreen tests do not
   // replace this run.
+#ifdef SKETCHCAD_WITH_HOUSE
+  // Real-GL harness for the house plugin: opens the workspace, waits for the
+  // OCCT view, then saves the deterministic elevation render and the window.
+  const int house_smoke_at = app.arguments().indexOf("--house-smoke");
+  if (house_smoke_at >= 0 && house_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_smoke_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      const bool entered = QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+                           main_window->property("houseMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, entered] {
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item")) : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        const bool geometry = house.geometry_ready() && house.batten_count() > 0;
+        const bool rendered = house.render_elevation(shot);
+        const bool rendered3d =
+            house.render_axonometric(shot + QStringLiteral(".3d.png"));
+        HouseController house_preview;
+        const bool house_shape = house_preview.set_shape(QStringLiteral("house"));
+        const bool rendered_house =
+            house_shape &&
+            house_preview.render_axonometric(shot + QStringLiteral(".house.3d.png"));
+        const auto frame = main_window->grabWindow();
+        const bool saved = !frame.isNull() &&
+                           frame.save(shot + QStringLiteral(".window.png"));
+        const bool frames = view && view->rendered_frames() >= 1 &&
+                            view->error().isEmpty();
+        const bool camera = view && view->camera_state().valid;
+        bool camera_render = true;
+#ifdef SKETCHCAD_WITH_FILAMENT
+        camera_render = camera && house.render_preview(QStringLiteral("filament"));
+#endif
+        const bool ok = entered && pane && view && geometry && rendered &&
+                        rendered3d && rendered_house && saved && frames && camera &&
+                        camera_render;
+        std::fprintf(stderr,
+                     "house smoke: enter=%d pane=%d view=%d geometry=%d render=%d "
+                     "render3d=%d house=%d frames=%d saved=%d camera=%d "
+                     "camera_render=%d\n",
+                     entered, pane != nullptr, view != nullptr, geometry, rendered,
+                     rendered3d, rendered_house, frames, saved, camera,
+                     camera_render);
+        if (!ok) {
+          app.exit(15);
+          return;
+        }
+        // Switch the live workspace to the four-wall house and verify the
+        // real OCCT view and the 3D render of the same state.
+        if (!house.set_shape(QStringLiteral("house"))) {
+          std::fprintf(stderr, "house smoke live: shape switch failed\n");
+          app.exit(15);
+          return;
+        }
+        QTimer::singleShot(1000, &app, [&, shot] {
+          const auto house_frame = main_window->grabWindow();
+          const bool saved_house =
+              !house_frame.isNull() &&
+              house_frame.save(shot + QStringLiteral(".house.window.png"));
+          const bool house_rendered = house.render_axonometric(
+              shot + QStringLiteral(".house.live.3d.png"));
+          const bool house_counts =
+              house.batten_count() == 74 && house.panel_count() == 200;
+          std::fprintf(stderr,
+                       "house smoke live: battens=%d panels=%d render=%d saved=%d\n",
+                       house.batten_count(), house.panel_count(), house_rendered,
+                       saved_house);
+          app.exit(saved_house && house_rendered && house_counts ? 0 : 15);
+        });
+      });
+    });
+  }
+#endif
+#ifdef SKETCHCAD_WITH_HOUSE
+  const int house_plan_smoke_at = app.arguments().indexOf("--house-plan-smoke");
+  if (house_plan_smoke_at >= 0 &&
+      house_plan_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_plan_smoke_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      sketchcad::Sketch plan;
+      const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+        const auto a = plan.create_point(sketchcad::Position{x0, y0});
+        const auto b = plan.create_point(sketchcad::Position{x1, y1});
+        return a && b && plan.create_line(*a, *b);
+      };
+      const bool plan_built = add_line(0, 0, 4000, 0) &&
+                              add_line(4000, 0, 4000, 3000) &&
+                              add_line(4000, 3000, 0, 3000) &&
+                              add_line(0, 3000, 0, 0);
+      const bool replaced = plan_built && controller.document().replace(
+          plan, 0, false);
+      const bool entered =
+          QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+          main_window->property("houseMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, replaced, entered] {
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        const bool used = house.use_current_sketch_as_plan();
+        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, view] {
+          const bool saved =
+              main_window->grabWindow().save(shot + QStringLiteral(".png"));
+          const bool ok = replaced && entered && used && view &&
+                          house.plan_mode() && house.plan_wall_count() == 4 &&
+                          house.geometry_ready() && saved;
+          std::fprintf(stderr,
+                       "house plan smoke: replaced=%d entered=%d used=%d view=%d "
+                       "mode=%d walls=%d geometry=%d saved=%d\n",
+                       replaced, entered, used, view != nullptr,
+                       house.plan_mode(), house.plan_wall_count(),
+                       house.geometry_ready(), saved);
+          app.exit(ok ? 0 : 15);
+        });
+      });
+    });
+  }
+  const int house_roof_smoke_at = app.arguments().indexOf("--house-roof-smoke");
+  if (house_roof_smoke_at >= 0 &&
+      house_roof_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_roof_smoke_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      sketchcad::Sketch plan;
+      const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+        const auto a = plan.create_point(sketchcad::Position{x0, y0});
+        const auto b = plan.create_point(sketchcad::Position{x1, y1});
+        return a && b && plan.create_line(*a, *b);
+      };
+      const bool plan_built = add_line(0, 0, 15000, 0) &&
+                              add_line(15000, 0, 15000, 9200) &&
+                              add_line(15000, 9200, 0, 9200) &&
+                              add_line(0, 9200, 0, 0);
+      const bool replaced = plan_built && controller.document().replace(
+          plan, 0, false);
+      const bool entered =
+          QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+          main_window->property("houseMode").toBool();
+      QTimer::singleShot(900, &app, [&, shot, replaced, entered] {
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        const bool used = house.use_current_sketch_as_plan();
+        house.set_plan_roof_height(2500);
+        house.set_plan_roof_overhang(500);
+        const bool roofed = house.set_plan_roof_enabled(true);
+        const bool slabbed = house.set_plan_slab_enabled(true);
+        const bool opened = house.add_opening(6000, 900, 1800, 1200);
+        QTimer::singleShot(900, &app, [&, shot, replaced, entered, used, roofed, slabbed, opened, view] {
+          const bool saved =
+              main_window->grabWindow().save(shot + QStringLiteral(".png"));
+          const bool ok = replaced && entered && used && roofed && slabbed && opened &&
+                          view && house.plan_roof_enabled() &&
+                          house.plan_slab_enabled() &&
+                          house.plan_wall_count() == 4 &&
+                          house.openings().size() == 1 &&
+                          house.component_count() == 3 &&
+                          house.geometry_ready() && saved;
+          std::fprintf(stderr,
+                       "house concept smoke: replaced=%d entered=%d used=%d roofed=%d "
+                       "slabbed=%d opened=%d view=%d roof=%d slab=%d openings=%d "
+                       "walls=%d components=%d geometry=%d saved=%d\n",
+                       replaced, entered, used, roofed, slabbed, opened,
+                       view != nullptr, house.plan_roof_enabled(),
+                       house.plan_slab_enabled(),
+                       static_cast<int>(house.openings().size()),
+                       house.plan_wall_count(), house.component_count(),
+                       house.geometry_ready(), saved);
+          app.exit(ok ? 0 : 15);
+        });
+      });
+    });
+  }
+  const int house_s86_smoke_at = app.arguments().indexOf("--house-s86-smoke");
+  if (house_s86_smoke_at >= 0) {
+    const QString shot = app.arguments().value(house_s86_smoke_at + 1);
+    const QString project_path =
+        app.arguments().value(house_s86_smoke_at + 2,
+                              QStringLiteral("examples/s86-concept.sketchcad"));
+    QTimer::singleShot(700, &app, [&, shot, project_path] {
+      QFile file(project_path);
+      if (!file.open(QIODevice::ReadOnly)) {
+        app.exit(16);
+        return;
+      }
+      const QByteArray bytes = file.readAll();
+      const auto decoded = sketchcad::decode_project(bytes.toStdString());
+      if (!std::holds_alternative<sketchcad::ProjectData>(decoded)) {
+        app.exit(17);
+        return;
+      }
+      const auto project = std::get<sketchcad::ProjectData>(decoded);
+      const bool replaced = controller.document().replace(project.sketch, 0, false);
+      const bool entered =
+          QMetaObject::invokeMethod(main_window, "enterHouseMode") &&
+          main_window->property("houseMode").toBool();
+      QTimer::singleShot(700, &app, [&, shot, project, replaced, entered] {
+        const bool loaded = (house.set_house_project(project.house), house.plan_mode());
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        QTimer::singleShot(900, &app, [&, shot, project, replaced, entered, loaded, view] {
+          const bool saved =
+              main_window->grabWindow().save(shot + QStringLiteral(".png"));
+          const bool ok = replaced && entered && loaded && view &&
+                          house.plan_mode() && house.plan_wall_count() > 15 &&
+                          house.plan_roof_enabled() && house.plan_slab_enabled() &&
+                          house.plan_facade_enabled() && house.error().isEmpty() &&
+                          house.geometry_ready() && saved;
+          std::fprintf(stderr,
+                       "house S86 smoke: replaced=%d entered=%d loaded=%d view=%d "
+                       "mode=%d walls=%d roof=%d slab=%d facade=%d errors=%s "
+                       "components=%d geometry=%d saved=%d\n",
+                       replaced, entered, loaded, view != nullptr,
+                       house.plan_mode(), house.plan_wall_count(),
+                       house.plan_roof_enabled(), house.plan_slab_enabled(),
+                       house.plan_facade_enabled(), qPrintable(house.error()),
+                       house.component_count(), house.geometry_ready(), saved);
+          app.exit(ok ? 0 : 15);
+        });
+      });
+    });
+  }
+#endif
   const int edge_smoke_at = app.arguments().indexOf("--edge-fillet-smoke");
   if (edge_smoke_at >= 0 && edge_smoke_at + 1 < app.arguments().size()) {
     const QString shot = app.arguments()[edge_smoke_at + 1];
@@ -473,7 +730,7 @@ int main(int argc, char** argv) {
   }
 
   // Real-GL harness for picking a planar face on a 1 mm rim (#158): a ring
-  // frame 20x20x5 with an 18x18 hole; "Плоскость" in top view, then a tap on
+  // frame 20x20x5 with an 18x18 hole; "Выбрать грань в 3D" in top view, then a tap on
   // the top rim. The tap is 0.3 mm inside the outer edge so it also covers the
   // old edge-selection-mode conflict.
   const int face_pick_at = app.arguments().indexOf("--face-pick-smoke");
@@ -498,7 +755,7 @@ int main(int argc, char** argv) {
         auto* view = pane ? pane->findChild<CadView*>("cadView") : nullptr;
         const bool top_view = view && view->set_standard_view("top");
         QTimer::singleShot(700, &app, [&, shot, set, entered, top_view, view] {
-          auto* pick_plane = main_window->findChild<QObject*>("pickPlane");
+          auto* pick_plane = main_window->findChild<QObject*>("pickAnyFace");
           const bool pick_mode = pick_plane && QMetaObject::invokeMethod(pick_plane, "clicked");
           const bool frames = view && view->rendered_frames() >= 2 &&
                               view->error().isEmpty();
@@ -512,31 +769,62 @@ int main(int argc, char** argv) {
             QTimer::singleShot(1200, &app,
                                [&, shot, set, entered, top_view, pick_mode,
                                 frames, picked, tap] {
-              bool top_sketch = false;
-              if (const auto part_def = controller.document().part_definition()) {
-                if (!part_def->features.empty()) {
-                  if (const auto* sketch = std::get_if<sketchcad::PartSketch>(
-                          &part_def->features.back().operation)) {
-                    top_sketch =
-                        sketch->support.is_fixed() &&
-                        std::abs(sketch->support.fixed.normal[2] - 1) < 1e-6 &&
-                        std::abs(sketch->support.fixed.origin[2] - 5) < 1e-6;
+              auto* create_sketch =
+                  main_window->findChild<QObject*>("createPickedPlaneSketch");
+              const bool selected_without_create =
+                  (controller.document().part_definition()
+                       ? controller.document().part_definition()->features.size()
+                       : 0) == 2;
+              // Evidence for the visual selection step: the highlighted face
+              // must be visible before the user confirms it.
+              const QString selected_shot =
+                  QFileInfo(shot).absolutePath() + "/" +
+                  QFileInfo(shot).completeBaseName() + "_selected.png";
+              const auto selected_frame = main_window->grabWindow();
+              QImageWriter selected_probe(selected_shot, "png");
+              const bool selected_saved = !selected_frame.isNull() &&
+                                          selected_probe.write(selected_frame);
+              const bool confirmed =
+                  create_sketch &&
+                  QMetaObject::invokeMethod(create_sketch, "clicked");
+              QTimer::singleShot(700, &app,
+                                 [&, shot, set, entered, top_view, pick_mode,
+                                  frames, picked, tap,
+                                  selected_without_create, selected_saved,
+                                  confirmed] {
+                bool top_sketch = false;
+                if (const auto part_def =
+                        controller.document().part_definition()) {
+                  if (!part_def->features.empty()) {
+                    if (const auto* sketch =
+                            std::get_if<sketchcad::PartSketch>(
+                                &part_def->features.back().operation)) {
+                      top_sketch =
+                          sketch->support.is_fixed() &&
+                          std::abs(sketch->support.fixed.normal[2] - 1) < 1e-6 &&
+                          std::abs(sketch->support.fixed.origin[2] - 5) < 1e-6;
+                    }
                   }
                 }
-              }
-              const bool left_part = !main_window->property("partMode").toBool();
-              const auto frame = main_window->grabWindow();
-              QImageWriter probe(shot, "png");
-              const bool saved = !frame.isNull() && probe.write(frame);
-              const bool ok = set && entered && top_view && pick_mode && frames &&
-                              picked && top_sketch && left_part && saved;
-              std::fprintf(stderr,
-                           "face-pick smoke: set=%d enter=%d top=%d mode=%d "
-                           "frames=%d picked=%d top_sketch=%d left=%d saved=%d "
-                           "tap=(%.1f,%.1f)\n",
-                           set, entered, top_view, pick_mode, frames, picked,
-                           top_sketch, left_part, saved, tap.x(), tap.y());
-              app.exit(ok ? 0 : 10);
+                const bool left_part =
+                    !main_window->property("partMode").toBool();
+                const auto frame = main_window->grabWindow();
+                QImageWriter probe(shot, "png");
+                const bool saved = !frame.isNull() && probe.write(frame);
+                const bool ok =
+                    set && entered && top_view && pick_mode && frames &&
+                    picked && selected_without_create && selected_saved &&
+                    confirmed && top_sketch && left_part && saved;
+                std::fprintf(stderr,
+                             "face-pick smoke: set=%d enter=%d top=%d mode=%d "
+                             "frames=%d picked=%d no_auto=%d selected_saved=%d "
+                             "confirm=%d top_sketch=%d left=%d saved=%d "
+                             "tap=(%.1f,%.1f)\n",
+                             set, entered, top_view, pick_mode, frames, picked,
+                             selected_without_create, selected_saved, confirmed,
+                             top_sketch, left_part, saved, tap.x(), tap.y());
+                app.exit(ok ? 0 : 10);
+              });
             });
           });
         });
@@ -898,6 +1186,107 @@ int main(int argc, char** argv) {
       });
     });
   }
+#ifdef SKETCHCAD_WITH_FILAMENT
+  // Real-GL Blender-style harness: choose the camera angle in the House
+  // viewport, orbit it, use the explicit Render button, then verify the
+  // result viewer (no own CadView) and Full HD output.
+  const int render_smoke_at = app.arguments().indexOf("--render-smoke");
+  if (render_smoke_at >= 0 && render_smoke_at + 1 < app.arguments().size()) {
+    const QString shot = app.arguments()[render_smoke_at + 1];
+    QTimer::singleShot(700, &app, [&, shot] {
+      const bool entered = QMetaObject::invokeMethod(main_window, "enterHouseMode");
+      QTimer::singleShot(3200, &app, [&, shot, entered] {
+        auto* loader = main_window->findChild<QObject*>("pluginPane");
+        auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
+                            : nullptr;
+        auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
+        auto* button =
+            pane ? pane->findChild<QQuickItem*>("houseFilamentRender") : nullptr;
+        const bool camera = view && view->camera_state().valid;
+        const bool perspective =
+            view && !view->camera_state().orthographic;
+        const bool frames = view && view->rendered_frames() >= 1;
+        const bool ready = house.render_camera_ready();
+        const bool button_text =
+            button &&
+            button->property("text").toString() == QStringLiteral("Рендер");
+        const double eye_x = view ? view->camera_state().eye[0] : 0.0;
+        const double eye_y = view ? view->camera_state().eye[1] : 0.0;
+        const double eye_z = view ? view->camera_state().eye[2] : 0.0;
+        if (view) {
+          view->start_orbit(260, 200);
+          view->orbit(330, 240);
+        }
+        QTimer::singleShot(600, &app, [&, shot, entered, camera, perspective,
+                                       frames, ready, button_text, eye_x, eye_y,
+                                       eye_z] {
+          auto* loader2 = main_window->findChild<QObject*>("pluginPane");
+          auto* pane2 = loader2
+                            ? qvariant_cast<QObject*>(loader2->property("item"))
+                            : nullptr;
+          auto* view2 = pane2 ? pane2->findChild<CadView*>("houseView") : nullptr;
+          auto* button2 =
+              pane2 ? pane2->findChild<QQuickItem*>("houseFilamentRender")
+                    : nullptr;
+          bool moved = false;
+          if (view2 && view2->camera_state().valid) {
+            const auto& eye = view2->camera_state().eye;
+            moved = std::abs(eye[0] - eye_x) > 1e-6 ||
+                    std::abs(eye[1] - eye_y) > 1e-6 ||
+                    std::abs(eye[2] - eye_z) > 1e-6;
+          }
+          const bool clicked =
+              button2 && QMetaObject::invokeMethod(button2, "clicked");
+          QTimer::singleShot(3000, &app, [&, shot, entered, camera, perspective,
+                                          frames, ready, button_text, moved,
+                                          clicked] {
+            auto* loader3 = main_window->findChild<QObject*>("pluginPane");
+            auto* pane3 = loader3
+                              ? qvariant_cast<QObject*>(loader3->property("item"))
+                              : nullptr;
+            auto* cad = pane3 ? pane3->findChild<CadView*>("renderCad") : nullptr;
+            auto* image =
+                pane3 ? pane3->findChild<QQuickItem*>("renderImage") : nullptr;
+            auto* refresh =
+                pane3 ? pane3->findChild<QQuickItem*>("renderRefresh") : nullptr;
+            const bool preview =
+                house.filament_available() && !house.preview_url().isEmpty();
+            const QImage preview_image(QUrl(house.preview_url()).toLocalFile());
+            const bool hd = preview_image.size() == QSize(1920, 1080);
+            const bool saved =
+                preview &&
+                house.save_preview(shot + QStringLiteral(".render.png")) &&
+                QFileInfo(shot + QStringLiteral(".render.png")).exists();
+            const bool no_cad = cad == nullptr;
+            const bool image_visible = image && image->isVisible();
+            const bool viewer = pane3 && image && refresh && no_cad &&
+                                image_visible && house.render_camera_ready();
+            const bool again_clicked =
+                refresh && QMetaObject::invokeMethod(refresh, "clicked");
+            QTimer::singleShot(2600, &app, [&, shot, entered, camera, perspective,
+                                            frames, ready, button_text, moved,
+                                            clicked, no_cad, image_visible, viewer,
+                                            preview, hd, saved, again_clicked] {
+              const bool ok = entered && camera && perspective && frames && ready &&
+                              button_text && moved && clicked && viewer &&
+                              preview && hd && saved && again_clicked;
+              std::fprintf(stderr,
+                           "render smoke: enter=%d camera=%d perspective=%d frames=%d ready=%d "
+                           "button_text=%d moved=%d clicked=%d viewer=%d no_cad=%d "
+                           "image_visible=%d preview=%d hd=%d saved=%d "
+                           "again_clicked=%d\n",
+                           entered, camera, perspective, frames, ready,
+                           button_text, moved,
+                           clicked, viewer, no_cad, image_visible, preview, hd,
+                           saved, again_clicked);
+              app.exit(ok ? 0 : 16);
+            });
+          });
+        });
+      });
+    });
+  }
+#endif
 #endif
   if (app.arguments().contains("--smoke"))
     QTimer::singleShot(500, &app, [&] {

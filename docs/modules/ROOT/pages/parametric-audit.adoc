@@ -1,0 +1,62 @@
+= Финальный аудит параметрической цели
+
+Статус: цель закрыта. Issue:
+https://github.com/Artem535/SketchCAD/issues/342[#342],
+глобальная цель https://github.com/Artem535/SketchCAD/issues/315[#315].
+
+== Что проверено
+
+[cols="1,2"]
+|===
+| Требование | Доказательство
+
+| Объекты — отдельные `.sketchcad` с историей и параметрами
+| `HouseObjectBuilder.EveryObjectFileHasParameterMetadata` проверяет все
+  28 файлов библиотеки; `EverySourceBuildsGeometry` собирает каждый.
+| Типы, единицы, ограничения, формулы, циклы, транзакционный пересчёт
+| `PartParameterSpec`, v38/v39, `validate_parameter_values`,
+  `PartModel` rollback-тесты, выражения `ceil/floor/round/min/max/clamp`.
+| Favorites/advanced/computed
+| `HouseObjectParameters.qml`, `HouseController.plan_object_parameters`,
+  `object_library` читает metadata из файлов.
+| `type_id + parameter_overrides`
+| `HousePlanObject::parameter_overrides`, формат дома v57,
+  `HouseObjectBuilder` применяет overrides до rebuild.
+| Окно: стекло, размеры, переплёты
+| `window.sketchcad` (21 параметр, pattern count), `glazing.sketchcad`
+  (`glazing_layers`), тесты `WindowFileIsParametricAndRecomputesMuntins`,
+  `GlazingLayersRecomputeThickness`.
+| Перила: количество и позиции стоек
+| `railing.sketchcad`, derived `post_count/post_step/post_start_x`,
+  `RailingPostCountRecomputesFromSpacing`.
+| Несколько фасок и семантические селекторы
+| `MultipleChamfersUseSeparateSemanticSelectors`.
+| Параметрические паттерны count/step
+| bindings в `PartPattern`/`PartBodyPattern`/`PartSketchPattern`,
+  окно и перила.
+| Ручная правка и сравнение с фото
+| `HouseObjectParameters.qml`, `set_plan_object_override`,
+  `photo-house-declarative-comparison.png`.
+| Декларативная сборка через OCCT
+| `compile_house_declaration`, `house_decl_compile`, `house-decl.adoc`,
+  декларативный Filament-рендер.
+|= 
+
+== Проверки
+
+* `ctest --test-dir build/m01-release`: **818/818**;
+* `house_filament_test` (Filament): проходит, включая декларативный дом и
+  сравнение с фото;
+* Antora: зелёная;
+* RED→GREEN evidence — в комментариях к issues #316–#341.
+
+== Ограничения
+
+* `enum`/`string` metadata типизированы, но runtime-значения параметров
+  остаются числовыми; для текущих библиотечных объектов используются
+  `length`/`integer`.
+* Script-объекты хранят историю как один `PartScriptBody`; сложные
+  feature-by-feature операции с фасками демонстрируются на
+  `PartChamferEdges`/`PartFilletEdges`.
+* Декларативный дом — концепт по фото, не стройпроект; визуальное
+  совпадение не пиксельное.

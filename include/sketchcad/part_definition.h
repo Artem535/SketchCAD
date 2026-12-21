@@ -18,16 +18,19 @@ using FeatureId = std::uint64_t;
 // Normalized endpoints of an axis-aligned straight edge relative to its parent
 // solid; see part_rebuild.h for description and resolution.
 using EdgeReference = std::array<double, 6>;
+using FaceReference = std::array<double, 9>;
 
 // Where a sketch lives. A plane support keeps the sketch independent of the
 // body; a body support follows the semantic plane of the current solid.
 struct SketchSupport {
-  enum class Kind { kPlane, kBody, kFixed };
+  enum class Kind { kPlane, kBody, kFixed, kFace };
   Kind kind = Kind::kPlane;
   SketchPlane datum = SketchPlane::kXy;
   FeatureId support = 0;
   BodyFace face = BodyFace::kTop;
   FixedPlane fixed;
+  FaceReference face_reference{};
+  double offset = 0.0;
 
   static SketchSupport plane(SketchPlane plane) {
     SketchSupport support_value;
@@ -48,9 +51,19 @@ struct SketchSupport {
     support_value.face = body_face;
     return support_value;
   }
+  static SketchSupport face_plane(FeatureId body_id, FaceReference reference,
+                                  double normal_offset = 0.0) {
+    SketchSupport support_value;
+    support_value.kind = Kind::kFace;
+    support_value.support = body_id;
+    support_value.face_reference = reference;
+    support_value.offset = normal_offset;
+    return support_value;
+  }
   bool is_plane() const { return kind == Kind::kPlane; }
   bool is_body() const { return kind == Kind::kBody; }
   bool is_fixed() const { return kind == Kind::kFixed; }
+  bool is_face() const { return kind == Kind::kFace; }
   bool operator==(const SketchSupport&) const = default;
 };
 
@@ -157,6 +170,31 @@ struct PartFilletEdges {
   bool operator==(const PartFilletEdges&) const = default;
 };
 
+// Chamfers exactly the referenced edges, or all edges when the `AllEdges`
+// variant is used. The distance is measured symmetrically on both adjacent
+// faces, in millimetres.
+struct PartChamferAllEdges {
+  FeatureId body;
+  double distance;
+  bool operator==(const PartChamferAllEdges&) const = default;
+};
+
+struct PartChamferEdges {
+  FeatureId body;
+  double distance;
+  std::vector<EdgeReference> edges;
+  bool operator==(const PartChamferEdges&) const = default;
+};
+
+// Hollows the input body inward by `thickness` and opens the semantic
+// `opening` side. The side is resolved from the body bounds at rebuild time.
+struct PartShell {
+  FeatureId body;
+  double thickness;
+  BodyFace opening = BodyFace::kTop;
+  bool operator==(const PartShell&) const = default;
+};
+
 // Solid primitives. `body` is the current tip; `cut` subtracts the primitive
 // instead of adding it. Coordinates are millimetres, Z is up. `rotation` holds
 // intrinsic XYZ Euler angles in degrees around the primitive's local origin
@@ -235,6 +273,23 @@ struct PartPattern {
 
 // Base body produced by the OpenSCAD-subset interpreter (ADR-0006). Only the
 // first feature of a chain may be a script body.
+// Mirrors or duplicates the whole current body, not only an additive
+// primitive. Copies are fused; disjoint copies remain solids in one compound.
+struct PartBodyMirror {
+  FeatureId body = 0;
+  PrimitiveAxis axis = PrimitiveAxis::kX;
+  bool operator==(const PartBodyMirror&) const = default;
+};
+
+struct PartBodyPattern {
+  FeatureId body = 0;
+  int count_x = 1;
+  int count_y = 1;
+  double step_x = 0;
+  double step_y = 0;
+  bool operator==(const PartBodyPattern&) const = default;
+};
+
 struct PartScriptBody {
   std::string script;
   int solid = 0;  // zero-based index among the script solids.
@@ -267,11 +322,12 @@ struct PartLayer {
 struct PartFeature {
   FeatureId id;
   std::variant<PartSketch, PartExtrusion, PartThroughCut, PartBoundedCut,
-               PartFilletAllEdges, PartFilletEdges, PartEmboss, PartBoolean,
+               PartFilletAllEdges, PartFilletEdges, PartChamferAllEdges,
+               PartChamferEdges, PartShell, PartEmboss, PartBoolean,
                PartSketchPattern, PartSketchMirror, PartSketchText, PartBoxPrimitive,
                PartEllipsoidPrimitive, PartCylinderPrimitive,
                PartTorusPrimitive, PartWoolPrimitive, PartMirror, PartPattern,
-               PartScriptBody, PartHelixSweep>
+               PartBodyMirror, PartBodyPattern, PartScriptBody, PartHelixSweep>
       operation;
   std::string layer = "main";
   bool operator==(const PartFeature&) const = default;
@@ -415,6 +471,8 @@ struct PartDefinition {
         clearance(clearance_value) {}
   std::vector<PartFeature> features;
   std::vector<PartParameter> parameters;
+  std::vector<PartParameterSpec> parameter_specs;
+  std::vector<PartParameterBinding> parameter_bindings;
   // Global radial clearance for circular cuts (mm); 0 disables it.
   double clearance = 0;
   std::vector<PartLayer> layers;
@@ -424,6 +482,12 @@ struct PartDefinition {
 
 // Structural checks only; the optional kernel validates exact solids.
 bool valid_part_definition(const PartDefinition& definition);
+
+// Applies parameter_bindings to a mutable definition using evaluated values.
+// Returns false for an unknown parameter, unknown feature/field or an invalid
+// integer value.
+bool apply_parameter_bindings(PartDefinition& definition,
+                              const ParameterValues& values);
 
 // Removes a feature and every feature that transitively references it
 // (sketch supports, extrusion sources, cut/fillet bodies, mirror/pattern

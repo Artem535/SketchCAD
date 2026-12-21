@@ -2,10 +2,16 @@
 #include "part_controller.h"
 #include "sketch_controller.h"
 
+#include <QHostAddress>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <cmath>
 
+#include "ai_settings.h"
+#include "keychain_secret_store.h"
 #include "sketchcad/model_builder.h"
 
 namespace {
@@ -89,6 +95,76 @@ class AiControllerTest : public QObject {
     QVERIFY(ai.error().contains(QStringLiteral("image"), Qt::CaseInsensitive));
     QVERIFY(!part.previewing());
     qunsetenv("AI_API_KEY");
+  }
+
+  void saved_connection_settings_are_used_for_the_request() {
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QByteArray request;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+      auto* socket = server.nextPendingConnection();
+      QObject::connect(socket, &QTcpSocket::readyRead, &server, [&, socket] {
+        request += socket->readAll();
+        const int header_end = request.indexOf("\r\n\r\n");
+        if (header_end < 0) return;
+        int content_length = 0;
+        const int length_at =
+            request.indexOf("Content-Length:");
+        if (length_at >= 0) {
+          const int line_end = request.indexOf("\r\n", length_at);
+          content_length = request.mid(length_at + 15,
+                                       line_end - length_at - 15)
+                               .trimmed()
+                               .toInt();
+        }
+        if (request.size() < header_end + 4 + content_length) return;
+        const QByteArray body =
+            R"({"choices":[{"message":{"content":"done"},"finish_reason":"stop"}]})";
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                      "Content-Length: " +
+                      QByteArray::number(body.size()) +
+                      "\r\nConnection: close\r\n\r\n" + body);
+        socket->disconnectFromHost();
+      });
+    });
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto secrets = make_memory_secret_store();
+    AiSettings settings(secrets, dir.filePath("ai-settings.ini"));
+    QVERIFY(settings.save(
+        QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()),
+        QStringLiteral("stored-model"), QStringLiteral("stored-key")));
+    QVERIFY(settings.has_key());
+    qputenv("AI_API_KEY", "wrong-fallback-key");
+    qputenv("AI_STREAM", "0");
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part, &settings);
+    ai.run(QStringLiteral("Build a plate"));
+    QTRY_VERIFY_WITH_TIMEOUT(!ai.running(), 15000);
+    QVERIFY2(request.contains("Bearer stored-key"), request.constData());
+    QVERIFY2(!request.contains("wrong-fallback-key"), request.constData());
+    QVERIFY2(request.contains("\"model\":\"stored-model\""),
+             request.constData());
+    qunsetenv("AI_API_KEY");
+    qunsetenv("AI_STREAM");
+  }
+
+  void set_conversation_replaces_history() {
+    SketchController sketch;
+    PartController part(sketch);
+    AiController ai(part);
+    QVariantList history;
+    history.append(QVariantMap{
+        {QStringLiteral("role"), QStringLiteral("user")},
+        {QStringLiteral("text"), QStringLiteral("Build a plate")}});
+    history.append(QVariantMap{
+        {QStringLiteral("role"), QStringLiteral("assistant")},
+        {QStringLiteral("text"), QStringLiteral("Готово")}});
+    ai.set_conversation(history);
+    QCOMPARE(ai.conversation().size(), 2);
+    QCOMPARE(ai.conversation().at(0).toMap().value(QStringLiteral("text")).toString(),
+             QStringLiteral("Build a plate"));
   }
 
   void empty_ai_run_is_a_noop() {

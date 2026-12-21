@@ -1,0 +1,28 @@
+material {
+    name : house_surface,
+    shadingModel : lit,
+    parameters : [
+        { type : float4, name : baseColor },
+        { type : float, name : roughness },
+        { type : float, name : metallic },
+        { type : sampler2d, name : baseColorMap },
+        { type : sampler2d, name : normalMap }
+    ],
+    requires : [
+        uv0
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        vec3 normal = texture(materialParams_normalMap, getUV0()).xyz;
+        material.normal = normal * 2.0 - 1.0;
+        prepareMaterial(material);
+        vec4 detail = texture(materialParams_baseColorMap, getUV0());
+        material.baseColor = vec4(
+                materialParams.baseColor.rgb * detail.rgb,
+                materialParams.baseColor.a * detail.a);
+        material.roughness = materialParams.roughness;
+        material.metallic = materialParams.metallic;
+    }
+}

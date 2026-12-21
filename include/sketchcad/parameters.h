@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -17,6 +18,44 @@ struct PartParameter {
   bool operator==(const PartParameter&) const = default;
 };
 
+// UI metadata for one entry in PartDefinition::parameters. It never stores a
+// second value: the value and formula stay in PartParameter.
+enum class PartParameterType {
+  kLength,
+  kNumber,
+  kInteger,
+  kBoolean,
+  kEnum,
+  kString,
+};
+
+enum class PartParameterRole {
+  kInput,
+  kDerived,
+};
+
+struct PartParameterBinding {
+  std::string parameter;
+  std::string target;
+  bool operator==(const PartParameterBinding&) const = default;
+};
+
+struct PartParameterSpec {
+  std::string name;
+  std::string label;
+  PartParameterType type = PartParameterType::kLength;
+  PartParameterRole role = PartParameterRole::kInput;
+  std::string unit = "mm";
+  bool favorite = false;
+  std::string group;
+  int order = 0;
+  std::optional<double> minimum;
+  std::optional<double> maximum;
+  std::optional<double> step;
+  std::vector<std::string> enum_values;
+  bool operator==(const PartParameterSpec&) const = default;
+};
+
 enum class ParameterError {
   kNone,
   kInvalidName,
@@ -28,6 +67,7 @@ enum class ParameterError {
   kCycle,
   kDivisionByZero,
   kNotFinite,
+  kOutOfRange,
 };
 
 // `name` is the parameter being evaluated, `reference` is the other parameter
@@ -55,6 +95,13 @@ std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
 
 std::variant<double, ParameterFailure> evaluate_expression(
     std::string_view expression, const ParameterValues& values);
+
+// Checks the per-parameter type and range metadata against evaluated values.
+// Absent metadata and enum/string types (until typed values exist) are
+// accepted as-is.
+std::optional<ParameterFailure> validate_parameter_values(
+    const std::vector<PartParameterSpec>& specs,
+    const ParameterValues& values);
 
 // A feature length: either a literal millimetre value or a formula resolved
 // against the part parameter table. Literal values stay literals so projects

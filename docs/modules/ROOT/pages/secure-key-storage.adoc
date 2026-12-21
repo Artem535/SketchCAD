@@ -1,0 +1,73 @@
+= Защищённое хранение ключей через Qt Keychain
+
+Статус: активная работа. Issue: https://github.com/Artem535/SketchCAD/issues/191[#191].
+
+== Проблема
+
+Ключ AI сейчас лежит в переменной окружения или в открытом файле
+(`.deepseek_key.dt`, `~/.config/sketchcad/*.key`). Для пользовательского
+ввода ключа нужен системный секрет-стор: Keychain на macOS, Freedesktop
+Secret Service/`libsecret` на Linux, Credential Manager на Windows.
+
+== Решение
+
+* Подключить Qt Keychain (Qt 6, лицензия BSD-3-Clause) и использовать
+  `QKeychain::WritePasswordJob`, `ReadPasswordJob`, `DeletePasswordJob`.
+* Сервис — `SketchCAD`, ключ — `ai-api-key`.
+* `insecureFallback` не включается: при отсутствии системного бэкенда
+  запись/чтение/удаление завершаются ошибкой, а не открытым текстом.
+* Доступ к секрету скрыт за небольшим интерфейсом `SecretStore`;
+  production-реализация использует Qt Keychain, тестовая — память.
+  Настройки AI и `AiController` работают только через этот интерфейс.
+* Ключ никогда не пишется в QSettings, JSON-файлы, проект, журналы и
+  QML-свойства; QML-поле ввода существует только на время набора.
+* Если системный бэкенд недоступен, UI объясняет это и не утверждает,
+  что ключ сохранён.
+
+== Сборка
+
+* CMake находит `Qt6Keychain` (`find_package(Qt6Keychain CONFIG QUIET)`) и
+  линкует цель `Qt6Keychain::Qt6Keychain`.
+* Если пакет не установлен, CMake получает Qt Keychain 0.16.0 через
+  `FetchContent` с `BUILD_WITH_QT6=ON`, без переводов и тестового
+  приложения. Это позволяет собрать проект без системного
+  `*-devel`-пакета.
+* CI/документация сборки перечисляют Qt Keychain как зависимость.
+
+== Критерии приёмки
+
+* Сборка с modeling и 2D-сборка приложения линкуют Qt Keychain; core-only
+  сборка без Qt остаётся без новой зависимости.
+* `SecretStore` сохраняет/читает/удаляет секрет через тестовую
+  реализацию; production-класс использует `QKeychain` и сообщает
+  `NoBackendAvailable` как ошибку без plaintext-fallback.
+* Ключ, сохранённый через настройки, не встречается в файле QSettings
+  и в `AiSettings::baseUrl`/`model`/любых QML-свойствах.
+* После перезапуска (новый экземпляр `AiSettings` с тем же хранилищем)
+  `hasKey` восстанавливается из SecretStore.
+* Тесты не требуют реального системного keyring/DBus: в них
+  используется тестовый `SecretStore`.
+
+== Реализация
+
+* `app/ai/keychain_secret_store.cpp` реализует `SecretStore` через
+  `QKeychain::ReadPasswordJob`/`WritePasswordJob`/`DeletePasswordJob`,
+  сервис `SketchCAD`, ключ `ai-api-key`, `insecureFallback=false`.
+* `app/ai/ai_settings.cpp` работает только через `SecretStore`; тесты
+  используют `MemorySecretStore` или намеренно недоступный store.
+* CMake находит `Qt6Keychain` или получает Qt Keychain 0.16.0 через
+  `FetchContent`; GitHub CI ставит `libsecret-1-dev` для Linux-fallback.
+  Зависимость не меняет `BUILD_SHARED_LIBS` проекта.
+
+== Проверки и ограничения
+
+* `ai_settings_test` проверяет, что ключ не попадает в QSettings и
+  переживает создание нового `AiSettings` с тем же `MemorySecretStore`.
+* `SecretStore` с недоступным бэкендом возвращает явную ошибку, а
+  `AiSettings` не переключается на plaintext.
+* Реальный системный keyring в CI не опрашивается: тесты, требующие
+  бэкенд, используют подменный store или пропускаются, если бэкенд
+  доступен. `QtKeychain` собирается без встроенных тестов.
+* Ограничение: production-операции ждут асинхронный Qt Keychain job в
+  вложенном `QEventLoop`; если ОС показывает запрос keyring, он может
+  блокировать модальный диалог до ответа. Android-хранилище не проверялось.

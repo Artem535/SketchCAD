@@ -57,6 +57,12 @@ std::optional<SketchFrame> plane_frame(SketchPlane plane);
 // parallel data is rejected instead of being silently corrected.
 std::optional<SketchFrame> fixed_plane_frame(const FixedPlane& plane);
 
+// Deterministic frame for a chosen planar face: the origin is supplied by the
+// caller (normally the face bounding-box centre) and the X axis follows the
+// normal. Axis-aligned normals reproduce body_frame orientations.
+std::optional<SketchFrame> canonical_plane_frame(const WorldPoint& origin,
+                                                 const WorldDirection& normal);
+
 // Origin is the body bounding box center projected onto the named face, so a
 // profile centered on the local origin stays centered after a resize.
 std::optional<SketchFrame> body_frame(const std::array<double, 6>& bounds,

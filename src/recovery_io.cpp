@@ -9,7 +9,9 @@
 #include "json_strict.h"
 
 namespace sketchcad {
-namespace {
+// Named (not anonymous) so reflect-cpp wire types have external linkage on
+// Clang/Android as well as GCC. The namespace name is unique per source file.
+namespace recovery_io_detail {
 using namespace json_strict;
 struct WireRecovery {
   std::string format;
@@ -32,7 +34,9 @@ bool valid_meta(const RecoveryMeta& meta) {
   return valid_session_id(meta.session_id) && meta.generation != UINT64_MAX &&
          valid_captured_at(meta.captured_at);
 }
-}  // namespace
+}  // namespace recovery_io_detail
+
+using namespace recovery_io_detail;
 
 bool valid_session_id(std::string_view id) {
   if (id.size() != 36) return false;
