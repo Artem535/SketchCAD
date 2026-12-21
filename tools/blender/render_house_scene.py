@@ -15,6 +15,7 @@ import json
 import math
 import os
 import sys
+from pathlib import Path
 
 import bpy
 from mathutils import Vector
@@ -33,10 +34,14 @@ def parse_args():
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--samples", type=int, default=64)
-    parser.add_argument("--exposure", type=float, default=0.0)
-    parser.add_argument("--world-strength", type=float, default=0.75)
-    parser.add_argument("--sun-energy", type=float, default=3.5)
+    parser.add_argument("--exposure", type=float, default=-0.25)
+    parser.add_argument("--world-strength", type=float, default=0.6)
+    parser.add_argument("--sun-energy", type=float, default=2.6)
     parser.add_argument("--samples-denoise", action="store_true", default=True)
+    parser.add_argument("--fill-energy", type=float, default=600.0)
+    parser.add_argument(
+        "--assets-root",
+        default=str(Path(__file__).resolve().parents[2] / "assets"))
     return parser.parse_args(argv)
 
 
@@ -223,7 +228,92 @@ def add_trim(material, nodes, links, bsdf, color):
              distance=0.01)
 
 
-def make_materials(scene_data):
+def hex_string_to_linear(value):
+    return hex_to_linear(int(value.lstrip("#"), 16))
+
+
+def make_pbr_material(definition, assets_root):
+    """Build a Principled material from the scene's material definition.
+
+    Returns None when a texture referenced by the definition is missing, so
+    the caller keeps the procedural fallback and the render still succeeds.
+    """
+    material_id = definition["id"]
+    color = hex_string_to_linear(definition["base_color"])
+    roughness = float(definition.get("roughness_value", 0.7))
+    metallic = float(definition.get("metallic", 0.0))
+    material, nodes, links, bsdf = material_principled(
+        "pbr_" + material_id, int(definition["base_color"].lstrip("#"), 16),
+        roughness, metallic)
+    set_input(bsdf, "Base Color", color)
+    albedo_rel = definition.get("albedo", "")
+    if not albedo_rel:
+        return material
+    root = Path(assets_root)
+    albedo_path = root / albedo_rel
+    if not albedo_path.exists():
+        print("WARNING: missing material map", albedo_path)
+        return None
+    coord = nodes.new("ShaderNodeTexCoord")
+    mapping = nodes.new("ShaderNodeMapping")
+    scale = float(definition.get("uv_scale", 0.5))
+    mapping.inputs["Scale"].default_value = (scale, scale, 1.0)
+    links.new(coord.outputs["UV"], mapping.inputs["Vector"])
+
+    def texture(relative, colorspace):
+        path = root / relative
+        if not relative or not path.exists():
+            return None
+        image = bpy.data.images.load(str(path), check_existing=True)
+        try:
+            image.colorspace_settings.name = colorspace
+        except Exception:
+            pass
+        node = nodes.new("ShaderNodeTexImage")
+        node.image = image
+        node.extension = "REPEAT"
+        links.new(mapping.outputs["Vector"], node.inputs["Vector"])
+        return node
+
+    albedo = texture(albedo_rel, "sRGB")
+    if albedo is None:
+        return None
+    tint = definition.get("tint", [1.0, 1.0, 1.0])
+    if abs(tint[0] - 1.0) > 0.01 or abs(tint[1] - 1.0) > 0.01 or abs(tint[2] - 1.0) > 0.01:
+        mix = nodes.new("ShaderNodeMixRGB")
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["Fac"].default_value = 1.0
+        links.new(albedo.outputs["Color"], mix.inputs["Color1"])
+        mix.inputs["Color2"].default_value = (tint[0], tint[1], tint[2], 1.0)
+        links.new(mix.outputs["Color"], bsdf.inputs["Base Color"])
+    else:
+        links.new(albedo.outputs["Color"], bsdf.inputs["Base Color"])
+    normal_node = texture(definition.get("normal", ""), "Non-Color")
+    if normal_node is not None:
+        normal_map = nodes.new("ShaderNodeNormalMap")
+        set_input(normal_map, "Strength", 1.0)
+        links.new(normal_node.outputs["Color"], normal_map.inputs["Color"])
+        links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
+    rough_node = texture(definition.get("roughness_map", ""), "Non-Color")
+    if rough_node is not None:
+        links.new(rough_node.outputs["Color"], bsdf.inputs["Roughness"])
+    return material
+
+
+def apply_material_assignments(materials, scene_data, assets_root):
+    definitions = {
+        item.get("id"): item for item in scene_data.get("materials", [])
+        if item.get("id")
+    }
+    for kind, material_id in enumerate(scene_data.get("kind_materials", [])):
+        if not material_id or material_id not in definitions:
+            continue
+        material = make_pbr_material(definitions[material_id], assets_root)
+        if material is not None:
+            materials[kind] = material
+
+
+def make_materials(scene_data, assets_root):
     materials = {}
     colors = scene_data["kind_colors"]
     names = scene_data["kind_names"]
@@ -282,8 +372,9 @@ def make_materials(scene_data):
     materials[18] = soffit
     door, door_nodes, door_links, door_bsdf = material_principled(
         "door_dark", colors[3], 0.45)
-    add_wood(door, door_nodes, door_links, door_bsdf, colors[3], factor=0.6)
+    add_wood(door, door_nodes, door_links, door_bsdf, colors[3], factor=0.35)
     materials[19] = door
+    apply_material_assignments(materials, scene_data, assets_root)
     return materials
 
 
@@ -324,6 +415,8 @@ def create_geometry(scene_data, collection):
             b = Vector(converted[1])
             c = Vector(converted[2])
             normal = (b - a).cross(c - a)
+            if normal.length > 0.0:
+                normal.normalize()
             centroid = (a + b + c) / 3.0
             if normal.z < -0.25:
                 kind = 18
@@ -339,6 +432,21 @@ def create_geometry(scene_data, collection):
     return groups
 
 
+def add_uvs(mesh):
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for polygon in mesh.polygons:
+        normal = polygon.normal
+        for loop_index in polygon.loop_indices:
+            co = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+            if abs(normal.z) >= abs(normal.x) and abs(normal.z) >= abs(normal.y):
+                u, v = co.x, co.y
+            elif abs(normal.x) >= abs(normal.y):
+                u, v = co.y, co.z
+            else:
+                u, v = co.x, co.z
+            uv_layer.data[loop_index].uv = (u, v)
+
+
 def build_objects(scene_data, collection, materials):
     groups = create_geometry(scene_data, collection)
     names = scene_data["kind_names"]
@@ -351,6 +459,7 @@ def build_objects(scene_data, collection, materials):
         mesh.from_pydata(group["verts"], [], group["faces"])
         mesh.validate(verbose=False)
         mesh.update()
+        add_uvs(mesh)
         obj = bpy.data.objects.new(mesh.name, mesh)
         collection.objects.link(obj)
         obj.data.materials.append(materials[kind])
@@ -474,7 +583,7 @@ def setup_sun(scene, scene_data, collection, energy):
     sun.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
-def setup_fill(scene, scene_data, collection):
+def setup_fill(scene, scene_data, collection, energy):
     bounds = scene_data["bounds"]
     minimum = bounds["min"]
     maximum = bounds["max"]
@@ -485,7 +594,7 @@ def setup_fill(scene, scene_data, collection):
     ))
     position = center + Vector((-6.0, -10.0, 3.0))
     light_data = bpy.data.lights.new("house_fill", type="AREA")
-    light_data.energy = 2200.0
+    light_data.energy = energy
     light_data.shape = "DISK"
     light_data.size = 7.0
     light_data.color = (0.82, 0.9, 1.0)
@@ -515,7 +624,7 @@ def setup_render(scene, args):
     scene.render.filepath = os.path.abspath(args.output)
     try:
         scene.view_settings.view_transform = "AgX"
-        scene.view_settings.look = "AgX - Medium High Contrast"
+        scene.view_settings.look = "AgX - Base Contrast"
     except Exception:
         pass
     scene.view_settings.exposure = args.exposure
@@ -532,11 +641,11 @@ def main():
     scene.collection.children.link(collection)
     setup_render(scene, args)
     setup_world(scene, args.hdri, args.world_strength)
-    materials = make_materials(scene_data)
+    materials = make_materials(scene_data, args.assets_root)
     build_objects(scene_data, collection, materials)
     add_ground(scene_data, collection, scene_data["ground_y"])
     setup_sun(scene, scene_data, collection, args.sun_energy)
-    setup_fill(scene, scene_data, collection)
+    setup_fill(scene, scene_data, collection, args.fill_energy)
     setup_camera(scene, scene_data, collection)
     bpy.ops.render.render(write_still=True)
     print("SketchCAD Blender render:", os.path.abspath(args.output))

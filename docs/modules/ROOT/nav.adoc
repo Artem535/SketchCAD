@@ -80,6 +80,7 @@
 ** xref:house-facade.adoc[Плагин «Дом»: навесной фасад ЯФАСАД]
 ** xref:filament-render.adoc[Экспериментальный рендер Filament]
 ** xref:blender-render.adoc[Экспериментальный рендер Blender]
+** xref:materials-plugin.adoc[Плагин «Материалы»]
 ** xref:render-workspace.adoc[Вкладка «Рендер»]
 ** xref:view-cube.adoc[Виджет камеры (ViewCube)]
 ** xref:house-plan.adoc[Дом: план этажа и этажи]

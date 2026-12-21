@@ -21,6 +21,8 @@
 #ifdef SKETCHCAD_WITH_HOUSE
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
+#include "materials/materials_controller.h"
+#include "materials/materials_plugin.h"
 #include "plugins/plugin_registry.h"
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch.h"
@@ -91,6 +93,8 @@ int main(int argc, char** argv) {
   QObject::connect(&controller, &SketchController::changed, &house,
                    [&house] { house.refresh_plan(); });
   register_house_plugin(*PluginRegistry::instance());
+  MaterialsController materials(&house);
+  register_materials_plugin(*PluginRegistry::instance());
 #endif
   const auto sync_project_directory = [&project, &part] {
     const QUrl url = project.file_url();
@@ -116,6 +120,7 @@ int main(int argc, char** argv) {
   engine.rootContext()->setContextProperty("script", &script);
 #ifdef SKETCHCAD_WITH_HOUSE
   engine.rootContext()->setContextProperty("house", &house);
+  engine.rootContext()->setContextProperty("materials", &materials);
 #endif
 #endif
   engine.load(QUrl("qrc:/Main.qml"));

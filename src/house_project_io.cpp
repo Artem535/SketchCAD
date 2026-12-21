@@ -1,5 +1,7 @@
 #include "house_project_io.h"
 
+#include "sketchcad/house_materials.h"
+
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_plan.h"
 
@@ -95,6 +97,7 @@ struct WireHouseConcept {
   std::optional<std::vector<std::string>> assumptions;
   std::optional<std::string> roof_type;
   std::optional<bool> gutter;
+  std::optional<std::map<std::string, std::string>> materials;
 };
 struct WireFacadeOpening {
   double x;
@@ -170,7 +173,8 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       has_overrides = has_overrides || !object.parameter_overrides.empty();
       has_script = has_script || !object.script.empty();
     }
-  wire.version = has_script ? 58 : (has_overrides ? 57 : 56);
+  const bool has_materials = !house.settings.material_assignments.empty();
+  wire.version = has_materials ? 59 : (has_script ? 58 : (has_overrides ? 57 : 56));
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
@@ -316,6 +320,16 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     return std::nullopt;
   concept_settings.roof_type = settings.roof_type;
   concept_settings.gutter = settings.gutter_enabled;
+  if (!settings.material_assignments.empty()) {
+    std::map<std::string, std::string> assignments;
+    for (const auto& [slot, material] : settings.material_assignments) {
+      if (!sketchcad::find_house_material_slot(slot) || material.empty() ||
+          material.size() > 64)
+        return std::nullopt;
+      assignments[slot] = material;
+    }
+    concept_settings.materials = std::move(assignments);
+  }
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
       house.facade.batten_type != "wood")
@@ -382,7 +396,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 47 && wire.version != 48 && wire.version != 49 &&
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
        wire.version != 53 && wire.version != 54 && wire.version != 55 &&
-       wire.version != 56 && wire.version != 57 && wire.version != 58))
+       wire.version != 56 && wire.version != 57 && wire.version != 58 &&
+       wire.version != 59))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -553,6 +568,14 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
           finish != "stone" && finish != "wood" && finish != "siding")
         return invalid;
       house.settings.wall_finish = finish;
+    }
+    if (concept_settings.materials) {
+      for (const auto& [slot, material] : *concept_settings.materials) {
+        if (!sketchcad::find_house_material_slot(slot) || material.empty() ||
+            material.size() > 64)
+          return invalid;
+        house.settings.material_assignments[slot] = material;
+      }
     }
     if (concept_settings.trim_color) {
       if (!sketchcad::is_valid_hex_color(*concept_settings.trim_color))

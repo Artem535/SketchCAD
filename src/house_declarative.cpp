@@ -1,5 +1,7 @@
 #include "sketchcad/house_declarative.h"
 
+#include "sketchcad/house_materials.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -223,6 +225,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<PorchSpec> porch;
   std::optional<PavingSpec> paving;
   std::optional<PathSpec> path;
+  std::map<std::string, std::string> material_assignments;
 
   std::istringstream input{std::string(text)};
   std::string line;
@@ -537,6 +540,22 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       paving = value;
       continue;
     }
+    if (command == "material") {
+      if (words.size() != 3) {
+        result.error = error_at(line_number, "material needs slot and id");
+        return result;
+      }
+      if (!find_house_material_slot(words[1])) {
+        result.error = error_at(line_number, "unknown material slot");
+        return result;
+      }
+      if (words[2].empty() || words[2].size() > 64) {
+        result.error = error_at(line_number, "invalid material id");
+        return result;
+      }
+      material_assignments[words[1]] = words[2];
+      continue;
+    }
     if (command == "path") {
       PathSpec value;
       if (words.size() != 5 || !parse_number(words[1], value.x) ||
@@ -705,6 +724,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.plinth_thickness = 80.0;
   settings.plinth_color = plinth_color;
   settings.chimney_enabled = false;
+  settings.material_assignments = material_assignments;
 
   const auto add_wall_object = [&](const std::string& type, const std::string& side,
                                    double offset, double object_width,

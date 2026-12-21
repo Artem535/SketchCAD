@@ -11,6 +11,7 @@
 #include <QVariantMap>
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -224,6 +225,13 @@ class HouseController : public QObject {
                                     double thickness, const QString& color);
   Q_INVOKABLE bool set_plan_gutter(bool enabled);
   Q_INVOKABLE bool set_view_preset(const QString& preset);
+  // Material library assignments (slot id -> material id). Empty means the
+  // legacy colour/procedural finish. The material plugin drives these from
+  // its own QML workspace; rendering/export reads the same project state.
+  std::map<std::string, std::string> material_assignments() const;
+  bool set_material_assignment(const std::string& slot,
+                               const std::string& material_id);
+  bool clear_material_assignment(const std::string& slot);
   bool plan_roof_enabled() const { return plan_roof_enabled_; }
   double plan_roof_height() const { return plan_roof_height_; }
   double plan_roof_overhang() const { return plan_roof_overhang_; }
@@ -443,6 +451,7 @@ class HouseController : public QObject {
   double plan_plinth_thickness_ = 80.0;
   QString plan_plinth_color_ = QStringLiteral("#6f6a60");
   bool plan_gutter_enabled_ = false;
+  std::map<std::string, std::string> plan_material_assignments_;
   QString view_preset_ = QStringLiteral("iso");
   QStringList plan_assumptions_{
       QStringLiteral("Скрытые стороны и недостающие размеры восстановлены по "
