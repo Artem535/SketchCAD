@@ -4,11 +4,15 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPen>
 #include <QPointer>
 #include <QPolygonF>
+#include <QSaveFile>
 #include <QUrl>
 #include <QVariant>
 
@@ -5855,6 +5859,112 @@ bool HouseController::set_render_quality(int quality) {
   if (render_quality_ == quality) return true;
   render_quality_ = quality;
   emit changed();
+  return true;
+}
+
+bool HouseController::export_render_scene(const QString& path,
+                                           QString* error) {
+  if (error) error->clear();
+  const sketchcad::FacadeLayout layout =
+      impl_->plan_mode ? plan_render_layout()
+                       : presentation_layout(visible_layout());
+  if (!layout.error.empty()) {
+    if (error) *error = QString::fromStdString(layout.error);
+    return false;
+  }
+  if (layout.boxes.empty() && layout.triangles.empty()) {
+    if (error) *error = QStringLiteral("no visible geometry");
+    return false;
+  }
+  QJsonArray boxes;
+  for (const sketchcad::FacadeBox& box : layout.boxes) {
+    QJsonObject item;
+    item.insert(QStringLiteral("kind"), static_cast<int>(box.kind));
+    item.insert(QStringLiteral("x0"), box.x0);
+    item.insert(QStringLiteral("y0"), box.y0);
+    item.insert(QStringLiteral("z0"), box.z0);
+    item.insert(QStringLiteral("x1"), box.x1);
+    item.insert(QStringLiteral("y1"), box.y1);
+    item.insert(QStringLiteral("z1"), box.z1);
+    boxes.append(item);
+  }
+  QJsonArray triangles;
+  for (const sketchcad::FacadeTriangle& triangle : layout.triangles) {
+    QJsonObject item;
+    item.insert(QStringLiteral("kind"), static_cast<int>(triangle.kind));
+    QJsonArray vertices;
+    for (int vertex = 0; vertex < 3; ++vertex) {
+      QJsonArray point;
+      point.append(triangle.v[vertex][0]);
+      point.append(triangle.v[vertex][1]);
+      point.append(triangle.v[vertex][2]);
+      vertices.append(point);
+    }
+    item.insert(QStringLiteral("v"), vertices);
+    triangles.append(item);
+  }
+  constexpr int kKindCount = 18;
+  static const char* const kKindNames[kKindCount] = {
+      "wall", "batten", "framing", "panel", "corner", "j_profile",
+      "drip_cap", "profile", "bracket", "roof", "slab", "fastener",
+      "window_frame", "glass", "door", "plinth", "gutter", "accent"};
+  QJsonArray kind_colors;
+  QJsonArray kind_names;
+  for (int kind = 0; kind < kKindCount; ++kind) {
+    const QColor color =
+        material_color(static_cast<sketchcad::FacadeBoxKind>(kind));
+    kind_colors.append(static_cast<int>(color.rgb() & 0xffffff));
+    kind_names.append(QString::fromLatin1(kKindNames[kind]));
+  }
+  double min_x = 1e300, min_y = 1e300, min_z = 1e300;
+  double max_x = -1e300, max_y = -1e300, max_z = -1e300;
+  auto include_point = [&](double x, double y, double z) {
+    min_x = std::min(min_x, x);
+    min_y = std::min(min_y, y);
+    min_z = std::min(min_z, z);
+    max_x = std::max(max_x, x);
+    max_y = std::max(max_y, y);
+    max_z = std::max(max_z, z);
+  };
+  for (const sketchcad::FacadeBox& box : layout.boxes) {
+    include_point(box.x0, box.y0, box.z0);
+    include_point(box.x1, box.y1, box.z1);
+  }
+  for (const sketchcad::FacadeTriangle& triangle : layout.triangles) {
+    for (int vertex = 0; vertex < 3; ++vertex)
+      include_point(triangle.v[vertex][0], triangle.v[vertex][1],
+                    triangle.v[vertex][2]);
+  }
+  QJsonObject bounds;
+  QJsonArray minimum{min_x, min_y, min_z};
+  QJsonArray maximum{max_x, max_y, max_z};
+  bounds.insert(QStringLiteral("min"), minimum);
+  bounds.insert(QStringLiteral("max"), maximum);
+  QJsonObject root;
+  root.insert(QStringLiteral("format"),
+              QStringLiteral("sketchcad-house-scene-v1"));
+  root.insert(QStringLiteral("units"), QStringLiteral("mm"));
+  root.insert(QStringLiteral("up"), QStringLiteral("y"));
+  root.insert(QStringLiteral("boxes"), boxes);
+  root.insert(QStringLiteral("triangles"), triangles);
+  root.insert(QStringLiteral("kind_colors"), kind_colors);
+  root.insert(QStringLiteral("kind_names"), kind_names);
+  root.insert(QStringLiteral("wall_finish"), finish_code(plan_wall_finish_));
+  root.insert(QStringLiteral("accent_finish"),
+              finish_code(plan_accent_finish_));
+  root.insert(QStringLiteral("view_preset"), view_preset_);
+  root.insert(QStringLiteral("bounds"), bounds);
+  root.insert(QStringLiteral("ground_y"), min_y - 1.0);
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly)) {
+    if (error) *error = QStringLiteral("cannot write render scene: ") + path;
+    return false;
+  }
+  file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+  if (!file.commit()) {
+    if (error) *error = QStringLiteral("cannot commit render scene: ") + path;
+    return false;
+  }
   return true;
 }
 
