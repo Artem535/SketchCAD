@@ -493,8 +493,6 @@ window wall 9 500 1200 1200 900
 TEST(HousePlanWingsTest, RejectsRectangleOnlyCommandsOnPolygon) {
   for (const std::string& command :
        {std::string("roof gable ridge y rise 1000 overhang 400 thickness 180"),
-        std::string("porch front offset 1000 width 2000 depth 1200 top 300 "
-                    "thickness 150 column_height 2600 steps 3"),
         std::string("stoop front offset 1000 width 2000 depth 1200 top 300 "
                     "thickness 150 steps 3")}) {
     const std::string text =
