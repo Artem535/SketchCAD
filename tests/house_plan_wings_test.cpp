@@ -259,6 +259,7 @@ footprint 9000 8000
 storeys 2
 floor 2 footprint 6000 5000
 walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 2000 overhang 600
 )");
   ASSERT_TRUE(compiled.ok) << compiled.error;
   ASSERT_EQ(compiled.house.levels.size(), 2u);
@@ -280,6 +281,14 @@ walls height 3000 thickness 250 finish plaster
   EXPECT_NEAR(ground_max_y, 8000.0, 1.0);
   EXPECT_NEAR(upper_max_x, 7500.0, 1.0);
   EXPECT_NEAR(upper_max_y, 6500.0, 1.0);
+  bool roof_found = false;
+  for (const auto& object : compiled.house.levels[1].objects) {
+    if (object.type_id != "roof_gable_y") continue;
+    roof_found = true;
+    EXPECT_NEAR(object.width, 7200.0, 1.0);
+    EXPECT_NEAR(object.depth, 6200.0, 1.0);
+  }
+  EXPECT_TRUE(roof_found);
 }
 
 TEST(HousePlanWingsTest, PlacesPorchStepsAtSide) {

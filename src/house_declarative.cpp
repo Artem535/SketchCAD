@@ -2255,6 +2255,41 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
   }
   if (storeys > 1) {
+    const auto top_floor = floor_footprints.find(storeys);
+    if (top_floor != floor_footprints.end()) {
+      const double top_width = top_floor->second.first;
+      const double top_depth = top_floor->second.second;
+      for (HousePlanObject& object : level.objects) {
+        if (object.type_id == "roof_gable_y" ||
+            object.type_id == "roof_gable_x") {
+          object.x = width / 2.0;
+          object.y = depth / 2.0;
+          object.width = top_width + 2.0 * roof_overhang;
+          object.depth = top_depth + 2.0 * roof_overhang;
+          object.parameter_overrides["width"] = parameter_text(top_width);
+          object.parameter_overrides["depth"] = parameter_text(top_depth);
+        } else if (object.type_id == "roof_trim_gable_y") {
+          const auto protrusion = object.parameter_overrides.find("protrusion");
+          const double trim_protrusion =
+              protrusion == object.parameter_overrides.end()
+                  ? 0.0
+                  : std::stod(protrusion->second);
+          object.x = width / 2.0;
+          object.y = depth / 2.0;
+          object.width = top_width + 2.0 * roof_overhang +
+                         2.0 * trim_protrusion;
+          object.depth = top_depth + 2.0 * roof_overhang +
+                         2.0 * trim_protrusion;
+          object.parameter_overrides["width"] = parameter_text(top_width);
+          object.parameter_overrides["depth"] = parameter_text(top_depth);
+        } else if (object.type_id == "gable_panel") {
+          object.x = width / 2.0;
+          object.width = top_width + 2.0 * roof_overhang;
+          object.parameter_overrides["width"] =
+              parameter_text(top_width + 2.0 * roof_overhang);
+        }
+      }
+    }
     const double storey_height = level.height;
     std::vector<HouseLevel> floors;
     floors.reserve(static_cast<std::size_t>(storeys));
