@@ -150,7 +150,7 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
     token_timer.restart();
   };
   sketchcad::house_ai::HouseAiReviewer reviewer(
-      provider, goal.toStdString(), images, apply_provider_, 70, 3, 3,
+      provider, goal.toStdString(), images, apply_provider_, 70, 5, 3,
       [this, generation](const std::string& line) {
         emit progress(generation, QString::fromStdString(line));
       },
