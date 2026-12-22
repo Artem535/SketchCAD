@@ -63,6 +63,9 @@ int main(int argc, char** argv) {
   const QString previous_render = argument(arguments, "--previous-render");
   int judge_samples = argument(arguments, "--judge-samples").toInt();
   if (judge_samples <= 0) judge_samples = 3;
+  const QString view_preset = argument(arguments, "--view").isEmpty()
+                                  ? QStringLiteral("photo_left")
+                                  : argument(arguments, "--view");
   QString outdir = argument(arguments, "--outdir");
   if (outdir.isEmpty()) outdir = QStringLiteral("build/house-eval");
   QDir().mkpath(outdir);
@@ -72,7 +75,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (image_path.trimmed().isEmpty()) {
-    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N]\n");
+    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--view photo_left]\n");
     return 3;
   }
   QFile image(image_path);
@@ -132,7 +135,7 @@ int main(int argc, char** argv) {
   }
   HouseController render_house;
   agent.set_apply_provider(
-      [&applied, &last_declaration, &render_house, &outdir](
+      [&applied, &last_declaration, &render_house, &outdir, &view_preset](
           const sketchcad::house_ai::HouseAiState& state) {
         sketchcad::house_ai::HouseAiApplyResult result;
         if (state.declaration.empty()) {
@@ -149,6 +152,7 @@ int main(int argc, char** argv) {
           result.error = render_house.error().toStdString();
           return result;
         }
+        render_house.set_view_preset(view_preset);
         const QString scene = outdir + QStringLiteral("/snapshot-scene.json");
         QString export_error;
         if (!render_house.export_render_scene(scene, &export_error)) {
@@ -188,6 +192,7 @@ int main(int argc, char** argv) {
         sketchcad::compile_house_declaration(final_declaration);
     if (compiled.ok) {
       render_house.set_house_project(compiled.house);
+      render_house.set_view_preset(view_preset);
       const QString scene = outdir + QStringLiteral("/scene.json");
       QString export_error;
       if (render_house.export_render_scene(scene, &export_error)) {

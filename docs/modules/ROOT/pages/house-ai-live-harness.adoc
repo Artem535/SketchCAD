@@ -35,7 +35,8 @@ python3 tools/house_ai_eval.py --image <reference.png> --rounds 3   --outdir bui
 == Что сохраняется
 
 * `house.house` — итоговая сгенерированная декларация;
-* `render.png` — финальный кадр встроенного Mitsuba;
+* `render.png` — финальный кадр встроенного Mitsuba; камера задаётся
+  `--view` (по умолчанию `photo_left`, уровень глаз для сравнения с фото);
 * `snapshot-N.png` — кадры, которые модель видела как обратную связь;
 * `judge.json` — сравнение референса и рендера внешним vision-judge;
   по умолчанию `--judge-samples 3`: в `samples` хранятся все ответы, в
