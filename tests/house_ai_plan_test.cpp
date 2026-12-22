@@ -61,20 +61,23 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(with_object != without_object);
   }
 
-  void detailsSchemaExposesTypedObjectTool() {
+  void detailsSchemaExposesOnlyStructuredModel() {
     const QString schema = QString::fromStdString(
         sketchcad::house_ai::details_tool_schema_json());
-    QVERIFY(schema.contains(QStringLiteral("place_house_object")));
-    QVERIFY(schema.contains(QStringLiteral("place_house_script_object")));
-    QVERIFY(schema.contains(QStringLiteral("type_id")));
-    QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+    QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(!schema.contains(QStringLiteral("place_house_object")));
+    QVERIFY(!schema.contains(QStringLiteral("place_house_script_object")));
+    QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
   }
 
-  void planSchemaOffersHouseDeclarationTool() {
+  void planSchemaOffersOnlyStructuredModel() {
     const QString schema = QString::fromStdString(
         sketchcad::house_ai::house_plan_tool_schema_json());
-    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
-    QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
   }
 
   void rendersTopDownPlanWithWalls() {

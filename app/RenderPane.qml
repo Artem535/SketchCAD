@@ -4,74 +4,62 @@ import QtQuick.Controls.Material
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import SketchCAD.Plugins 1.0
+import SketchCAD.Spike 1.0
 
-// Result viewer for the explicit Filament render (render-workspace.adoc).
-// The camera is chosen in the House 3D viewport; this page has no CadView and
-// never renders automatically. The explicit Render button repeats the last
-// House camera if the user wants another pass.
+// Render workspace: one place for camera, renderer, resolution, quality and
+// the final image. Only Filament and Mitsuba are offered; Blender/LuxCore
+// remain hidden legacy backends.
 Rectangle {
     id: pane
     objectName: "renderPane"
     property var theme: null
+    readonly property bool dark: theme ? theme.dark : false
+    readonly property color inkC: theme ? theme.ink : "#1c2b3a"
+    readonly property color mutedC: theme ? theme.muted : "#5d7083"
+    readonly property color surfaceC: theme ? theme.surface : "#ffffff"
+    readonly property color lineC: theme ? theme.line : "#d6dfe8"
+    readonly property color errC: theme ? theme.err : "#b3261e"
+    readonly property color bgC: theme ? theme.bg : "#f4f6f9"
     property bool rendering: false
     property bool showReference: true
     property real referenceOpacity: 0.45
-    color: "#0b1117"
-    Material.theme: Material.Dark
+    property string localError: ""
+    readonly property bool photoRenderAvailable: typeof photoRender !== "undefined"
+    readonly property string resultUrl:
+        house.render_mode === "mitsuba" && pane.photoRenderAvailable
+        ? photoRender.image_url : house.preview_url
+    readonly property bool busy: pane.rendering ||
+        (pane.photoRenderAvailable && photoRender.running)
+    readonly property var sampleChoices: [128, 256, 512, 1024, 2048, 4096]
+    color: pane.bgC
+    Material.theme: pane.dark ? Material.Dark : Material.Light
+    Material.foreground: pane.inkC
 
     function renderNow() {
-        if (!house.render_camera_ready || pane.rendering) return
+        if (!house.render_camera_ready || pane.busy) return
+        pane.localError = ""
+        if (house.render_mode === "mitsuba") {
+            if (!pane.photoRenderAvailable) {
+                pane.localError = qsTr("Mitsuba недоступна в этой сборке")
+                return
+            }
+            photoRender.render(house.render_width, house.render_height,
+                               house.render_samples, "mitsuba-embedded")
+            return
+        }
         pane.rendering = true
         house.render_preview("filament")
         pane.rendering = false
     }
 
-    Image {
-        id: renderImage
-        objectName: "renderImage"
-        anchors.fill: parent
-        fillMode: Image.PreserveAspectFit
-        source: house.preview_url
-        cache: false
-        visible: house.preview_url.length > 0
-    }
-
-    Image {
-        id: renderReferenceImage
-        objectName: "renderReferenceImage"
-        anchors.fill: parent
-        fillMode: Image.PreserveAspectFit
-        source: house.reference_photo_url
-        cache: false
-        opacity: pane.referenceOpacity
-        visible: house.reference_photo_available && pane.showReference
-    }
-
     Rectangle {
-        objectName: "renderLoading"
-        anchors.fill: parent
-        color: "#880b1117"
-        visible: !renderImage.visible
-        Label {
-            anchors.centerIn: parent
-            width: parent.width - 48
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: !house.render_camera_ready
-                  ? qsTr("Камера не выбрана. Откройте вкладку «Дом», выберите ракурс и нажмите «Рендер».")
-                  : (house.preview_error.length > 0 ? house.preview_error
-                                                    : qsTr("Нажмите «Рендер»…"))
-            color: "#e6eef7"
-            font.pixelSize: 18
-        }
-    }
-
-    Rectangle {
+        id: topBar
+        objectName: "renderBar"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         height: 56
-        color: "#b30b1117"
+        color: pane.dark ? "#b30b1117" : "#ccffffff"
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -80,7 +68,7 @@ Rectangle {
             Label {
                 objectName: "renderTitle"
                 text: qsTr("Рендер")
-                color: "#f2f7fc"
+                color: pane.inkC
                 font.pixelSize: 18
                 font.weight: Font.Medium
                 Layout.fillWidth: true
@@ -108,7 +96,7 @@ Rectangle {
                 objectName: "renderRefresh"
                 text: qsTr("Рендер")
                 font.pixelSize: 12
-                enabled: house.render_camera_ready && !pane.rendering
+                enabled: house.render_camera_ready && !pane.busy
                 onClicked: pane.renderNow()
             }
             Button {
@@ -116,54 +104,298 @@ Rectangle {
                 text: qsTr("Сохранить…")
                 font.pixelSize: 12
                 highlighted: true
-                enabled: house.preview_url.length > 0
+                enabled: pane.resultUrl.length > 0 && !pane.busy
                 onClicked: saveDialog.open()
             }
         }
     }
 
-    Rectangle {
+    RowLayout {
         anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.topMargin: 64
-        anchors.leftMargin: 12
-        height: 40
-        radius: 8
-        color: "#cc0b1117"
-        visible: house.reference_photo_available
+        anchors.right: parent.right
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.margins: 12
+        spacing: 12
+
+        Rectangle {
+            Layout.preferredWidth: 224
+            Layout.minimumWidth: 200
+            Layout.fillHeight: true
+            radius: 12
+            color: pane.surfaceC
+            border.color: pane.lineC
+            ScrollView {
+                anchors.fill: parent
+                clip: true
+                ColumnLayout {
+                    width: parent.availableWidth
+                    spacing: 8
+                    Label {
+                        text: qsTr("Настройки рендера")
+                        color: pane.inkC
+                        font.pixelSize: 15
+                        font.weight: Font.Medium
+                        Layout.leftMargin: 10
+                        Layout.topMargin: 10
+                    }
+                    Label {
+                        text: qsTr("Renderer")
+                        color: pane.mutedC
+                        font.pixelSize: 11
+                        Layout.leftMargin: 10
+                    }
+                    ComboBox {
+                        objectName: "renderMode"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        model: [qsTr("Filament"), qsTr("Mitsuba")]
+                        currentIndex: house.render_mode === "mitsuba" ? 1 : 0
+                        onActivated: (index) => house.set_render_mode(
+                            index === 1 ? "mitsuba" : "filament")
+                    }
+                    Label {
+                        text: qsTr("Качество Filament")
+                        color: pane.mutedC
+                        font.pixelSize: 11
+                        Layout.leftMargin: 10
+                    }
+                    ComboBox {
+                        objectName: "renderQuality"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        model: [qsTr("Черновик"), qsTr("Обычное"), qsTr("Высокое")]
+                        currentIndex: house.render_quality
+                        enabled: house.render_mode === "filament"
+                        onActivated: (index) => house.set_render_quality(index)
+                    }
+                    Label {
+                        text: qsTr("Сэмплы Mitsuba")
+                        color: pane.mutedC
+                        font.pixelSize: 11
+                        Layout.leftMargin: 10
+                    }
+                    ComboBox {
+                        objectName: "renderSamples"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        model: pane.sampleChoices
+                        currentIndex: Math.max(0, pane.sampleChoices.indexOf(
+                                                   house.render_samples))
+                        enabled: house.render_mode === "mitsuba"
+                        onActivated: (index) => house.set_render_samples(
+                            pane.sampleChoices[index])
+                    }
+                    Label {
+                        text: qsTr("Разрешение")
+                        color: pane.mutedC
+                        font.pixelSize: 11
+                        Layout.leftMargin: 10
+                    }
+                    ComboBox {
+                        objectName: "renderResolution"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        model: ["1280×720", "1920×1080", "2560×1440", "3840×2160"]
+                        currentIndex: house.render_width === 1280 ? 0 :
+                                      house.render_width === 1920 ? 1 :
+                                      house.render_width === 2560 ? 2 : 3
+                        onActivated: (index) => {
+                            const sizes = [[1280, 720], [1920, 1080],
+                                           [2560, 1440], [3840, 2160]]
+                            house.set_render_size(sizes[index][0], sizes[index][1])
+                        }
+                    }
+                    Label {
+                        objectName: "renderModeHint"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
+                        text: house.render_mode === "mitsuba"
+                              ? qsTr("Mitsuba: финальный фотореалистичный кадр.")
+                              : qsTr("Filament: быстрый 3D-кадр.")
+                        color: pane.mutedC
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+            }
+        }
+
         RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 6
-            anchors.rightMargin: 6
-            spacing: 6
-            Button {
-                objectName: "renderReferenceOpen"
-                text: qsTr("Фото-эталон…")
-                font.pixelSize: 12
-                onClicked: referenceDialog.open()
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 10
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 12
+                color: pane.dark ? "#111a23" : pane.surfaceC
+                border.color: pane.lineC
+                clip: true
+                CadView {
+                    id: renderCad
+                    objectName: "renderCadView"
+                    anchors.fill: parent
+                    darkTheme: pane.dark
+                    gridStep: 100
+                    Component.onCompleted: {
+                        house.attach_view(renderCad)
+                        renderCad.set_perspective(true)
+                    }
+                    Component.onDestruction: house.attach_view(null)
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton |
+                                         Qt.RightButton
+                        property point previous
+                        onPressed: (mouse) => {
+                            previous = Qt.point(mouse.x, mouse.y)
+                            renderCad.start_orbit(mouse.x, mouse.y)
+                        }
+                        onPositionChanged: (mouse) => {
+                            if (pressedButtons & Qt.LeftButton)
+                                renderCad.orbit(mouse.x, mouse.y)
+                            else if (pressedButtons)
+                                renderCad.pan(mouse.x - previous.x,
+                                              mouse.y - previous.y)
+                            previous = Qt.point(mouse.x, mouse.y)
+                        }
+                        onWheel: (wheel) => {
+                            renderCad.zoom(Math.max(.1, Math.min(10,
+                                Math.pow(1.0015, wheel.angleDelta.y))))
+                            wheel.accepted = true
+                        }
+                    }
+                    Row {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        spacing: 4
+                        Button {
+                            objectName: "renderViewPhoto"
+                            text: qsTr("Фото")
+                            font.pixelSize: 11
+                            onClicked: house.set_view_preset("photo_left")
+                        }
+                        Button {
+                            objectName: "renderViewIso"
+                            text: qsTr("Изо")
+                            font.pixelSize: 11
+                            onClicked: house.set_view_preset("iso")
+                        }
+                    }
+                }
+                Label {
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 8
+                    text: qsTr("Камера: орбита ЛКМ, панорама ПКМ, зум колесом")
+                    color: pane.mutedC
+                    font.pixelSize: 10
+                }
             }
-            Button {
-                objectName: "renderReferenceToggle"
-                text: qsTr("Эталон")
-                font.pixelSize: 12
-                checkable: true
-                checked: pane.showReference
-                onToggled: pane.showReference = checked
-            }
-            Slider {
-                objectName: "renderReferenceOpacity"
-                Layout.preferredWidth: 100
-                from: 0.0
-                to: 1.0
-                value: pane.referenceOpacity
-                onMoved: pane.referenceOpacity = value
-            }
-            Button {
-                objectName: "renderReferenceCompare"
-                text: qsTr("Сравнить…")
-                font.pixelSize: 12
-                enabled: house.reference_photo_available && house.preview_url.length > 0
-                onClicked: referenceCompareDialog.open()
+
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                Image {
+                    id: renderImage
+                    objectName: "renderImage"
+                    anchors.fill: parent
+                    fillMode: Image.PreserveAspectFit
+                    source: pane.resultUrl
+                    cache: false
+                    visible: pane.resultUrl.length > 0
+                }
+                Image {
+                    id: renderReferenceImage
+                    objectName: "renderReferenceImage"
+                    anchors.fill: parent
+                    fillMode: Image.PreserveAspectFit
+                    source: house.reference_photo_url
+                    cache: false
+                    opacity: pane.referenceOpacity
+                    visible: house.reference_photo_available && pane.showReference
+                }
+                Rectangle {
+                    id: renderLoading
+                    objectName: "renderLoading"
+                    anchors.fill: parent
+                    color: pane.dark ? "#880b1117" : "#ccffffff"
+                    visible: !renderImage.visible
+                    Label {
+                        anchors.centerIn: parent
+                        width: parent.width - 48
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: !house.render_camera_ready
+                              ? qsTr("Камера не выбрана. Двигайте 3D-вид слева.")
+                              : (pane.busy ? qsTr("Рендер…")
+                                           : (renderLoading.textError.length > 0
+                                              ? renderLoading.textError
+                                              : qsTr("Нажмите «Рендер».")))
+                        color: pane.inkC
+                        font.pixelSize: 15
+                    }
+                    property string textError: pane.localError.length > 0
+                                                 ? pane.localError
+                                                 : (house.preview_error.length > 0
+                                                    ? house.preview_error
+                                                    : (pane.photoRenderAvailable
+                                                       ? photoRender.error : ""))
+                }
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 44
+                    color: pane.dark ? "#b30b1117" : "#ccffffff"
+                    visible: house.reference_photo_available
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        spacing: 6
+                        Button {
+                            objectName: "renderReferenceOpen"
+                            text: qsTr("Фото-эталон…")
+                            font.pixelSize: 11
+                            onClicked: referenceDialog.open()
+                        }
+                        Button {
+                            objectName: "renderReferenceToggle"
+                            text: qsTr("Эталон")
+                            font.pixelSize: 11
+                            checkable: true
+                            checked: pane.showReference
+                            onToggled: pane.showReference = checked
+                        }
+                        Slider {
+                            objectName: "renderReferenceOpacity"
+                            Layout.preferredWidth: 70
+                            from: 0.0
+                            to: 1.0
+                            value: pane.referenceOpacity
+                            onMoved: pane.referenceOpacity = value
+                        }
+                        Button {
+                            objectName: "renderReferenceCompare"
+                            text: qsTr("Сравнить…")
+                            font.pixelSize: 11
+                            enabled: house.reference_photo_available &&
+                                     pane.resultUrl.length > 0
+                            onClicked: referenceCompareDialog.open()
+                        }
+                    }
+                }
             }
         }
     }
@@ -173,28 +405,26 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 12
+        visible: false
         objectName: "renderHint"
-        horizontalAlignment: Text.AlignHCenter
-        text: qsTr("Камера — в 3D-виде «Дом»: выберите ракурс и нажмите «Рендер». Размер и качество — в «Доме».")
-        color: "#c9d7e6"
-        font.pixelSize: 12
-        wrapMode: Text.WordWrap
     }
 
     Label {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 40
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
+        anchors.bottomMargin: 8
         objectName: "renderError"
         horizontalAlignment: Text.AlignHCenter
         visible: text.length > 0
-        text: house.preview_error
-        color: "#ff9b90"
+        text: pane.localError.length > 0 ? pane.localError
+              : (house.preview_error.length > 0
+                 ? house.preview_error
+                 : (pane.photoRenderAvailable ? photoRender.error : ""))
+        color: pane.errC
         font.pixelSize: 13
         wrapMode: Text.WordWrap
+        z: 5
     }
 
     Popup {
@@ -208,9 +438,9 @@ Rectangle {
         modal: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
-            color: "#18232e"
+            color: pane.surfaceC
             radius: 12
-            border.color: "#33475b"
+            border.color: pane.lineC
         }
         contentItem: ScrollView {
             clip: true
@@ -219,7 +449,7 @@ Rectangle {
                 spacing: 0
                 Label {
                     text: qsTr("Слои фасада")
-                    color: "#f2f7fc"
+                    color: pane.inkC
                     font.pixelSize: 15
                     font.weight: Font.Medium
                     Layout.leftMargin: 10
@@ -268,6 +498,11 @@ Rectangle {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG (*.png)")]
-        onAccepted: house.save_preview(selectedFile.toLocalFile())
+        onAccepted: {
+            if (house.render_mode === "mitsuba" && pane.photoRenderAvailable)
+                photoRender.save(selectedFile.toLocalFile())
+            else
+                house.save_preview(selectedFile.toLocalFile())
+        }
     }
 }

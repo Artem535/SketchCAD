@@ -1,0 +1,182 @@
+= Дом: общий plan/wing-язык, U/L-планы и составные крыши
+
+Issue: https://github.com/Artem535/SketchCAD/issues/384[#384].
+
+== Решения из grilling
+
+* Приняты все три поверхности описания: расширенный house-decl (A),
+  plan-режим (B) и script-объекты для декора (D).
+* Цель — не только П-план, но и Г-план и сложный дом с несколькими
+  фронтонами (референс 3). Второй рисунок — целевой результат для первого
+  референса; третий — отдельный референс, который тоже должен быть
+  поддержан.
+* Каноническая геометрия — единый plan/wing-слой: `HouseLevel.plan` и
+  стены из него; house-decl компилируется в тот же plan, plan-режим остаётся
+  прямым редактором, script-объекты дополняют геометрию.
+* Крыши: явные roof-сегменты (gable/hip/lean-to) с привязкой к крылу/стене;
+  автоматический дефолт только для простых планов.
+* Окружение: гибрид C. Явно ставятся деревья, кусты, дорожки/патио,
+  сегменты забора, клумбы и камни; пресетами задаются массовая трава, небо,
+  свет и дальний лес.
+* Если деталь не представима, агент явно говорит об этом и не выдаёт
+  упрощённый дом за `DONE`.
+
+== Этапы
+
+Порядок: план/крылья → крыши → окружение.
+
+=== Этап 1: plan-слой и U/L-стены
+
+* `footprint polygon x0 y0 x1 y1 ...` задаёт замкнутый прямоугольный
+  (rectilinear) контур; `footprint W D` остаётся сахаром для прямоугольника.
+* Прямоугольный контур и polygon-контур дают один и тот же результат:
+  непустой `HouseLevel.plan` со стенами, которые видны и в plan-режиме.
+* `window wall N offset width height sill` и
+  `door wall N offset width height sill` адресуют сегмент контура по
+  индексу (0-based, в порядке объявления). `side`-форма остаётся для
+  прямоугольника.
+* Для polygon-контура roof/roof_trim/gable/gutters/carport/porch/paving,
+  завязанные на одну прямоугольную сторону, на этом этапе отклоняются с
+  явной ошибкой. `plinth` строится полосами по периметру, `chimney` ставится
+  по plan-координатам; окна/двери по `wall` работают.
+* Plan-режим уже строит U/L-стены; этап закрепляет общий plan как
+  канонический и покрывает тестами.
+
+=== Этап 2: крыши
+
+* Настоящая hip/gable-крыша по контуру/крыльям, а не по bounding box.
+* Явные roof-сегменты (gable/hip/lean-to), несколько фронтонов и
+  пересечения; авто-дефолт для простых прямоугольных планов.
+* Stoop: `stoop` без навеса/колонн, компилируется в существующие
+  `porch_deck`/`porch_step`.
+* Quoins/нестандартные детали — через script/catalog objects.
+
+Реализован срез 2.1:
+
+* `roof_segment hip ...`, `roof_segment gable ridge x|y ...` и
+  `roof_segment lean-to ...` создают явные roof-объекты (существующие
+  `roof`/`roof_gable_x`/`roof_gable_y`/`roof_lean_to`) для polygon и сложных
+  планов. Их нельзя комбинировать с `roof`; автоматическая hip-крыша по
+  U/L-контуру пока не переписана. У lean-to `overhang` добавляется к глубине
+  (оси Y), как в текущем объекте `roof_lean_to`.
+* `stoop front offset ... width ... depth ... top ... thickness ... steps ...`
+  и `stoop wall N ...` создают площадку и ступени без колонн/навеса;
+  `stoop wall N` ставит их наружу от произвольного сегмента polygon-плана.
+* Срез 3.1: явные scene-объекты (tree/shrub/boulder/path/fence/garden)
+  сохраняются в `HousePhotoBrief` (формат v61), экспортируются в scene JSON и
+  рендерятся встроенным Mitsuba; координаты — plan-мм, rotation — градусы.
+  Пресеты grass/sky/light/trees остаются фоном.
+* Срез 3.2: `HouseController` экспортирует footprint плана (plan-мм);
+  C++ Mitsuba строит траву по сетке вокруг footprint и исключает точки внутри
+  реального контура, а не bounding box. Для U-плана внутренний двор получает
+  траву. Старые scene JSON без footprint сохраняют bbox-поведение.
+* Следующий срез: автоматическое покрытие U/L и composition нескольких
+  фронтонов/пересечений; пресеты fence/garden всё ещё привязаны к bounds.
+
+=== Этап 3: окружение
+
+* Явные placement-объекты: деревья, кусты, дорожки, сегменты забора,
+  клумбы, камни.
+* Окружение считается от реального plan footprint (включая вырез U), а не
+  от общего bounds.
+* `light` и лимит `trees` в C++ Mitsuba исправляются; финальный `photo_render`
+  использует настройки Render-вкладки.
+
+== Приёмка этапа 1
+
+* `house_plan_wings_test`: U- и L-контуры компилируются в стены; прямоугольный
+  контур сохраняет прежние side-окна.
+* Проёмы по `wall N` попадают в нужный `HousePlanObject.wall`; выход за
+  диапазон — ошибка.
+* Plan-режим видит те же стены; house-decl-план можно открыть в plan-режиме.
+* Нереализуемые для polygon roof/porch/carport дают явную ошибку, а не
+  молчаливый bbox-результат.
+* Документация и prompt перечисляют новый синтаксис.
+
+== Маршрутизация ИИ: plan-mode vs house-decl
+
+`set_facade_parameters` описывает только прямоугольный контур; его
+автоматическая hip-крыша строится по bounds. Поэтому для U/L и составных
+планов house-агент обязан вызывать `set_house_declaration` с
+`footprint polygon` и явными `roof_segment`/`stoop wall`/`scene`. Базовый
+plan-prompt прямо запрещает использовать `set_facade_parameters` для
+не-прямоугольного референса.
+
+Координатор ограничивает число шагов; при исчерпании лимита он обязан
+вернуть явную ошибку `coordinator_step_limit`, а не общий
+`coordinator_failed`. Рабочий лимит координатора — 16 шагов, чтобы
+успевать: делегат дома → проверка → финальный `photo_render`.
+
+== Правила house-декларации в промпте
+
+В system prompt house-агента добавлен явный блок правил:
+
+* U/L/composite — только `footprint polygon`; прямоугольная подмена запрещена.
+* Проёмы и крыльцо на polygon — `window/door/stoop wall N`; side-форма на
+  polygon не используется. Для window/door приводятся числовые примеры.
+* Крыша на polygon — только `roof_segment` (hip/gable/lean-to), по одному
+  сегменту на объём; `roof/roof_trim/gable/carport` на polygon запрещены.
+* Материалы — строки `material <slot> <id>` для всех видимых слотов. Список
+  слотов: wall, roof, panel, plinth, slab, trim, window_frame, glass,
+  wood_frame, accent. Слота `door` нет: дверь использует `wood_frame`.
+  `colors` — только запасной вариант.
+* Неподдерживаемые детали — русты/пилястры, крытый porch на polygon,
+  индивидуальный цвет двери: модель обязана перечислить их как допущения, а
+  не выдумывать команды.
+* Приведён полный U-пример с `footprint polygon`, `window/door/stoop wall`,
+  `roof_segment hip` и `material`-строками.
+
+== Справочник house-decl по запросу
+
+Чтобы не держать весь язык в system prompt, house-агенту доступен
+инструмент `house_decl_reference`. Он не меняет состояние дома и возвращает
+раздел справки:
+
+* `overview` — правила и краткая грамматика;
+* `examples` — полные U, L и multi-gable примеры;
+* `roofs` — `roof_segment`, ограничения auto-roof;
+* `openings` — `window`/`door`/`stoop` по `wall N` и side-формам;
+* `materials` — слоты, `material`-строки, `wood_frame` для двери;
+* `limitations` — что не поддерживается (русты, крытый porch на polygon,
+  цвет двери);
+* `scene` — `scene tree/shrub/boulder/path/fence/garden`.
+
+Координатор перестраивает material-снимок перед каждым наблюдением, чтобы
+после `materials_assign` агент видел актуальные слоты, а не стартовые пустые
+значения.
+
+Агент вызывает справочник перед первой декларацией или при сомнениях в
+синтаксисе. Ответ инструмента содержит только текст раздела и не попадает в
+состояние применённого дома.
+
+== Структурированный ввод дома (JSON)
+
+AI-агенту доступен **один** инструмент проектирования — `set_house_model`:
+модель передаёт JSON-объект `model` с планом, стенами, проёмами, крышей,
+материалами, окружением и photo-параметрами; приложение генерирует house-decl
+и валидирует его обычным компилятором. `house_decl_reference` остаётся
+read-only. Старые инструменты (`set_house_declaration`,
+`set_facade_parameters`, `place_house_object`, `place_house_script_object`,
+plan-инструменты) агенту больше не предлагаются — это устраняет путаницу
+между несовместимыми способами описания дома.
+
+Поддерживаемые поля `model`:
+
+* `footprint`: `{width,depth}` или `{points:[[x,y],...]}`;
+* `walls`: `{height,thickness,finish}`;
+* `openings`: массив `window`/`door` с `side` или `wall`, `offset`, `width`,
+  `height`, `sill` (для окна опционально `columns`, `rows`, `layers`,
+  `frame`, `curtain`);
+* `stoops`: массив с `side` или `wall`, `offset`, `width`, `depth`, `top`,
+  `thickness`, `steps`;
+* `porch`: `{side:"front",offset,width,depth,top,thickness,column_height,steps,railing}` для прямоугольника;
+* `carport`: `{width,depth,centerY,columns,separate,rise,overhang,thickness}` для прямоугольника; требует `roof`; колонны и каменные тумбы входят в дом;
+* `roof`: `{ridge,rise,overhang,center,thickness}` для прямоугольника;
+* `roof_segments`: массив hip/gable/lean-to с `x`, `y`, `width`, `depth`,
+  `rise`, `overhang`, `thickness`, `ridge`;
+* `materials`: `{slot: material_id}`; `colors`: hex-карта; `photo`: пресеты;
+* `quoins`: boolean; `plinth`: высота; `chimney`: объект;
+* `scene`: массив явных объектов; `view`, `house`.
+
+Ошибки генерации возвращаются модели с полем, которое нужно исправить;
+ошибки компиляции приходят из существующего компилятора.

@@ -1,0 +1,65 @@
+= Live-harness: референс → structured house → рендер → judge
+
+Статус: активная работа. Цель — воспроизводимый цикл генерации дома по
+референсу и итеративного приближения к нему.
+
+== Запуск
+
+----
+build/filament/house_ai_live \
+  --image <reference.png> \
+  --goal "<цель>" \
+  --steps 8 \
+  --outdir build/house-eval/<name> \
+  --key-file <key-file>
+----
+
+Опционально: `--resume <house.house>` — начать с уже принятой structured
+модели; `--previous-render <render.png>` — передать модели предыдущий кадр
+для сравнения; `--model`/`--base-url` переопределяют модель.
+
+== Автоматический цикл
+
+----
+python3 tools/house_ai_eval.py --image <reference.png> --rounds 3   --outdir build/house-eval/<name> --key-file <key-file> --model deepseek-flash
+----
+
+Оркестратор запускает `house_ai_live`, читает `judge.json`, передаёт
+предыдущие `house.house` и `render.png` через `--resume` /
+`--previous-render`, формирует следующий goal из issues/next_changes и
+останавливается при достижении `--target-score` (по умолчанию 70).
+Каждый раунд сохраняется в `round-N/`, итог — в `summary.json` и
+`final-*`. Если оценка ухудшилась, следующая итерация стартует с лучшего
+раунда, а не с регрессии; `final-*` копируется из лучшего раунда.
+
+== Что сохраняется
+
+* `house.house` — итоговая сгенерированная декларация;
+* `render.png` — финальный кадр встроенного Mitsuba; камера задаётся
+  `--view` (по умолчанию `photo_left`, уровень глаз для сравнения с фото);
+* `snapshot-N.png` — кадры, которые модель видела как обратную связь;
+* `judge.json` — сравнение референса и рендера внешним vision-judge;
+  по умолчанию `--judge-samples 3`: в `samples` хранятся все ответы, в
+  `parsed` — медианный score, мажоритарные ok/off (при равенстве off) и
+  объединённые issues/next_changes; judge получает `declaration` как факты
+  для проверки наличия porch/quoins/plinth/chimney, но визуальное сходство
+  оценивает по картинкам;
+* `report.json` — ok/done/steps/applied/errors/judge/render.
+
+Ключ не выводится в логи.
+
+== Цикл
+
+1. House-агент получает референс и структурированный tool `set_house_model`.
+2. Код генерирует house-decl и применяет его; harness возвращает реальный
+   рендер как snapshot.
+3. Внешний judge сравнивает референс и рендер, возвращает score/проблемы/
+   следующие изменения.
+4. При `--resume` модель продолжает с предыдущей декларации; harness
+   передаёт ей предыдущий рендер и список дефектов.
+5. Повторять до совпадения; отчёт и рендеры сохраняются для каждого прогона.
+
+На 2026-12-22 harness проверен на U-доме; judge ещё фиксирует расхождения по
+proportions, roof overhang, quoins/plinth, window frames, landscaping и
+материалам. Поддержка `plinth`/рустов на polygon и автоматическое повторение
+цикла до порога — следующие срезы.

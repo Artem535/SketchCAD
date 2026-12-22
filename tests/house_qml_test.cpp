@@ -169,31 +169,11 @@ class HouseQmlTest : public QObject {
                  QStringLiteral("iso"));
     QVERIFY(item("houseWallWidth"));
     QVERIFY(item("houseApply"));
+    QVERIFY(!item("houseFilamentRender"));
+    QVERIFY(!item("houseRenderQuality"));
+    QVERIFY(!item("houseRenderResolution"));
     QVERIFY(item("houseRender"));
     QVERIFY(item("houseRender3D"));
-    QVERIFY(item("houseFilamentRender"));
-    QCOMPARE(item("houseFilamentRender")->property("text").toString(),
-             QStringLiteral("Рендер"));
-    QVERIFY(item("houseRenderQuality"));
-    QVERIFY(item("houseRenderResolution"));
-    QCOMPARE(item("houseRenderQuality")->isVisible(), house.filament_available());
-    QCOMPARE(house.render_quality(), 1);
-    QMetaObject::invokeMethod(item("houseRenderQuality"), "activated",
-                              Q_ARG(int, 0));
-    QTRY_COMPARE(house.render_quality(), 0);
-    QMetaObject::invokeMethod(item("houseRenderResolution"), "activated",
-                              Q_ARG(int, 0));
-    QTRY_COMPARE(house.render_width(), 1280);
-    QTRY_COMPARE(house.render_height(), 720);
-    QMetaObject::invokeMethod(item("houseRenderQuality"), "activated",
-                              Q_ARG(int, 1));
-    QMetaObject::invokeMethod(item("houseRenderResolution"), "activated",
-                              Q_ARG(int, 1));
-    QTRY_COMPARE(house.render_quality(), 1);
-    QTRY_COMPARE(house.render_width(), 1920);
-    QVERIFY(item("houseFilamentError"));
-    QCOMPARE(item("houseFilamentRender")->isVisible(),
-             house.filament_available());
     QVERIFY(house.geometry_ready());
     QVERIFY(item("houseBattenType"));
     QVERIFY(item("houseUseSketchPlan"));
@@ -202,8 +182,6 @@ class HouseQmlTest : public QObject {
     QTRY_COMPARE(house.plan_level_count(), 1);
     QVERIFY(item("housePlanStatus"));
     QVERIFY(!item("houseRender")->isEnabled());
-    if (house.filament_available())
-      QVERIFY(item("houseFilamentRender")->isEnabled());
     QVERIFY(item("housePlanRoof"));
     QVERIFY(item("houseObjectParameters"));
     QVERIFY(!house.plan_roof_enabled());
@@ -385,7 +363,7 @@ class HouseQmlTest : public QObject {
       QVERIFY2(right.x() <= scroll->width() + 1.0, name);
     };
     for (const char* name : {"houseSummary", "houseApply", "houseRender",
-                             "houseRender3D", "houseFilamentRender",
+                             "houseRender3D",
                              "houseShapeWall",
                              "houseShapeHouse", "houseWallWidth",
                              "houseBattenType", "houseBattenWidth",
@@ -505,7 +483,7 @@ class HouseQmlTest : public QObject {
     window->setHeight(480);
     QTest::qWait(300);
     for (const char* name : {"houseSummary", "houseApply", "houseRender3D",
-                             "houseFilamentRender", "houseShapeWall",
+                             "houseShapeWall",
                              "houseShapeHouse",
                              "houseFootprintWidth", "houseFootprintDepth",
                              "houseWall0", "houseWall3", "houseOpenX",
@@ -520,11 +498,50 @@ class HouseQmlTest : public QObject {
       QVERIFY(item("mode_render"));
       click("mode_render");
       QTRY_VERIFY(item("renderPane"));
-      QVERIFY(!item("renderCad"));
-      QVERIFY(item("housePhotoView"));
-      click("housePhotoView");
-      QTRY_COMPARE(item("houseView")->property("standardView").toString(),
-                   QStringLiteral("iso_left"));
+      QTRY_VERIFY(item("renderCadView"));
+      QVERIFY(item("renderMode"));
+      QCOMPARE(item("renderMode")->property("count").toInt(), 2);
+      QVERIFY(item("renderQuality"));
+      QVERIFY(item("renderResolution"));
+      QVERIFY(item("renderSamples"));
+      QTRY_VERIFY(house.render_camera_ready());
+      QCOMPARE(house.render_mode(), QStringLiteral("filament"));
+      QCOMPARE(house.render_quality(), 1);
+      QMetaObject::invokeMethod(item("renderQuality"), "activated",
+                                Q_ARG(int, 0));
+      QTRY_COMPARE(house.render_quality(), 0);
+      QMetaObject::invokeMethod(item("renderResolution"), "activated",
+                                Q_ARG(int, 0));
+      QTRY_COMPARE(house.render_width(), 1280);
+      QTRY_COMPARE(house.render_height(), 720);
+      QMetaObject::invokeMethod(item("renderSamples"), "activated",
+                                Q_ARG(int, 2));
+      QTRY_COMPARE(house.render_samples(), 512);
+      QMetaObject::invokeMethod(item("renderMode"), "activated", Q_ARG(int, 1));
+      QTRY_COMPARE(house.render_mode(), QStringLiteral("mitsuba"));
+      QMetaObject::invokeMethod(item("renderMode"), "activated", Q_ARG(int, 0));
+      QTRY_COMPARE(house.render_mode(), QStringLiteral("filament"));
+      QMetaObject::invokeMethod(item("renderQuality"), "activated",
+                                Q_ARG(int, 1));
+      QMetaObject::invokeMethod(item("renderResolution"), "activated",
+                                Q_ARG(int, 1));
+      QMetaObject::invokeMethod(item("renderSamples"), "activated",
+                                Q_ARG(int, 3));
+      QTRY_COMPARE(house.render_quality(), 1);
+      QTRY_COMPARE(house.render_width(), 1920);
+      QTRY_COMPARE(house.render_samples(), 1024);
+      auto* render_pane = item("renderPane");
+      QVERIFY(render_pane);
+      const bool original_dark = window->property("darkTheme").toBool();
+      window->setProperty("darkTheme", false);
+      QTRY_VERIFY(render_pane->property("color").value<QColor>().lightness() > 128);
+      QTRY_VERIFY(window->grabWindow().save(
+          QCoreApplication::applicationDirPath() + "/render_workspace_light.png"));
+      window->setProperty("darkTheme", true);
+      QTRY_VERIFY(render_pane->property("color").value<QColor>().lightness() < 128);
+      QTRY_VERIFY(window->grabWindow().save(
+          QCoreApplication::applicationDirPath() + "/render_workspace_dark.png"));
+      window->setProperty("darkTheme", original_dark);
       QVERIFY(item("renderImage"));
       QVERIFY(item("renderRefresh"));
       QVERIFY(item("renderSave"));
@@ -563,6 +580,7 @@ class HouseQmlTest : public QObject {
     // viewed from the Part workspace, and the panel stays open on the switch.
     click("openAi");
     QTRY_VERIFY(item("aiPanel") && item("aiPanel")->isVisible());
+    QTRY_VERIFY(item("renderPane")->width() < window->width());
     QTRY_COMPARE(item("aiConversation")->property("count").toInt(), 2);
     click("mode_part");
     QTRY_VERIFY(window->property("partMode").toBool());

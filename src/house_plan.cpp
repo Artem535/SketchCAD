@@ -211,11 +211,40 @@ std::string house_plan_prompt(bool iterative) {
         "work; do not start over. Do not write code in your reply. When the "
         "house is complete and the last attached snapshot matches the "
         "request, answer with a short summary and no tool calls (DONE).";
+    prompt +=
+        " IMPORTANT: set_facade_parameters describes only a rectangular "
+        "outline; its automatic hip roof covers the bounding rectangle. If "
+        "the reference has a U-shaped, L-shaped or otherwise non-rectangular "
+        "or composite plan, do NOT use set_facade_parameters at all. Call "
+        "set_house_model with footprint.points (rectilinear outline), "
+        "wall-index openings, roof_segments hip|gable|lean-to and scene "
+        "objects instead. Only use set_facade_parameters for a genuinely "
+        "rectangular house.";
   } else {
     prompt +=
         " Do not call any other tool and do not write code. After the tool "
         "call, answer with one short sentence describing the assumptions "
         "made from the photo.";
+  }
+  if (iterative) {
+    const std::string start_rule =
+        "start with set_facade_parameters when you need to set or change the "
+        "plan.";
+    const auto start_position = prompt.find(start_rule);
+    if (start_position != std::string::npos) {
+      prompt.replace(start_position, start_rule.size(),
+                     "start with set_facade_parameters only for a rectangular "
+                     "plan; for a U/L/composite plan use set_house_model "
+                     "with footprint.points instead");
+    }
+    const std::string rectangular_rule = "keep the outer outline rectangular";
+    const auto position = prompt.find(rectangular_rule);
+    if (position != std::string::npos) {
+      prompt.replace(position, rectangular_rule.size(),
+                     "for set_facade_parameters keep the outer outline "
+                     "rectangular; for U/L/composite use set_house_model "
+                     "with footprint.points");
+    }
   }
   return prompt;
 }

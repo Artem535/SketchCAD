@@ -1,4 +1,6 @@
 #include "house/house_ai_agent.h"
+#include "house/house_ai_plan.h"
+#include "house/house_ai_review.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -63,6 +65,23 @@ sketchcad::ProviderResponse declaration_response(const std::string& text,
 
 // Mirrors the application's validation: the plan JSON must parse and every
 // plan object must be valid; a declaration must compile.
+
+sketchcad::ProviderResponse judge_response(int score, const std::string& geometry,
+                                           const std::string& materials) {
+  const QJsonObject parsed{
+      {QStringLiteral("score"), score},
+      {QStringLiteral("geometry"), QString::fromStdString(geometry)},
+      {QStringLiteral("roof"), QStringLiteral("off")},
+      {QStringLiteral("openings"), QStringLiteral("off")},
+      {QStringLiteral("materials"), QString::fromStdString(materials)},
+      {QStringLiteral("scene"), QStringLiteral("off")},
+      {QStringLiteral("issues"), QJsonArray{QStringLiteral("test issue")}},
+      {QStringLiteral("next_changes"), QJsonArray{QStringLiteral("test change")}}};
+  sketchcad::ProviderResponse response;
+  response.text = QJsonDocument(parsed).toJson(QJsonDocument::Compact).toStdString();
+  response.done = true;
+  return response;
+}
 sketchcad::house_ai::HouseAiApplyResult validate_state(
     const sketchcad::house_ai::HouseAiState& state) {
   using Result = sketchcad::house_ai::HouseAiApplyResult;
@@ -116,6 +135,255 @@ bool has_tool_result(const sketchcad::ProviderRequest& request,
 class HouseAiAgentTest : public QObject {
   Q_OBJECT
  private slots:
+
+
+
+  void resumesFromAnInitialStructuredModel() {
+    FakeHouseProvider provider;
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    const std::string declaration =
+        "house \"r\"\nunits mm\nfootprint 6000 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n";
+    sketchcad::house_ai::HouseAiAgent agent(provider, "improve house", {});
+    agent.set_apply_provider(validate_state);
+    sketchcad::house_ai::HouseAiState initial;
+    initial.declaration = declaration;
+    agent.set_initial_state(std::move(initial));
+    const auto result = agent.run(10);
+    QVERIFY(result.ok);
+    QCOMPARE(result.declaration, declaration);
+  }
+  void structuredHouseModelGeneratesDeclaration() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("u")},
+        {QStringLiteral("quoins"), true},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("points"),
+                      QJsonArray{QJsonArray{0, 0}, QJsonArray{4000, 0},
+                                 QJsonArray{4000, 3000}, QJsonArray{7000, 3000},
+                                 QJsonArray{7000, 0}, QJsonArray{11000, 0},
+                                 QJsonArray{11000, 8000}, QJsonArray{0, 8000}}}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("openings"),
+         QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("window")},
+                                {QStringLiteral("wall"), 0},
+                                {QStringLiteral("offset"), 500},
+                                {QStringLiteral("width"), 1200},
+                                {QStringLiteral("height"), 1200},
+                                {QStringLiteral("sill"), 900}}}},
+        {QStringLiteral("roof_segments"),
+         QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("hip")},
+                                {QStringLiteral("x"), 5500},
+                                {QStringLiteral("y"), 4000},
+                                {QStringLiteral("width"), 11000},
+                                {QStringLiteral("depth"), 8000},
+                                {QStringLiteral("rise"), 1500},
+                                {QStringLiteral("overhang"), 450}}}},
+        {QStringLiteral("materials"),
+         QJsonObject{{QStringLiteral("wall"), QStringLiteral("plaster_beige")}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model",
+        QJsonObject{{QStringLiteral("model"), model}}, "model_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(
+        provider, "house from photo", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(20);
+    QVERIFY(result.ok);
+    QVERIFY(result.declaration.find("footprint polygon") != std::string::npos);
+    QVERIFY(result.declaration.find("roof_segment hip") != std::string::npos);
+    QVERIFY(result.declaration.find("material wall plaster_beige") !=
+            std::string::npos);
+    QVERIFY(result.declaration.find("quoins") != std::string::npos);
+    const QString schema =
+        QString::fromStdString(provider.requests.front().tool_schema_json);
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+  }
+
+  void structuredRectangleModelSupportsPorch() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("porch")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("porch"),
+         QJsonObject{{QStringLiteral("side"), QStringLiteral("front")},
+                     {QStringLiteral("offset"), 2000},
+                     {QStringLiteral("width"), 3000},
+                     {QStringLiteral("depth"), 1500},
+                     {QStringLiteral("top"), 300},
+                     {QStringLiteral("thickness"), 150},
+                     {QStringLiteral("column_height"), 2500},
+                     {QStringLiteral("steps"), 2},
+                     {QStringLiteral("railing"), true}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model",
+        QJsonObject{{QStringLiteral("model"), model}}, "porch_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(
+        provider, "porch house", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(20);
+    QVERIFY(result.ok);
+    QVERIFY(result.declaration.find("porch front offset") != std::string::npos);
+  }
+
+  void structuredRectangleModelSupportsCarport() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("carport")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 12000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}},
+        {QStringLiteral("carport"),
+         QJsonObject{{QStringLiteral("width"), 4200},
+                     {QStringLiteral("depth"), 9000},
+                     {QStringLiteral("centerY"), 4000},
+                     {QStringLiteral("columns"), 4},
+                     {QStringLiteral("separate"), false}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model",
+        QJsonObject{{QStringLiteral("model"), model}}, "carport_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(
+        provider, "carport house", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(20);
+    QVERIFY2(result.ok, result.errors.empty() ? "no error" : result.errors[0].c_str());
+    QVERIFY(result.declaration.find("carport left") != std::string::npos);
+  }
+
+  void reviewerStopsAtTargetScore() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("review")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model", QJsonObject{{QStringLiteral("model"), model}},
+        "review_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(judge_response(80, "ok", "ok"));
+    provider.responses.push_back(judge_response(80, "ok", "ok"));
+    provider.responses.push_back(judge_response(80, "ok", "ok"));
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        provider, "review house", {"data:image/png;base64,AAAA"},
+        validate_state, 70, 1, 3);
+    const auto result = reviewer.run();
+    QVERIFY(result.ok);
+    QCOMPARE(result.best_score, 80.0);
+    QCOMPARE(result.best_round, 1);
+    QVERIFY(result.reached_target);
+    QCOMPARE(result.rounds.size(), 1u);
+  }
+
+  void reviewerKeepsBestRound() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("review")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}}};
+    const auto model_response = response_with_call(make_call(
+        "set_house_model", QJsonObject{{QStringLiteral("model"), model}},
+        "review_model"));
+    provider.responses.push_back(model_response);
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    for (int i = 0; i < 3; ++i)
+      provider.responses.push_back(judge_response(60, "ok", "ok"));
+    provider.responses.push_back(model_response);
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    for (int i = 0; i < 3; ++i)
+      provider.responses.push_back(judge_response(50, "ok", "ok"));
+    int apply_calls = 0;
+    const auto counting_apply =
+        [&apply_calls](const sketchcad::house_ai::HouseAiState& state) {
+          ++apply_calls;
+          return validate_state(state);
+        };
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        provider, "review house", {"data:image/png;base64,AAAA"},
+        counting_apply, 70, 2, 3);
+    const auto result = reviewer.run();
+    QVERIFY(result.ok);
+    QVERIFY(!result.reached_target);
+    QCOMPARE(result.rounds.size(), 2u);
+    QCOMPARE(result.best_round, 1);
+    QCOMPARE(result.best_score, 60.0);
+    QVERIFY(apply_calls >= 3);
+  }
+  void houseDeclarationReferenceToolReturnsExamples() {
+    FakeHouseProvider provider;
+    provider.responses.push_back(response_with_call(make_call(
+        "house_decl_reference",
+        QJsonObject{{QStringLiteral("section"), QStringLiteral("examples")}},
+        "reference_call")));
+    provider.responses.push_back(declaration_response(
+        "house \"r\"\nunits mm\nfootprint 6000 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n",
+        "declaration_call"));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(
+        provider, "house from photo", {});
+    agent.set_apply_provider([](const sketchcad::house_ai::HouseAiState& state) {
+      return validate_state(state);
+    });
+    const auto result = agent.run(20);
+    QVERIFY(result.ok);
+    bool found = false;
+    for (const auto& message : provider.requests[1].history) {
+      if (message.role == "tool" && message.tool_call_id == "reference_call" &&
+          message.content.find("footprint polygon") != std::string::npos &&
+          message.content.find("roof_segment hip") != std::string::npos)
+        found = true;
+    }
+    QVERIFY(found);
+    const QString schema = QString::fromStdString(
+        sketchcad::house_ai::details_tool_schema_json());
+    QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
+  }
   void runsSingleValidatedLoopWithAllTools() {
     FakeHouseProvider provider;
     sketchcad::ProviderResponse plan;
@@ -166,23 +434,51 @@ class HouseAiAgentTest : public QObject {
 
     const QString schema =
         QString::fromStdString(provider.requests.front().tool_schema_json);
-    QVERIFY(schema.contains(QStringLiteral("set_facade_parameters")));
-    QVERIFY(schema.contains(QStringLiteral("place_house_object")));
-    QVERIFY(schema.contains(QStringLiteral("place_house_script_object")));
-    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
+    QVERIFY(!schema.contains(QStringLiteral("place_house_object")));
+    QVERIFY(!schema.contains(QStringLiteral("place_house_script_object")));
     QVERIFY(!QString::fromStdString(provider.requests.front().system_prompt)
                  .contains(QStringLiteral("exactly once")));
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
                 .contains(QStringLiteral("photo sky partly_cloudy")));
-    QVERIFY(schema.contains(QStringLiteral("photo sky")));
     QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("actual Blender photo render")));
+                .contains(QStringLiteral("actual render snapshot")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("columns 2..8")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("Preserve every already-correct")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("footprint polygon")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("polygon openings use wall N")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("roof_segments")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("lean-to")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("stoop front")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("stoop wall N")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("scene tree")));
+    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
+                .contains(QStringLiteral("scene fence")));
+    const QString rules =
+        QString::fromStdString(provider.requests.front().system_prompt);
+    QVERIFY(rules.contains(QStringLiteral("Structured house model rules")));
+    QVERIFY(rules.contains(QStringLiteral("There is no door slot: use wood_frame")));
+    QVERIFY(rules.contains(QStringLiteral("materials map")));
+    QVERIFY(rules.contains(QStringLiteral("quoins:true")));
+    QVERIFY(rules.contains(QStringLiteral("roof_segments")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);
     for (const auto& request : provider.requests) {
       const QString request_schema =
           QString::fromStdString(request.tool_schema_json);
-      QVERIFY(request_schema.contains(
+      QVERIFY(request_schema.contains(QStringLiteral("set_house_model")));
+      QVERIFY(!request_schema.contains(
           QStringLiteral("place_house_script_object")));
     }
 
@@ -345,7 +641,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.arguments_json.empty());
     const QString schema =
         QString::fromStdString(provider.requests.front().tool_schema_json);
-    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
   }
 
   void placesHouseScriptObject() {
@@ -385,7 +681,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(objects.at(0).toObject().value(QStringLiteral("script")).toString()
                 .contains("cube"));
     QVERIFY(provider.requests.front().tool_schema_json.find(
-                "place_house_script_object") != std::string::npos);
+                "place_house_script_object") == std::string::npos);
   }
 
   void placesHouseWallScriptObject() {
@@ -491,7 +787,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.declaration.find("photo sky clear") != std::string::npos);
     QCOMPARE(provider.requests.size(), 3u);
     QVERIFY(provider.requests.front().tool_schema_json.find(
-                "set_house_declaration") != std::string::npos);
+                "set_house_model") != std::string::npos);
     QVERIFY(progress >= 1);
   }
 };

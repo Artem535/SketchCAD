@@ -81,6 +81,12 @@ class HouseBlenderTest : public QObject {
     QCOMPARE(photo.value(QStringLiteral("trees")).toInt(), 3);
     QCOMPARE(root.value(QStringLiteral("view_preset")).toString(),
              QStringLiteral("photo_left"));
+    QCOMPARE(root.value(QStringLiteral("footprint")).toArray().size(), 4);
+    const QJsonObject camera = root.value(QStringLiteral("camera")).toObject();
+    QVERIFY(camera.value(QStringLiteral("eye")).isArray());
+    QVERIFY(camera.value(QStringLiteral("eye")).toArray().size() == 3);
+    QVERIFY(camera.value(QStringLiteral("target")).isArray());
+    QVERIFY(camera.value(QStringLiteral("fov_y")).toDouble() > 0.0);
   }
 
   void ai_photo_snapshot_renders_through_controller() {
@@ -120,6 +126,149 @@ class HouseBlenderTest : public QObject {
     QVERIFY(image.loadFromData(bytes, "PNG"));
     QCOMPARE(image.width(), 640);
     QCOMPARE(image.height(), 360);
+  }
+
+  void mitsuba_photo_snapshot_renders_through_controller() {
+    const QString python = QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                           QStringLiteral("/build/mitsuba-venv/bin/python");
+    if (!QFileInfo::exists(python)) QSKIP("Mitsuba venv is not installed");
+    HouseController house;
+    QString error;
+    QVERIFY2(compile_gable_carport(&house, &error), qPrintable(error));
+    QVERIFY2(house.export_render_scene(scene_path(), &error), qPrintable(error));
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba");
+    qputenv("SKETCHCAD_MITSUBA_PYTHON", python.toUtf8());
+    const QString snapshot = house.render_photo_snapshot(scene_path());
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    qunsetenv("SKETCHCAD_MITSUBA_PYTHON");
+    QVERIFY(snapshot.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes = QByteArray::fromBase64(
+        snapshot.mid(snapshot.indexOf(',') + 1).toLatin1());
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+  }
+
+
+
+  void polygon_footprint_and_roof_segments_render() {
+#ifdef SKETCHCAD_WITH_MITSUBA_EMBED
+    const auto compiled = sketchcad::compile_house_declaration(R"(
+house "u-photo"
+units mm
+footprint polygon 0 0 4000 0 4000 3000 7000 3000 7000 0 11000 0 11000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+window wall 0 500 1200 1200 900
+window wall 2 500 1200 1200 900
+door wall 4 500 1000 2100 0
+stoop wall 4 offset 500 width 2000 depth 1200 top 300 thickness 150 steps 3
+roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 1500 overhang 450
+plinth 800
+chimney 2000 6000 500 500 2200 800 240
+quoins
+)");
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    const QString path =
+        output_dir() + QStringLiteral("/photo-u-house.json");
+    QString error;
+    QVERIFY2(house.export_render_scene(path, &error), qPrintable(error));
+    QFile scene(path);
+    QVERIFY(scene.open(QIODevice::ReadOnly));
+    const QJsonObject root = QJsonDocument::fromJson(scene.readAll()).object();
+    QCOMPARE(root.value(QStringLiteral("footprint")).toArray().size(), 8);
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
+    const QString data = house.render_photo_image(path, 640, 360, 128);
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    QVERIFY(data.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes = QByteArray::fromBase64(
+        data.mid(data.indexOf(',') + 1).toLatin1());
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+    image.save(output_dir() + QStringLiteral("/photo-u-house.png"));
+#else
+    QSKIP("mitsuba-embedded was not compiled into this build");
+#endif
+  }
+
+  void explicit_scene_objects_are_exported_and_rendered() {
+#ifdef SKETCHCAD_WITH_MITSUBA_EMBED
+    const auto compiled = sketchcad::compile_house_declaration(R"(
+house "scene-objects"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+photo environment garden
+scene tree x 3000 y -5000 scale 1.2 rotation 30
+scene shrub x 2000 y -4000 scale 0.8
+scene boulder x 1500 y -3500 scale 0.7
+scene path x 0 y -2500 width 3000 depth 1200 rotation 5
+scene fence x 0 y 5000 width 10000 rotation 90
+scene garden x 2000 y -1500 width 3000 depth 800
+)");
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    const QString path =
+        output_dir() + QStringLiteral("/photo-scene-objects.json");
+    QString error;
+    QVERIFY2(house.export_render_scene(path, &error), qPrintable(error));
+    QFile scene(path);
+    QVERIFY(scene.open(QIODevice::ReadOnly));
+    const QJsonObject root = QJsonDocument::fromJson(scene.readAll()).object();
+    const QJsonObject photo = root.value(QStringLiteral("photo")).toObject();
+    QCOMPARE(photo.value(QStringLiteral("objects")).toArray().size(), 6);
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
+    const QString data = house.render_photo_image(path, 640, 360, 128);
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    QVERIFY(data.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes = QByteArray::fromBase64(
+        data.mid(data.indexOf(',') + 1).toLatin1());
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+    image.save(output_dir() + QStringLiteral("/photo-scene-objects.png"));
+#else
+    QSKIP("mitsuba-embedded was not compiled into this build");
+#endif
+  }
+
+  void mitsuba_embedded_photo_snapshot_renders_through_controller() {
+#ifdef SKETCHCAD_WITH_MITSUBA_EMBED
+    HouseController house;
+    QString error;
+    QVERIFY2(compile_gable_carport(&house, &error), qPrintable(error));
+    QVERIFY2(house.export_render_scene(scene_path(), &error), qPrintable(error));
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
+    const QString snapshot = house.render_photo_snapshot(scene_path());
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    QVERIFY(snapshot.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray bytes = QByteArray::fromBase64(
+        snapshot.mid(snapshot.indexOf(',') + 1).toLatin1());
+    QImage image;
+    QVERIFY(image.loadFromData(bytes, "PNG"));
+    QCOMPARE(image.width(), 640);
+    QCOMPARE(image.height(), 360);
+    qputenv("SKETCHCAD_PHOTO_BACKEND", "mitsuba-embedded");
+    const QString final_image = house.render_photo_image(scene_path(), 640, 360, 128);
+    qunsetenv("SKETCHCAD_PHOTO_BACKEND");
+    QVERIFY(final_image.startsWith(QStringLiteral("data:image/png;base64,")));
+    const QByteArray final_bytes = QByteArray::fromBase64(
+        final_image.mid(final_image.indexOf(',') + 1).toLatin1());
+    QImage final_decoded;
+    QVERIFY(final_decoded.loadFromData(final_bytes, "PNG"));
+    QCOMPARE(final_decoded.width(), 640);
+    QCOMPARE(final_decoded.height(), 360);
+#else
+    QSKIP("mitsuba-embedded was not compiled into this build");
+#endif
   }
 
   void environment_assets_are_present() {

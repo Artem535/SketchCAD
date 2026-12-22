@@ -182,13 +182,14 @@ QString house_object_root() {
 
 sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
-  if (type.id == "door" || type.id == "window_trim" ||
+  if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
+  if (type.id == "window" || type.id == "window_trim" ||
       type.id == "window_sill" || type.id == "door_trim")
-    return sketchcad::FacadeBoxKind::kDoor;
+    return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
   if (type.id == "porch_deck" || type.id == "porch_step" ||
       type.id == "porch_railing")
-    return sketchcad::FacadeBoxKind::kDoor;
+    return sketchcad::FacadeBoxKind::kSlab;
   if (type.id == "porch_column")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
@@ -196,8 +197,10 @@ sketchcad::FacadeBoxKind house_object_kind(
       type.id == "roof_trim_gable_carport" || type.id == "gable_band")
     return sketchcad::FacadeBoxKind::kGutter;
   if (type.id == "entry_door")
+    return sketchcad::FacadeBoxKind::kDoor;
+  if (type.id == "chimney")
     return sketchcad::FacadeBoxKind::kRoof;
-  if (type.id == "chimney" || type.id == "window_curtain")
+  if (type.id == "window_curtain")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
@@ -853,13 +856,9 @@ HouseController::HouseController(QObject* parent)
       [this](const sketchcad::house_ai::HouseAiState& state)
           -> sketchcad::house_ai::HouseAiApplyResult {
         sketchcad::house_ai::HouseAiApplyResult result;
-        const QString scene_path = QDir(QDir::tempPath())
-                                       .filePath(QStringLiteral("sketchcad-ai-scene-%1.json")
-                                                     .arg(QUuid::createUuid().toString(
-                                                         QUuid::WithoutBraces)));
         QMetaObject::invokeMethod(
             this,
-            [this, state, &result, scene_path]() {
+            [this, state, &result]() {
               if (!ai_running_) {
                 result.error = "ai_cancelled";
                 return;
@@ -879,11 +878,6 @@ HouseController::HouseController(QObject* parent)
                 return;
               }
               result.ok = true;
-              if (plan_photo_brief_) {
-                QString export_error;
-                if (!export_render_scene(scene_path, &export_error))
-                  QFile::remove(scene_path);
-              }
               const int old_width = render_width_;
               const int old_height = render_height_;
               const int old_quality = render_quality_;
@@ -902,13 +896,6 @@ HouseController::HouseController(QObject* parent)
                                 bytes.toBase64().toStdString();
             },
             Qt::BlockingQueuedConnection);
-        if (!result.ok || !QFileInfo::exists(scene_path)) return result;
-
-        if (const QString photo = render_photo_snapshot(scene_path);
-            !photo.isEmpty()) {
-          result.snapshot = photo.toStdString();
-        }
-        QFile::remove(scene_path);
         return result;
       });
   ai_worker_->moveToThread(&ai_thread_);
@@ -5884,10 +5871,6 @@ bool HouseController::current_filament_camera(
     SketchcadFilamentCamera* camera) {
   if (!camera) return false;
   sync_camera_state();
-  // The photo preset is a render framing; the live viewer intentionally
-  // stays on iso_left, so do not let its camera override the render.
-  if (view_preset_ == QStringLiteral("photo_left"))
-    return preset_filament_camera(camera);
   if (!impl_ || !impl_->last_camera_state.valid)
     return preset_filament_camera(camera);
   return to_filament_camera(impl_->last_camera_state, camera);
@@ -5915,6 +5898,30 @@ bool HouseController::set_render_quality(int quality) {
   }
   if (render_quality_ == quality) return true;
   render_quality_ = quality;
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_render_mode(const QString& mode) {
+  if (mode != QStringLiteral("filament") && mode != QStringLiteral("mitsuba")) {
+    error_ = QStringLiteral("render_mode_invalid");
+    emit changed();
+    return false;
+  }
+  if (render_mode_ == mode) return true;
+  render_mode_ = mode;
+  emit changed();
+  return true;
+}
+
+bool HouseController::set_render_samples(int samples) {
+  if (samples < 1 || samples > 8192) {
+    error_ = QStringLiteral("render_samples_invalid");
+    emit changed();
+    return false;
+  }
+  if (render_samples_ == samples) return true;
+  render_samples_ = samples;
   emit changed();
   return true;
 }
@@ -6012,6 +6019,32 @@ bool HouseController::export_render_scene(const QString& path,
   root.insert(QStringLiteral("view_preset"), view_preset_);
   root.insert(QStringLiteral("bounds"), bounds);
   root.insert(QStringLiteral("ground_y"), min_y - 1.0);
+  if (!impl_->plan_walls.empty()) {
+    QJsonArray footprint;
+    for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+      footprint.append(QJsonArray{wall.start.x, wall.start.y});
+    }
+    root.insert(QStringLiteral("footprint"), footprint);
+  }
+#ifdef SKETCHCAD_WITH_FILAMENT
+  {
+    SketchcadFilamentCamera camera{};
+    if (current_filament_camera(&camera)) {
+      QJsonObject camera_json;
+      camera_json.insert(QStringLiteral("eye"),
+                         QJsonArray{camera.eye[0], camera.eye[1], camera.eye[2]});
+      camera_json.insert(QStringLiteral("target"),
+                         QJsonArray{camera.center[0], camera.center[1],
+                                    camera.center[2]});
+      camera_json.insert(QStringLiteral("up"),
+                         QJsonArray{camera.up[0], camera.up[1], camera.up[2]});
+      camera_json.insert(QStringLiteral("fov_y"), camera.fov_y);
+      camera_json.insert(QStringLiteral("orthographic"),
+                         camera.orthographic != 0);
+      root.insert(QStringLiteral("camera"), camera_json);
+    }
+  }
+#endif
   QJsonArray materials;
   for (const sketchcad::HouseMaterial& material :
        sketchcad::house_materials()) {
@@ -6065,6 +6098,22 @@ bool HouseController::export_render_scene(const QString& path,
     photo.insert(QStringLiteral("garden"), plan_photo_brief_->garden);
     photo.insert(QStringLiteral("environment"),
                  QString::fromStdString(plan_photo_brief_->environment));
+    if (!plan_photo_brief_->objects.empty()) {
+      QJsonArray objects;
+      for (const sketchcad::HouseSceneObject& object :
+           plan_photo_brief_->objects) {
+        QJsonObject item;
+        item.insert(QStringLiteral("kind"), QString::fromStdString(object.kind));
+        item.insert(QStringLiteral("x"), object.x);
+        item.insert(QStringLiteral("y"), object.y);
+        item.insert(QStringLiteral("width"), object.width);
+        item.insert(QStringLiteral("depth"), object.depth);
+        item.insert(QStringLiteral("scale"), object.scale);
+        item.insert(QStringLiteral("rotation"), object.rotation);
+        objects.append(item);
+      }
+      photo.insert(QStringLiteral("objects"), objects);
+    }
     root.insert(QStringLiteral("photo"), photo);
   }
   QSaveFile file(path);
@@ -6295,14 +6344,21 @@ sketchcad::FacadeLayout HouseController::visible_layout() const {
 }
 
 QString HouseController::render_photo_snapshot(const QString& scene_path) const {
+  return render_photo_image(scene_path, 640, 360, 8);
+}
+
+QString HouseController::render_photo_image(const QString& scene_path, int width,
+                                            int height, int samples,
+                                            const QString& backend_choice) const {
   if (scene_path.isEmpty() || !QFileInfo::exists(scene_path)) return {};
   sketchcad::photo::PhotoRenderOptions options;
-  options.width = 640;
-  options.height = 360;
-  options.samples = 8;
+  options.width = width;
+  options.height = height;
+  options.samples = samples;
   options.seconds = 4.0;
   QString error;
-  const auto backend = sketchcad::photo::make_photo_render_backend(&error);
+  const auto backend =
+      sketchcad::photo::make_photo_render_backend(&error, backend_choice);
   if (!backend) return {};
   return backend->render(scene_path, options, &error);
 }

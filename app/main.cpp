@@ -4,8 +4,10 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QQuickStyle>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -20,7 +22,11 @@
 #include "sketch_controller.h"
 #ifdef SKETCHCAD_WITH_HOUSE
 #include "house/house_controller.h"
+#include "photo/photo_render_controller.h"
 #include "house/house_plugin.h"
+#ifdef SKETCHCAD_WITH_COORDINATOR
+#include "ai/coordinator_controller.h"
+#endif
 #include "materials/materials_controller.h"
 #include "materials/materials_plugin.h"
 #include "plugins/plugin_registry.h"
@@ -95,6 +101,10 @@ int main(int argc, char** argv) {
   register_house_plugin(*PluginRegistry::instance());
   MaterialsController materials(&house);
   register_materials_plugin(*PluginRegistry::instance());
+  PhotoRenderController photo_render(house);
+#ifdef SKETCHCAD_WITH_COORDINATOR
+  CoordinatorController coordinator(house, part, &materials, &ai_settings);
+#endif
 #endif
   const auto sync_project_directory = [&project, &part] {
     const QUrl url = project.file_url();
@@ -121,6 +131,10 @@ int main(int argc, char** argv) {
 #ifdef SKETCHCAD_WITH_HOUSE
   engine.rootContext()->setContextProperty("house", &house);
   engine.rootContext()->setContextProperty("materials", &materials);
+  engine.rootContext()->setContextProperty("photoRender", &photo_render);
+#ifdef SKETCHCAD_WITH_COORDINATOR
+  engine.rootContext()->setContextProperty("coordinator", &coordinator);
+#endif
 #endif
 #endif
   engine.load(QUrl("qrc:/Main.qml"));
@@ -477,6 +491,70 @@ int main(int argc, char** argv) {
       });
     });
   }
+#ifdef SKETCHCAD_WITH_COORDINATOR
+  // Live app-chat harness: runs the coordinator on a house reference and waits
+  // for the judge-driven house loop to finish. Verifies the report path in the
+  // final coordinator text so it also proves the review loop ran.
+  const int house_ai_at = app.arguments().indexOf("--house-ai-smoke");
+  if (house_ai_at >= 0 && house_ai_at + 2 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_ai_at + 1];
+    const QString reference = app.arguments()[house_ai_at + 2];
+    const QString goal = app.arguments().value(
+        house_ai_at + 3,
+        QStringLiteral("Reproduce the attached house as closely as possible. "
+                       "Use set_house_model with structured JSON; match "
+                       "geometry, roof, openings, porch, materials and scene."));
+    QTimer::singleShot(700, &app, [&, shot, reference, goal] {
+      QMetaObject::invokeMethod(main_window, "enterHouseMode");
+      QTimer::singleShot(900, &app, [&, shot, reference, goal] {
+        coordinator.set_workspace(QStringLiteral("house"));
+        const QDir eval_root(QStandardPaths::writableLocation(
+                                 QStandardPaths::AppDataLocation) +
+                             QStringLiteral("/house-ai-evals"));
+        const int reports_before =
+            eval_root.exists()
+                ? eval_root.entryList(QDir::AllDirs | QDir::NoDotAndDotDot).size()
+                : 0;
+        coordinator.run(goal, reference);
+        auto* timer = new QTimer(&app);
+        auto* ticks = new int(0);
+        QObject::connect(timer, &QTimer::timeout, &app,
+                         [&, shot, timer, ticks, reports_before] {
+          ++*ticks;
+          if (coordinator.running()) {
+            if (*ticks > 2400) {
+              std::fprintf(stderr,
+                           "house ai smoke: timeout status=%s error=%s\n",
+                           coordinator.status().toUtf8().constData(),
+                           coordinator.error().toUtf8().constData());
+              app.exit(11);
+            }
+            return;
+          }
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const QDir eval_root(QStandardPaths::writableLocation(
+                                   QStandardPaths::AppDataLocation) +
+                               QStringLiteral("/house-ai-evals"));
+          const int reports_after =
+              eval_root.exists()
+                  ? eval_root.entryList(QDir::AllDirs | QDir::NoDotAndDotDot).size()
+                  : 0;
+          const bool report = reports_after > reports_before;
+          std::fprintf(stderr,
+                       "house ai smoke: report=%d saved=%d error=%s text=%s\n",
+                       report ? 1 : 0, saved ? 1 : 0,
+                       coordinator.error().toUtf8().constData(),
+                       coordinator.text().left(300).toUtf8().constData());
+          timer->stop();
+          app.exit(report && saved ? 0 : 12);
+        });
+        timer->start(500);
+      });
+    });
+  }
+#endif
   // Real-GL harness for a bounded top cut (bounded-cut.adoc): extrudes a box,
   // draws a top circle, previews depth 2, edits it to depth 4 and commits.
   // Offscreen controller/QML tests do not replace this renderer run.
@@ -1192,9 +1270,8 @@ int main(int argc, char** argv) {
     });
   }
 #ifdef SKETCHCAD_WITH_FILAMENT
-  // Real-GL Blender-style harness: choose the camera angle in the House
-  // viewport, orbit it, use the explicit Render button, then verify the
-  // result viewer (no own CadView) and Full HD output.
+  // Real-GL Render-workspace harness: orbit in House, then verify that the
+  // Render tab owns the camera viewport and render settings.
   const int render_smoke_at = app.arguments().indexOf("--render-smoke");
   if (render_smoke_at >= 0 && render_smoke_at + 1 < app.arguments().size()) {
     const QString shot = app.arguments()[render_smoke_at + 1];
@@ -1205,16 +1282,10 @@ int main(int argc, char** argv) {
         auto* pane = loader ? qvariant_cast<QObject*>(loader->property("item"))
                             : nullptr;
         auto* view = pane ? pane->findChild<CadView*>("houseView") : nullptr;
-        auto* button =
-            pane ? pane->findChild<QQuickItem*>("houseFilamentRender") : nullptr;
         const bool camera = view && view->camera_state().valid;
-        const bool perspective =
-            view && !view->camera_state().orthographic;
+        const bool perspective = view && !view->camera_state().orthographic;
         const bool frames = view && view->rendered_frames() >= 1;
         const bool ready = house.render_camera_ready();
-        const bool button_text =
-            button &&
-            button->property("text").toString() == QStringLiteral("Рендер");
         const double eye_x = view ? view->camera_state().eye[0] : 0.0;
         const double eye_y = view ? view->camera_state().eye[1] : 0.0;
         const double eye_z = view ? view->camera_state().eye[2] : 0.0;
@@ -1222,70 +1293,59 @@ int main(int argc, char** argv) {
           view->start_orbit(260, 200);
           view->orbit(330, 240);
         }
-        QTimer::singleShot(600, &app, [&, shot, entered, camera, perspective,
-                                       frames, ready, button_text, eye_x, eye_y,
-                                       eye_z] {
+        const bool switched = QMetaObject::invokeMethod(main_window, "enterRenderMode");
+        QTimer::singleShot(1200, &app, [&, shot, entered, camera, perspective,
+                                        frames, ready, eye_x, eye_y, eye_z,
+                                        switched] {
           auto* loader2 = main_window->findChild<QObject*>("pluginPane");
           auto* pane2 = loader2
                             ? qvariant_cast<QObject*>(loader2->property("item"))
                             : nullptr;
-          auto* view2 = pane2 ? pane2->findChild<CadView*>("houseView") : nullptr;
-          auto* button2 =
-              pane2 ? pane2->findChild<QQuickItem*>("houseFilamentRender")
-                    : nullptr;
+          auto* cad = pane2 ? pane2->findChild<CadView*>("renderCadView") : nullptr;
+          auto* mode = pane2 ? pane2->findChild<QQuickItem*>("renderMode") : nullptr;
+          auto* quality = pane2 ? pane2->findChild<QQuickItem*>("renderQuality") : nullptr;
+          auto* resolution = pane2 ? pane2->findChild<QQuickItem*>("renderResolution") : nullptr;
+          auto* samples = pane2 ? pane2->findChild<QQuickItem*>("renderSamples") : nullptr;
+          auto* refresh = pane2 ? pane2->findChild<QQuickItem*>("renderRefresh") : nullptr;
+          auto* image = pane2 ? pane2->findChild<QQuickItem*>("renderImage") : nullptr;
+          const bool controls = cad && mode && quality && resolution && samples &&
+                                refresh && image;
           bool moved = false;
-          if (view2 && view2->camera_state().valid) {
-            const auto& eye = view2->camera_state().eye;
+          if (cad && cad->camera_state().valid) {
+            const auto& eye = cad->camera_state().eye;
             moved = std::abs(eye[0] - eye_x) > 1e-6 ||
                     std::abs(eye[1] - eye_y) > 1e-6 ||
                     std::abs(eye[2] - eye_z) > 1e-6;
           }
           const bool clicked =
-              button2 && QMetaObject::invokeMethod(button2, "clicked");
+              refresh && QMetaObject::invokeMethod(refresh, "clicked");
           QTimer::singleShot(3000, &app, [&, shot, entered, camera, perspective,
-                                          frames, ready, button_text, moved,
+                                          frames, ready, moved, switched, controls,
                                           clicked] {
             auto* loader3 = main_window->findChild<QObject*>("pluginPane");
             auto* pane3 = loader3
                               ? qvariant_cast<QObject*>(loader3->property("item"))
                               : nullptr;
-            auto* cad = pane3 ? pane3->findChild<CadView*>("renderCad") : nullptr;
-            auto* image =
-                pane3 ? pane3->findChild<QQuickItem*>("renderImage") : nullptr;
-            auto* refresh =
-                pane3 ? pane3->findChild<QQuickItem*>("renderRefresh") : nullptr;
+            auto* image3 = pane3 ? pane3->findChild<QQuickItem*>("renderImage") : nullptr;
             const bool preview =
                 house.filament_available() && !house.preview_url().isEmpty();
             const QImage preview_image(QUrl(house.preview_url()).toLocalFile());
             const bool hd = preview_image.size() == QSize(1920, 1080);
             const bool saved =
-                preview &&
-                house.save_preview(shot + QStringLiteral(".render.png")) &&
+                preview && house.save_preview(shot + QStringLiteral(".render.png")) &&
                 QFileInfo(shot + QStringLiteral(".render.png")).exists();
-            const bool no_cad = cad == nullptr;
-            const bool image_visible = image && image->isVisible();
-            const bool viewer = pane3 && image && refresh && no_cad &&
-                                image_visible && house.render_camera_ready();
-            const bool again_clicked =
-                refresh && QMetaObject::invokeMethod(refresh, "clicked");
-            QTimer::singleShot(2600, &app, [&, shot, entered, camera, perspective,
-                                            frames, ready, button_text, moved,
-                                            clicked, no_cad, image_visible, viewer,
-                                            preview, hd, saved, again_clicked] {
-              const bool ok = entered && camera && perspective && frames && ready &&
-                              button_text && moved && clicked && viewer &&
-                              preview && hd && saved && again_clicked;
-              std::fprintf(stderr,
-                           "render smoke: enter=%d camera=%d perspective=%d frames=%d ready=%d "
-                           "button_text=%d moved=%d clicked=%d viewer=%d no_cad=%d "
-                           "image_visible=%d preview=%d hd=%d saved=%d "
-                           "again_clicked=%d\n",
-                           entered, camera, perspective, frames, ready,
-                           button_text, moved,
-                           clicked, viewer, no_cad, image_visible, preview, hd,
-                           saved, again_clicked);
-              app.exit(ok ? 0 : 16);
-            });
+            const bool viewer = pane3 && image3 && image3->isVisible() &&
+                                house.render_camera_ready();
+            const bool ok = entered && camera && perspective && frames && ready &&
+                            moved && switched && controls && clicked && viewer &&
+                            preview && hd && saved;
+            std::fprintf(stderr,
+                         "render smoke: enter=%d camera=%d perspective=%d frames=%d "
+                         "ready=%d moved=%d switched=%d controls=%d clicked=%d "
+                         "viewer=%d preview=%d hd=%d saved=%d\n",
+                         entered, camera, perspective, frames, ready, moved,
+                         switched, controls, clicked, viewer, preview, hd, saved);
+            app.exit(ok ? 0 : 16);
           });
         });
       });

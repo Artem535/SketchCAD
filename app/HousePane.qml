@@ -873,58 +873,6 @@ Rectangle {
                         Layout.rightMargin: 12
                         onClicked: { if (house.render_preview("axonometric")) renderPreviewDialog.open() }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 12
-                        Layout.rightMargin: 12
-                        visible: house.filament_available
-                        spacing: 8
-                        ComboBox {
-                            objectName: "houseRenderQuality"
-                            Layout.fillWidth: true
-                            font.pixelSize: 12
-                            model: [qsTr("Черновик"), qsTr("Обычное"), qsTr("Высокое")]
-                            currentIndex: house.render_quality
-                            onActivated: (index) => house.set_render_quality(index)
-                        }
-                        ComboBox {
-                            objectName: "houseRenderResolution"
-                            Layout.fillWidth: true
-                            font.pixelSize: 12
-                            model: ["1280×720", "1920×1080", "2560×1440", "3840×2160"]
-                            currentIndex: house.render_width === 1280 ? 0 :
-                                          house.render_width === 1920 ? 1 :
-                                          house.render_width === 2560 ? 2 : 3
-                            onActivated: (index) => {
-                                const sizes = [[1280, 720], [1920, 1080],
-                                               [2560, 1440], [3840, 2160]]
-                                house.set_render_size(sizes[index][0], sizes[index][1])
-                            }
-                        }
-                    }
-                    FormButton {
-                        objectName: "houseFilamentRender"
-                        visible: house.filament_available
-                        text: qsTr("Рендер")
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 12
-                        Layout.rightMargin: 12
-                        onClicked: {
-                            if (house.render_preview("filament"))
-                                PluginRegistry.active_workspace = "render"
-                        }
-                    }
-                    Label {
-                        objectName: "houseFilamentError"
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 12
-                        Layout.rightMargin: 12
-                        visible: text.length > 0
-                        text: house.filament_error
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: 12
-                        color: pane.errC
-                    }
                     Label {
                         objectName: "houseRenderFormError"
                         Layout.fillWidth: true

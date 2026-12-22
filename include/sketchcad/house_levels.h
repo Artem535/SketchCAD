@@ -38,6 +38,18 @@ struct PlanWall {
 // Concept settings of the house (stage 4). They are display/design state, not
 // a construction project. The project stores facade parameters separately
 // (HouseProject::facade), also as a visual POC.
+// A model-controlled hero object in the final photograph. Coordinates are
+// house plan millimetres; width/depth are millimetres, rotation is degrees.
+struct HouseSceneObject {
+  std::string kind;
+  double x = 0.0;
+  double y = 0.0;
+  double width = 0.0;
+  double depth = 0.0;
+  double scale = 1.0;
+  double rotation = 0.0;
+};
+
 struct HousePhotoBrief {
   std::string sky = "partly_cloudy";
   std::string light = "daylight";
@@ -46,6 +58,7 @@ struct HousePhotoBrief {
   bool fence = true;
   bool garden = true;
   std::string environment = "garden";
+  std::vector<HouseSceneObject> objects;
 };
 
 struct HouseConceptSettings {

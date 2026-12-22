@@ -1,0 +1,30 @@
+#pragma once
+
+#include <QJsonObject>
+
+#include <string>
+
+#include "sketchcad/ai_provider.h"
+
+namespace sketchcad::house_ai {
+
+// Result of comparing a rendered house with the supplied reference image.
+struct HouseAiJudgeResult {
+  bool ok = false;
+  std::string error;
+  double score = -1.0;
+  std::string geometry;
+  std::string materials;
+  QJsonObject parsed;
+  QJsonObject samples;
+  std::string raw;
+};
+
+// Runs the vision judge `samples` times, keeps the median score and conservative
+// ok/off statuses (off wins a tie), and unions issues/next_changes.
+HouseAiJudgeResult judge_house_render(
+    sketchcad::AiProvider& provider, const std::string& reference_data_url,
+    const std::string& render_data_url, const std::string& declaration,
+    int samples = 3);
+
+}  // namespace sketchcad::house_ai

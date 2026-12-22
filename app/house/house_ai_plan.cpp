@@ -10,6 +10,7 @@
 #include <QPen>
 #include <QPolygonF>
 
+#include "house/house_ai_reference.h"
 #include "sketchcad/house_plan.h"
 
 #include <algorithm>
@@ -112,6 +113,194 @@ QJsonObject house_declaration_tool() {
       {QStringLiteral("parameters"), parameters}};
 }
 
+QJsonObject house_model_tool() {
+  const auto number = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}}; };
+  const auto integer = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}; };
+  const auto string = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}; };
+  const auto boolean = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")}}; };
+  QJsonObject footprint;
+  footprint.insert(QStringLiteral("type"), QStringLiteral("object"));
+  footprint.insert(QStringLiteral("description"),
+                   QStringLiteral("Rectangle: {width,depth}. Polygon U/L/composite: {points:[[x,y],...]} (rectilinear, plan mm)."));
+  QJsonObject footprint_props;
+  footprint_props.insert(QStringLiteral("width"), number());
+  footprint_props.insert(QStringLiteral("depth"), number());
+  footprint_props.insert(QStringLiteral("points"),
+                        QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                    {QStringLiteral("items"),
+                                     QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                                 {QStringLiteral("items"), number()}}}});
+  footprint.insert(QStringLiteral("properties"), footprint_props);
+  footprint.insert(QStringLiteral("additionalProperties"), true);
+
+  QJsonObject walls;
+  walls.insert(QStringLiteral("type"), QStringLiteral("object"));
+  walls.insert(QStringLiteral("properties"),
+               QJsonObject{{QStringLiteral("height"), number()},
+                           {QStringLiteral("thickness"), number()},
+                           {QStringLiteral("finish"), string()}});
+  walls.insert(QStringLiteral("additionalProperties"), false);
+
+  QJsonObject opening_props;
+  opening_props.insert(QStringLiteral("kind"),
+                       QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                   {QStringLiteral("enum"), QJsonArray{QStringLiteral("window"), QStringLiteral("door")}}});
+  opening_props.insert(QStringLiteral("side"), string());
+  opening_props.insert(QStringLiteral("wall"), integer());
+  for (const char* key : {"offset", "width", "height", "sill", "columns", "rows", "layers", "frame"})
+    opening_props.insert(QString::fromLatin1(key), number());
+  opening_props.insert(QStringLiteral("curtain"), boolean());
+  QJsonObject opening;
+  opening.insert(QStringLiteral("type"), QStringLiteral("object"));
+  opening.insert(QStringLiteral("properties"), opening_props);
+  opening.insert(QStringLiteral("additionalProperties"), false);
+
+  QJsonObject stoop_props;
+  stoop_props.insert(QStringLiteral("side"), string());
+  stoop_props.insert(QStringLiteral("wall"), integer());
+  for (const char* key : {"offset", "width", "depth", "top", "thickness", "steps"})
+    stoop_props.insert(QString::fromLatin1(key), number());
+  QJsonObject stoop;
+  stoop.insert(QStringLiteral("type"), QStringLiteral("object"));
+  stoop.insert(QStringLiteral("properties"), stoop_props);
+  stoop.insert(QStringLiteral("additionalProperties"), false);
+
+  QJsonObject roof;
+  roof.insert(QStringLiteral("type"), QStringLiteral("object"));
+  roof.insert(QStringLiteral("description"),
+              QStringLiteral("Rectangle auto gable: {ridge,rise,overhang,center,thickness}."));
+  roof.insert(QStringLiteral("properties"),
+              QJsonObject{{QStringLiteral("ridge"), string()},
+                          {QStringLiteral("rise"), number()},
+                          {QStringLiteral("overhang"), number()},
+                          {QStringLiteral("center"), number()},
+                          {QStringLiteral("thickness"), number()}});
+  roof.insert(QStringLiteral("additionalProperties"), false);
+
+  QJsonObject segment_props;
+  segment_props.insert(QStringLiteral("kind"),
+                       QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                   {QStringLiteral("enum"), QJsonArray{QStringLiteral("hip"), QStringLiteral("gable"), QStringLiteral("lean-to")}}});
+  segment_props.insert(QStringLiteral("ridge"), string());
+  for (const char* key : {"x", "y", "width", "depth", "rise", "overhang", "thickness"})
+    segment_props.insert(QString::fromLatin1(key), number());
+  QJsonObject segment;
+  segment.insert(QStringLiteral("type"), QStringLiteral("object"));
+  segment.insert(QStringLiteral("properties"), segment_props);
+  segment.insert(QStringLiteral("additionalProperties"), false);
+
+  QJsonObject scene_props;
+  scene_props.insert(QStringLiteral("kind"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                 {QStringLiteral("enum"),
+                                  QJsonArray{QStringLiteral("tree"), QStringLiteral("shrub"),
+                                             QStringLiteral("boulder"), QStringLiteral("path"),
+                                             QStringLiteral("fence"), QStringLiteral("garden")}}});
+  for (const char* key : {"x", "y", "width", "depth", "scale", "rotation"})
+    scene_props.insert(QString::fromLatin1(key), number());
+  QJsonObject scene_item;
+  scene_item.insert(QStringLiteral("type"), QStringLiteral("object"));
+  scene_item.insert(QStringLiteral("properties"), scene_props);
+  scene_item.insert(QStringLiteral("additionalProperties"), false);
+
+  QJsonObject model_props;
+  model_props.insert(QStringLiteral("house"), string());
+  model_props.insert(QStringLiteral("footprint"), footprint);
+  model_props.insert(QStringLiteral("walls"), walls);
+  model_props.insert(QStringLiteral("openings"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                 {QStringLiteral("items"), opening}});
+  model_props.insert(QStringLiteral("stoops"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                 {QStringLiteral("items"), stoop}});
+  QJsonObject porch_props;
+  porch_props.insert(QStringLiteral("side"), string());
+  for (const char* key : {"offset", "width", "depth", "top", "thickness", "column_height", "steps"})
+    porch_props.insert(QString::fromLatin1(key), number());
+  porch_props.insert(QStringLiteral("railing"), boolean());
+  model_props.insert(QStringLiteral("porch"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("description"), QStringLiteral("Rectangle only: covered front porch")},
+                                 {QStringLiteral("properties"), porch_props},
+                                 {QStringLiteral("additionalProperties"), false}});
+  QJsonObject carport_props;
+  for (const char* key : {"width", "depth", "centerY", "columns", "rise", "overhang", "thickness"})
+    carport_props.insert(QString::fromLatin1(key), number());
+  carport_props.insert(QStringLiteral("separate"), boolean());
+  model_props.insert(QStringLiteral("carport"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("description"), QStringLiteral("Rectangle only: left-side carport/canopy with columns; requires roof")},
+                                 {QStringLiteral("properties"), carport_props},
+                                 {QStringLiteral("additionalProperties"), false}});
+  model_props.insert(QStringLiteral("roof"), roof);
+  model_props.insert(QStringLiteral("roof_segments"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                 {QStringLiteral("items"), segment}});
+  model_props.insert(QStringLiteral("materials"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("description"),
+                                  QStringLiteral("slot -> catalog material id: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear")},
+                                 {QStringLiteral("additionalProperties"), string()}});
+  model_props.insert(QStringLiteral("colors"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("additionalProperties"), string()}});
+  model_props.insert(QStringLiteral("photo"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("description"),
+                                  QStringLiteral("photo sky/light/grass/trees/fence/garden/environment presets")},
+                                 {QStringLiteral("additionalProperties"), true}});
+  model_props.insert(QStringLiteral("scene"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                 {QStringLiteral("items"), scene_item}});
+  model_props.insert(QStringLiteral("quoins"), boolean());
+  model_props.insert(QStringLiteral("plinth"), number());
+  QJsonObject chimney_props;
+  for (const char* key : {"x", "y", "width", "depth", "height", "capWidth", "capHeight"})
+    chimney_props.insert(QString::fromLatin1(key), number());
+  model_props.insert(QStringLiteral("chimney"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("properties"), chimney_props},
+                                 {QStringLiteral("additionalProperties"), false}});
+  model_props.insert(QStringLiteral("view"), string());
+  QJsonObject model_schema;
+  model_schema.insert(QStringLiteral("type"), QStringLiteral("object"));
+  model_schema.insert(QStringLiteral("properties"), model_props);
+  model_schema.insert(QStringLiteral("additionalProperties"), false);
+  QJsonObject parameters;
+  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
+  parameters.insert(QStringLiteral("properties"),
+                    QJsonObject{{QStringLiteral("model"), model_schema}});
+  parameters.insert(QStringLiteral("required"),
+                    QJsonArray{QStringLiteral("model")});
+  parameters.insert(QStringLiteral("additionalProperties"), false);
+  return QJsonObject{
+      {QStringLiteral("name"), QString::fromLatin1(kHouseModelTool)},
+      {QStringLiteral("parameters"), parameters}};
+}
+
+QJsonObject house_reference_tool() {
+  QJsonObject properties;
+  properties.insert(
+      QStringLiteral("section"),
+      QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                  {QStringLiteral("enum"),
+                   QJsonArray{QStringLiteral("overview"), QStringLiteral("model_json"),
+                              QStringLiteral("examples"), QStringLiteral("roofs"),
+                              QStringLiteral("openings"),
+                              QStringLiteral("materials"),
+                              QStringLiteral("limitations"),
+                              QStringLiteral("scene")}},
+                  {QStringLiteral("description"),
+                   QStringLiteral("Reference section to read. Default overview.")}});
+  QJsonObject parameters;
+  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
+  parameters.insert(QStringLiteral("properties"), properties);
+  parameters.insert(QStringLiteral("additionalProperties"), false);
+  return QJsonObject{
+      {QStringLiteral("name"), QString::fromLatin1(kHouseReferenceTool)},
+      {QStringLiteral("parameters"), parameters}};
+}
+
 QJsonObject base_plan_schema_like_details() {
   QJsonParseError error;
   const QJsonDocument base = QJsonDocument::fromJson(
@@ -122,48 +311,19 @@ QJsonObject base_plan_schema_like_details() {
 }
 
 std::string details_tool_schema_json() {
-  QJsonParseError error;
-  const QJsonDocument base =
-      QJsonDocument::fromJson(QByteArray::fromStdString(house_plan_schema_json()),
-                              &error);
-  if (error.error != QJsonParseError::NoError || !base.isObject()) return {};
-  QJsonObject root = base.object();
-  QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
-  QJsonObject properties;
-  properties.insert(QStringLiteral("type_id"),
-                    QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}});
-  properties.insert(QStringLiteral("wall"),
-                    QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                {QStringLiteral("description"),
-                                 QStringLiteral("wall index, or -1 for floor/site")}});
-  for (const QString& key : {QStringLiteral("offset"), QStringLiteral("width"),
-                             QStringLiteral("height"), QStringLiteral("sill"),
-                             QStringLiteral("x"), QStringLiteral("y"),
-                             QStringLiteral("depth")}) {
-    properties.insert(key, QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}});
-  }
-  properties.insert(QStringLiteral("label"),
-                    QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}});
-  QJsonObject parameters;
-  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
-  parameters.insert(QStringLiteral("properties"), properties);
-  parameters.insert(QStringLiteral("required"),
-                    QJsonArray{QStringLiteral("type_id"), QStringLiteral("wall")});
-  parameters.insert(QStringLiteral("additionalProperties"), false);
-  QJsonObject tool;
-  tool.insert(QStringLiteral("name"), QString::fromLatin1(kHousePlanObjectTool));
-  tool.insert(QStringLiteral("parameters"), parameters);
-  tools.append(tool);
-  tools.append(house_script_object_tool());
-  tools.append(house_declaration_tool());
+  QJsonObject root;
+  QJsonArray tools;
+  tools.append(house_model_tool());
+  tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
   return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
 
 std::string house_plan_tool_schema_json() {
-  QJsonObject root = base_plan_schema_like_details();
-  QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
-  tools.append(house_declaration_tool());
+  QJsonObject root;
+  QJsonArray tools;
+  tools.append(house_model_tool());
+  tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
   return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }

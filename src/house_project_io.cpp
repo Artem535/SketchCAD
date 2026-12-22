@@ -48,6 +48,15 @@ struct WireHouseOpening {
   double width;
   double height;
 };
+struct WireSceneObject {
+  std::string kind;
+  double x;
+  double y;
+  double width;
+  double depth;
+  double scale;
+  double rotation;
+};
 struct WirePhotoBrief {
   std::string sky;
   std::string light;
@@ -56,6 +65,7 @@ struct WirePhotoBrief {
   bool fence;
   bool garden;
   std::string environment;
+  std::optional<std::vector<WireSceneObject>> objects;
 };
 struct WireAccent {
   std::string side;
@@ -185,7 +195,9 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     }
   const bool has_materials = !house.settings.material_assignments.empty();
   const bool has_photo = house.settings.photo_brief.has_value();
-  wire.version = has_photo ? 60 : (has_materials ? 59
+  const bool has_scene_objects =
+      has_photo && !house.settings.photo_brief->objects.empty();
+  wire.version = has_scene_objects ? 61 : has_photo ? 60 : (has_materials ? 59
                                                : (has_script ? 58
                                                              : (has_overrides ? 57 : 56)));
   wire.revision = std::to_string(project.revision);
@@ -354,9 +366,19 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         brief.trees < 0 || brief.trees > 8 ||
         (brief.environment != "garden" && brief.environment != "none"))
       return std::nullopt;
-    concept_settings.photo = WirePhotoBrief{brief.sky, brief.light, brief.grass,
-                                            brief.trees, brief.fence,
-                                            brief.garden, brief.environment};
+    WirePhotoBrief encoded_photo{brief.sky, brief.light, brief.grass,
+                                 brief.trees, brief.fence, brief.garden,
+                                 brief.environment};
+    if (!brief.objects.empty()) {
+      std::vector<WireSceneObject> objects;
+      for (const HouseSceneObject& object : brief.objects) {
+        objects.push_back(WireSceneObject{object.kind, object.x, object.y,
+                                          object.width, object.depth,
+                                          object.scale, object.rotation});
+      }
+      encoded_photo.objects = std::move(objects);
+    }
+    concept_settings.photo = std::move(encoded_photo);
   }
   wire.house.settings = std::move(concept_settings);
   if (house.facade.batten_type != "nfs" &&
@@ -425,7 +447,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
        wire.version != 53 && wire.version != 54 && wire.version != 55 &&
        wire.version != 56 && wire.version != 57 && wire.version != 58 &&
-       wire.version != 59 && wire.version != 60))
+       wire.version != 59 && wire.version != 60 && wire.version != 61))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -616,9 +638,33 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
           photo.trees < 0 || photo.trees > 8 ||
           (photo.environment != "garden" && photo.environment != "none"))
         return invalid;
-      house.settings.photo_brief = HousePhotoBrief{
-          photo.sky, photo.light, photo.grass, photo.trees, photo.fence,
-          photo.garden, photo.environment};
+      HousePhotoBrief decoded_photo{photo.sky, photo.light, photo.grass,
+                                    photo.trees, photo.fence, photo.garden,
+                                    photo.environment};
+      if (photo.objects) {
+        for (const WireSceneObject& object : *photo.objects) {
+          if ((object.kind != "tree" && object.kind != "shrub" &&
+               object.kind != "boulder" && object.kind != "path" &&
+               object.kind != "fence" && object.kind != "garden") ||
+              !std::isfinite(object.x) || !std::isfinite(object.y) ||
+              !std::isfinite(object.width) || !std::isfinite(object.depth) ||
+              !std::isfinite(object.scale) ||
+              !std::isfinite(object.rotation) || object.scale <= 0.0 ||
+              object.width < 0.0 || object.depth < 0.0) {
+            return invalid;
+          }
+          const bool point = object.kind == "tree" || object.kind == "shrub" ||
+                             object.kind == "boulder";
+          if (!point && object.width <= 0.0) return invalid;
+          if (object.kind == "path" || object.kind == "garden") {
+            if (object.depth <= 0.0) return invalid;
+          }
+          decoded_photo.objects.push_back(HouseSceneObject{
+              object.kind, object.x, object.y, object.width, object.depth,
+              object.scale, object.rotation});
+        }
+      }
+      house.settings.photo_brief = std::move(decoded_photo);
     }
     if (concept_settings.trim_color) {
       if (!sketchcad::is_valid_hex_color(*concept_settings.trim_color))

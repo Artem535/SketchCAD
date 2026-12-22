@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Ceres CONFIG REQUIRED)
 find_package(reflectcpp CONFIG REQUIRED)
-add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model_builder.cpp src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/parameters.cpp src/script_model.cpp src/document.cpp src/sketch.cpp src/spline.cpp src/image_trace.cpp src/ai_examples.cpp
+add_library(sketchcad_core src/agent_coordinator.cpp src/ai_provider.cpp src/openai_provider.cpp src/model_builder.cpp src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/parameters.cpp src/script_model.cpp src/document.cpp src/sketch.cpp src/spline.cpp src/image_trace.cpp src/ai_examples.cpp
             src/sketch_frame.cpp
             src/sketch_tool.cpp src/sketch_tool_chamfer.cpp src/sketch_view.cpp src/constraint_solver.cpp
             src/constraint_diagnostics.cpp src/drag.cpp
@@ -30,7 +30,7 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test house_materials_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test house_materials_test agent_coordinator_test house_plan_wings_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})
@@ -47,7 +47,11 @@ option(SKETCHCAD_BUILD_APP "Build Qt Quick app" ON)
 option(SKETCHCAD_BUILD_3D_SPIKE "Build experimental Linux GLX viewer" OFF)
 option(SKETCHCAD_BUILD_FILAMENT "Build optional Filament desktop house renderer" OFF)
 option(SKETCHCAD_BUILD_BLENDER_SPIKE "Build optional Blender/Cycles house render spike" OFF)
+option(SKETCHCAD_BUILD_MITSUBA_EMBED "Link Mitsuba 3 C++ into the house photo backend" OFF)
 set(SKETCHCAD_BLENDER_EXECUTABLE "" CACHE FILEPATH "Blender executable for the optional Cycles spike")
+set(SKETCHCAD_MITSUBA_SOURCE "" CACHE PATH "Mitsuba 3 source tree for the optional C++ embed backend")
+set(SKETCHCAD_MITSUBA_BUILD "" CACHE PATH "Mitsuba 3 source build directory for the optional C++ embed backend")
+set(SKETCHCAD_OIDN_LIBRARY "" CACHE FILEPATH "OpenImageDenoise shared library for the optional C++ embed backend")
 set(SKETCHCAD_FILAMENT_ROOT "" CACHE PATH "Filament SDK root (filament-v1.82.0-linux)")
 set(SKETCHCAD_FILAMENT_LIBCXX_INCLUDE_DIR "" CACHE PATH "Optional libc++ include directory")
 set(SKETCHCAD_FILAMENT_LIBCXX_LIBRARY_DIR "" CACHE PATH "Optional libc++ library directory")
@@ -166,8 +170,13 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_plugin.cpp app/house/house_plugin.h
     app/house/house_ai_worker.cpp app/house/house_ai_worker.h
     app/house/house_ai_plan.cpp app/house/house_ai_plan.h
+    app/house/house_ai_reference.cpp app/house/house_ai_reference.h
+    app/house/house_model_writer.cpp app/house/house_model_writer.h
     app/house/house_ai_agent.cpp app/house/house_ai_agent.h
+    app/house/house_ai_judge.cpp app/house/house_ai_judge.h
+    app/house/house_ai_review.cpp app/house/house_ai_review.h
     app/photo/photo_render_backend.cpp app/photo/photo_render_backend.h
+    app/photo/photo_render_controller.cpp app/photo/photo_render_controller.h
     app/house/house_ai_types.h
     app/house/house_object_builder.cpp app/house/house_object_builder.h
     app/materials/materials_controller.cpp app/materials/materials_controller.h
@@ -193,6 +202,14 @@ if(SKETCHCAD_BUILD_APP)
   target_compile_definitions(house_controller_test PRIVATE
    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_controller_test COMMAND house_controller_test)
+  add_executable(photo_render_controller_test tests/photo_render_controller_test.cpp)
+  target_link_libraries(photo_render_controller_test PRIVATE sketchcad_house
+    Qt6::Test Qt6::Gui)
+  target_compile_definitions(photo_render_controller_test PRIVATE
+    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME photo_render_controller_test COMMAND photo_render_controller_test)
+  set_tests_properties(photo_render_controller_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
   add_executable(house_object_builder_test tests/house_object_builder_test.cpp)
   target_link_libraries(house_object_builder_test PRIVATE sketchcad_house GTest::gtest_main)
   target_compile_definitions(house_object_builder_test PRIVATE
@@ -221,6 +238,75 @@ if(SKETCHCAD_BUILD_APP)
  target_link_libraries(sketchcad_ai_http PUBLIC sketchcad_core Qt6::Network)
  if(TARGET sketchcad_house)
   target_link_libraries(sketchcad_house PUBLIC sketchcad_ai_http sketchcad_settings)
+ endif()
+ if(SKETCHCAD_BUILD_MITSUBA_EMBED)
+  if(NOT TARGET sketchcad_house)
+   message(FATAL_ERROR "SKETCHCAD_BUILD_MITSUBA_EMBED requires the house target (modeling build)")
+  endif()
+  if(NOT SKETCHCAD_MITSUBA_SOURCE OR NOT SKETCHCAD_MITSUBA_BUILD)
+   message(FATAL_ERROR "SKETCHCAD_BUILD_MITSUBA_EMBED requires SKETCHCAD_MITSUBA_SOURCE and SKETCHCAD_MITSUBA_BUILD")
+  endif()
+  find_package(ZLIB REQUIRED)
+  add_library(sketchcad_mitsuba_embed STATIC
+    app/photo/mitsuba_embed.cpp app/photo/mitsuba_embed.h
+    app/photo/mitsuba_scene.cpp app/photo/mitsuba_scene.h)
+  target_compile_features(sketchcad_mitsuba_embed PRIVATE cxx_std_17)
+  target_compile_definitions(sketchcad_mitsuba_embed PRIVATE MI_ENABLE_EMBREE=1 LITTLE_ENDIAN)
+  target_include_directories(sketchcad_mitsuba_embed PRIVATE
+   "${CMAKE_CURRENT_SOURCE_DIR}/app"
+   "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cgltf"
+   "${SKETCHCAD_MITSUBA_SOURCE}/include"
+   "${SKETCHCAD_MITSUBA_BUILD}/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/tinyformat"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/embree/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/nanobind/ext/robin_map/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/struct-jit/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/ext/drjit-core/include"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/ext/drjit-core/ext/lz4"
+   "${SKETCHCAD_MITSUBA_SOURCE}/ext/drjit/ext/drjit-core/ext/nanothread/include")
+  target_compile_options(sketchcad_mitsuba_embed PRIVATE
+   -O3 -DNDEBUG -fPIE -fvisibility=default -march=native
+   -Wall -Wextra -Wno-unused-local-typedefs -fno-math-errno
+   -ffp-contract=fast -fno-trapping-math -mtls-dialect=gnu2
+   -Wdouble-promotion -fno-strict-aliasing)
+  set_target_properties(sketchcad_mitsuba_embed PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_link_libraries(sketchcad_mitsuba_embed PRIVATE
+   Qt6::Core Qt6::Gui reflectcpp::reflectcpp
+   "${SKETCHCAD_MITSUBA_BUILD}/libmitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libpugixml.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libpng-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libjpeg-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIlmImf-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libImath-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libHalf-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIexMath-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIlmThread-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libIex-mitsuba.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libstruct-jit.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/ext/drjit/drjit/libdrjit-extra.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/ext/drjit/drjit/libdrjit-core.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libnanothread.so"
+   "${SKETCHCAD_MITSUBA_BUILD}/libembree3.so"
+   ZLIB::ZLIB dl m)
+  if(SKETCHCAD_OIDN_LIBRARY)
+   if(NOT EXISTS "${SKETCHCAD_OIDN_LIBRARY}")
+    message(FATAL_ERROR "SKETCHCAD_OIDN_LIBRARY does not exist: ${SKETCHCAD_OIDN_LIBRARY}")
+   endif()
+   target_compile_definitions(sketchcad_mitsuba_embed PRIVATE SKETCHCAD_WITH_OIDN=1)
+   target_include_directories(sketchcad_mitsuba_embed PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/oidn")
+   target_link_libraries(sketchcad_mitsuba_embed PRIVATE "${SKETCHCAD_OIDN_LIBRARY}")
+   message(STATUS "Mitsuba C++ embed OIDN: ${SKETCHCAD_OIDN_LIBRARY}")
+  endif()
+  target_link_libraries(sketchcad_house PUBLIC sketchcad_mitsuba_embed)
+  target_compile_definitions(sketchcad_house PUBLIC SKETCHCAD_WITH_MITSUBA_EMBED=1)
+  message(STATUS "Mitsuba 3 C++ embed enabled: ${SKETCHCAD_MITSUBA_BUILD}")
+  add_executable(mitsuba_embed_test tests/mitsuba_embed_test.cpp)
+  target_link_libraries(mitsuba_embed_test PRIVATE sketchcad_house Qt6::Test)
+  add_test(NAME mitsuba_embed_test COMMAND mitsuba_embed_test)
+  set_tests_properties(mitsuba_embed_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen")
  endif()
  if(SKETCHCAD_BUILD_FILAMENT)
   if(NOT TARGET sketchcad_house)
@@ -361,6 +447,11 @@ if(SKETCHCAD_BUILD_APP)
   add_test(NAME house_blender_test COMMAND house_blender_test)
   set_tests_properties(house_blender_test PROPERTIES TIMEOUT 900)
  endif()
+ if(TARGET sketchcad_house)
+  add_executable(house_ai_live tools/house_ai_live.cpp)
+  target_include_directories(house_ai_live PRIVATE app/ai)
+  target_link_libraries(house_ai_live PRIVATE sketchcad_house sketchcad_ai_http sketchcad_settings Qt6::Core Qt6::Gui)
+ endif()
  add_executable(ai_smoke app/ai/main.cpp)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)
  if(TARGET sketchcad_part)
@@ -389,6 +480,16 @@ if(SKETCHCAD_BUILD_APP)
   set_tests_properties(part_snapshot_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
  endif()
+ if(TARGET sketchcad_ai AND TARGET sketchcad_house)
+  add_library(sketchcad_coordinator app/ai/coordinator_controller.cpp
+    app/ai/coordinator_controller.h app/ai/coordinator_worker.cpp
+    app/ai/coordinator_worker.h)
+  target_include_directories(sketchcad_coordinator PUBLIC app/ai)
+  target_link_libraries(sketchcad_coordinator PUBLIC sketchcad_ai
+    sketchcad_house Qt6::Gui)
+  target_link_libraries(sketchcad PRIVATE sketchcad_coordinator)
+  target_compile_definitions(sketchcad PRIVATE SKETCHCAD_WITH_COORDINATOR)
+ endif()
  if(TARGET sketchcad_modeling)
   target_link_libraries(ai_smoke PRIVATE sketchcad_modeling)
   target_compile_definitions(ai_smoke PRIVATE SKETCHCAD_AI_MODELING)
@@ -406,6 +507,14 @@ if(SKETCHCAD_BUILD_APP)
     FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
   add_test(NAME part_workflow_qml_test COMMAND part_workflow_qml_test)
   set_tests_properties(part_workflow_qml_test PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+  add_executable(coordinator_qml_test tests/coordinator_qml_test.cpp)
+  target_link_libraries(coordinator_qml_test PRIVATE sketchcad_part sketchcad_ai
+    Qt6::QuickControls2 Qt6::Test)
+  qt_add_resources(coordinator_qml_test "coordinator_test_qml" PREFIX "/" BASE app
+    FILES ${SKETCHCAD_QML} ${SKETCHCAD_ICONS})
+  add_test(NAME coordinator_qml_test COMMAND coordinator_qml_test)
+  set_tests_properties(coordinator_qml_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
  endif()
  add_test(NAME qml_test COMMAND qml_test)

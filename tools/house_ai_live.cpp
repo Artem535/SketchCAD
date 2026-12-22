@@ -1,0 +1,335 @@
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QString>
+#include <QStringList>
+#include <QTextStream>
+
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "ai_key.h"
+#include "house/house_ai_agent.h"
+#include "house/house_controller.h"
+#include "qt_http_transport.h"
+#include "sketchcad/house_declarative.h"
+#include "sketchcad/openai_provider.h"
+
+namespace {
+
+class LoggingProvider final : public sketchcad::AiProvider {
+ public:
+  explicit LoggingProvider(sketchcad::AiProvider& inner) : inner_(inner) {}
+  sketchcad::ProviderResponse complete(
+      const sketchcad::ProviderRequest& request) override {
+    auto response = inner_.complete(request);
+    std::fprintf(stderr, "provider calls=%zu done=%d error=%s text=%zu\n",
+                 response.calls.size(), response.done ? 1 : 0,
+                 response.error.c_str(), response.text.size());
+    for (const auto& call : response.calls)
+      std::fprintf(stderr, "  tool=%s args=%zu bytes\n", call.name.c_str(),
+                   call.arguments_json.size());
+    if (!response.text.empty())
+      std::fprintf(stderr, "  text: %.160s\n", response.text.c_str());
+    return response;
+  }
+
+ private:
+  sketchcad::AiProvider& inner_;
+};
+
+QString argument(const QStringList& arguments, const char* name) {
+  const int at = arguments.indexOf(QString::fromUtf8(name));
+  return at >= 0 && at + 1 < arguments.size() ? arguments.at(at + 1) : QString{};
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  QGuiApplication app(argc, argv);
+  const QStringList arguments = app.arguments();
+  const QString image_path = argument(arguments, "--image");
+  const int steps = argument(arguments, "--steps").toInt();
+  const QString goal = argument(arguments, "--goal");
+  const QString resume = argument(arguments, "--resume");
+  const QString previous_render = argument(arguments, "--previous-render");
+  int judge_samples = argument(arguments, "--judge-samples").toInt();
+  if (judge_samples <= 0) judge_samples = 3;
+  const QString view_preset = argument(arguments, "--view").isEmpty()
+                                  ? QStringLiteral("photo_left")
+                                  : argument(arguments, "--view");
+  QString outdir = argument(arguments, "--outdir");
+  if (outdir.isEmpty()) outdir = QStringLiteral("build/house-eval");
+  QDir().mkpath(outdir);
+  const QString key = load_ai_key(argument(arguments, "--key-file"));
+  if (key.isEmpty()) {
+    std::fprintf(stderr, "AI key is not configured\n");
+    return 2;
+  }
+  if (image_path.trimmed().isEmpty()) {
+    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--view photo_left]\n");
+    return 3;
+  }
+  QFile image(image_path);
+  if (!image.open(QIODevice::ReadOnly) || image.size() > 8 * 1024 * 1024) {
+    std::fprintf(stderr, "cannot read image\n");
+    return 4;
+  }
+  const QString suffix = QFileInfo(image_path).suffix().toLower();
+  const QString mime = suffix == QStringLiteral("jpg") || suffix == QStringLiteral("jpeg")
+                           ? QStringLiteral("image/jpeg")
+                           : suffix == QStringLiteral("webp") ? QStringLiteral("image/webp")
+                           : QStringLiteral("image/png");
+  const QByteArray image_bytes = image.readAll();
+  const std::string data_url =
+      ("data:" + mime + ";base64," + image_bytes.toBase64()).toStdString();
+  QFile reference_copy(outdir + QStringLiteral("/reference.png"));
+  if (reference_copy.open(QIODevice::WriteOnly)) reference_copy.write(image_bytes);
+  QString model = argument(arguments, "--model");
+  if (model.isEmpty())
+    model = qEnvironmentVariable("AI_MODEL", "deepseek-flash");
+  QString base_url = argument(arguments, "--base-url");
+  if (base_url.isEmpty()) base_url = default_ai_base_url();
+  sketchcad::OpenAiCompatibleConfig config{
+      key.toStdString(), model.toStdString(), base_url.toStdString(),
+      qEnvironmentVariable("AI_REASONING_EFFORT", "high").toStdString(),
+      false};
+  QtHttpTransport transport(300000);
+  sketchcad::OpenAiCompatibleProvider provider(config, transport);
+  LoggingProvider logging(provider);
+  std::vector<std::string> request_images{data_url};
+  if (!previous_render.trimmed().isEmpty()) {
+    QFile previous(previous_render);
+    if (previous.open(QIODevice::ReadOnly) &&
+        previous.size() <= 8 * 1024 * 1024) {
+      request_images.push_back(
+          "data:image/png;base64," +
+          previous.readAll().toBase64().toStdString());
+    }
+  }
+  sketchcad::house_ai::HouseAiAgent agent(
+      logging,
+      goal.isEmpty() ? std::string("Build the house from the attached reference. "
+                                   "Use set_house_model with structured JSON; "
+                                   "do not emit a raw house declaration. "
+                                   "Return DONE after the house is applied.")
+                     : goal.toStdString(),
+      request_images);
+  int applied = 0;
+  std::string last_declaration;
+  if (!resume.trimmed().isEmpty()) {
+    QFile resume_file(resume);
+    if (resume_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+      sketchcad::house_ai::HouseAiState initial;
+      initial.declaration = resume_file.readAll().toStdString();
+      agent.set_initial_state(std::move(initial));
+    }
+  }
+  HouseController render_house;
+  agent.set_apply_provider(
+      [&applied, &last_declaration, &render_house, &outdir, &view_preset](
+          const sketchcad::house_ai::HouseAiState& state) {
+        sketchcad::house_ai::HouseAiApplyResult result;
+        if (state.declaration.empty()) {
+          result.error = "no structured model applied";
+          return result;
+        }
+        const auto compiled = sketchcad::compile_house_declaration(state.declaration);
+        if (!compiled.ok) {
+          result.error = compiled.error;
+          return result;
+        }
+        render_house.set_house_project(compiled.house);
+        if (!render_house.error().isEmpty()) {
+          result.error = render_house.error().toStdString();
+          return result;
+        }
+        render_house.set_view_preset(view_preset);
+        const QString scene = outdir + QStringLiteral("/snapshot-scene.json");
+        QString export_error;
+        if (!render_house.export_render_scene(scene, &export_error)) {
+          result.error = "scene export failed: " + export_error.toStdString();
+          return result;
+        }
+        const QString render = render_house.render_photo_image(
+            scene, 640, 360, 128, QStringLiteral("mitsuba-embedded"));
+        if (render.isEmpty()) {
+          result.error = "snapshot render failed";
+          return result;
+        }
+        ++applied;
+        last_declaration = state.declaration;
+        result.ok = true;
+        QFile snapshot(outdir + QStringLiteral("/snapshot-") +
+                       QString::number(applied) + QStringLiteral(".png"));
+        if (snapshot.open(QIODevice::WriteOnly)) {
+          snapshot.write(QByteArray::fromBase64(
+              render.mid(render.indexOf(',') + 1).toLatin1()));
+        }
+        result.snapshot = render.toStdString();
+        return result;
+      });
+  const auto result = agent.run(steps <= 0 ? 12 : steps);
+  std::fprintf(stderr, "result ok=%d done=%d steps=%d applied=%d errors=%zu\n",
+               result.ok ? 1 : 0, result.done ? 1 : 0, result.steps, applied,
+               result.errors.size());
+  const std::string& final_declaration =
+      result.declaration.empty() ? last_declaration : result.declaration;
+  if (!final_declaration.empty()) {
+    QFile out(outdir + QStringLiteral("/house.house"));
+    if (out.open(QIODevice::WriteOnly | QIODevice::Text))
+      out.write(QString::fromStdString(final_declaration).toUtf8());
+    std::fprintf(stderr, "declaration bytes=%zu\n", final_declaration.size());
+    const auto compiled =
+        sketchcad::compile_house_declaration(final_declaration);
+    if (compiled.ok) {
+      render_house.set_house_project(compiled.house);
+      render_house.set_view_preset(view_preset);
+      const QString scene = outdir + QStringLiteral("/scene.json");
+      QString export_error;
+      if (render_house.export_render_scene(scene, &export_error)) {
+        const QString final_render = render_house.render_photo_image(
+            scene, 640, 360, 128, QStringLiteral("mitsuba-embedded"));
+        if (!final_render.isEmpty()) {
+          QFile image(outdir + QStringLiteral("/render.png"));
+          if (image.open(QIODevice::WriteOnly)) {
+            image.write(QByteArray::fromBase64(
+                final_render.mid(final_render.indexOf(',') + 1).toLatin1()));
+          }
+        }
+      }
+    }
+  }
+  QJsonObject judge;
+  const QString render_path = outdir + QStringLiteral("/render.png");
+  QFile render_file(render_path);
+  if (render_file.open(QIODevice::ReadOnly)) {
+    const QString render_mime = QStringLiteral("image/png");
+    const std::string render_data_url =
+        (QStringLiteral("data:") + render_mime + QStringLiteral(";base64,") +
+         QString::fromLatin1(render_file.readAll().toBase64()))
+            .toStdString();
+    QJsonObject judge_observation;
+    judge_observation.insert(QStringLiteral("declaration"),
+                             QString::fromStdString(final_declaration));
+    const std::string judge_context =
+        QJsonDocument(judge_observation).toJson(QJsonDocument::Compact).toStdString();
+    sketchcad::ProviderRequest judge_request(
+        "Compare the reference house photo with the current render. Return one "
+        "JSON object only: {\"score\":0-100,\"geometry\":\"ok|off\","
+        "\"roof\":\"ok|off\",\"openings\":\"ok|off\","
+        "\"materials\":\"ok|off\",\"scene\":\"ok|off\","
+        "\"issues\":[\"concrete defect\"],\"next_changes\":["
+        "\"concrete change\"]}.",
+        judge_context, "{\"tools\":[]}", {}, {}, {data_url, render_data_url});
+    judge_request.system_prompt =
+        "You are a strict architectural evaluator for SketchCAD. Compare the "
+        "rendered house with the reference photo. observation_json contains the "
+        "final generated house-declaration; use it to verify whether a feature "
+        "(porch, quoins, plinth, chimney, openings, roof) exists before reporting "
+        "it as missing, but judge visual similarity from the images. Reward "
+        "matching plan shape, roof form, openings, proportions, materials and "
+        "landscaping. Do not invent details; return valid JSON only.";
+    QJsonArray sample_results;
+    std::vector<QJsonObject> parsed_samples;
+    std::vector<double> scores;
+    for (int sample = 0; sample < judge_samples; ++sample) {
+      const sketchcad::ProviderResponse judged = provider.complete(judge_request);
+      QJsonObject item;
+      if (!judged.error.empty()) {
+        item.insert(QStringLiteral("error"), QString::fromStdString(judged.error));
+      } else {
+        item.insert(QStringLiteral("raw"), QString::fromStdString(judged.text));
+        const std::string& text = judged.text;
+        const auto first = text.find('{');
+        const auto last = text.rfind('}');
+        if (first != std::string::npos && last != std::string::npos && last > first) {
+          const QJsonDocument parsed = QJsonDocument::fromJson(
+              QByteArray::fromStdString(text.substr(first, last - first + 1)));
+          if (parsed.isObject()) {
+            item.insert(QStringLiteral("parsed"), parsed.object());
+            parsed_samples.push_back(parsed.object());
+            if (parsed.object().value(QStringLiteral("score")).isDouble())
+              scores.push_back(parsed.object().value(QStringLiteral("score")).toDouble());
+          }
+        }
+      }
+      sample_results.append(item);
+    }
+    judge.insert(QStringLiteral("samples"), sample_results);
+    if (parsed_samples.empty()) {
+      if (!sample_results.isEmpty())
+        judge.insert(QStringLiteral("error"), QStringLiteral("judge returned no JSON"));
+    } else {
+      QJsonObject combined;
+      if (!scores.empty()) {
+        std::sort(scores.begin(), scores.end());
+        combined.insert(QStringLiteral("score"), scores[scores.size() / 2]);
+      }
+      const QStringList status_fields{QStringLiteral("geometry"), QStringLiteral("roof"),
+                                      QStringLiteral("openings"), QStringLiteral("materials"),
+                                      QStringLiteral("scene")};
+      for (const QString& field : status_fields) {
+        int ok = 0, off = 0;
+        for (const QJsonObject& sample : parsed_samples) {
+          const QString value = sample.value(field).toString();
+          if (value == QStringLiteral("ok")) ++ok;
+          else if (value == QStringLiteral("off")) ++off;
+        }
+        combined.insert(field, off >= ok ? QStringLiteral("off") : QStringLiteral("ok"));
+      }
+      QJsonArray issues, next_changes;
+      QStringList seen_issues, seen_next;
+      for (const QJsonObject& sample : parsed_samples) {
+        for (const QJsonValue& issue : sample.value(QStringLiteral("issues")).toArray()) {
+          const QString text = issue.toString();
+          if (!text.isEmpty() && !seen_issues.contains(text)) {
+            seen_issues.append(text);
+            issues.append(text);
+          }
+        }
+        for (const QJsonValue& next : sample.value(QStringLiteral("next_changes")).toArray()) {
+          const QString text = next.toString();
+          if (!text.isEmpty() && !seen_next.contains(text)) {
+            seen_next.append(text);
+            next_changes.append(text);
+          }
+        }
+      }
+      combined.insert(QStringLiteral("issues"), issues);
+      combined.insert(QStringLiteral("next_changes"), next_changes);
+      judge.insert(QStringLiteral("parsed"), combined);
+    }
+    QFile judge_file(outdir + QStringLiteral("/judge.json"));
+    if (judge_file.open(QIODevice::WriteOnly | QIODevice::Text))
+      judge_file.write(QJsonDocument(judge).toJson(QJsonDocument::Indented));
+  }
+  QJsonObject report;
+  report.insert(QStringLiteral("ok"), result.ok);
+  report.insert(QStringLiteral("done"), result.done);
+  report.insert(QStringLiteral("steps"), result.steps);
+  report.insert(QStringLiteral("applied"), applied);
+  QJsonArray errors;
+  for (const std::string& error : result.errors)
+    errors.append(QString::fromStdString(error));
+  report.insert(QStringLiteral("errors"), errors);
+  report.insert(QStringLiteral("text"), QString::fromStdString(result.text));
+  report.insert(QStringLiteral("judge"), judge);
+  report.insert(QStringLiteral("render"), render_path);
+  QFile report_file(outdir + QStringLiteral("/report.json"));
+  if (report_file.open(QIODevice::WriteOnly | QIODevice::Text))
+    report_file.write(QJsonDocument(report).toJson(QJsonDocument::Indented));
+  for (const std::string& error : result.errors)
+    std::fprintf(stderr, "error: %s\n", error.c_str());
+  if (!result.text.empty())
+    std::fprintf(stderr, "final text: %.1000s\n", result.text.c_str());
+  return result.ok ? 0 : 1;
+}

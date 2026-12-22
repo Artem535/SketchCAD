@@ -60,6 +60,35 @@ material wood_frame wood_honey
   `frame 110 columns 2 rows 1 layers 2`: без занавесок, видно остекление.
   Флаг `curtain` по-прежнему добавляет белую занавеску `window_curtain`
   поверх `glazing`; она пока непрозрачная.
+* `footprint polygon x0 y0 x1 y1 ...` задаёт замкнутый прямоугольный
+  (rectilinear) контур для U/L-планов. Прямоугольный `footprint W D` остаётся
+  сахаром. Для polygon-контура проёмы адресуются как
+  `window wall N offset width height sill` и
+  `door wall N offset width height sill` (числа: `999`, `window wall 0 500
+  1200 1200 900`), где `N` — 0-based индекс сегмента в порядке объявления
+  контура. Допускается и форма с подписями: `window wall 0 offset 500 width
+  1200 height 1200 sill 900`. Side-форма окон/дверей для polygon
+  отклоняется. Roof/roof_trim/gable/gutters/carport/porch/paving на polygon
+  пока отклоняются: их прямоугольная семантика неприменима; для крыши
+  используй `roof_segment`. `plinth` и `chimney` на polygon поддерживаются
+  (`plinth` строится полосами по периметру), остальные ограничения описаны в
+  `house-plan-wings.adoc`.
+* `roof_segment hip ...`, `roof_segment gable ridge x|y ...` и
+  `roof_segment lean-to ...` добавляют явный
+  roof-объект (`roof`/`roof_gable_x`/`roof_gable_y`) к плану. Это путь для
+  polygon-контуров и составных крыш; с командой `roof` не комбинируется.
+  Геометрия сегмента задаётся в плановых координатах; `sill` — высота стен.
+* `stoop front offset O width W depth D top T thickness T steps N` создаёт
+  крыльцо-площадку со ступенями без колонн и навеса. Для polygon-контура
+  используется `stoop wall N offset ... width ... depth ... top ... thickness
+  ... steps ...`, где `N` — сегмент контура; площадка и ступени ставятся
+  наружу от стены.
+* `scene tree|shrub|boulder x X y Y [scale S] [rotation R]`,
+  `scene path|garden x X y Y width W depth D [rotation R]` и
+  `scene fence x X y Y width W [rotation R]` задают явные объекты финального
+  кадра. Координаты — plan-мм, rotation — градусы. Они хранятся в
+  `HousePhotoBrief` (формат v61) и попадают в scene JSON; пресеты grass/sky/
+  light/trees остаются фоном.
 * `roof gable ridge y rise H overhang OH thickness T` создаёт основную
   двускатную кровлю `roof_gable_y`; при объединённом навесе (без `separate`)
   создаётся один `roof_gable_carport`, а `center` и `thickness` задают его
@@ -84,6 +113,12 @@ material wood_frame wood_honey
     навес получает отдельную односкатную кровлю `roof_lean_to`; трим
     `roof_trim_lean_to`; посты — `porch_column` 160×160; площадка — `porch`.
     Пример эталона этот режим не использует.
+* Материальные слоты по умолчанию: окна, рамы, наличники и подоконники —
+  `window_frame`; входная дверь — `wood_frame`; ступени/площадка крыльца —
+  `slab`; дымовая труба — `roof`. Это позволяет красить рамы белыми, а дверь
+  и ступени отдельно.
+* `quoins [size S]` ставит угловые пилястры (`column`) по углам прямоугольника
+  или polygon-контура; материал слота `window_frame` (белый по умолчанию).
 * `plinth` и `chimney` создают файловые объекты, а не процедурную подгонку.
   Высота `chimney` отсчитывается от уровня стен; колпак ставится на его
   верх. Тело трубы рисуется светлым (kWindowFrame), колпак — кровельным

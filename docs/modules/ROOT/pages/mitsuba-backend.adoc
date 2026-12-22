@@ -1,0 +1,161 @@
+= Третий фото-бэкенд: Mitsuba 3 (v0)
+
+Issue: https://github.com/Artem535/SketchCAD/issues/375[#375].
+
+:toc:
+
+== Цель
+
+После LuxCore проверить Mitsuba 3 как ещё один независимый фото-бэкенд:
+Python-прототип читает `sketchcad-house-scene-v1`, строит сцену и рендерит
+дом без Blender. Лицензия Mitsuba — BSD; движок доступен как Python/C++
+библиотека (в спайке используется Python API).
+
+== Срез v0
+
+* `tools/mitsuba/render_house_scene.py`: дом из JSON → PLY с UV, diffuse/rough
+  материалы с albedo-картами, стекло, камера `photo_left` в Z-up, envmap HDRI,
+  земля; `scalar_rgb` вариант, path tracer.
+* Отдельный venv `build/mitsuba-venv` (`mitsuba==3.9.1`), не входит в поставку.
+* В v0 нет окружения (трава/деревья/ограда), normal/tint/roughness-карт и
+  C++/Qt-адаптера. Цель — проверить геометрию, камеру, свет и качество.
+
+== Приёмка v0
+
+. Устанавливается `mitsuba==3.9.1`; скрипт запускается headless.
+. Для эталона создаётся PNG с домом, камерой photo_left и HDRI; файл не пустой.
+. Время рендера/размер приложены в issue.
+. Существующие тесты и LuxCore-путь не ломаются; Android не проверяется.
+
+== Ограничения v0
+
+* Только дом и земля; окружение — следующий срез.
+* Python-движок, не встроенный как C++-библиотека; адаптер C++ есть.
+* Камера/рамка приблизительные; PBR-карты упрощены.
+
+== Результат v0 и C++-адаптер
+
+* `tools/mitsuba/render_house_scene.py` рендерит дом с PBR albedo-картами,
+  стеклом, HDRI, directional-солнцем и газоном; 960×540, 32 samples, ~3 с.
+* В `PhotoRenderBackend` добавлен `MitsubaPhotoRenderBackend`;
+  выбор — `SKETCHCAD_PHOTO_BACKEND=mitsuba`, Python/скрипт —
+  `SKETCHCAD_MITSUBA_PYTHON` / `SKETCHCAD_MITSUBA_SCRIPT` (или
+  `build/mitsuba-venv` и `tools/mitsuba/...`).
+* `house_blender_test::mitsuba_photo_snapshot_renders_through_controller`
+  проверяет 640×360 PNG через C++-адаптер; тест пропускается без venv.
+* Итог `house_blender_test`: 8/8.
+* В v0 нет окружения (трава/деревья/ограда), normal/tint/roughness-карт;
+  это следующий срез. Python-движок пока внешний процесс, не встроенная
+  C++-библиотека.
+
+== Срез v0.1: окружение
+
+* Mitsuba-скрипт переносит тот же environment kit: PBR-газон, четыре
+  варианта 3D-травы, деревья `island_tree_02`, камни, грядка `brown_mud` и
+  процедурная белая ограда. GLB читается через `trimesh`, геометрия
+  переводится в PLY; инстансы — через `to_world`-трансформации Mitsuba.
+* Учитываются `photo.trees`, `fence`, `garden`, `grass`, `environment`.
+* C++-адаптер и AI-цикл получают эту сцену автоматически;
+  `house_blender_test` — 8/8.
+* В v0.1 нет кустов/маленьких деревьев, normal/tint/roughness-карт;
+  камера приблизительная; Python-движок остаётся внешним процессом.
+
+== C++-встраивание: прототип
+
+* Mitsuba 3.9.1 собран из исходников в режиме `scalar_rgb` + Embree; плагины
+  (`path`, `perspective`, `hdrfilm`, `ply`, `bitmap`, `envmap` и др.) собраны.
+* `tools/mitsuba/cpp_embed/mitsuba_embed.cpp`: XML-сцена →
+  `parser::parse_file` → `parser::instantiate` → `Integrator::render`;
+  отдельный CMake-проект `tools/mitsuba/cpp_embed/CMakeLists.txt`.
+* `tools/mitsuba/render_house_scene.py --export-xml` пишет XML текущей
+  сцены (с уникальными id объектов); C++-прототип отрендерил дом с
+  окружением: `build/mitsuba/house-cpp.png` (960×540, 32 spp, ~3 с).
+* Для воспроизводимости C++-сборке нужны флаги компиляции Mitsuba
+  (`-march=native` и др.) и полный набор зависимостей; в текущем спайке
+  использованы локальные CMake-правки для no-JIT сборки, которые ещё не
+  оформлены как чистый upstream-рецепт.
+* Пока XML/PLY-конвертация остаётся Python; C++-процесс рендера уже не
+  зависит от Python. Следующий шаг — заменить конвертер и подключить
+  `MitsubaPhotoRenderBackend` к C++-библиотеке вместо QProcess.
+
+== C++ backend в приложении
+
+* Добавлен optional CMake-флаг `SKETCHCAD_BUILD_MITSUBA_EMBED=ON` с путями
+  `SKETCHCAD_MITSUBA_SOURCE`/`SKETCHCAD_MITSUBA_BUILD`. Он собирает
+  `sketchcad_mitsuba_embed` и линкует Mitsuba C++ в `sketchcad_house`.
+* `SKETCHCAD_PHOTO_BACKEND=mitsuba-embedded` — новый backend:
+  `app/photo/mitsuba_embed.cpp` рендерит XML в PNG через Mitsuba C++ API
+  внутри процесса, а не через внешний Python-рендерер.
+* Сцену для `mitsuba-embedded` теперь готовит C++-конвертер
+  (`app/photo/mitsuba_scene.cpp`): neutral scene JSON → XML/PLY, без
+  Python-процесса. Python-скрипт остаётся отдельным инструментом и для
+  старого backend `mitsuba`.
+* `house_blender_test` — 8/8, включая
+  `mitsuba_embedded_photo_snapshot_renders_through_controller`;
+  LuxCore-снимок в этом окружении пропускается (LuxCore venv удалён).
+  `sketchcad --smoke` проходит.
+* C++ embed требует флаги компиляции Mitsuba (в том числе `-march=native`)
+  и source build с JIT/Dr.Jit-правками; чистая воспроизводимая сборка ещё
+  не оформлена.
+
+== Воспроизводимость C++-сборки и тест
+
+* `tools/mitsuba/build_cpp_source.sh` клонирует Mitsuba 3.9.1 и применяет
+  `tools/mitsuba/patches/0001-no-jit-link-fixes.patch`: это минимальные
+  правки для `MI_ENABLE_JIT=OFF` (`nanothread`/`drjit-core`/`drjit-extra`).
+  Скрипт передаёт `ext/nanobind/include` через `CMAKE_CXX_FLAGS`.
+* Backend собирается с `SKETCHCAD_BUILD_MITSUBA_EMBED=ON`,
+  `SKETCHCAD_MITSUBA_SOURCE` и `SKETCHCAD_MITSUBA_BUILD`.
+* `tests/mitsuba_embed_test.cpp` — независимый от Python тест: создаёт
+  минимальную XML-сцену, вызывает `render_mitsuba_xml` и проверяет PNG;
+  `mitsuba_embed_test` — 3/3.
+* `house_blender_test` — 8/8, включая путь через `HouseController` и
+  C++-экспорт сцены; LuxCore-снимок пропускается без venv.
+  `sketchcad --smoke` проходит.
+* `house_blender_test`/`mitsuba_embed_test` требуют предварительно
+  собранного Mitsuba source build; обычная desktop-сборка остаётся без
+  Mitsuba.
+
+== Исправление света, цвета и шума
+
+* Направление `directional`-солнца в Mitsuba было перевёрнуто: фасадная стена
+  оказывалась в тени и подсвечивалась зелёным отражением газона. Направление
+  исправлено (`[0.45, -0.60, -0.68]`), стена снова кремовая.
+* Для albedo-текстур материалов теперь применяется `tint` из каталога
+  материалов (пересчёт в линейное пространство, умножение, обратная
+  sRGB-кодировка). Раньше tint был только в Cycles.
+* `--samples` по умолчанию поднят до **1024**; для финального кадра
+  используется OIDN-денойз (OpenImageDenoise, отдельный пост-процесс).
+* Встроенный C++ backend теперь сам применяет OIDN при сборке с
+  `SKETCHCAD_OIDN_LIBRARY` и поднимает AI-снимки минимум до 128 spp;
+  `house_blender_test` 8/8 (LuxCore skip), `mitsuba_embed_test` 3/3.
+
+== Ещё больше травы и 1024 spp
+
+* Площадь 3D-травы расширена: поле вокруг дома `6 м`, спереди `14 м`,
+  сзади `4 м`, с боков до `3 м` за домом; шаг патчей уменьшен с `1.3` до
+  `1.2 м`, масштаб патчей пересчитан от шага.
+* Параметры доступны как `--grass-margin`, `--grass-front`, `--grass-back`,
+  `--grass-spacing`.
+* `--samples` по умолчанию теперь **1024**. Финальный кадр `1024 spp`
+  рендерился ~1 мин 52 с (960×540) и после этого денойзился OIDN.
+* OIDN-денойз доступен и как пост-процесс, и внутри
+  `mitsuba_embedded` (`SKETCHCAD_OIDN_LIBRARY`); минимальное качество
+  embedded-снимка — 128 spp.
+
+
+== C++-конвертер сцены
+
+* `app/photo/mitsuba_scene.cpp` читает `sketchcad-house-scene-v1` через
+  **reflect-cpp** (`rfl::json::read<SceneJson>`).
+* Геометрия дома, материалы, tint, камера, земля, HDRI, солнце, трава,
+  деревья, камни, грядка и ограда перенесены из Python.
+* glTF/GLB окружения читает **cgltf** (MIT, `third_party/cgltf/`), GLB/PLY
+  геометрия пишется в PLY; материалы/текстуры — в Mitsuba XML.
+* `mitsuba-embedded` больше не запускает Python для конвертации: он вызывает
+  `export_mitsuba_scene()` и затем `render_mitsuba_xml()` в одном процессе.
+* Итог: `house_blender_test` — 8/8 (LuxCore skip), `mitsuba_embed_test` —
+  3/3; C++-снимок 640×360 с 128 spp + OIDN проходит.
+* Python-конвертер (`tools/mitsuba/render_house_scene.py`) сохранён для
+  standalone-использования и старого backend `mitsuba`; `/tmp` и путь
+  ассетов для C++-экспортёра задаются через `MitsubaSceneOptions`.

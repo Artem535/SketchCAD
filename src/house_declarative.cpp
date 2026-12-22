@@ -26,6 +26,7 @@ std::string parameter_text(double value) {
 
 struct WindowSpec {
   std::string side;
+  int wall = -1;
   double offset = 0.0;
   double width = 0.0;
   double height = 0.0;
@@ -59,8 +60,21 @@ struct CarportSpec {
   double thickness = 140.0;
 };
 
+struct RoofSegmentSpec {
+  std::string kind;
+  std::string ridge = "y";
+  double x = 0.0;
+  double y = 0.0;
+  double width = 0.0;
+  double depth = 0.0;
+  double rise = 0.0;
+  double overhang = 0.0;
+  double thickness = 180.0;
+};
+
 struct DoorSpec {
   std::string side;
+  int wall = -1;
   double offset = 0.0;
   double width = 0.0;
   double height = 0.0;
@@ -69,6 +83,7 @@ struct DoorSpec {
 
 struct PorchSpec {
   std::string side;
+  int wall = -1;
   double offset = 0.0;
   double width = 0.0;
   double depth = 0.0;
@@ -189,6 +204,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   double width = 0.0;
   double depth = 0.0;
   bool has_footprint = false;
+  bool polygon_footprint = false;
+  std::vector<Position> polygon;
   double wall_height = 3000.0;
   double wall_thickness = 200.0;
   std::string wall_finish = "plaster";
@@ -207,6 +224,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   double roof_thickness = 180.0;
   bool has_plinth = false;
   bool has_front_gable = false;
+  bool has_quoins = false;
+  double quoin_size = 400.0;
   std::vector<std::string> gable_sides;
   bool has_gutters = false;
   bool has_roof_trim = false;
@@ -216,9 +235,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<ChimneySpec> chimney;
   std::optional<CarportSpec> carport;
   std::optional<PorchSpec> porch;
+  std::optional<PorchSpec> stoop;
+  std::vector<RoofSegmentSpec> roof_segments;
   std::optional<PavingSpec> paving;
   std::map<std::string, std::string> material_assignments;
   std::optional<HousePhotoBrief> photo_brief;
+  std::vector<HouseSceneObject> scene_objects;
 
   std::istringstream input{std::string(text)};
   std::string line;
@@ -245,9 +267,65 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       continue;
     }
     if (command == "footprint") {
-      if (words.size() != 3 || !parse_number(words[1], width) ||
-          !parse_number(words[2], depth) || !positive(width) ||
-          !positive(depth)) {
+      if (words.size() >= 2 && words[1] == "polygon") {
+        const std::size_t coordinate_count = words.size() - 2;
+        if (coordinate_count < 6 || coordinate_count % 2 != 0) {
+          result.error = error_at(line_number,
+                                  "footprint polygon needs at least 3 x y points");
+          return result;
+        }
+        std::vector<Position> points;
+        for (std::size_t index = 2; index < words.size(); index += 2) {
+          double x = 0.0, y = 0.0;
+          if (!parse_number(words[index], x) ||
+              !parse_number(words[index + 1], y) || !std::isfinite(x) ||
+              !std::isfinite(y)) {
+            result.error = error_at(line_number, "invalid polygon point");
+            return result;
+          }
+          points.push_back(Position{x, y});
+        }
+        if (points.size() > 1 &&
+            std::abs(points.back().x - points.front().x) < 1e-6 &&
+            std::abs(points.back().y - points.front().y) < 1e-6)
+          points.pop_back();
+        if (points.size() < 3) {
+          result.error = error_at(line_number, "footprint polygon needs 3 points");
+          return result;
+        }
+        for (std::size_t index = 0; index < points.size(); ++index) {
+          const Position& a = points[index];
+          const Position& b = points[(index + 1) % points.size()];
+          const double dx = std::abs(a.x - b.x), dy = std::abs(a.y - b.y);
+          if (dx < 1e-6 && dy < 1e-6) {
+            result.error = error_at(line_number, "footprint polygon has duplicate point");
+            return result;
+          }
+          if (dx > 1e-6 && dy > 1e-6) {
+            result.error = error_at(line_number,
+                                    "footprint polygon must be rectilinear");
+            return result;
+          }
+        }
+        double min_x = points.front().x, max_x = points.front().x;
+        double min_y = points.front().y, max_y = points.front().y;
+        for (const Position& point : points) {
+          min_x = std::min(min_x, point.x);
+          max_x = std::max(max_x, point.x);
+          min_y = std::min(min_y, point.y);
+          max_y = std::max(max_y, point.y);
+        }
+        width = max_x - min_x;
+        depth = max_y - min_y;
+        if (!positive(width) || !positive(depth)) {
+          result.error = error_at(line_number, "footprint polygon is degenerate");
+          return result;
+        }
+        polygon = std::move(points);
+        polygon_footprint = true;
+      } else if (words.size() != 3 || !parse_number(words[1], width) ||
+                 !parse_number(words[2], depth) || !positive(width) ||
+                 !positive(depth)) {
         result.error = error_at(line_number, "footprint needs width and depth");
         return result;
       }
@@ -279,6 +357,67 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       }
+      continue;
+    }
+    if (command == "roof_segment") {
+      if (words.size() < 3 ||
+          (words[1] != "hip" && words[1] != "gable" &&
+           words[1] != "lean-to")) {
+        result.error = error_at(
+            line_number, "roof_segment needs hip, gable or lean-to and properties");
+        return result;
+      }
+      RoofSegmentSpec value;
+      value.kind = words[1];
+      bool has_x = false, has_y = false, has_width = false, has_depth = false;
+      bool has_rise = false, has_overhang = false;
+      for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = true;
+        if (name == "x") {
+          parsed = parse_number(token, value.x) && std::isfinite(value.x);
+          has_x = parsed;
+        } else if (name == "y") {
+          parsed = parse_number(token, value.y) && std::isfinite(value.y);
+          has_y = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "rise") {
+          parsed = parse_number(token, value.rise) && positive(value.rise);
+          has_rise = parsed;
+        } else if (name == "overhang") {
+          parsed = parse_number(token, value.overhang) && value.overhang >= 0.0;
+          has_overhang = parsed;
+        } else if (name == "thickness") {
+          parsed = parse_number(token, value.thickness) && positive(value.thickness);
+        } else if (name == "ridge") {
+          if (token != "x" && token != "y") {
+            result.error = error_at(line_number, "roof_segment ridge must be x or y");
+            return result;
+          }
+          value.ridge = token;
+        } else {
+          result.error = error_at(line_number, "unknown roof_segment property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid roof_segment property");
+          return result;
+        }
+      }
+      if (!has_x || !has_y || !has_width || !has_depth || !has_rise ||
+          !has_overhang) {
+        result.error = error_at(
+            line_number,
+            "roof_segment needs x y width depth rise overhang");
+        return result;
+      }
+      roof_segments.push_back(std::move(value));
       continue;
     }
     if (command == "roof") {
@@ -370,23 +509,87 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       has_plinth = true;
       continue;
     }
+    if (command == "quoins") {
+      if (words.size() == 1) {
+        has_quoins = true;
+        continue;
+      }
+      if (words.size() == 3 && words[1] == "size" &&
+          parse_number(words[2], quoin_size) && positive(quoin_size)) {
+        has_quoins = true;
+        continue;
+      }
+      result.error = error_at(line_number, "quoins takes optional size S");
+      return result;
+    }
     if (command == "window") {
-      if (words.size() < 6) {
+      const bool by_wall = words.size() >= 2 && words[1] == "wall";
+      const bool labeled_wall =
+          by_wall && words.size() >= 4 && words[3] == "offset";
+      const bool labeled_side =
+          !by_wall && words.size() >= 3 && words[2] == "offset";
+      const std::size_t first_property =
+          by_wall ? (labeled_wall ? 11 : 7) : (labeled_side ? 10 : 6);
+      if (words.size() < first_property) {
         result.error = error_at(line_number, "window needs side and four sizes");
         return result;
       }
       WindowSpec window;
-      window.side = words[1];
-      if (!parse_number(words[2], window.offset) ||
-          !parse_number(words[3], window.width) ||
-          !parse_number(words[4], window.height) ||
-          !parse_number(words[5], window.sill) || window.offset < 0.0 ||
-          !positive(window.width) || !positive(window.height) ||
-          window.sill < 0.0) {
-        result.error = error_at(line_number, "invalid window sizes");
-        return result;
+      if (by_wall) {
+        if (!parse_int(words[2], window.wall) || window.wall < 0) {
+          result.error = error_at(line_number, "invalid window wall index");
+          return result;
+        }
+        if (labeled_wall) {
+          if (words[5] != "width" || words[7] != "height" ||
+              words[9] != "sill") {
+            result.error = error_at(line_number, "invalid window labels");
+            return result;
+          }
+          if (!parse_number(words[4], window.offset) ||
+              !parse_number(words[6], window.width) ||
+              !parse_number(words[8], window.height) ||
+              !parse_number(words[10], window.sill) || window.offset < 0.0 ||
+              !positive(window.width) || !positive(window.height) ||
+              window.sill < 0.0) {
+            result.error = error_at(line_number, "invalid window sizes");
+            return result;
+          }
+        } else if (!parse_number(words[3], window.offset) ||
+                   !parse_number(words[4], window.width) ||
+                   !parse_number(words[5], window.height) ||
+                   !parse_number(words[6], window.sill) || window.offset < 0.0 ||
+                   !positive(window.width) || !positive(window.height) ||
+                   window.sill < 0.0) {
+          result.error = error_at(line_number, "invalid window sizes");
+          return result;
+        }
+      } else {
+        window.side = words[1];
+        if (labeled_side) {
+          if (!valid_side(window.side) || words[4] != "width" ||
+              words[6] != "height" || words[8] != "sill" ||
+              !parse_number(words[3], window.offset) ||
+              !parse_number(words[5], window.width) ||
+              !parse_number(words[7], window.height) ||
+              !parse_number(words[9], window.sill) || window.offset < 0.0 ||
+              !positive(window.width) || !positive(window.height) ||
+              window.sill < 0.0) {
+            result.error = error_at(line_number, "invalid window sizes");
+            return result;
+          }
+        } else if (!valid_side(window.side) ||
+                   !parse_number(words[2], window.offset) ||
+                   !parse_number(words[3], window.width) ||
+                   !parse_number(words[4], window.height) ||
+                   !parse_number(words[5], window.sill) ||
+                   window.offset < 0.0 || !positive(window.width) ||
+                   !positive(window.height) || window.sill < 0.0) {
+          result.error = error_at(line_number, "invalid window sizes");
+          return result;
+        }
       }
-      for (std::size_t index = 6; index < words.size();) {
+      for (std::size_t index = first_property; index < words.size();) {
         if (words[index] == "curtain") {
           window.curtain = true;
           ++index;
@@ -430,23 +633,136 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       continue;
     }
     if (command == "door") {
-      if (words.size() != 6) {
+      const bool by_wall = words.size() >= 2 && words[1] == "wall";
+      const bool labeled_wall =
+          by_wall && words.size() >= 4 && words[3] == "offset";
+      const bool labeled_side =
+          !by_wall && words.size() >= 3 && words[2] == "offset";
+      const std::size_t minimum =
+          by_wall ? (labeled_wall ? 11 : 7) : (labeled_side ? 10 : 6);
+      if (words.size() < minimum) {
         result.error =
             error_at(line_number, "door needs side offset width height sill");
         return result;
       }
       DoorSpec door;
-      door.side = words[1];
-      if (!valid_side(door.side) || !parse_number(words[2], door.offset) ||
-          !parse_number(words[3], door.width) ||
-          !parse_number(words[4], door.height) ||
-          !parse_number(words[5], door.sill) || door.offset < 0.0 ||
-          !positive(door.width) || !positive(door.height) ||
-          door.sill < 0.0) {
-        result.error = error_at(line_number, "invalid door");
-        return result;
+      if (by_wall) {
+        if (!parse_int(words[2], door.wall) || door.wall < 0) {
+          result.error = error_at(line_number, "invalid door wall index");
+          return result;
+        }
+        if (labeled_wall) {
+          if (words[5] != "width" || words[7] != "height" ||
+              words[9] != "sill") {
+            result.error = error_at(line_number, "invalid door labels");
+            return result;
+          }
+          if (!parse_number(words[4], door.offset) ||
+              !parse_number(words[6], door.width) ||
+              !parse_number(words[8], door.height) ||
+              !parse_number(words[10], door.sill) || door.offset < 0.0 ||
+              !positive(door.width) || !positive(door.height) ||
+              door.sill < 0.0) {
+            result.error = error_at(line_number, "invalid door");
+            return result;
+          }
+        } else if (!parse_number(words[3], door.offset) ||
+                   !parse_number(words[4], door.width) ||
+                   !parse_number(words[5], door.height) ||
+                   !parse_number(words[6], door.sill) || door.offset < 0.0 ||
+                   !positive(door.width) || !positive(door.height) ||
+                   door.sill < 0.0) {
+          result.error = error_at(line_number, "invalid door");
+          return result;
+        }
+      } else {
+        door.side = words[1];
+        if (labeled_side) {
+          if (!valid_side(door.side) || words[4] != "width" ||
+              words[6] != "height" || words[8] != "sill" ||
+              !parse_number(words[3], door.offset) ||
+              !parse_number(words[5], door.width) ||
+              !parse_number(words[7], door.height) ||
+              !parse_number(words[9], door.sill) || door.offset < 0.0 ||
+              !positive(door.width) || !positive(door.height) ||
+              door.sill < 0.0) {
+            result.error = error_at(line_number, "invalid door");
+            return result;
+          }
+        } else if (!valid_side(door.side) ||
+                   !parse_number(words[2], door.offset) ||
+                   !parse_number(words[3], door.width) ||
+                   !parse_number(words[4], door.height) ||
+                   !parse_number(words[5], door.sill) || door.offset < 0.0 ||
+                   !positive(door.width) || !positive(door.height) ||
+                   door.sill < 0.0) {
+          result.error = error_at(line_number, "invalid door");
+          return result;
+        }
       }
       doors.push_back(std::move(door));
+      continue;
+    }
+    if (command == "stoop") {
+      const bool by_wall = words.size() >= 2 && words[1] == "wall";
+      if (!by_wall && (words.size() < 2 || words[1] != "front")) {
+        result.error = error_at(line_number,
+                                "only stoop front or stoop wall N is supported");
+        return result;
+      }
+      PorchSpec value;
+      std::size_t first = 2;
+      if (by_wall) {
+        if (words.size() < 3 || !parse_int(words[2], value.wall) ||
+            value.wall < 0) {
+          result.error = error_at(line_number, "invalid stoop wall index");
+          return result;
+        }
+        first = 3;
+      } else {
+        value.side = words[1];
+      }
+      bool has_offset = false, has_width = false, has_depth = false;
+      bool has_top = false, has_thickness = false, has_steps = false;
+      for (std::size_t index = first; index + 1 < words.size(); index += 2) {
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = true;
+        if (name == "offset") {
+          parsed = parse_number(token, value.offset) && value.offset >= 0.0;
+          has_offset = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "top") {
+          parsed = parse_number(token, value.top);
+          has_top = parsed;
+        } else if (name == "thickness") {
+          parsed = parse_number(token, value.thickness) && positive(value.thickness);
+          has_thickness = parsed;
+        } else if (name == "steps") {
+          parsed = parse_int(token, value.steps) && value.steps >= 0 && value.steps <= 10;
+          has_steps = parsed;
+        } else {
+          result.error = error_at(line_number, "unknown stoop property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid stoop property");
+          return result;
+        }
+      }
+      if (!has_offset || !has_width || !has_depth || !has_top ||
+          !has_thickness || !has_steps) {
+        result.error = error_at(
+            line_number,
+            "stoop needs offset width depth top thickness steps");
+        return result;
+      }
+      stoop = std::move(value);
       continue;
     }
     if (command == "porch") {
@@ -533,6 +849,65 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       paving = value;
       continue;
     }
+    if (command == "scene") {
+      if (words.size() < 2) {
+        result.error = error_at(line_number, "scene needs a kind");
+        return result;
+      }
+      HouseSceneObject value;
+      value.kind = words[1];
+      if (value.kind != "tree" && value.kind != "shrub" &&
+          value.kind != "boulder" && value.kind != "path" &&
+          value.kind != "fence" && value.kind != "garden") {
+        result.error = error_at(line_number, "unknown scene kind");
+        return result;
+      }
+      bool has_x = false, has_y = false, has_width = false, has_depth = false;
+      for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = true;
+        if (name == "x") {
+          parsed = parse_number(token, value.x) && std::isfinite(value.x);
+          has_x = parsed;
+        } else if (name == "y") {
+          parsed = parse_number(token, value.y) && std::isfinite(value.y);
+          has_y = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "scale") {
+          parsed = parse_number(token, value.scale) && positive(value.scale);
+        } else if (name == "rotation") {
+          parsed = parse_number(token, value.rotation) &&
+                   std::isfinite(value.rotation);
+        } else {
+          result.error = error_at(line_number, "unknown scene property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid scene property");
+          return result;
+        }
+      }
+      const bool point_object = value.kind == "tree" || value.kind == "shrub" ||
+                                value.kind == "boulder";
+      const bool line_object = value.kind == "fence";
+      if (!has_x || !has_y ||
+          ((point_object || line_object) ? false
+                                         : (!has_width || !has_depth)) ||
+          (line_object && !has_width)) {
+        result.error = error_at(
+            line_number,
+            "scene needs x y width depth for path/garden, or x y width for fence");
+        return result;
+      }
+      scene_objects.push_back(std::move(value));
+      continue;
+    }
     if (command == "photo") {
       if (words.size() != 3) {
         result.error = error_at(line_number, "photo needs key and value");
@@ -607,8 +982,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = error_at(line_number, "unknown material slot");
         return result;
       }
-      if (words[2].empty() || words[2].size() > 64) {
-        result.error = error_at(line_number, "invalid material id");
+      if (words[2].empty() || words[2].size() > 64 ||
+          !find_house_material(words[2])) {
+        result.error = error_at(line_number,
+                                "unknown material id (use catalog id)");
         return result;
       }
       material_assignments[words[1]] = words[2];
@@ -729,6 +1106,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     result.error = "house declaration needs footprint";
     return result;
   }
+  if (polygon_footprint &&
+      (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
+       has_gutters || carport || porch || paving)) {
+    result.error =
+        "polygon footprint does not support roof/roof_trim/gable/gutters/"
+        "carport/porch/paving yet; plinth and chimney are supported; use "
+        "walls, wall-index openings and roof_segment";
+    return result;
+  }
 
   Sketch plan;
   const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
@@ -737,8 +1123,18 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     if (!a || !b) return false;
     return plan.create_line(*a, *b).has_value();
   };
-  if (!add_line(0, 0, width, 0) || !add_line(width, 0, width, depth) ||
-      !add_line(width, depth, 0, depth) || !add_line(0, depth, 0, 0)) {
+  if (polygon_footprint) {
+    for (std::size_t index = 0; index < polygon.size(); ++index) {
+      const Position& a = polygon[index];
+      const Position& b = polygon[(index + 1) % polygon.size()];
+      if (!add_line(a.x, a.y, b.x, b.y)) {
+        result.error = "cannot create polygon footprint plan";
+        return result;
+      }
+    }
+  } else if (!add_line(0, 0, width, 0) || !add_line(width, 0, width, depth) ||
+             !add_line(width, depth, 0, depth) ||
+             !add_line(0, depth, 0, 0)) {
     result.error = "cannot create footprint plan";
     return result;
   }
@@ -750,6 +1146,49 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   if (!walls.ok()) {
     result.error = "footprint walls invalid: " + walls.error;
     return result;
+  }
+  if (polygon_footprint) {
+    for (const WindowSpec& window : windows) {
+      if (window.wall < 0) {
+        result.error = "polygon footprint requires window wall <index>";
+        return result;
+      }
+    }
+    for (const DoorSpec& door : doors) {
+      if (door.wall < 0) {
+        result.error = "polygon footprint requires door wall <index>";
+        return result;
+      }
+    }
+  }
+  for (const WindowSpec& window : windows) {
+    if (window.wall >= static_cast<int>(walls.walls.size())) {
+      result.error = "window wall index out of range";
+      return result;
+    }
+  }
+  for (const DoorSpec& door : doors) {
+    if (door.wall >= static_cast<int>(walls.walls.size())) {
+      result.error = "door wall index out of range";
+      return result;
+    }
+  }
+  if (!roof_segments.empty() &&
+      (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
+       has_gutters || carport)) {
+    result.error =
+        "roof_segment cannot be combined with roof/roof_trim/gable/gutters/carport";
+    return result;
+  }
+  if (stoop) {
+    if (polygon_footprint && stoop->wall < 0) {
+      result.error = "polygon footprint requires stoop wall <index>";
+      return result;
+    }
+    if (stoop->wall >= static_cast<int>(walls.walls.size())) {
+      result.error = "stoop wall index out of range";
+      return result;
+    }
   }
   HouseConceptSettings& settings = result.house.settings;
   settings.wall_color = wall_color;
@@ -769,15 +1208,22 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.plinth_color = plinth_color;
   settings.chimney_enabled = false;
   settings.material_assignments = material_assignments;
+  if (!scene_objects.empty()) {
+    if (!photo_brief) photo_brief = HousePhotoBrief{};
+    photo_brief->objects = scene_objects;
+  }
   settings.photo_brief = photo_brief;
 
   const auto add_wall_object = [&](const std::string& type, const std::string& side,
                                    double offset, double object_width,
                                    double object_height, double object_sill,
                                    const std::string& label,
-                                   const std::map<std::string, std::string>& overrides = {}) {
-    const int wall = wall_index_for_side(walls, side, width, depth);
-    if (wall < 0) return false;
+                                   const std::map<std::string, std::string>& overrides = {},
+                                   int explicit_wall = -1) {
+    const int wall = explicit_wall >= 0
+                         ? explicit_wall
+                         : wall_index_for_side(walls, side, width, depth);
+    if (wall < 0 || wall >= static_cast<int>(walls.walls.size())) return false;
     HousePlanObject object;
     object.type_id = type;
     object.wall = wall;
@@ -817,20 +1263,21 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         {"rows", parameter_text(window.rows)},
         {"frame_width", parameter_text(window.frame)}};
     if (!add_wall_object("window", window.side, window.offset, window.width,
-                         window.height, window.sill, "Окно", overrides) ||
+                         window.height, window.sill, "Окно", overrides,
+                         window.wall) ||
         !add_wall_object("window_trim", window.side, window.offset - 50.0,
                          window.width + 100.0, window.height + 100.0,
-                         window.sill - 50.0, "Наличник") ||
+                         window.sill - 50.0, "Наличник", {}, window.wall) ||
         !add_wall_object("window_sill", window.side, window.offset - 50.0,
                          window.width + 100.0, 100.0, window.sill - 50.0,
-                         "Подоконник")) {
+                         "Подоконник", {}, window.wall)) {
       result.error = "cannot place window object";
       return result;
     }
     if (!add_wall_object(
             "glazing", window.side, window.offset, window.width,
             window.height, window.sill, "Стеклопакет",
-            {{"glazing_layers", parameter_text(window.layers)}})) {
+            {{"glazing_layers", parameter_text(window.layers)}}, window.wall)) {
       result.error = "cannot place window object";
       return result;
     }
@@ -854,7 +1301,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   for (const DoorSpec& door : doors) {
     if (!add_wall_object("entry_door", door.side, door.offset, door.width,
-                         door.height, door.sill, "Дверь")) {
+                         door.height, door.sill, "Дверь", {}, door.wall)) {
       result.error = "cannot place door object";
       return result;
     }
@@ -917,6 +1364,48 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                     {"thickness", parameter_text(roof_thickness)}})) {
       result.error = "cannot place roof object";
       return result;
+    }
+  }
+  for (const RoofSegmentSpec& segment : roof_segments) {
+    const double full_width = segment.width + 2.0 * segment.overhang;
+    const double full_depth = segment.depth + 2.0 * segment.overhang;
+    if (segment.kind == "hip") {
+      if (!add_floor_object(
+              "roof", segment.x, segment.y, full_width, full_depth,
+              segment.rise, wall_height, "Кровля",
+              {{"width", parameter_text(full_width)},
+               {"depth", parameter_text(full_depth)},
+               {"height", parameter_text(segment.rise)}})) {
+        result.error = "cannot place roof segment";
+        return result;
+      }
+    } else if (segment.kind == "gable") {
+      const std::string type =
+          segment.ridge == "x" ? "roof_gable_x" : "roof_gable_y";
+      if (!add_floor_object(
+              type, segment.x, segment.y, full_width, full_depth,
+              segment.rise, wall_height, "Кровля",
+              {{"width", parameter_text(segment.width)},
+               {"depth", parameter_text(segment.depth)},
+               {"height", parameter_text(segment.rise)},
+               {"overhang", parameter_text(segment.overhang)},
+               {"thickness", parameter_text(segment.thickness)}})) {
+        result.error = "cannot place roof segment";
+        return result;
+      }
+    } else {
+      if (!add_floor_object(
+              "roof_lean_to", segment.x, segment.y, segment.width,
+              segment.depth + 2.0 * segment.overhang, segment.rise,
+              wall_height, "Кровля",
+              {{"width", parameter_text(segment.width)},
+               {"depth", parameter_text(segment.depth)},
+               {"rise", parameter_text(segment.rise)},
+               {"overhang", parameter_text(segment.overhang)},
+               {"thickness", parameter_text(segment.thickness)}})) {
+        result.error = "cannot place roof segment";
+        return result;
+      }
     }
   }
   if (has_roof_trim) {
@@ -1012,12 +1501,42 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
-  if (has_plinth &&
-      !add_floor_object("plinth", width / 2.0, depth / 2.0,
-                        width + wall_thickness, depth + wall_thickness,
-                        plinth_height, -plinth_height, "Цоколь")) {
-    result.error = "cannot place plinth object";
-    return result;
+  if (has_plinth) {
+    if (polygon_footprint) {
+      double area = 0.0;
+      for (std::size_t index = 0; index < polygon.size(); ++index) {
+        const Position& a = polygon[index];
+        const Position& b = polygon[(index + 1) % polygon.size()];
+        area += a.x * b.y - b.x * a.y;
+      }
+      const bool ccw = area > 0.0;
+      for (const PlanWall& wall : walls.walls) {
+        const double dx = wall.end.x - wall.start.x;
+        const double dy = wall.end.y - wall.start.y;
+        const double length = std::hypot(dx, dy);
+        if (length <= 1e-6) continue;
+        const double tx = dx / length, ty = dy / length;
+        const double nx = ccw ? ty : -ty;
+        const double ny = ccw ? -tx : tx;
+        const double band = wall_thickness;
+        const double cx = (wall.start.x + wall.end.x) / 2.0 + nx * band / 2.0;
+        const double cy = (wall.start.y + wall.end.y) / 2.0 + ny * band / 2.0;
+        const bool horizontal = std::abs(tx) > 0.5;
+        const double object_width = horizontal ? length + wall_thickness : band;
+        const double object_depth = horizontal ? band : length + wall_thickness;
+        if (!add_floor_object("plinth", cx, cy, object_width, object_depth,
+                              plinth_height, -plinth_height, "Цоколь")) {
+          result.error = "cannot place polygon plinth";
+          return result;
+        }
+      }
+    } else if (!add_floor_object(
+                   "plinth", width / 2.0, depth / 2.0, width + wall_thickness,
+                   depth + wall_thickness, plinth_height, -plinth_height,
+                   "Цоколь")) {
+      result.error = "cannot place plinth object";
+      return result;
+    }
   }
   const double ground = has_plinth ? -plinth_height : 0.0;
   if (paving) {
@@ -1031,6 +1550,126 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"height", parameter_text(thickness)}})) {
       result.error = "cannot place paving object";
       return result;
+    }
+  }
+  if (has_quoins) {
+    std::vector<Position> corners;
+    if (polygon_footprint) {
+      corners = polygon;
+    } else {
+      corners = {Position{0, 0}, Position{width, 0}, Position{width, depth},
+                 Position{0, depth}};
+    }
+    for (const Position& corner : corners) {
+      if (!add_floor_object("column", corner.x, corner.y, quoin_size, quoin_size,
+                            wall_height, 0.0, "Угловой пилястр")) {
+        result.error = "cannot place quoin";
+        return result;
+      }
+    }
+  }
+  if (stoop) {
+    const PorchSpec& value = *stoop;
+    if (!(value.top > ground)) {
+      result.error = "stoop top must be above ground";
+      return result;
+    }
+    if (value.wall < 0) {
+      if (value.offset + value.width > width + 1e-6) {
+        result.error = "stoop exceeds the front wall";
+        return result;
+      }
+      if (!add_floor_object(
+              "porch_deck", value.offset + value.width / 2.0,
+              -value.depth / 2.0, value.width, value.depth, value.thickness,
+              value.top - value.thickness, "Площадка крыльца",
+              {{"width", parameter_text(value.width)},
+               {"depth", parameter_text(value.depth)},
+               {"height", parameter_text(value.thickness)}})) {
+        result.error = "cannot place stoop deck";
+        return result;
+      }
+      if (value.steps > 0) {
+        const double rise = (value.top - ground) / (value.steps + 1);
+        for (int index = 0; index < value.steps; ++index) {
+          const double step_top = value.top - rise * (index + 1);
+          const double step_height = step_top - ground;
+          if (!add_floor_object(
+                  "porch_step", value.offset + value.width / 2.0,
+                  -value.depth - kPorchStepRun / 2.0 - index * kPorchStepRun,
+                  value.width, kPorchStepRun, step_height, ground,
+                  "Ступень крыльца",
+                  {{"width", parameter_text(value.width)},
+                   {"depth", parameter_text(kPorchStepRun)},
+                   {"height", parameter_text(step_height)}})) {
+            result.error = "cannot place stoop step";
+            return result;
+          }
+        }
+      }
+    } else {
+      const PlanWall& wall = walls.walls[value.wall];
+      const double dx = wall.end.x - wall.start.x;
+      const double dy = wall.end.y - wall.start.y;
+      const double length = std::hypot(dx, dy);
+      if (length <= 1e-6 || value.offset + value.width > length + 1e-6) {
+        result.error = "stoop exceeds the wall";
+        return result;
+      }
+      double area = 0.0;
+      if (polygon_footprint) {
+        for (std::size_t index = 0; index < polygon.size(); ++index) {
+          const Position& a = polygon[index];
+          const Position& b = polygon[(index + 1) % polygon.size()];
+          area += a.x * b.y - b.x * a.y;
+        }
+      } else {
+        area = width * depth;
+      }
+      const bool ccw = area > 0.0;
+      const double tx = dx / length, ty = dy / length;
+      const double ox = ccw ? ty : -ty;
+      const double oy = ccw ? -tx : tx;
+      const bool horizontal = std::abs(tx) > 0.5;
+      const auto point_at = [&](double along, double out) {
+        return Position{wall.start.x + tx * along + ox * out,
+                        wall.start.y + ty * along + oy * out};
+      };
+      const double deck_width = horizontal ? value.width : value.depth;
+      const double deck_depth = horizontal ? value.depth : value.width;
+      const Position deck = point_at(value.offset + value.width / 2.0,
+                                      value.depth / 2.0);
+      if (!add_floor_object(
+              "porch_deck", deck.x, deck.y, deck_width, deck_depth,
+              value.thickness, value.top - value.thickness,
+              "Площадка крыльца",
+              {{"width", parameter_text(deck_width)},
+               {"depth", parameter_text(deck_depth)},
+               {"height", parameter_text(value.thickness)}})) {
+        result.error = "cannot place stoop deck";
+        return result;
+      }
+      if (value.steps > 0) {
+        const double rise = (value.top - ground) / (value.steps + 1);
+        for (int index = 0; index < value.steps; ++index) {
+          const Position center = point_at(
+              value.offset + value.width / 2.0,
+              value.depth + kPorchStepRun / 2.0 + index * kPorchStepRun);
+          const double step_top = value.top - rise * (index + 1);
+          const double step_height = step_top - ground;
+          const double step_width = horizontal ? value.width : kPorchStepRun;
+          const double step_depth = horizontal ? kPorchStepRun : value.width;
+          if (!add_floor_object(
+                  "porch_step", center.x, center.y, step_width, step_depth,
+                  step_height, ground, "Ступень крыльца",
+                  {{"width", parameter_text(step_width)},
+                   {"depth", parameter_text(step_depth)},
+                   {"height", parameter_text(step_height)}})) {
+            result.error = "cannot place stoop step";
+            return result;
+          }
+        }
+      }
     }
   }
   if (porch) {

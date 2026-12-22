@@ -12,9 +12,10 @@ Rectangle {
     required property var help
     required property var helpPopup
     property bool open: false
+    property real rightInset: 0
 
     width: 324
-    x: open ? parent.width - width - 8 : parent.width + 8
+    x: open ? parent.width - width - 8 - rightInset : parent.width + 8
     visible: x < parent.width
     radius: 20
     color: theme.surface
