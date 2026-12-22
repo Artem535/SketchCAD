@@ -1,0 +1,42 @@
+= Дом: выбор отделки стен в house-decl
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/407[#407].
+Связано с xref:house-decl.adoc[] и xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+В prompt сейчас жёстко написано `finish plaster`, поэтому модель почти
+всегда строит гладкую штукатурку — даже когда на каталожном рендере
+кирпичная кладка, сайдинг или дерево. Судья повторяет: «walls render as
+flat plaster, not brick». Нужно явно описать варианты `finish` и выбор по
+изображению.
+
+== Поведение
+
+* `walls ... finish <kind>` поддерживает коды рендерера:
+  - `brick`/`panel` — 0 (кирпич/панели),
+  - `plaster` — 1,
+  - `stone` — 2,
+  - `wood` — 3,
+  - `siding` — 5.
+* Prompt и `house_decl_reference` перечисляют варианты и правило: смотри на
+  материал фасада; не ставь `plaster` по умолчанию для кирпичного/деревянного
+  дома. `material wall <slot>` задаёт цвет/слот, но не заменяет `finish`.
+* В reference добавлен пример кирпичного дома с `finish brick` и
+  деревянного/сайдингового с `finish siding`/`wood`.
+* `house-decl.adoc` фиксирует таблицу кодов.
+* Eval-метрика материалов не меняется; проверка идёт через judge
+  `materials` и текст декларации.
+
+== Приёмка
+
+* `HouseAiAgentTest` проверяет, что prompt содержит варианты `finish brick`
+  и `finish siding`.
+* `HouseAiPlanTest` проверяет кирпичный/сайдинговый пример в reference.
+* `HousePlanWingsTest` компилирует `finish brick` и `finish siding`.
+* Live-прогон кирпичного дома: модель использует `finish brick`/`panel`,
+  а не только `plaster`.
+* CTest и Antora зелёные.

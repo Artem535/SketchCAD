@@ -50,6 +50,20 @@ photo environment garden
 
 constexpr const char* kExamples = R"(HOUSE-DECL REFERENCE — examples
 
+Brick house:
+house "brick"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish brick
+roof gable ridge y rise 1800 overhang 500 thickness 180
+
+Siding house:
+house "siding"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish siding
+roof gable ridge y rise 1800 overhang 500 thickness 180
+
 Rectangle with auto gable roof:
 house "r"
 units mm

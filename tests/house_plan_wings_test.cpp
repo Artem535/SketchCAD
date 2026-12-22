@@ -241,6 +241,16 @@ roof gable ridge y rise 1800 overhang 500 thickness 180
   EXPECT_GT(upper_rails, 0);
 }
 
+TEST(HousePlanWingsTest, CompilesBrickAndSidingWallFinishes) {
+  for (const char* finish : {"brick", "siding"}) {
+    const std::string text = std::string("house \"finish\"\nunits mm\n"
+        "footprint 9000 8000\nwalls height 3000 thickness 250 finish ") +
+        finish + "\n";
+    const auto compiled = compile_house_declaration(text);
+    ASSERT_TRUE(compiled.ok) << compiled.error;
+  }
+}
+
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {
   const auto compiled = compile_house_declaration(R"(house "r"
 units mm

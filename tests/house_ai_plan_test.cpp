@@ -148,6 +148,13 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(examples.contains(QStringLiteral("balcony front")));
   }
 
+  void referenceShowsWallFinishChoices() {
+    const QString examples = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("examples"));
+    QVERIFY(examples.contains(QStringLiteral("finish brick")));
+    QVERIFY(examples.contains(QStringLiteral("finish siding")));
+  }
+
   void rendersTopDownPlanWithWalls() {
     QJsonObject floor;
     floor[QStringLiteral("width")] = 12000.0;
