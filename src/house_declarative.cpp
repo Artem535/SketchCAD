@@ -212,6 +212,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   bool polygon_footprint = false;
   std::vector<Position> polygon;
   int storeys = 1;
+  std::map<int, std::pair<double, double>> floor_footprints;
   double wall_height = 3000.0;
   double wall_thickness = 200.0;
   std::string wall_finish = "plaster";
@@ -279,6 +280,21 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = error_at(line_number, "storeys needs 1..10");
         return result;
       }
+      continue;
+    }
+    if (command == "floor") {
+      int index = 0;
+      double floor_width = 0.0;
+      double floor_depth = 0.0;
+      if (words.size() != 5 || words[2] != "footprint" ||
+          !parse_int(words[1], index) || index < 2 || index > 10 ||
+          !parse_number(words[3], floor_width) || !positive(floor_width) ||
+          !parse_number(words[4], floor_depth) || !positive(floor_depth)) {
+        result.error = error_at(
+            line_number, "floor needs INDEX footprint W D, INDEX 2..10");
+        return result;
+      }
+      floor_footprints[index] = {floor_width, floor_depth};
       continue;
     }
     if (command == "footprint") {
@@ -1199,6 +1215,27 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   if (!has_footprint) {
     result.error = "house declaration needs footprint";
     return result;
+  }
+  if (!floor_footprints.empty()) {
+    if (polygon_footprint) {
+      result.error = "floor footprint requires a rectangular footprint";
+      return result;
+    }
+    if (storeys <= 1) {
+      result.error = "floor footprint requires storeys";
+      return result;
+    }
+    for (const auto& [index, dimensions] : floor_footprints) {
+      if (index > storeys) {
+        result.error = "floor index exceeds storeys";
+        return result;
+      }
+      if (dimensions.first > width + 1e-6 ||
+          dimensions.second > depth + 1e-6) {
+        result.error = "floor footprint exceeds the house footprint";
+        return result;
+      }
+    }
   }
   bool polygon_porch_allowed = false;
   if (polygon_footprint && (porch || balcony) && polygon.size() >= 2) {
@@ -2228,6 +2265,31 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       floor.height = storey_height;
       floor.wall_thickness = level.wall_thickness;
       floor.plan = level.plan;
+      const auto floor_spec = floor_footprints.find(index + 1);
+      if (floor_spec != floor_footprints.end()) {
+        const double floor_width = floor_spec->second.first;
+        const double floor_depth = floor_spec->second.second;
+        const double x0 = (width - floor_width) / 2.0;
+        const double y0 = (depth - floor_depth) / 2.0;
+        Sketch floor_plan;
+        const auto add_floor_line = [&floor_plan](double x1, double y1,
+                                                  double x2, double y2) {
+          const auto a = floor_plan.create_point(Position{x1, y1});
+          const auto b = floor_plan.create_point(Position{x2, y2});
+          if (!a || !b) return false;
+          return floor_plan.create_line(*a, *b).has_value();
+        };
+        if (!add_floor_line(x0, y0, x0 + floor_width, y0) ||
+            !add_floor_line(x0 + floor_width, y0, x0 + floor_width,
+                            y0 + floor_depth) ||
+            !add_floor_line(x0 + floor_width, y0 + floor_depth, x0,
+                            y0 + floor_depth) ||
+            !add_floor_line(x0, y0 + floor_depth, x0, y0)) {
+          result.error = "cannot create floor footprint plan";
+          return result;
+        }
+        floor.plan = floor_plan;
+      }
       floors.push_back(std::move(floor));
     }
     const auto is_porch_or_carport_roof = [](const HousePlanObject& object) {

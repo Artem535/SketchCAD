@@ -252,6 +252,36 @@ material roof roof_brown
   ASSERT_TRUE(compiled.ok) << compiled.error;
 }
 
+TEST(HousePlanWingsTest, CompilesPerFloorFootprint) {
+  const auto compiled = compile_house_declaration(R"(house "floors"
+units mm
+footprint 9000 8000
+storeys 2
+floor 2 footprint 6000 5000
+walls height 3000 thickness 250 finish plaster
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  ASSERT_EQ(compiled.house.levels.size(), 2u);
+  const HouseWalls ground = build_level_walls(compiled.house.levels[0]);
+  const HouseWalls upper = build_level_walls(compiled.house.levels[1]);
+  ASSERT_TRUE(ground.ok()) << ground.error;
+  ASSERT_TRUE(upper.ok()) << upper.error;
+  double ground_max_x = 0.0, ground_max_y = 0.0;
+  double upper_max_x = 0.0, upper_max_y = 0.0;
+  for (const auto& wall : ground.walls) {
+    ground_max_x = std::max({ground_max_x, wall.start.x, wall.end.x});
+    ground_max_y = std::max({ground_max_y, wall.start.y, wall.end.y});
+  }
+  for (const auto& wall : upper.walls) {
+    upper_max_x = std::max({upper_max_x, wall.start.x, wall.end.x});
+    upper_max_y = std::max({upper_max_y, wall.start.y, wall.end.y});
+  }
+  EXPECT_NEAR(ground_max_x, 9000.0, 1.0);
+  EXPECT_NEAR(ground_max_y, 8000.0, 1.0);
+  EXPECT_NEAR(upper_max_x, 7500.0, 1.0);
+  EXPECT_NEAR(upper_max_y, 6500.0, 1.0);
+}
+
 TEST(HousePlanWingsTest, PlacesPorchStepsAtSide) {
   const auto compiled = compile_house_declaration(R"(house "steps"
 units mm
