@@ -140,6 +140,7 @@ class HouseAiAgentTest : public QObject {
     FakeHouseProvider provider;
     const QJsonObject model{
         {QStringLiteral("house"), QStringLiteral("u")},
+        {QStringLiteral("quoins"), true},
         {QStringLiteral("footprint"),
          QJsonObject{{QStringLiteral("points"),
                       QJsonArray{QJsonArray{0, 0}, QJsonArray{4000, 0},
@@ -181,6 +182,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.declaration.find("roof_segment hip") != std::string::npos);
     QVERIFY(result.declaration.find("material wall plaster_beige") !=
             std::string::npos);
+    QVERIFY(result.declaration.find("quoins") != std::string::npos);
     const QString schema =
         QString::fromStdString(provider.requests.front().tool_schema_json);
     QVERIFY(schema.contains(QStringLiteral("set_house_model")));
@@ -302,7 +304,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(rules.contains(QStringLiteral("House-decl authoring rules")));
     QVERIFY(rules.contains(QStringLiteral("There is no door slot: use wood_frame")));
     QVERIFY(rules.contains(QStringLiteral("material wall")));
-    QVERIFY(rules.contains(QStringLiteral("corner quoins/pilasters")));
+    QVERIFY(rules.contains(QStringLiteral("Quoins/pilasters are supported")));
     QVERIFY(rules.contains(QStringLiteral("roof_segment hip")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);

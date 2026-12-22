@@ -405,6 +405,7 @@ bool house_model_to_declaration(const QJsonObject& model,
         << ' ' << number(depth) << ' ' << number(height) << ' '
         << number(cap_width) << ' ' << number(cap_height) << '\n';
   }
+  if (model.value(QStringLiteral("quoins")).toBool(false)) out << "quoins\n";
   if (model.contains(QStringLiteral("plinth"))) {
     double plinth = 0.0;
     if (!read_number(model, "plinth", &plinth, true, 0.0, error) ||

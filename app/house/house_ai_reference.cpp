@@ -8,7 +8,7 @@ namespace {
 constexpr const char* kOverview = R"(HOUSE-DECL REFERENCE — overview
 house-decl is line-oriented. Sizes are millimetres. A declaration replaces the whole house.
 Commands: house "name"; units mm; footprint 6000 8000; walls height 3000 thickness 250 finish plaster;
-window/door side ... or wall N ...; stoop front ... or wall N ...; roof_segment ...; material slot id; colors ...; photo ...; scene ...; plinth H; view photo_left.
+window/door side ... or wall N ...; stoop front ... or wall N ...; roof_segment ...; material slot id; colors ...; photo ...; scene ...; plinth H; quoins [size S]; view photo_left.
 Use footprint polygon for U/L/composite plans. Use one roof_segment per roof volume. Use material lines for visible surfaces.
 The reference tool does not change the house; call it whenever syntax is uncertain.
 )";
@@ -82,7 +82,7 @@ material wood_frame wood_honey
 )";
 
 constexpr const char* kLimitations = R"(HOUSE-DECL REFERENCE — limited features
-Not supported in house-decl: corner quoins/pilasters, a covered porch on a polygon, arbitrary per-door color. State them as assumptions instead of inventing commands. Plinth and chimney are supported on polygon. A hip roof is supported only through roof_segment hip on a polygon; auto roof is for rectangles. Do not claim a detail was built if it is only a color guess.
+Quoins/pilasters are supported with `quoins` (optional `quoins size 400`). Plinth and chimney are supported on polygon. Not supported: a covered porch on a polygon and arbitrary per-door color. State unsupported details as assumptions instead of inventing commands. A hip roof is supported only through roof_segment hip on a polygon; auto roof is for rectangles. Do not claim a detail was built if it is only a color guess.
 )";
 
 constexpr const char* kModelJson = R"(HOUSE-DECL REFERENCE — structured model JSON

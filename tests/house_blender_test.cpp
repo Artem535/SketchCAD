@@ -166,6 +166,7 @@ stoop wall 4 offset 500 width 2000 depth 1200 top 300 thickness 150 steps 3
 roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 1500 overhang 450
 plinth 800
 chimney 2000 6000 500 500 2200 800 240
+quoins
 )");
     QVERIFY2(compiled.ok, compiled.error.c_str());
     HouseController house;

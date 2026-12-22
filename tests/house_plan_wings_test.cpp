@@ -235,6 +235,16 @@ TEST(HousePlanWingsTest, PolygonPlinthAndChimneyCompile) {
   EXPECT_EQ(chimneys, 1);
   EXPECT_EQ(caps, 1);
 }
+
+TEST(HousePlanWingsTest, PolygonQuoinsCompileAsCornerColumns) {
+  const std::string text = u_house() + "quoins\n";
+  const auto compiled = compile_house_declaration(text);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int corners = 0;
+  for (const auto& object : compiled.house.levels[0].objects)
+    if (object.type_id == "column") ++corners;
+  EXPECT_EQ(corners, 8);
+}
 TEST(HousePlanWingsTest, AcceptsLabeledWindowAndDoorWallForms) {
   const auto labeled = compile_house_declaration(
       "house \"labeled\"\nunits mm\n"

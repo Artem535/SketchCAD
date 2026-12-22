@@ -224,6 +224,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   double roof_thickness = 180.0;
   bool has_plinth = false;
   bool has_front_gable = false;
+  bool has_quoins = false;
+  double quoin_size = 400.0;
   std::vector<std::string> gable_sides;
   bool has_gutters = false;
   bool has_roof_trim = false;
@@ -506,6 +508,19 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
       has_plinth = true;
       continue;
+    }
+    if (command == "quoins") {
+      if (words.size() == 1) {
+        has_quoins = true;
+        continue;
+      }
+      if (words.size() == 3 && words[1] == "size" &&
+          parse_number(words[2], quoin_size) && positive(quoin_size)) {
+        has_quoins = true;
+        continue;
+      }
+      result.error = error_at(line_number, "quoins takes optional size S");
+      return result;
     }
     if (command == "window") {
       const bool by_wall = words.size() >= 2 && words[1] == "wall";
@@ -1533,6 +1548,22 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"height", parameter_text(thickness)}})) {
       result.error = "cannot place paving object";
       return result;
+    }
+  }
+  if (has_quoins) {
+    std::vector<Position> corners;
+    if (polygon_footprint) {
+      corners = polygon;
+    } else {
+      corners = {Position{0, 0}, Position{width, 0}, Position{width, depth},
+                 Position{0, depth}};
+    }
+    for (const Position& corner : corners) {
+      if (!add_floor_object("column", corner.x, corner.y, quoin_size, quoin_size,
+                            wall_height, 0.0, "Угловой пилястр")) {
+        result.error = "cannot place quoin";
+        return result;
+      }
     }
   }
   if (stoop) {
