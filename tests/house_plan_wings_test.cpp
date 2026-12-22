@@ -181,6 +181,40 @@ window left 1500 800 1000 3300
   EXPECT_TRUE(upper_window);
 }
 
+TEST(HousePlanWingsTest, AcceptsPorchOnChamferedPolygonFront) {
+  const auto compiled = compile_house_declaration(R"(house "poly-porch"
+units mm
+footprint polygon 0 0 9000 0 9000 6000 7000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+window wall 0 1000 1500 1500 900
+door wall 0 4500 1000 2100 0
+porch front offset 4000 width 2200 depth 1500 top 300 thickness 150 column_height 2400 steps 2
+roof_segment hip x 4500 y 4000 width 9000 depth 8000 rise 1800 overhang 500 thickness 180
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int decks = 0, columns = 0, canopies = 0;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "porch_deck") ++decks;
+    if (object.type_id == "porch_column") ++columns;
+    if (object.type_id == "roof_gable_y") ++canopies;
+  }
+  EXPECT_EQ(decks, 1);
+  EXPECT_EQ(columns, 2);
+  EXPECT_EQ(canopies, 1);
+}
+
+TEST(HousePlanWingsTest, RejectsPorchOnPolygonWithoutHorizontalFront) {
+  const auto compiled = compile_house_declaration(R"(house "poly-angled-front"
+units mm
+footprint polygon 0 0 8000 2000 9000 6000 0 8000
+walls height 3000 thickness 250 finish plaster
+door wall 0 2000 1000 2100 0
+porch front offset 1000 width 1800 depth 1200 top 300 thickness 150 column_height 2400 steps 2
+roof_segment hip x 4500 y 4000 width 9000 depth 8000 rise 1800 overhang 500 thickness 180
+)");
+  EXPECT_FALSE(compiled.ok);
+}
+
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {
   const auto compiled = compile_house_declaration(R"(house "r"
 units mm

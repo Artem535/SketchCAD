@@ -1,0 +1,42 @@
+= Дом: porch на polygon с горизонтальной передней стеной
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/405[#405].
+Связано с xref:house-decl-plan-polygon.adoc[] и xref:house-decl.adoc[].
+
+== Назначение
+
+32 из 45 домов DomVario имеют террасу/веранду; многие из них используют
+polygon-план (hip/составной контур). Сейчас `porch front` разрешён только
+для `footprint W D`, а polygon с `porch` отклоняется. Это отключает крытый
+вход для не-прямоугольных hip-домов.
+
+== Поведение
+
+* `porch front` разрешается на polygon, если **сегмент 0 контура лежит на
+  y=0 и идёт от (0,0) до (ширина,0)** (в любом направлении): передняя
+  стенка горизонтальна и занимает всю ширину фасада. Прочие polygon-формы
+  с наклонным/срезанным фронтом `porch` не получают.
+* Для такого polygon используются существующие объекты крыльца: площадка,
+  колонны, gable-навес, ступени, railing. Offset/width проверяются по
+  ширине передней стены; навес и площадка ставятся наружу (y<0).
+* Ограничения polygon для `roof`, `roof_trim`, `gable`, `gutters`,
+  `carport`, `paving` сохраняются. `roof_segment` + `porch` комбинируются.
+* Prompt/reference и `house-decl.adoc` больше не говорят, что `porch`
+  всегда запрещён на polygon: уточнение про горизонтальный фронт.
+* Компилятор при неподходящем фронте возвращает явную ошибку
+  `polygon porch requires a full-width front wall at y=0`.
+
+== Приёмка
+
+* Тест `AcceptsPorchOnChamferedPolygonFront`: 5-точечный контур с
+  горизонтальным front, hip `roof_segment`, `porch front`, wall-index
+  окно/дверь; компилируется, есть porch_deck/column/roof_gable_y.
+* Тест `RejectsPorchOnPolygonWithoutHorizontalFront`: polygon с наклонным
+  front отклоняется.
+* Prompt/reference проверяют разрешение polygon porch.
+* `house_controller_test` применяет такой дом без ошибки.
+* Live-прогон первого hip-дома с polygon+porch (или фиксирует остаток).
+* CTest и Antora зелёные.

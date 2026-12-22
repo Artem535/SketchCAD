@@ -1110,13 +1110,29 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     result.error = "house declaration needs footprint";
     return result;
   }
+  bool polygon_porch_allowed = false;
+  if (polygon_footprint && porch && polygon.size() >= 2) {
+    const Position& a = polygon[0];
+    const Position& b = polygon[1];
+    const double x_low = std::min(a.x, b.x);
+    const double x_high = std::max(a.x, b.x);
+    polygon_porch_allowed =
+        std::abs(a.y) < 1e-6 && std::abs(b.y) < 1e-6 &&
+        std::abs(x_low) < 1e-6 && std::abs(x_high - width) < 1e-6;
+  }
   if (polygon_footprint &&
       (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
-       has_gutters || carport || porch || paving)) {
-    result.error =
-        "polygon footprint does not support roof/roof_trim/gable/gutters/"
-        "carport/porch/paving yet; plinth and chimney are supported; use "
-        "walls, wall-index openings and roof_segment";
+       has_gutters || carport || (porch && !polygon_porch_allowed) || paving)) {
+    if (porch && !polygon_porch_allowed && !has_roof && !has_roof_trim &&
+        !has_front_gable && gable_sides.empty() && !has_gutters && !carport &&
+        !paving) {
+      result.error = "polygon porch requires a full-width front wall at y=0";
+    } else {
+      result.error =
+          "polygon footprint does not support roof/roof_trim/gable/gutters/"
+          "carport/paving; porch is allowed only on a full-width front wall "
+          "at y=0; use walls, wall-index openings and roof_segment";
+    }
     return result;
   }
 

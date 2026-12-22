@@ -69,8 +69,10 @@ material wood_frame wood_honey
   1200 1200 900`), где `N` — 0-based индекс сегмента в порядке объявления
   контура. Допускается и форма с подписями: `window wall 0 offset 500 width
   1200 height 1200 sill 900`. Side-форма окон/дверей для polygon
-  отклоняется. Roof/roof_trim/gable/gutters/carport/porch/paving на polygon
-  пока отклоняются: их прямоугольная семантика неприменима; для крыши
+  отклоняется. Roof/roof_trim/gable/gutters/carport/paving на polygon
+  пока отклоняются: их прямоугольная семантика неприменима; `porch front`
+  разрешён только на полноширинной горизонтальной передней стене y=0
+  (xref:house-decl-porch-polygon.adoc[]); для крыши
   используй `roof_segment`. `plinth` и `chimney` на polygon поддерживаются
   (`plinth` строится полосами по периметру), остальные ограничения описаны в
   `house-plan-wings.adoc`.

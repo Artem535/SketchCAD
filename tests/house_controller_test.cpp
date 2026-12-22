@@ -1086,6 +1086,22 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_level_count(), 2);
   }
 
+  void ai_house_declaration_polygon_porch_applies() {
+    HouseController house;
+    const QString declaration = QStringLiteral(
+        "house \"poly-porch\"\n"
+        "units mm\n"
+        "footprint polygon 0 0 9000 0 9000 6000 7000 8000 0 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n"
+        "window wall 0 1000 1500 1500 900\n"
+        "door wall 0 4500 1000 2100 0\n"
+        "porch front offset 4000 width 2200 depth 1500 top 300 thickness 150 column_height 2400 steps 2\n"
+        "roof_segment hip x 4500 y 4000 width 9000 depth 8000 rise 1800 overhang 500 thickness 180\n");
+    QVERIFY2(house.apply_ai_declaration(declaration, QStringLiteral("script")),
+             qPrintable(house.error() + QStringLiteral(" / ") + house.ai_error()));
+    QCOMPARE(house.plan_level_count(), 1);
+  }
+
   void ai_plan_applies_valid_parameters_and_keeps_last_valid_on_failure() {
     HouseController house;
     QSignalSpy applied(&house, &HouseController::ai_applied);

@@ -10,7 +10,7 @@ constexpr const char* kOverview = R"(HOUSE-DECL REFERENCE — overview
 house-decl is the only house authoring language. set_house_declaration is the only design tool; this reference is read-only.
 Sizes are millimetres and plan coordinates are millimetres. A declaration replaces the whole house.
 Commands: house "name"; units mm; footprint W D or footprint polygon x0 y0 x1 y1 ...; walls; window/door; stoop; roof; roof_segment; gable; roof_trim; gutters; carport; porch; paving; plinth; quoins; chimney; material; colors; photo; scene; view.
-Rectangles use side forms and may use roof_segment (for example a hip roof) without becoming a polygon. Use storeys N (1..10) for identical full floors stacked at the wall height; window/door sills are measured from ground and roof/chimney/gable objects belong to the top floor. An attic is not a storey: one storey plus attic uses a tall gable roof, gable wall sides and windows with sill above the eave; do not use storeys 2 for an attic. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport, porch or paving.
+Rectangles use side forms and may use roof_segment (for example a hip roof) without becoming a polygon. Use storeys N (1..10) for identical full floors stacked at the wall height; window/door sills are measured from ground and roof/chimney/gable objects belong to the top floor. An attic is not a storey: one storey plus attic uses a tall gable roof, gable wall sides and windows with sill above the eave; do not use storeys 2 for an attic. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport or paving, but a polygon may use porch front when wall 0 is a full-width horizontal front wall at y=0.
 Use only the provided tools; do not return a JSON house schema.
 )";
 
@@ -100,6 +100,8 @@ gable wall left
 gable wall right
 window left offset 1500 width 800 height 1000 sill 3300
 material wall plaster_beige
+
+A polygon may use porch front only when wall 0 is a full-width horizontal front wall at y=0.
 
 U plan with hip roof segment and stoop:
 house "u"
