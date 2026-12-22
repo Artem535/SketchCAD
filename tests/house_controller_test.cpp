@@ -1078,6 +1078,7 @@ class HouseControllerTest : public QObject {
         "window front offset 1000 width 1200 height 1200 sill 900\n"
         "window front offset 1000 width 1200 height 1200 sill 3900\n"
         "door front offset 4500 width 1000 height 2100 sill 0\n"
+        "plinth 500\n"
         "roof gable ridge y rise 1800 overhang 500 thickness 180\n");
     QVERIFY2(house.apply_ai_declaration(declaration, QStringLiteral("script")),
              qPrintable(house.error() + QStringLiteral(" / ") + house.ai_error()));

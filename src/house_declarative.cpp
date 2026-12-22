@@ -1226,7 +1226,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.roof_height = roof_rise;
   settings.roof_overhang = roof_overhang;
   settings.view_preset = view_preset;
-  settings.plinth_enabled = has_plinth;
+  settings.plinth_enabled = has_plinth && storeys == 1;
   settings.plinth_height = plinth_height;
   settings.plinth_thickness = 80.0;
   settings.plinth_color = plinth_color;
