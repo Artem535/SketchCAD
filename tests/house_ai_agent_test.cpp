@@ -231,6 +231,10 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(prompt.contains(QStringLiteral("columns 2 rows 2")) || prompt.contains(QStringLiteral("columns 2 rows 2")));
     QVERIFY(prompt.contains(QStringLiteral("material window_frame wood_honey")));
     QVERIFY(prompt.contains(QStringLiteral("brick_brown")));
+    QVERIFY(prompt.contains(QStringLiteral("Structural proportions")));
+    QVERIFY(prompt.contains(QStringLiteral("eave-to-ridge")));
+    QVERIFY(prompt.contains(QStringLiteral("stack above the eave")));
+    QVERIFY(prompt.contains(QStringLiteral("narrow tall slits")));
     QVERIFY(prompt.contains(QStringLiteral("roof_brown")));
     QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));
     QVERIFY(!prompt.contains(QStringLiteral("set_facade_parameters")));
