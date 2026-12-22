@@ -53,9 +53,15 @@ def main():
         if previous_render:
             command += ["--previous-render", previous_render]
         print(f"round {round_number}: {args.model}", flush=True)
+        env = dict(os.environ)
+        xvfb = shutil.which("xvfb-run")
+        if xvfb:
+            command = [xvfb, "-a", "-s",
+                       "-screen 0 1280x800x24 +extension GLX +render"] + command
+            env["LIBGL_ALWAYS_SOFTWARE"] = "1"
         completed = subprocess.run(command, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True,
-                                   encoding="utf-8", errors="replace")
+                                   encoding="utf-8", errors="replace", env=env)
         with open(os.path.join(round_dir, "run.log"), "w", encoding="utf-8") as log:
             log.write(completed.stdout)
             log.write(completed.stderr)

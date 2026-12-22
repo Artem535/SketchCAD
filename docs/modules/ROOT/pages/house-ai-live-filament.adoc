@@ -26,6 +26,9 @@ Filament-рендер, что и приложение, а не отдельны�
   `xvfb-run` с software GL (`LIBGL_ALWAYS_SOFTWARE=1`), как
   `house_filament_test`; QGuiApplication уже создаётся. Просто
   `QT_QPA_PLATFORM=offscreen` недостаточно, Filament требует X/GL-контекст.
+  Eval-скрипты `house_ai_eval.py` и локальный `run_baseline.py` всегда
+  оборачивают запуск в `xvfb-run`, даже если `DISPLAY` установлен, но
+  недоступен из sandbox.
 * `house_ai_live --render-only <house-decl-file> --outdir DIR` применяет
   декларацию без провайдера/API, рендерит Filament в `DIR/render.png` и
   возвращает 0 только при успехе. Это детерминированный smoke для
