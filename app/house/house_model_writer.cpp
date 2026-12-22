@@ -265,6 +265,38 @@ bool house_model_to_declaration(const QJsonObject& model,
       if (!emit_stoop(stoop)) return false;
   }
 
+  if (model.contains(QStringLiteral("porch"))) {
+    if (polygon) return fail("porch is only supported for a rectangle plan");
+    const QJsonValue porch_value = model.value(QStringLiteral("porch"));
+    if (!porch_value.isObject()) return fail("porch must be an object");
+    const QJsonObject porch = porch_value.toObject();
+    std::string side = "front";
+    std::string side_error;
+    if (!read_string(porch, "side", &side, false, "front", &side_error))
+      return false;
+    if (side != "front") return fail("porch side must be front");
+    double offset = 0.0, width = 0.0, depth = 0.0, top = 0.0, thickness = 0.0,
+           column_height = 0.0;
+    int steps = 0;
+    if (!read_number(porch, "offset", &offset, true, 0.0, error) ||
+        !read_number(porch, "width", &width, true, 0.0, error) ||
+        !read_number(porch, "depth", &depth, true, 0.0, error) ||
+        !read_number(porch, "top", &top, true, 0.0, error) ||
+        !read_number(porch, "thickness", &thickness, true, 0.0, error) ||
+        !read_number(porch, "column_height", &column_height, true, 0.0, error) ||
+        porch.value(QStringLiteral("steps")).isDouble() == false)
+      return false;
+    steps = porch.value(QStringLiteral("steps")).toInt();
+    if (offset < 0.0 || !(width > 0.0) || !(depth > 0.0) || !(thickness > 0.0) ||
+        !(column_height > 0.0) || steps < 0 || steps > 10)
+      return fail("invalid porch dimensions or steps");
+    out << "porch front offset " << number(offset) << " width " << number(width)
+        << " depth " << number(depth) << " top " << number(top) << " thickness "
+        << number(thickness) << " column_height " << number(column_height)
+        << " steps " << steps;
+    if (porch.value(QStringLiteral("railing")).toBool(false)) out << " railing";
+    out << '\n';
+  }
   if (model.contains(QStringLiteral("roof")) &&
       model.contains(QStringLiteral("roof_segments")))
     return fail("use either roof or roof_segments, not both");

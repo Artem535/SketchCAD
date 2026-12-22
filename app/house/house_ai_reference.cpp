@@ -83,7 +83,7 @@ material wood_frame wood_honey
 )";
 
 constexpr const char* kLimitations = R"(HOUSE-DECL REFERENCE — limited features
-Quoins/pilasters are supported with `quoins` (optional `quoins size 400`). Plinth and chimney are supported on polygon. Not supported: a covered porch on a polygon and arbitrary per-door color. State unsupported details as assumptions instead of inventing commands. A hip roof is supported only through roof_segment hip on a polygon; auto roof is for rectangles. Do not claim a detail was built if it is only a color guess.
+Quoins/pilasters are supported with `quoins` (optional `quoins size 400`). Plinth and chimney are supported on polygon. Not supported: a covered porch on a polygon and arbitrary per-door color. State unsupported details as assumptions instead of inventing commands. A covered front porch is supported on a rectangular plan (JSON field `porch`); it is not supported on a polygon. A hip roof is supported only through roof_segment hip on a polygon; auto roof is for rectangles. Do not claim a detail was built if it is only a color guess.
 )";
 
 constexpr const char* kModelJson = R"(HOUSE-DECL REFERENCE — structured model JSON
