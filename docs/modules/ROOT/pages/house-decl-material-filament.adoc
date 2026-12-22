@@ -32,6 +32,7 @@ eval-цикл по всем 45 домам.
   `kind_colors[wall] == #7d4a3a` (и Filament preview не белый).
 * Тест: дом без material-назначения сохраняет `colors wall`.
 * Material roof/trim/panel/plinth также отражаются в kind_colors.
+* Тест: смена `material window_frame` меняет Filament-рендер (рамы).
 * Live-прогон дома с brick-материалом: judge materials больше не говорит,
   что material не применён.
 * CTest и Antora зелёные.

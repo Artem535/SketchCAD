@@ -6423,7 +6423,13 @@ bool HouseController::render_preview(const QString& kind) {
                 material_color(sketchcad::FacadeBoxKind::kAccent).rgb() & 0xffffff),
             finish_code(plan_accent_finish_),
             static_cast<unsigned int>(
-                material_color(sketchcad::FacadeBoxKind::kGutter).rgb() & 0xffffff)};
+                material_color(sketchcad::FacadeBoxKind::kGutter).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kWindowFrame).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kGlass).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kDoor).rgb() & 0xffffff)};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
             has_camera ? &camera : nullptr, render_quality_, &colors);

@@ -163,6 +163,34 @@ class HouseFilamentTest : public QObject {
     QCOMPARE(colors.at(0).toInt(), 0x7d4a3a);
   }
 
+  void material_assignment_colors_affect_window_frames() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    const QString base = QStringLiteral(
+        "house \"frames\"\nunits mm\nfootprint 9000 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n"
+        "window front 1000 1000 1200 1200\n"
+        "material window_frame white_paint\n");
+    QVERIFY2(house.apply_ai_declaration(base, QStringLiteral("frames")),
+             qPrintable(house.error()));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage white(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!white.isNull());
+    QString dark = base;
+    dark.replace(QStringLiteral("material window_frame white_paint"),
+                 QStringLiteral("material window_frame wood_honey"));
+    QVERIFY2(house.apply_ai_declaration(dark, QStringLiteral("frames")),
+             qPrintable(house.error()));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage wood(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!wood.isNull());
+    QVERIFY(white != wood);
+  }
+
   void controller_saves_full_size_png() {
     HouseController house;
     QVERIFY(house.filament_available());
