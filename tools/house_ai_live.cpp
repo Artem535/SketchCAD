@@ -19,6 +19,7 @@
 
 #include "ai_key.h"
 #include "house/house_ai_agent.h"
+#include "house/house_ai_review.h"
 #include "house/house_controller.h"
 #include "qt_http_transport.h"
 #include "sketchcad/house_declarative.h"
@@ -94,6 +95,10 @@ int main(int argc, char** argv) {
   const QString previous_render = argument(arguments, "--previous-render");
   int judge_samples = argument(arguments, "--judge-samples").toInt();
   if (judge_samples <= 0) judge_samples = 3;
+  int review_rounds = argument(arguments, "--review-rounds").toInt();
+  if (review_rounds <= 0) review_rounds = 1;
+  double target_score = argument(arguments, "--target-score").toDouble();
+  if (!(target_score > 0.0)) target_score = 70.0;
   const QString view_preset = argument(arguments, "--view").isEmpty()
                                   ? QStringLiteral("photo_left")
                                   : argument(arguments, "--view");
@@ -140,7 +145,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (image_path.trimmed().isEmpty()) {
-    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--view photo_left] | --render-only <house-decl> --outdir <dir>\n");
+    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--review-rounds N] [--target-score T] [--view photo_left] | --render-only <house-decl> --outdir <dir>\n");
     return 3;
   }
   QFile image(image_path);
@@ -180,14 +185,13 @@ int main(int argc, char** argv) {
           previous.readAll().toBase64().toStdString());
     }
   }
-  sketchcad::house_ai::HouseAiAgent agent(
-      logging,
+  const std::string goal_text =
       goal.isEmpty() ? std::string("Build the house from the attached reference. "
                                    "Use set_house_declaration with a complete "
                                    "house-decl. Return DONE after the house is "
                                    "applied.")
-                     : goal.toStdString(),
-      request_images);
+                     : goal.toStdString();
+  sketchcad::house_ai::HouseAiAgent agent(logging, goal_text, request_images);
   int applied = 0;
   std::string last_declaration;
   if (!resume.trimmed().isEmpty()) {
@@ -199,7 +203,7 @@ int main(int argc, char** argv) {
     }
   }
   HouseController render_house;
-  agent.set_apply_provider(
+  const auto apply_provider =
       [&applied, &last_declaration, &render_house, &outdir, &view_preset](
           const sketchcad::house_ai::HouseAiState& state) {
         sketchcad::house_ai::HouseAiApplyResult result;
@@ -241,8 +245,29 @@ int main(int argc, char** argv) {
              QString::fromLatin1(snapshot.readAll().toBase64()))
                 .toStdString();
         return result;
-      });
-  const auto result = agent.run(steps <= 0 ? 12 : steps);
+      };
+  agent.set_apply_provider(apply_provider);
+  sketchcad::house_ai::HouseAiAgentResult result;
+  sketchcad::house_ai::HouseAiReviewResult review_result;
+  const bool review_used = review_rounds > 1;
+  if (review_used) {
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        logging, goal_text, request_images, apply_provider, target_score,
+        review_rounds, judge_samples);
+    review_result = reviewer.run();
+    result.ok = review_result.ok;
+    result.done = review_result.reached_target;
+    result.declaration = review_result.best_state.declaration;
+    result.text = review_result.best_text;
+    result.steps = static_cast<int>(review_result.rounds.size());
+    if (!review_result.error.empty())
+      result.errors.push_back(review_result.error);
+    for (const auto& round : review_result.rounds)
+      for (const std::string& error : round.errors)
+        result.errors.push_back(error);
+  } else {
+    result = agent.run(steps <= 0 ? 12 : steps);
+  }
   std::fprintf(stderr, "result ok=%d done=%d steps=%d applied=%d errors=%zu\n",
                result.ok ? 1 : 0, result.done ? 1 : 0, result.steps, applied,
                result.errors.size());
@@ -383,6 +408,27 @@ int main(int argc, char** argv) {
   report.insert(QStringLiteral("text"), QString::fromStdString(result.text));
   report.insert(QStringLiteral("judge"), judge);
   report.insert(QStringLiteral("render"), render_path);
+  if (review_used) {
+    QJsonObject review;
+    review.insert(QStringLiteral("best_round"), review_result.best_round);
+    review.insert(QStringLiteral("best_score"), review_result.best_score);
+    review.insert(QStringLiteral("reached_target"), review_result.reached_target);
+    QJsonArray rounds;
+    for (const auto& round : review_result.rounds) {
+      QJsonObject item;
+      item.insert(QStringLiteral("round"), round.round);
+      item.insert(QStringLiteral("score"), round.score);
+      item.insert(QStringLiteral("reached_target"), round.reached_target);
+      QJsonArray round_errors;
+      for (const std::string& error : round.errors)
+        round_errors.append(QString::fromStdString(error));
+      item.insert(QStringLiteral("errors"), round_errors);
+      item.insert(QStringLiteral("judge"), round.judge);
+      rounds.append(item);
+    }
+    review.insert(QStringLiteral("rounds"), rounds);
+    report.insert(QStringLiteral("review"), review);
+  }
   QFile report_file(outdir + QStringLiteral("/report.json"));
   if (report_file.open(QIODevice::WriteOnly | QIODevice::Text))
     report_file.write(QJsonDocument(report).toJson(QJsonDocument::Indented));
