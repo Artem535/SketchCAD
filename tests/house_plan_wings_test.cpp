@@ -124,6 +124,36 @@ roof_segment hip x 5420 y 5095 width 10840 depth 10190 rise 1800 overhang 500 th
   EXPECT_EQ(roofs, 1);
 }
 
+TEST(HousePlanWingsTest, CompilesTwoStoreyHouseWithUpperWindow) {
+  const auto compiled = compile_house_declaration(R"(house "two"
+units mm
+storeys 2
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+window front 1000 1200 1200 900
+window front 1000 1200 1200 3900
+door front 4500 1000 2100 0
+roof gable ridge y rise 1800 overhang 500 thickness 180
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  ASSERT_EQ(compiled.house.levels.size(), 2u);
+  EXPECT_DOUBLE_EQ(compiled.house.levels[0].elevation, 0.0);
+  EXPECT_DOUBLE_EQ(compiled.house.levels[1].elevation, 3000.0);
+  int lower_windows = 0, upper_windows = 0, lower_roofs = 0, upper_roofs = 0;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "window") ++lower_windows;
+    if (object.type_id == "roof" || object.type_id == "roof_gable_y") ++lower_roofs;
+  }
+  for (const auto& object : compiled.house.levels[1].objects) {
+    if (object.type_id == "window") ++upper_windows;
+    if (object.type_id == "roof" || object.type_id == "roof_gable_y") ++upper_roofs;
+  }
+  EXPECT_EQ(lower_windows, 1);
+  EXPECT_EQ(upper_windows, 1);
+  EXPECT_EQ(lower_roofs, 0);
+  EXPECT_EQ(upper_roofs, 1);
+}
+
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {
   const auto compiled = compile_house_declaration(R"(house "r"
 units mm

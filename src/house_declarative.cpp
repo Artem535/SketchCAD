@@ -206,6 +206,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   bool has_footprint = false;
   bool polygon_footprint = false;
   std::vector<Position> polygon;
+  int storeys = 1;
   double wall_height = 3000.0;
   double wall_thickness = 200.0;
   std::string wall_finish = "plaster";
@@ -264,6 +265,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     if (words.empty() || words.front() == "{" || words.front() == "}") continue;
     const std::string& command = words.front();
     if (command == "house" || command == "units") {
+      continue;
+    }
+    if (command == "storeys") {
+      if (words.size() != 2 || !parse_int(words[1], storeys) || storeys < 1 ||
+          storeys > 10) {
+        result.error = error_at(line_number, "storeys needs 1..10");
+        return result;
+      }
       continue;
     }
     if (command == "footprint") {
@@ -1168,6 +1177,26 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
+  if (storeys > 1) {
+    const auto fits_storey = [&](double sill, double height) {
+      const double level_index = std::floor(sill / wall_height);
+      if (level_index < 0.0 || level_index >= storeys) return false;
+      const double relative = sill - level_index * wall_height;
+      return relative + height <= wall_height + 1e-6;
+    };
+    for (const WindowSpec& window : windows) {
+      if (!fits_storey(window.sill, window.height)) {
+        result.error = "window crosses a storey boundary";
+        return result;
+      }
+    }
+    for (const DoorSpec& door : doors) {
+      if (!fits_storey(door.sill, door.height)) {
+        result.error = "door crosses a storey boundary";
+        return result;
+      }
+    }
+  }
   if (!roof_segments.empty() &&
       (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
        has_gutters || carport)) {
@@ -1192,7 +1221,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   settings.plinth_color = plinth_color;
   settings.wall_finish = wall_finish;
   settings.panel_color = panel_color.empty() ? wall_color : panel_color;
-  settings.roof_enabled = has_roof;
+  settings.roof_enabled = has_roof && storeys == 1;
   settings.roof_type = roof_type;
   settings.roof_height = roof_rise;
   settings.roof_overhang = roof_overhang;
@@ -1981,7 +2010,53 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
-  result.house.levels.push_back(std::move(level));
+  if (storeys > 1) {
+    const double storey_height = level.height;
+    std::vector<HouseLevel> floors;
+    floors.reserve(static_cast<std::size_t>(storeys));
+    for (int index = 0; index < storeys; ++index) {
+      HouseLevel floor;
+      floor.name = "Этаж " + std::to_string(index + 1);
+      floor.elevation = index * storey_height;
+      floor.height = storey_height;
+      floor.wall_thickness = level.wall_thickness;
+      floor.plan = level.plan;
+      floors.push_back(std::move(floor));
+    }
+    const auto is_porch_or_carport_roof = [](const HousePlanObject& object) {
+      return object.label.find("крыльца") != std::string::npos ||
+             object.label.find("навеса") != std::string::npos;
+    };
+    const auto is_top_type = [](const std::string& type) {
+      return type.rfind("roof", 0) == 0 || type.rfind("gutter", 0) == 0 ||
+             type == "downspout" || type == "chimney" ||
+             type == "chimney_cap" || type == "gable_panel" ||
+             type == "gable_band";
+    };
+    for (const HousePlanObject& object : level.objects) {
+      HousePlanObject placed = object;
+      int target = 0;
+      if (object.wall >= 0) {
+        if (object.type_id == "gable_infill") {
+          target = storeys - 1;
+        } else {
+          target = static_cast<int>(std::floor(
+              (object.sill + 1e-6) / storey_height));
+          target = std::clamp(target, 0, storeys - 1);
+          placed.sill = object.sill - target * storey_height;
+        }
+      } else if (is_top_type(object.type_id) &&
+                 object.sill >= storey_height - 1e-6 &&
+                 !is_porch_or_carport_roof(object)) {
+        target = storeys - 1;
+      }
+      floors[static_cast<std::size_t>(target)].objects.push_back(
+          std::move(placed));
+    }
+    result.house.levels = std::move(floors);
+  } else {
+    result.house.levels.push_back(std::move(level));
+  }
   result.house.active_level = 0;
   result.ok = true;
   return result;
