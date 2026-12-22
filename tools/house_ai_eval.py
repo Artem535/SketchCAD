@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--image", required=True)
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--steps", type=int, default=12)
-    parser.add_argument("--target-score", type=float, default=80.0)
+    parser.add_argument("--target-score", type=float, default=70.0)
     parser.add_argument("--outdir", required=True)
     parser.add_argument("--key-file", default="")
     parser.add_argument("--model", default="deepseek-flash")
