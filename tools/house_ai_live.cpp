@@ -11,6 +11,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -59,6 +61,8 @@ int main(int argc, char** argv) {
   const QString goal = argument(arguments, "--goal");
   const QString resume = argument(arguments, "--resume");
   const QString previous_render = argument(arguments, "--previous-render");
+  int judge_samples = argument(arguments, "--judge-samples").toInt();
+  if (judge_samples <= 0) judge_samples = 3;
   QString outdir = argument(arguments, "--outdir");
   if (outdir.isEmpty()) outdir = QStringLiteral("build/house-eval");
   QDir().mkpath(outdir);
@@ -68,7 +72,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (image_path.trimmed().isEmpty()) {
-    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>]\n");
+    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N]\n");
     return 3;
   }
   QFile image(image_path);
@@ -221,19 +225,75 @@ int main(int argc, char** argv) {
         "rendered house with the reference photo. Reward matching plan shape, "
         "roof form, openings, proportions, materials and landscaping. Do not "
         "invent details; return valid JSON only.";
-    const sketchcad::ProviderResponse judged = provider.complete(judge_request);
-    if (!judged.error.empty()) {
-      judge.insert(QStringLiteral("error"), QString::fromStdString(judged.error));
-    } else {
-      judge.insert(QStringLiteral("raw"), QString::fromStdString(judged.text));
-      const std::string& text = judged.text;
-      const auto first = text.find('{');
-      const auto last = text.rfind('}');
-      if (first != std::string::npos && last != std::string::npos && last > first) {
-        const QJsonDocument parsed = QJsonDocument::fromJson(
-            QByteArray::fromStdString(text.substr(first, last - first + 1)));
-        if (parsed.isObject()) judge.insert(QStringLiteral("parsed"), parsed.object());
+    QJsonArray sample_results;
+    std::vector<QJsonObject> parsed_samples;
+    std::vector<double> scores;
+    for (int sample = 0; sample < judge_samples; ++sample) {
+      const sketchcad::ProviderResponse judged = provider.complete(judge_request);
+      QJsonObject item;
+      if (!judged.error.empty()) {
+        item.insert(QStringLiteral("error"), QString::fromStdString(judged.error));
+      } else {
+        item.insert(QStringLiteral("raw"), QString::fromStdString(judged.text));
+        const std::string& text = judged.text;
+        const auto first = text.find('{');
+        const auto last = text.rfind('}');
+        if (first != std::string::npos && last != std::string::npos && last > first) {
+          const QJsonDocument parsed = QJsonDocument::fromJson(
+              QByteArray::fromStdString(text.substr(first, last - first + 1)));
+          if (parsed.isObject()) {
+            item.insert(QStringLiteral("parsed"), parsed.object());
+            parsed_samples.push_back(parsed.object());
+            if (parsed.object().value(QStringLiteral("score")).isDouble())
+              scores.push_back(parsed.object().value(QStringLiteral("score")).toDouble());
+          }
+        }
       }
+      sample_results.append(item);
+    }
+    judge.insert(QStringLiteral("samples"), sample_results);
+    if (parsed_samples.empty()) {
+      if (!sample_results.isEmpty())
+        judge.insert(QStringLiteral("error"), QStringLiteral("judge returned no JSON"));
+    } else {
+      QJsonObject combined;
+      if (!scores.empty()) {
+        std::sort(scores.begin(), scores.end());
+        combined.insert(QStringLiteral("score"), scores[scores.size() / 2]);
+      }
+      const QStringList status_fields{QStringLiteral("geometry"), QStringLiteral("roof"),
+                                      QStringLiteral("openings"), QStringLiteral("materials"),
+                                      QStringLiteral("scene")};
+      for (const QString& field : status_fields) {
+        int ok = 0, off = 0;
+        for (const QJsonObject& sample : parsed_samples) {
+          const QString value = sample.value(field).toString();
+          if (value == QStringLiteral("ok")) ++ok;
+          else if (value == QStringLiteral("off")) ++off;
+        }
+        combined.insert(field, off >= ok ? QStringLiteral("off") : QStringLiteral("ok"));
+      }
+      QJsonArray issues, next_changes;
+      QStringList seen_issues, seen_next;
+      for (const QJsonObject& sample : parsed_samples) {
+        for (const QJsonValue& issue : sample.value(QStringLiteral("issues")).toArray()) {
+          const QString text = issue.toString();
+          if (!text.isEmpty() && !seen_issues.contains(text)) {
+            seen_issues.append(text);
+            issues.append(text);
+          }
+        }
+        for (const QJsonValue& next : sample.value(QStringLiteral("next_changes")).toArray()) {
+          const QString text = next.toString();
+          if (!text.isEmpty() && !seen_next.contains(text)) {
+            seen_next.append(text);
+            next_changes.append(text);
+          }
+        }
+      }
+      combined.insert(QStringLiteral("issues"), issues);
+      combined.insert(QStringLiteral("next_changes"), next_changes);
+      judge.insert(QStringLiteral("parsed"), combined);
     }
     QFile judge_file(outdir + QStringLiteral("/judge.json"));
     if (judge_file.open(QIODevice::WriteOnly | QIODevice::Text))

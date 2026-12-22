@@ -38,6 +38,9 @@ python3 tools/house_ai_eval.py --image <reference.png> --rounds 3   --outdir bui
 * `render.png` — финальный кадр встроенного Mitsuba;
 * `snapshot-N.png` — кадры, которые модель видела как обратную связь;
 * `judge.json` — сравнение референса и рендера внешним vision-judge;
+  по умолчанию `--judge-samples 3`: в `samples` хранятся все ответы, в
+  `parsed` — медианный score, мажоритарные ok/off (при равенстве off) и
+  объединённые issues/next_changes;
 * `report.json` — ok/done/steps/applied/errors/judge/render.
 
 Ключ не выводится в логи.
