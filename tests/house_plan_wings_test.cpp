@@ -252,6 +252,24 @@ material roof roof_brown
   ASSERT_TRUE(compiled.ok) << compiled.error;
 }
 
+TEST(HousePlanWingsTest, PlacesPorchStepsAtSide) {
+  const auto compiled = compile_house_declaration(R"(house "steps"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 column_height 2500 steps 3 steps_side left steps_width 1200
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id != "porch_step") continue;
+    found = true;
+    EXPECT_NEAR(object.x, 1600.0, 1.0);
+    EXPECT_NEAR(object.width, 1200.0, 1.0);
+  }
+  EXPECT_TRUE(found);
+}
+
 TEST(HousePlanWingsTest, CompilesPorchRoofTypes) {
   const std::string header =
       "house \"porch-roof\"\nunits mm\nfootprint 9000 8000\n"

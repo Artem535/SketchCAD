@@ -95,6 +95,8 @@ struct PorchSpec {
   std::string roof = "gable";
   double roof_rise = 0.0;
   double roof_overhang = -1.0;
+  std::string steps_side = "center";
+  double steps_width = 0.0;
 };
 
 struct PavingSpec {
@@ -839,6 +841,17 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         } else if (name == "roof_overhang") {
           parsed = parse_number(token, value.roof_overhang) &&
                    value.roof_overhang >= 0.0;
+        } else if (name == "steps_side") {
+          if (token != "left" && token != "right" && token != "center") {
+            result.error = error_at(line_number,
+                                    "porch steps_side must be left, right or center");
+            return result;
+          }
+          value.steps_side = token;
+          parsed = true;
+        } else if (name == "steps_width") {
+          parsed = parse_number(token, value.steps_width) &&
+                   positive(value.steps_width);
         } else {
           result.error = error_at(line_number, "unknown porch property");
           return result;
@@ -1955,14 +1968,21 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
     if (value.steps > 0) {
+      const double step_width =
+          value.steps_width > 0.0 ? value.steps_width : value.width;
+      double step_center = value.offset + value.width / 2.0;
+      if (value.steps_side == "left")
+        step_center = value.offset + step_width / 2.0;
+      else if (value.steps_side == "right")
+        step_center = value.offset + value.width - step_width / 2.0;
       const double rise = (value.top - ground) / (value.steps + 1);
       for (int index = 0; index < value.steps; ++index) {
         const double step_top = value.top - rise * (index + 1);
         const double step_height = step_top - ground;
         if (!add_floor_object(
-                "porch_step", value.offset + value.width / 2.0,
+                "porch_step", step_center,
                 -value.depth - kPorchStepRun / 2.0 - index * kPorchStepRun,
-                value.width, kPorchStepRun, step_height, ground,
+                step_width, kPorchStepRun, step_height, ground,
                 "Ступень крыльца",
                 {{"width", parameter_text(value.width)},
                  {"depth", parameter_text(kPorchStepRun)},

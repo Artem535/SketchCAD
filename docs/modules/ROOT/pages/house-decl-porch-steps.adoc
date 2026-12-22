@@ -1,0 +1,29 @@
+= Дом: расположение ступеней крыльца
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/414[#414].
+Связано с xref:house-decl-porch-roof.adoc[] и
+xref:house-ai-structure-judge.adoc[].
+
+== Назначение
+
+Структурный судья часто пишет, что ступени крыльца стоят по центру, а на
+референсе — у левого/правого края. Сейчас `porch ... steps N` всегда строит
+ступени на всю ширину площадки по центру.
+
+== Поведение
+
+* `porch ... steps N [steps_side left|right|center] [steps_width W]`.
+* По умолчанию `center` и полная ширина `width`.
+* `steps_width W` задаёт ширину ступеней; `steps_side` — их положение в
+  пределах площадки. Ступени не выходят за площадку.
+* Работает для прямоугольного и polygon-крыльца.
+
+== Приёмка
+
+* `HousePlanWingsTest`: `steps_side left steps_width 1200` даёт
+  `porch_step` с x = offset + 600 и width = 1200.
+* Prompt/reference описывают синтаксис.
+* CTest зелёный.
