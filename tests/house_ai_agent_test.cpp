@@ -307,6 +307,52 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.reached_target);
     QCOMPARE(result.rounds.size(), 1u);
   }
+
+  void reviewerKeepsBestRound() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("review")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}}};
+    const auto model_response = response_with_call(make_call(
+        "set_house_model", QJsonObject{{QStringLiteral("model"), model}},
+        "review_model"));
+    provider.responses.push_back(model_response);
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    for (int i = 0; i < 3; ++i)
+      provider.responses.push_back(judge_response(60, "ok", "ok"));
+    provider.responses.push_back(model_response);
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    for (int i = 0; i < 3; ++i)
+      provider.responses.push_back(judge_response(50, "ok", "ok"));
+    int apply_calls = 0;
+    const auto counting_apply =
+        [&apply_calls](const sketchcad::house_ai::HouseAiState& state) {
+          ++apply_calls;
+          return validate_state(state);
+        };
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        provider, "review house", {"data:image/png;base64,AAAA"},
+        counting_apply, 70, 2, 3);
+    const auto result = reviewer.run();
+    QVERIFY(result.ok);
+    QVERIFY(!result.reached_target);
+    QCOMPARE(result.rounds.size(), 2u);
+    QCOMPARE(result.best_round, 1);
+    QCOMPARE(result.best_score, 60.0);
+    QVERIFY(apply_calls >= 3);
+  }
   void houseDeclarationReferenceToolReturnsExamples() {
     FakeHouseProvider provider;
     provider.responses.push_back(response_with_call(make_call(
