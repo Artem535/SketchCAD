@@ -236,6 +236,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<ChimneySpec> chimney;
   std::optional<CarportSpec> carport;
   std::optional<PorchSpec> porch;
+  std::optional<PorchSpec> balcony;
   std::optional<PorchSpec> stoop;
   std::vector<RoofSegmentSpec> roof_segments;
   std::optional<PavingSpec> paving;
@@ -841,6 +842,64 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       porch = std::move(value);
       continue;
     }
+    if (command == "balcony") {
+      if (words.size() < 2 || words[1] != "front") {
+        result.error = error_at(line_number, "only balcony front is supported");
+        return result;
+      }
+      PorchSpec value;
+      value.side = "front";
+      bool has_offset = false, has_width = false, has_depth = false;
+      bool has_top = false, has_thickness = false;
+      for (std::size_t index = 2; index < words.size();) {
+        if (words[index] == "railing") {
+          value.railing = true;
+          ++index;
+          continue;
+        }
+        if (index + 1 >= words.size()) {
+          result.error = error_at(line_number, "balcony property needs a value");
+          return result;
+        }
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = false;
+        if (name == "offset") {
+          parsed = parse_number(token, value.offset) && value.offset >= 0.0;
+          has_offset = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "top") {
+          parsed = parse_number(token, value.top) && positive(value.top);
+          has_top = parsed;
+        } else if (name == "thickness") {
+          parsed = parse_number(token, value.thickness) &&
+                   positive(value.thickness);
+          has_thickness = parsed;
+        } else {
+          result.error = error_at(line_number, "unknown balcony property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid balcony property");
+          return result;
+        }
+        index += 2;
+      }
+      if (!has_offset || !has_width || !has_depth || !has_top ||
+          !has_thickness) {
+        result.error = error_at(
+            line_number,
+            "balcony needs: front offset width depth top thickness [railing]");
+        return result;
+      }
+      balcony = std::move(value);
+      continue;
+    }
     if (command == "paving") {
       PavingSpec value;
       if (words.size() != 3 || !parse_number(words[1], value.margin) ||
@@ -1111,7 +1170,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     return result;
   }
   bool polygon_porch_allowed = false;
-  if (polygon_footprint && porch && polygon.size() >= 2) {
+  if (polygon_footprint && (porch || balcony) && polygon.size() >= 2) {
     const Position& a = polygon[0];
     const Position& b = polygon[1];
     const double x_low = std::min(a.x, b.x);
@@ -1122,10 +1181,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   if (polygon_footprint &&
       (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
-       has_gutters || carport || (porch && !polygon_porch_allowed) || paving)) {
-    if (porch && !polygon_porch_allowed && !has_roof && !has_roof_trim &&
-        !has_front_gable && gable_sides.empty() && !has_gutters && !carport &&
-        !paving) {
+       has_gutters || carport || ((porch || balcony) && !polygon_porch_allowed) ||
+       paving)) {
+    if ((porch || balcony) && !polygon_porch_allowed && !has_roof &&
+        !has_roof_trim && !has_front_gable && gable_sides.empty() && !has_gutters &&
+        !carport && !paving) {
       result.error = "polygon porch requires a full-width front wall at y=0";
     } else {
       result.error =
@@ -1842,6 +1902,46 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
+  if (balcony) {
+    const PorchSpec& value = *balcony;
+    if (value.offset + value.width > width + 1e-6) {
+      result.error = "balcony exceeds the front wall";
+      return result;
+    }
+    if (!add_floor_object(
+            "porch_deck", value.offset + value.width / 2.0,
+            -value.depth / 2.0, value.width, value.depth, value.thickness,
+            value.top - value.thickness, "Балкон",
+            {{"width", parameter_text(value.width)},
+             {"depth", parameter_text(value.depth)},
+             {"height", parameter_text(value.thickness)}})) {
+      result.error = "cannot place balcony deck";
+      return result;
+    }
+    if (value.railing) {
+      const double length = value.depth - 2.0 * kPorchInset;
+      if (!positive(length)) {
+        result.error = "balcony railing requires a deeper balcony";
+        return result;
+      }
+      const double rail_xs[2] = {value.offset + kPorchInset,
+                                 value.offset + value.width - kPorchInset};
+      const double rail_y = -value.depth / 2.0 + kPorchInset;
+      for (const double rail_x : rail_xs) {
+        if (!add_floor_object(
+                "porch_railing", rail_x, rail_y, kPorchRailingThickness,
+                length, kPorchRailingHeight, value.top, "Перила балкона",
+                {{"length", parameter_text(length)},
+                 {"height", parameter_text(kPorchRailingHeight)},
+                 {"thickness", parameter_text(kPorchRailingThickness)},
+                 {"post_width", parameter_text(kPorchRailingPost)},
+                 {"rail_height", parameter_text(kPorchRailingRail)}})) {
+          result.error = "cannot place balcony railing";
+          return result;
+        }
+      }
+    }
+  }
   if (chimney) {
     if (!add_floor_object("chimney", chimney->x, chimney->y, chimney->width,
                           chimney->depth, chimney->height, wall_height,
@@ -2061,6 +2161,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           target = std::clamp(target, 0, storeys - 1);
           placed.sill = object.sill - target * storey_height;
         }
+      } else if ((object.type_id == "porch_deck" ||
+                  object.type_id == "porch_railing") &&
+                 object.sill >= storey_height - 1e-6) {
+        target = static_cast<int>(std::floor(
+            (object.sill + 1e-6) / storey_height));
+        target = std::clamp(target, 0, storeys - 1);
+        placed.sill = object.sill - target * storey_height;
       } else if (is_top_type(object.type_id) &&
                  object.sill >= storey_height - 1e-6 &&
                  !is_porch_or_carport_roof(object)) {

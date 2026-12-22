@@ -84,6 +84,10 @@ material wood_frame wood_honey
   side-формы и `porch` доступны (xref:house-decl-rectangular-hip.adoc[]).
   С командой `roof` не комбинируется. Геометрия сегмента задаётся в
   плановых координатах; `sill` — высота стен.
+* `balcony front offset O width W depth D top T thickness T [railing]`
+  создаёт балкон на этаже, содержащем абсолютную отметку `top`; `porch_deck`
+  и опциональные `porch_railing`, без навеса/колонн/ступеней
+  (xref:house-decl-balcony.adoc[]).
 * `stoop front offset O width W depth D top T thickness T steps N` создаёт
   крыльцо-площадку со ступенями без колонн и навеса. Для polygon-контура
   используется `stoop wall N offset ... width ... depth ... top ... thickness

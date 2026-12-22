@@ -1102,6 +1102,23 @@ class HouseControllerTest : public QObject {
     QCOMPARE(house.plan_level_count(), 1);
   }
 
+  void ai_house_declaration_balcony_applies() {
+    HouseController house;
+    const QString declaration = QStringLiteral(
+        "house \"balcony-two\"\n"
+        "units mm\n"
+        "storeys 2\n"
+        "footprint 9000 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n"
+        "window front offset 1000 width 1200 height 1200 sill 900\n"
+        "door front offset 4500 width 1000 height 2100 sill 0\n"
+        "balcony front offset 3000 width 3000 depth 1200 top 3300 thickness 150 railing\n"
+        "roof gable ridge y rise 1800 overhang 500 thickness 180\n");
+    QVERIFY2(house.apply_ai_declaration(declaration, QStringLiteral("script")),
+             qPrintable(house.error() + QStringLiteral(" / ") + house.ai_error()));
+    QCOMPARE(house.plan_level_count(), 2);
+  }
+
   void ai_plan_applies_valid_parameters_and_keeps_last_valid_on_failure() {
     HouseController house;
     QSignalSpy applied(&house, &HouseController::ai_applied);

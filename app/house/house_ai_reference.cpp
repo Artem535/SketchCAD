@@ -84,6 +84,7 @@ walls height 3000 thickness 250 finish plaster
 window front offset 1000 width 1200 height 1200 sill 900
 window front offset 1000 width 1200 height 1200 sill 3900
 door front offset 4500 width 1000 height 2100 sill 0
+balcony front offset 3000 width 3000 depth 1200 top 3300 thickness 150 railing
 roof gable ridge y rise 1800 overhang 500 thickness 180
 material wall plaster_beige
 material roof roof_gray

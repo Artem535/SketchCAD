@@ -201,6 +201,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(prompt.contains(QStringLiteral("Do not fake storeys")));
     QVERIFY(prompt.contains(QStringLiteral("attic is not a storey")));
     QVERIFY(prompt.contains(QStringLiteral("polygon may use porch front")));
+    QVERIFY(prompt.contains(QStringLiteral("balcony front")));
     QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));
     QVERIFY(!prompt.contains(QStringLiteral("set_facade_parameters")));
     QVERIFY(!prompt.contains(QStringLiteral("house_depth")));

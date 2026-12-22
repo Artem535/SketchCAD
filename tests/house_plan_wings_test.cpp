@@ -215,6 +215,32 @@ roof_segment hip x 4500 y 4000 width 9000 depth 8000 rise 1800 overhang 500 thic
   EXPECT_FALSE(compiled.ok);
 }
 
+TEST(HousePlanWingsTest, CompilesBalconyOnUpperStorey) {
+  const auto compiled = compile_house_declaration(R"(house "balcony-two"
+units mm
+storeys 2
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+window front offset 1000 width 1200 height 1200 sill 900
+window front offset 1000 width 1200 height 1200 sill 3900
+door front offset 4500 width 1000 height 2100 sill 0
+balcony front offset 3000 width 3000 depth 1200 top 3300 thickness 150 railing
+roof gable ridge y rise 1800 overhang 500 thickness 180
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  ASSERT_EQ(compiled.house.levels.size(), 2u);
+  int ground_decks = 0, upper_decks = 0, upper_rails = 0;
+  for (const auto& object : compiled.house.levels[0].objects)
+    if (object.type_id == "porch_deck") ++ground_decks;
+  for (const auto& object : compiled.house.levels[1].objects) {
+    if (object.type_id == "porch_deck") ++upper_decks;
+    if (object.type_id == "porch_railing") ++upper_rails;
+  }
+  EXPECT_EQ(ground_decks, 0);
+  EXPECT_EQ(upper_decks, 1);
+  EXPECT_GT(upper_rails, 0);
+}
+
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {
   const auto compiled = compile_house_declaration(R"(house "r"
 units mm

@@ -1,0 +1,42 @@
+= Дом: балкон на верхнем этаже
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/406[#406].
+Связано с xref:house-decl-storeys.adoc[] и xref:house-decl.adoc[].
+
+== Назначение
+
+9 домов DomVario имеют балконы. Сейчас язык умеет только наземный
+`porch front`; балкон верхнего этажа требует отдельной команды. Балкон
+переиспользует существующие объекты площадки/ограждения (`porch_deck`,
+`porch_railing`) и привязывается к этажу по абсолютной отметке.
+
+== Поведение
+
+* `balcony front offset O width W depth D top T thickness T [railing]`.
+  `top` — абсолютная отметка пола балкона от земли; `offset`/`width` —
+  вдоль передней стены, `depth` — наружу (y<0).
+* Этаж балкона определяется по `top`: балкон помещается в уровень, чей
+  диапазон `[elevation, elevation+height]` содержит `top`; объекты площадки
+  и ограждения получают относительный `sill`. Балкон на одном этаже
+  работает без `storeys`.
+* Генерируются `porch_deck` и (при `railing`) `porch_railing`; навес/колонны/
+  ступени не добавляются. Балкон не требует крыши.
+* Проверяется, что offset/width не выходят за переднюю стену и что `top`
+  попадает в существующий этаж.
+* Prompt/reference/docs описывают `balcony`; пример — двухэтажный дом с
+  балконом на втором этаже.
+* Боковые/повёрнутые балконы и колонны — вне среза.
+
+== Приёмка
+
+* `HousePlanWingsTest::CompilesBalconyOnUpperStorey`: `storeys 2`,
+  `balcony front offset ... top 3300 ... railing`; уровень 0 не содержит
+  `porch_deck`, уровень 1 содержит deck и railing.
+* `HouseAiAgentTest` проверяет правило про balcony в prompt.
+* `HouseAiPlanTest` проверяет пример balcony в reference.
+* `HouseControllerTest` применяет декларацию с балконом.
+* Live-прогон дома с балконом.
+* CTest и Antora зелёные.
