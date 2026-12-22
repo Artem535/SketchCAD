@@ -252,6 +252,24 @@ material roof roof_brown
   ASSERT_TRUE(compiled.ok) << compiled.error;
 }
 
+TEST(HousePlanWingsTest, CompilesDormer) {
+  const auto compiled = compile_house_declaration(R"(house "dormer"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment hip x 4500 y 4000 width 9000 depth 8000 rise 1800 overhang 600
+dormer front offset 3000 width 1500 depth 1200 rise 700 sill 4200
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool roof = false, panel = false;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "roof_gable_y") roof = true;
+    if (object.type_id == "gable_panel") panel = true;
+  }
+  EXPECT_TRUE(roof);
+  EXPECT_TRUE(panel);
+}
+
 TEST(HousePlanWingsTest, BalconySupportsColumns) {
   const auto compiled = compile_house_declaration(R"(house "balcony"
 units mm

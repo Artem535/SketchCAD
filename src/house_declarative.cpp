@@ -48,6 +48,14 @@ struct ChimneySpec {
   double cap_height = 0.0;
 };
 
+struct DormerSpec {
+  double offset = 0.0;
+  double width = 0.0;
+  double depth = 0.0;
+  double rise = 0.0;
+  double sill = 0.0;
+};
+
 struct CarportSpec {
   std::string side;
   double width = 0.0;
@@ -241,6 +249,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::vector<WindowSpec> windows;
   std::vector<DoorSpec> doors;
   std::optional<ChimneySpec> chimney;
+  std::optional<DormerSpec> dormer;
   std::optional<CarportSpec> carport;
   std::optional<PorchSpec> porch;
   std::optional<PorchSpec> balcony;
@@ -1127,6 +1136,51 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         gable_sides.push_back(side);
       else
         has_front_gable = true;
+      continue;
+    }
+    if (command == "dormer") {
+      if (words.size() < 2 || words[1] != "front") {
+        result.error = error_at(line_number, "only dormer front is supported");
+        return result;
+      }
+      DormerSpec value;
+      bool has_offset = false, has_width = false, has_depth = false;
+      bool has_rise = false, has_sill = false;
+      for (std::size_t index = 2; index + 1 < words.size(); index += 2) {
+        const std::string& name = words[index];
+        const std::string& token = words[index + 1];
+        bool parsed = false;
+        if (name == "offset") {
+          parsed = parse_number(token, value.offset) && value.offset >= 0.0;
+          has_offset = parsed;
+        } else if (name == "width") {
+          parsed = parse_number(token, value.width) && positive(value.width);
+          has_width = parsed;
+        } else if (name == "depth") {
+          parsed = parse_number(token, value.depth) && positive(value.depth);
+          has_depth = parsed;
+        } else if (name == "rise") {
+          parsed = parse_number(token, value.rise) && positive(value.rise);
+          has_rise = parsed;
+        } else if (name == "sill") {
+          parsed = parse_number(token, value.sill) && value.sill >= 0.0;
+          has_sill = parsed;
+        } else {
+          result.error = error_at(line_number, "unknown dormer property");
+          return result;
+        }
+        if (!parsed) {
+          result.error = error_at(line_number, "invalid dormer property");
+          return result;
+        }
+      }
+      if (!has_offset || !has_width || !has_depth || !has_rise || !has_sill) {
+        result.error = error_at(
+            line_number,
+            "dormer needs front offset width depth rise sill");
+        return result;
+      }
+      dormer = std::move(value);
       continue;
     }
     if (command == "chimney") {
@@ -2091,6 +2145,31 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       }
+    }
+  }
+  if (dormer) {
+    const double overhang = 150.0;
+    const double full_width = dormer->width + 2.0 * overhang;
+    const double full_depth = dormer->depth + 2.0 * overhang;
+    if (!add_floor_object(
+            "roof_gable_y", dormer->offset + dormer->width / 2.0,
+            -dormer->depth / 2.0, full_width, full_depth, dormer->rise,
+            dormer->sill, "Кровля слухового окна",
+            {{"width", parameter_text(dormer->width)},
+             {"depth", parameter_text(dormer->depth)},
+             {"height", parameter_text(dormer->rise)},
+             {"overhang", parameter_text(overhang)},
+             {"thickness", parameter_text(120.0)}}) ||
+        !add_floor_object(
+            "gable_panel", dormer->offset + dormer->width / 2.0,
+            -dormer->depth + 50.0, full_width, 100.0, dormer->rise,
+            dormer->sill, "Фронтон слухового окна",
+            {{"width", parameter_text(full_width)},
+             {"height", parameter_text(dormer->rise)},
+             {"thickness", parameter_text(100.0)},
+             {"center", parameter_text(0.0)}})) {
+      result.error = "cannot place dormer";
+      return result;
     }
   }
   if (chimney) {

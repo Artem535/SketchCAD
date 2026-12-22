@@ -107,6 +107,7 @@
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-decl-per-floor-footprint.adoc[Дом: этажный контур]
 ** xref:house-decl-balcony-columns.adoc[Дом: опоры балкона]
+** xref:house-decl-dormer.adoc[Дом: слуховое окно]
 ** xref:house-ai-live-filament.adoc[AI-прогон: Filament-снимки]
 ** xref:house-ai-live-review.adoc[AI-прогон: reviewer/repair-цикл]
 ** xref:house-ai-review-consistent-feedback.adoc[AI-судья: согласованные замечания]

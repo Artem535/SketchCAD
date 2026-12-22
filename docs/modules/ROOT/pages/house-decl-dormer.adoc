@@ -1,0 +1,33 @@
+= Дом: слуховое окно (dormer)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/418[#418].
+Связано с xref:house-decl-attic.adoc[] и
+xref:house-ai-structure-judge.adoc[].
+
+== Назначение
+
+Аттик с hip-кровлей и слуховыми окнами сейчас не выражается: `attic`
+поддерживает только высокий двускатный фронтон, а `roof_segment hip`
+не имеет dormer. Судья указал на это 2 раза.
+
+== Поведение
+
+* `dormer front offset O width W depth D rise R sill S` — маленькая
+  двускатная кровля (`roof_gable_y`) + фронтон (`gable_panel`) на переднем
+  скате.
+* `offset` — по X от левого края; `sill` — высота карниза dormer от земли.
+* Кровля dormer не заменяет основную кровлю: её можно комбинировать с
+  `roof_segment hip` или `roof` gable.
+* Dormer — объект верхнего этажа; окно в нём задаётся обычным `window`
+  с sill выше карниза (или отдельно, если нужно).
+
+== Приёмка
+
+* `HousePlanWingsTest`: `roof_segment hip` + `dormer front ...` компилируется,
+  в объектах есть `roof_gable_y` и `gable_panel`.
+* Prompt/reference описывают dormer и снимают ограничение «hip attic с
+  dormer не представим».
+* CTest зелёный.
