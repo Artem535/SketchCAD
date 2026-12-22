@@ -1,0 +1,43 @@
+= AI дома: структурная оценка важнее материалов
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/411[#411].
+Связано с xref:house-ai-eval-domvario.adoc[] и
+xref:house-ai-window-materials.adoc[].
+
+== Назначение
+
+По решению пользователя главное — сходство домов **по строению**, а
+материалы/цвет/окружение добавим позже. Текущий общий `score` судьи
+сильно снижается за материалы, из-за чего структурно близкий дом не
+доходит до 70. Нужна отдельная структурная оценка, которая не зависит от
+материалов.
+
+== Поведение
+
+* Judge возвращает `structure_score` 0–100. Он оценивает только:
+  массу/план, этажность/аттик, тип и пропорции крыши, количество/место/тип
+  проёмов, крыльцо/террасу/балкон, дымоход.
+* Материалы, цвет, текстура, отделка, ландшафт и освещение в
+  `structure_score` не учитываются.
+* `score` остаётся общей визуальной оценкой.
+* Judge возвращает `structure_issues`/`structure_next_changes` — только
+  структурные дефекты/исправления; `issues`/`next_changes` могут
+  упоминать материалы.
+* Reviewer берёт `structure_score` как primary score для target/best и
+  использует `structure_issues`/`structure_next_changes` для следующего
+  раунда. Если `structure_score` отсутствует — fallback на `score`.
+* Eval сохраняет `structure_score` в результате; цель — медиана
+  `structure_score` ≥70 с `geometry/roof/openings=ok` и
+  детерминированными floor/roof/footprint/terrace.
+
+== Приёмка
+
+* `HouseAiAgentTest`: медиана `structure_score` и coherent
+  `structure_issues` берутся из сэмпла, ближайшего к структурной медиане;
+  reviewer достигает target по `structure_score` даже при низком общем
+  `score`.
+* `run_baseline.py` сохраняет `structure_score` в результате/сводке.
+* CTest зелёный.

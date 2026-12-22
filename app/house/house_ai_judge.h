@@ -13,6 +13,9 @@ struct HouseAiJudgeResult {
   bool ok = false;
   std::string error;
   double score = -1.0;
+  // Structural similarity only (massing, storeys/attic, roof, openings,
+  // porch/terrace); materials, colour and landscaping are deliberately ignored.
+  double structure_score = -1.0;
   std::string geometry;
   std::string materials;
   QJsonObject parsed;

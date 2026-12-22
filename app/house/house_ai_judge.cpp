@@ -41,11 +41,13 @@ HouseAiJudgeResult judge_house_render(
       QJsonDocument(observation).toJson(QJsonDocument::Compact).toStdString();
   sketchcad::ProviderRequest request(
       "Compare the reference house photo with the current render. Return one "
-      "JSON object only: {\"score\":0-100,\"geometry\":\"ok|off\","
+      "JSON object only: {\"score\":0-100,\"structure_score\":0-100,"
+      "\"geometry\":\"ok|off\","
       "\"roof\":\"ok|off\",\"openings\":\"ok|off\","
       "\"materials\":\"ok|off\",\"scene\":\"ok|off\","
       "\"issues\":[\"concrete defect\"],\"next_changes\":["
-      "\"concrete change\"]}.",
+      "\"concrete change\"],\"structure_issues\":[\"structural defect\"],"
+      "\"structure_next_changes\":[\"structural change\"]}.",
       context, "{\"tools\":[]}", {}, {},
       {reference_data_url, render_data_url});
   request.system_prompt =
@@ -55,11 +57,18 @@ HouseAiJudgeResult judge_house_render(
       "(porch, quoins, plinth, chimney, openings, roof) exists before reporting "
       "it as missing, but judge visual similarity from the images. Reward "
       "matching plan shape, roof form, openings, proportions, materials and "
-      "landscaping. Do not invent details; return valid JSON only.";
+      "landscaping. structure_score rates ONLY structure: footprint/massing, "
+      "storeys/attic, roof type and proportions, opening count/position/type, "
+      "porch/terrace/balcony and chimney. Ignore materials, colour, texture, "
+      "finish, landscaping and lighting in structure_score. score remains the "
+      "overall visual similarity. structure_issues/structure_next_changes must "
+      "contain only structural defects and fixes; material/colour notes belong "
+      "in issues/next_changes. Do not invent details; return valid JSON only.";
 
   QJsonArray sample_results;
   std::vector<QJsonObject> parsed_samples;
   std::vector<double> scores;
+  std::vector<double> structure_scores;
   for (int sample = 0; sample < samples; ++sample) {
     const sketchcad::ProviderResponse response = provider.complete(request);
     QJsonObject item;
@@ -73,6 +82,9 @@ HouseAiJudgeResult judge_house_render(
         parsed_samples.push_back(parsed);
         if (parsed.value(QStringLiteral("score")).isDouble())
           scores.push_back(parsed.value(QStringLiteral("score")).toDouble());
+        if (parsed.value(QStringLiteral("structure_score")).isDouble())
+          structure_scores.push_back(
+              parsed.value(QStringLiteral("structure_score")).toDouble());
       }
     }
     sample_results.append(item);
@@ -87,6 +99,11 @@ HouseAiJudgeResult judge_house_render(
     std::sort(scores.begin(), scores.end());
     result.score = scores[scores.size() / 2];
     combined.insert(QStringLiteral("score"), result.score);
+  }
+  if (!structure_scores.empty()) {
+    std::sort(structure_scores.begin(), structure_scores.end());
+    result.structure_score = structure_scores[structure_scores.size() / 2];
+    combined.insert(QStringLiteral("structure_score"), result.structure_score);
   }
   const QStringList status_fields{QStringLiteral("geometry"), QStringLiteral("roof"),
                                   QStringLiteral("openings"), QStringLiteral("materials"),
@@ -121,6 +138,28 @@ HouseAiJudgeResult judge_house_render(
                   feedback.value(QStringLiteral("issues")).toArray());
   combined.insert(QStringLiteral("next_changes"),
                   feedback.value(QStringLiteral("next_changes")).toArray());
+  if (result.structure_score >= 0.0) {
+    std::size_t structure_representative = representative;
+    double structure_distance = -1.0;
+    for (std::size_t index = 0; index < parsed_samples.size(); ++index) {
+      const QJsonValue value =
+          parsed_samples[index].value(QStringLiteral("structure_score"));
+      if (!value.isDouble()) continue;
+      const double distance =
+          std::abs(value.toDouble() - result.structure_score);
+      if (structure_distance < 0.0 || distance < structure_distance) {
+        structure_distance = distance;
+        structure_representative = index;
+      }
+    }
+    const QJsonObject& structural = parsed_samples[structure_representative];
+    combined.insert(
+        QStringLiteral("structure_issues"),
+        structural.value(QStringLiteral("structure_issues")).toArray());
+    combined.insert(
+        QStringLiteral("structure_next_changes"),
+        structural.value(QStringLiteral("structure_next_changes")).toArray());
+  }
   result.parsed = combined;
   result.ok = true;
   result.raw = parsed_samples.front().isEmpty() ? std::string()

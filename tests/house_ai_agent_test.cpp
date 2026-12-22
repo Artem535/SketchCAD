@@ -84,6 +84,30 @@ sketchcad::ProviderResponse judge_response(int score, const std::string& geometr
   response.done = true;
   return response;
 }
+sketchcad::ProviderResponse structural_judge_response(
+    int score, int structure_score, const char* structure_issue) {
+  const QJsonObject parsed{
+      {QStringLiteral("score"), score},
+      {QStringLiteral("structure_score"), structure_score},
+      {QStringLiteral("geometry"), QStringLiteral("ok")},
+      {QStringLiteral("roof"), QStringLiteral("off")},
+      {QStringLiteral("openings"), QStringLiteral("off")},
+      {QStringLiteral("materials"), QStringLiteral("off")},
+      {QStringLiteral("scene"), QStringLiteral("off")},
+      {QStringLiteral("issues"),
+       QJsonArray{QStringLiteral("material issue")}},
+      {QStringLiteral("next_changes"),
+       QJsonArray{QStringLiteral("material change")}},
+      {QStringLiteral("structure_issues"),
+       QJsonArray{QString::fromUtf8(structure_issue)}},
+      {QStringLiteral("structure_next_changes"),
+       QJsonArray{QStringLiteral("structure change")}}};
+  sketchcad::ProviderResponse response;
+  response.text = QJsonDocument(parsed).toJson(QJsonDocument::Compact).toStdString();
+  response.done = true;
+  return response;
+}
+
 sketchcad::house_ai::HouseAiApplyResult validate_state(
     const sketchcad::house_ai::HouseAiState& state) {
   using Result = sketchcad::house_ai::HouseAiApplyResult;
@@ -374,6 +398,59 @@ class HouseAiAgentTest : public QObject {
     QCOMPARE(changes.size(), 1);
     QCOMPARE(issues.at(0).toString(), QStringLiteral("sixty issue"));
     QCOMPARE(changes.at(0).toString(), QStringLiteral("sixty change"));
+  }
+
+  void judgeStructureScoreAndFeedbackUseStructureMedian() {
+    FakeHouseProvider provider;
+    provider.responses.push_back(
+        structural_judge_response(80, 75, "structure seventy-five"));
+    provider.responses.push_back(
+        structural_judge_response(50, 45, "structure forty-five"));
+    provider.responses.push_back(
+        structural_judge_response(60, 55, "structure fifty-five"));
+    const auto result = sketchcad::house_ai::judge_house_render(
+        provider, "data:image/png;base64,AAAA", "data:image/png;base64,BBBB",
+        "house \"x\"", 3);
+    QVERIFY(result.ok);
+    QCOMPARE(result.score, 60.0);
+    QCOMPARE(result.structure_score, 55.0);
+    const QJsonArray issues =
+        result.parsed.value(QStringLiteral("structure_issues")).toArray();
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(issues.at(0).toString(), QStringLiteral("structure fifty-five"));
+  }
+
+  void reviewerReachesTargetByStructureScore() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("review")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model", QJsonObject{{QStringLiteral("model"), model}},
+        "review_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(structural_judge_response(50, 80, "roof form"));
+    provider.responses.push_back(structural_judge_response(50, 80, "roof form"));
+    provider.responses.push_back(structural_judge_response(50, 80, "roof form"));
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        provider, "review house", {"data:image/png;base64,AAAA"},
+        validate_state, 70, 1, 3);
+    const auto result = reviewer.run();
+    QVERIFY(result.ok);
+    QCOMPARE(result.best_score, 80.0);
+    QCOMPARE(result.best_round, 1);
+    QVERIFY(result.reached_target);
   }
 
   void reviewerStopsAtTargetScore() {

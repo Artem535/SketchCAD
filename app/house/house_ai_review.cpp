@@ -19,17 +19,27 @@ std::string next_goal(double score, const QJsonObject& judge) {
       "Continue improving the loaded house; preserve what is "
       "correct. Previous judge score: %1/100.\nDefects:\n")
       .arg(score, 0, 'f', 1);
-  const QJsonArray issues = judge.value(QStringLiteral("issues")).toArray();
+  const QJsonArray structural_issues =
+      judge.value(QStringLiteral("structure_issues")).toArray();
+  const QJsonArray issues = structural_issues.isEmpty()
+                                ? judge.value(QStringLiteral("issues")).toArray()
+                                : structural_issues;
   for (const QJsonValue& issue : issues)
     text += QStringLiteral("- ") + issue.toString() + QLatin1Char('\n');
   text += QStringLiteral("Required changes:\n");
-  const QJsonArray changes = judge.value(QStringLiteral("next_changes")).toArray();
+  const QJsonArray structural_changes =
+      judge.value(QStringLiteral("structure_next_changes")).toArray();
+  const QJsonArray changes = structural_changes.isEmpty()
+                                 ? judge.value(QStringLiteral("next_changes")).toArray()
+                                 : structural_changes;
   for (const QJsonValue& change : changes)
     text += QStringLiteral("- ") + change.toString() + QLatin1Char('\n');
   text += QStringLiteral(
-      "Use set_house_declaration with the complete house-decl for the "
-      "revision. Preserve correct lines. State unsupported details as "
-      "assumptions. Return DONE.");
+      "Focus on structure (massing, storeys/attic, roof, openings, "
+      "porch/terrace); materials, colour and landscaping are deferred and "
+      "must not block progress. Use set_house_declaration with the complete "
+      "house-decl for the revision. Preserve correct lines. State unsupported "
+      "details as assumptions. Return DONE.");
   return text.toStdString();
 }
 
@@ -112,22 +122,25 @@ HouseAiReviewResult HouseAiReviewer::run() {
         provider_, images_.front(), last_snapshot, agent_result.declaration,
         judge_samples_);
     record.judge = judged.parsed;
-    record.score = judged.score;
+    const double primary_score = judged.structure_score >= 0.0
+                                     ? judged.structure_score
+                                     : judged.score;
+    record.score = primary_score;
     if (!judged.ok) {
       if (result.error.empty()) result.error = judged.error;
       result.rounds.push_back(record);
       if (have_best) break;
       break;
     }
-    const bool reached = judged.score >= target_score_;
+    const bool reached = primary_score >= target_score_;
     record.reached_target = reached;
     if (progress_)
       progress_("AI: оценка рендера " +
-                std::to_string(static_cast<int>(judged.score)) + "/100, раунд " +
+                std::to_string(static_cast<int>(primary_score)) + "/100, раунд " +
                 std::to_string(round));
-    if (!have_best || judged.score > best_score) {
+    if (!have_best || primary_score > best_score) {
       have_best = true;
-      best_score = judged.score;
+      best_score = primary_score;
       best_round = round;
       best_state = candidate;
       best_text = agent_result.text;
