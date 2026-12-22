@@ -882,11 +882,10 @@ HouseController::HouseController(QObject* parent)
                 return;
               }
               result.ok = true;
-              if (plan_photo_brief_) {
-                QString export_error;
-                if (!export_render_scene(scene_path, &export_error))
-                  QFile::remove(scene_path);
-              }
+              set_view_preset(QStringLiteral("photo_left"));
+              QString export_error;
+              if (!export_render_scene(scene_path, &export_error))
+                QFile::remove(scene_path);
               const int old_width = render_width_;
               const int old_height = render_height_;
               const int old_quality = render_quality_;
@@ -907,7 +906,9 @@ HouseController::HouseController(QObject* parent)
             Qt::BlockingQueuedConnection);
         if (!result.ok || !QFileInfo::exists(scene_path)) return result;
 
-        if (const QString photo = render_photo_snapshot(scene_path);
+        if (const QString photo =
+                render_photo_image(scene_path, 640, 360, 128,
+                                   QStringLiteral("mitsuba-embedded"));
             !photo.isEmpty()) {
           result.snapshot = photo.toStdString();
         }

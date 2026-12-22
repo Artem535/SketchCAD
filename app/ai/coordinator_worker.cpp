@@ -130,6 +130,17 @@ sketchcad::house_ai::HouseAiApplyResult apply_house(
           return;
         }
         result.ok = true;
+        house->set_view_preset(QStringLiteral("photo_left"));
+        const QString ai_scene = QDir(QDir::tempPath())
+                                     .filePath(QStringLiteral("sketchcad-ai-house-scene-%1.json")
+                                                   .arg(QUuid::createUuid().toString(
+                                                       QUuid::WithoutBraces)));
+        if (house->export_render_scene(ai_scene)) {
+          const QString photo = house->render_photo_image(
+              ai_scene, 640, 360, 128, QStringLiteral("mitsuba-embedded"));
+          if (!photo.isEmpty()) result.snapshot = photo.toStdString();
+          QFile::remove(ai_scene);
+        }
         const int old_width = house->render_width();
         const int old_height = house->render_height();
         const int old_quality = house->render_quality();
