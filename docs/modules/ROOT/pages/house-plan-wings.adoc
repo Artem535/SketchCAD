@@ -93,14 +93,19 @@ Issue: https://github.com/Artem535/SketchCAD/issues/384[#384].
   молчаливый bbox-результат.
 * Документация и prompt перечисляют новый синтаксис.
 
-== Маршрутизация ИИ: plan-mode vs house-decl
+== Маршрутизация ИИ: один язык house-decl
 
-`set_facade_parameters` описывает только прямоугольный контур; его
-автоматическая hip-крыша строится по bounds. Поэтому для U/L и составных
-планов house-агент обязан вызывать `set_house_declaration` с
-`footprint polygon` и явными `roof_segment`/`stoop wall`/`scene`. Базовый
-plan-prompt прямо запрещает использовать `set_facade_parameters` для
-не-прямоугольного референса.
+Домовый AI-агент получает только `set_house_declaration` и read-only
+`house_decl_reference`. Прямоугольник, U/L и составные планы описываются
+одним языком: `footprint`, `footprint polygon`, `roof_segment`,
+`stoop wall` и `scene`. `set_facade_parameters` и plan-инструменты модели
+больше не предлагаются; старый plan-prompt не входит в system prompt.
+Подробности и приёмка — в xref:house-ai-house-decl.adoc[].
+
+Координатор ограничивает число шагов; при исчерпании лимита он обязан
+вернуть явную ошибку `coordinator_step_limit`, а не общий
+`coordinator_failed`. Рабочий лимит координатора — 16 шагов, чтобы
+успевать: делегат дома → проверка → финальный `photo_render`.
 
 Координатор ограничивает число шагов; при исчерпании лимита он обязан
 вернуть явную ошибку `coordinator_step_limit`, а не общий
@@ -133,13 +138,16 @@ plan-prompt прямо запрещает использовать `set_facade_p
 раздел справки:
 
 * `overview` — правила и краткая грамматика;
-* `examples` — полные U, L и multi-gable примеры;
-* `roofs` — `roof_segment`, ограничения auto-roof;
+* `examples` — полные U, L и multi-gable примеры, а также gable-carport;
+* `roofs` — `roof_segment`, `gable`/`roof_trim`/`gutters`, ограничения
+  auto-roof;
 * `openings` — `window`/`door`/`stoop` по `wall N` и side-формам;
 * `materials` — слоты, `material`-строки, `wood_frame` для двери;
 * `limitations` — что не поддерживается (русты, крытый porch на polygon,
   цвет двери);
-* `scene` — `scene tree/shrub/boulder/path/fence/garden`.
+* `scene` — `scene tree/shrub/boulder/path/fence/garden`;
+* `carport` — непрерывный скат и `separate`;
+* `gable_carport` — полная компилируемая декларация эталонного дома.
 
 Координатор перестраивает material-снимок перед каждым наблюдением, чтобы
 после `materials_assign` агент видел актуальные слоты, а не стартовые пустые
@@ -149,34 +157,17 @@ plan-prompt прямо запрещает использовать `set_facade_p
 синтаксисе. Ответ инструмента содержит только текст раздела и не попадает в
 состояние применённого дома.
 
-== Структурированный ввод дома (JSON)
+== Единственный язык проектирования дома
 
-AI-агенту доступен **один** инструмент проектирования — `set_house_model`:
-модель передаёт JSON-объект `model` с планом, стенами, проёмами, крышей,
-материалами, окружением и photo-параметрами; приложение генерирует house-decl
-и валидирует его обычным компилятором. `house_decl_reference` остаётся
-read-only. Старые инструменты (`set_house_declaration`,
-`set_facade_parameters`, `place_house_object`, `place_house_script_object`,
-plan-инструменты) агенту больше не предлагаются — это устраняет путаницу
-между несовместимыми способами описания дома.
+AI-агенту доступен один изменяющий инструмент — `set_house_declaration`:
+модель передаёт полную `house-decl`, приложение компилирует её обычным
+компилятором и заменяет дом только после успешной проверки. Ошибки
+компиляции возвращаются модели как feedback. `house_decl_reference` — только
+read-only справка. Structured `set_house_model` и старые plan/object/script
+инструменты модели больше не предлагаются; JSON-конвертер остаётся
+внутренним кодом и не входит в контракт LLM. Поведение и приёмка —
+в xref:house-ai-house-decl.adoc[].
 
-Поддерживаемые поля `model`:
-
-* `footprint`: `{width,depth}` или `{points:[[x,y],...]}`;
-* `walls`: `{height,thickness,finish}`;
-* `openings`: массив `window`/`door` с `side` или `wall`, `offset`, `width`,
-  `height`, `sill` (для окна опционально `columns`, `rows`, `layers`,
-  `frame`, `curtain`);
-* `stoops`: массив с `side` или `wall`, `offset`, `width`, `depth`, `top`,
-  `thickness`, `steps`;
-* `porch`: `{side:"front",offset,width,depth,top,thickness,column_height,steps,railing}` для прямоугольника;
-* `carport`: `{width,depth,centerY,columns,separate,rise,overhang,thickness}` для прямоугольника; требует `roof`; колонны и каменные тумбы входят в дом;
-* `roof`: `{ridge,rise,overhang,center,thickness}` для прямоугольника;
-* `roof_segments`: массив hip/gable/lean-to с `x`, `y`, `width`, `depth`,
-  `rise`, `overhang`, `thickness`, `ridge`;
-* `materials`: `{slot: material_id}`; `colors`: hex-карта; `photo`: пресеты;
-* `quoins`: boolean; `plinth`: высота; `chimney`: объект;
-* `scene`: массив явных объектов; `view`, `house`.
-
-Ошибки генерации возвращаются модели с полем, которое нужно исправить;
-ошибки компиляции приходят из существующего компилятора.
+Справочник дополнительно содержит разделы `carport` (непрерывный скат и
+`separate`) и `gable_carport` (полный пример с `gable front`, `roof_trim`,
+`gutters` и навесом-продолжением). Раздел `model_json` удалён.

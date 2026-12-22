@@ -6,7 +6,7 @@
 
 `HouseAiWorker` запускает house-агента, затем `HouseAiReviewer`:
 
-. первый проход structured-модель → реальный Filament-рендер;
+. первый проход `house-decl` → реальный Filament-рендер;
 . `judge_house_render` делает 3 vision-judge сэмпла (медианный score,
   консервативные `ok/off`);
 . при score < 70 агент получает замечания и запускается следующий раунд с

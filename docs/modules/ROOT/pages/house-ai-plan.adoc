@@ -2,6 +2,11 @@
 
 :toc:
 
+NOTE: Описанные ниже plan-first инструменты (`set_facade_parameters`,
+`place_house_object`, `place_house_script_object`, structured
+`set_house_model`) больше не предлагаются домовому AI. Действующий контракт
+— единственный язык `house-decl` и xref:house-ai-house-decl.adoc[].
+
 == Контекст
 
 Этапы 1–2 дают план этажа, этажи и фасад на прямоугольном плане. Этап 3 —

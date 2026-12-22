@@ -502,8 +502,9 @@ int main(int argc, char** argv) {
     const QString goal = app.arguments().value(
         house_ai_at + 3,
         QStringLiteral("Reproduce the attached house as closely as possible. "
-                       "Use set_house_model with structured JSON; match "
-                       "geometry, roof, openings, porch, materials and scene."));
+                       "Use set_house_declaration with a complete house-decl; "
+                       "match geometry, roof, openings, carport, materials and "
+                       "scene."));
     QTimer::singleShot(700, &app, [&, shot, reference, goal] {
       QMetaObject::invokeMethod(main_window, "enterHouseMode");
       QTimer::singleShot(900, &app, [&, shot, reference, goal] {

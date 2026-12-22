@@ -1,0 +1,126 @@
+= AI дома: единственный язык house-decl
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/394[#394].
+Связано с xref:house-decl.adoc[], xref:house-ai-live-harness.adoc[] и
+xref:house-ai-app-loop.adoc[].
+
+== Назначение
+
+У домового AI-агента один авторский язык и один изменяющий инструмент —
+`set_house_declaration`. Агент получает фото и/или текстовый запрос,
+возвращает полную `house-decl` и получает от компилятора ошибки по строкам.
+`house_decl_reference` остаётся read-only справочником по этому же языку.
+
+Structured JSON `set_house_model`, plan-инструменты и старые способы
+проектирования модели больше не предлагаются. Это возвращает агенту
+выразительность `house-decl` (фронтон, `roof_trim`, `gutters`, непрерывный
+навес) без двух конкурирующих языков в tools и промпте.
+
+== Поведение
+
+=== Набор инструментов
+
+* В tool-schema агента есть только `set_house_declaration` и
+  `house_decl_reference`.
+* `set_house_declaration` принимает строку `declaration` с полным текстом
+  `house-decl`. Инструмент заменяет дом целиком; при ошибке компиляции
+  состояние дома не меняется, ошибка возвращается модели как feedback.
+* `house_decl_reference` принимает `section` и возвращает текст раздела,
+  не меняя дом.
+* Не предлагаются: `set_house_model`, `set_facade_parameters`,
+  `place_house_object`, `place_house_script_object`, `set_house_plan`.
+  Конвертер structured-модели может оставаться внутренним кодом, но он не
+  входит в контракт LLM.
+
+=== System prompt
+
+* System prompt дома строится только вокруг `house-decl`; в нём нет
+  `set_facade_parameters`, `house_depth`, `floor_type`, `terrace` и других
+  полей старого плана как инструкции модели.
+* Промпт прямо называет `set_house_declaration` единственным инструментом
+  изменения дома и перечисляет актуальные возможности языка: `footprint`,
+  `walls`, окна/двери, `roof`, `roof_segment`, `gable`, `roof_trim`,
+  `gutters`, `carport` (продолжение и `separate`), `plinth`, `chimney`,
+  `quoins`, материалы, `photo`, `scene` и `view`.
+* Для непрерывного навеса промпт и справка объясняют: `carport` без
+  `separate` продолжает основной скат, поэтому не принимает собственные
+  `rise`/`overhang`/`thickness`; `separate` создаёт отдельный наклонный
+  навес и принимает эти параметры. Продолжение требует основной крыши с
+  `ridge y`.
+* Текущая декларация передаётся модели как полный текст `house-decl`, а не
+  как JSON-обёртка, и сопровождается правилом сохранять уже правильные
+  строки при точечной правке.
+* Промпт запрещает выдавать structured JSON или вызывать не предлагаемые
+  инструменты.
+
+=== Справочник
+
+`house_decl_reference` содержит разделы: `overview`, `examples`, `roofs`,
+`openings`, `materials`, `limitations`, `scene`, `carport`,
+`gable_carport`. Раздел `model_json` удалён.
+
+* `examples` содержит прямоугольный, U- и L-примеры, а также полный пример
+  дома с двускатной крышей, деревянным фронтоном, отделкой кровли,
+  водостоками и навесом.
+* `carport` описывает разницу между продолжением ската и `separate`.
+* `gable_carport` возвращает полную компилируемую декларацию эталонного дома
+  с непрерывным скатом над навесом; она используется как регрессионный
+  fixture и не меняет дом.
+* `limitations` и промпт не обещают возможности, которых нет в компиляторе.
+
+=== Эталон gable-carport
+
+Ручной эталон `examples/photo-house-gable-carport.house` остаётся источником
+семантики для регрессии. Полная декларация из раздела `gable_carport`
+должна компилироваться и приниматься агентом через
+`set_house_declaration`. Живой прогон `house_ai_live` на
+`examples/photo-house-gable-carport-photo.png` проверяет путь «фото → AI →
+house-decl → рендер → judge»; он требует ключ провайдера и не входит в
+CTest. Результат и версия модели записываются в issue.
+
+=== Reviewer и обвязка
+
+* Обратная связь `HouseAiReviewer` и goal-тексты в app/harness формулируют
+  правку как `set_house_declaration`, а не structured JSON.
+* Ошибки компилятора по-прежнему возвращаются модели; успешная декларация
+  становится текущим состоянием только после компиляции.
+
+== Ограничения
+
+* Язык `house-decl` остаётся основным; формальная модель крыш как общих
+  плоскостей, patch-семантика и новые проверки геометрии — отдельные задачи.
+* Детерминированные тесты проверяют контракт инструмента, справку и приём
+  эталонной декларации, но не качество vision-модели.
+* Справочник с полным примером gable-carport может подсказывать этот
+  конкретный дом; для оценки обобщения нужны другие референсы.
+
+== Приёмка
+
+* `HouseAiPlanTest` проверяет, что обе schema-функции предлагают
+  `set_house_declaration` и `house_decl_reference` и не содержат
+  `set_house_model` и старых design-tools.
+* `HouseAiAgentTest` проверяет, что system prompt не содержит
+  `set_facade_parameters`/`set_house_model`, но содержит правила
+  `house-decl`, включая `carport` continuation, `gable`, `roof_trim` и
+  `gutters`.
+* `HouseAiAgentTest` проверяет, что эталонная декларация gable-carport
+  принимается через `set_house_declaration` и что `house_decl_reference`
+  возвращает её в разделе `gable_carport`.
+* Ошибка компиляции декларации возвращается как feedback, состояние не
+  меняется.
+* Goal-тексты reviewer, app-smoke и live/eval harness не требуют
+  structured JSON.
+* `house_ai_agent_test`, `house_ai_plan_test`, `house_plan_wings_test`,
+  `house_controller_test` и полный CTest проходят; Antora собирается.
+* Evidence живого прогона gable-carport (или явное указание, что ключ
+  недоступен) добавляется в issue.
+
+== Вне среза
+
+* Патч-режим вместо полной замены декларации.
+* Обобщённые плоскости крыши и произвольные пересечения скатов.
+* Обучение/fine-tuning модели, изменение vision-judge и порога 70.
+* Принудительное удаление внутреннего structured-конвертера из кода.

@@ -1,4 +1,5 @@
 #include "house/house_ai_plan.h"
+#include "house/house_ai_reference.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -61,23 +62,44 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(with_object != without_object);
   }
 
-  void detailsSchemaExposesOnlyStructuredModel() {
+  void detailsSchemaOffersOnlyHouseDeclaration() {
     const QString schema = QString::fromStdString(
         sketchcad::house_ai::details_tool_schema_json());
-    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
     QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
-    QVERIFY(!schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
     QVERIFY(!schema.contains(QStringLiteral("place_house_object")));
     QVERIFY(!schema.contains(QStringLiteral("place_house_script_object")));
     QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
   }
 
-  void planSchemaOffersOnlyStructuredModel() {
+  void planSchemaOffersOnlyHouseDeclaration() {
     const QString schema = QString::fromStdString(
         sketchcad::house_ai::house_plan_tool_schema_json());
-    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
-    QVERIFY(!schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
     QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
+  }
+
+  void referenceDocumentsContinuousGableCarport() {
+    QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section("carport"));
+    QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section(
+        "gable_carport"));
+    QVERIFY(!sketchcad::house_ai::valid_house_decl_reference_section(
+        "model_json"));
+    const QString carport = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("carport"));
+    QVERIFY(carport.contains(QStringLiteral("separate")));
+    QVERIFY(carport.contains(QStringLiteral("continuation")) ||
+            carport.contains(QStringLiteral("продолж")));
+    const QString example = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("gable_carport"));
+    QVERIFY(example.contains(QStringLiteral("gable front")));
+    QVERIFY(example.contains(QStringLiteral("roof_trim")));
+    QVERIFY(example.contains(QStringLiteral("gutters")));
+    QVERIFY(example.contains(QStringLiteral("carport left 3600 10000 5000 4")));
+    QVERIFY(example.contains(QStringLiteral("view photo_left")));
   }
 
   void rendersTopDownPlanWithWalls() {

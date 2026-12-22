@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--outdir", required=True)
     parser.add_argument("--key-file", default="")
     parser.add_argument("--model", default="deepseek-flash")
-    parser.add_argument("--goal", default="Reproduce the attached house as closely as possible. Use set_house_model with structured JSON; match geometry, roof, openings, porch, materials and scene. Return DONE.")
+    parser.add_argument("--goal", default="Reproduce the attached house as closely as possible. Use set_house_declaration with a complete house-decl; match geometry, roof, openings, carport, materials and scene. Return DONE.")
     args = parser.parse_args()
 
     os.makedirs(args.outdir, exist_ok=True)
@@ -106,12 +106,12 @@ def main():
         issues = judge.get("issues", [])
         next_changes = judge.get("next_changes", [])
         goal = (
-            "Continue improving the loaded structured house; preserve what is correct. "
+            "Continue improving the loaded house; preserve what is correct. "
             "Score/defects from the judge:\n"
             + "\n".join("- " + str(item) for item in issues[:10])
             + "\nRequired changes:\n"
             + "\n".join("- " + str(item) for item in next_changes[:10])
-            + "\nUse set_house_model only. State unsupported details as assumptions. Return DONE."
+            + "\nUse set_house_declaration only. State unsupported details as assumptions. Return DONE."
         )
     if summary:
         final_round = best_round if best_round is not None else summary[-1]["round"]
