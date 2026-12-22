@@ -70,6 +70,7 @@ Stoop on a polygon: stoop wall N offset 500 width 2000 depth 1200 top 300 thickn
 constexpr const char* kMaterials = R"(HOUSE-DECL REFERENCE — materials
 Add material <slot> <material_id> for every visible surface. colors are only fallback.
 Valid slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent.
+Valid material ids: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear.
 There is no door slot: the entry door uses wood_frame. Example:
 material wall plaster_beige
 material roof roof_gray

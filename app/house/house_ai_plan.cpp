@@ -219,6 +219,8 @@ QJsonObject house_model_tool() {
                                  {QStringLiteral("items"), segment}});
   model_props.insert(QStringLiteral("materials"),
                      QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("description"),
+                                  QStringLiteral("slot -> catalog material id: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear")},
                                  {QStringLiteral("additionalProperties"), string()}});
   model_props.insert(QStringLiteral("colors"),
                      QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},

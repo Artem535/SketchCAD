@@ -276,6 +276,17 @@ door front offset 5000 width 1000 height 2100 sill 0
   EXPECT_EQ(side_windows, 1);
   EXPECT_EQ(side_doors, 1);
 }
+
+TEST(HousePlanWingsTest, RejectsUnknownMaterialId) {
+  const auto compiled = compile_house_declaration(R"(house "bad-material"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+material wall plaster_sage
+)");
+  ASSERT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("material"), std::string::npos);
+}
 TEST(HousePlanWingsTest, RejectsOutOfRangeWallIndex) {
   const auto compiled = compile_house_declaration(R"(house "bad"
 units mm

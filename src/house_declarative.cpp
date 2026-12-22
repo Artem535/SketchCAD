@@ -982,8 +982,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = error_at(line_number, "unknown material slot");
         return result;
       }
-      if (words[2].empty() || words[2].size() > 64) {
-        result.error = error_at(line_number, "invalid material id");
+      if (words[2].empty() || words[2].size() > 64 ||
+          !find_house_material(words[2])) {
+        result.error = error_at(line_number,
+                                "unknown material id (use catalog id)");
         return result;
       }
       material_assignments[words[1]] = words[2];
