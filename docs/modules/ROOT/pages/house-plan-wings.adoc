@@ -27,8 +27,10 @@ Issue: https://github.com/Artem535/SketchCAD/issues/384[#384].
 
 === Этап 1: plan-слой и U/L-стены
 
-* `footprint polygon x0 y0 x1 y1 ...` задаёт замкнутый прямоугольный
-  (rectilinear) контур; `footprint W D` остаётся сахаром для прямоугольника.
+* `footprint polygon x0 y0 x1 y1 ...` задаёт замкнутый контур в порядке
+  вершин — rectilinear U/L или произвольный со скошенными/наклонными
+  стенами (xref:house-decl-plan-polygon.adoc[]); `footprint W D` остаётся
+  сахаром для прямоугольника.
 * Прямоугольный контур и polygon-контур дают один и тот же результат:
   непустой `HouseLevel.plan` со стенами, которые видны и в plan-режиме.
 * `window wall N offset width height sill` и

@@ -301,11 +301,6 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             result.error = error_at(line_number, "footprint polygon has duplicate point");
             return result;
           }
-          if (dx > 1e-6 && dy > 1e-6) {
-            result.error = error_at(line_number,
-                                    "footprint polygon must be rectilinear");
-            return result;
-          }
         }
         double min_x = points.front().x, max_x = points.front().x;
         double min_y = points.front().y, max_y = points.front().y;

@@ -28,7 +28,7 @@ House-decl is the only house authoring language and set_house_declaration is the
 
 House-decl is line-oriented:
 - house "name"; units mm; view iso|iso_left|photo_left.
-- footprint W D, or footprint polygon x0 y0 x1 y1 ... for rectilinear U/L/composite plans. Never substitute a rectangle for a U/L plan.
+- footprint W D, or footprint polygon x0 y0 x1 y1 ... for closed U/L/composite or non-rectilinear/chamfered plans; vertices are in wall-index order. Never substitute a rectangle or L-shape for a non-rectangular plan.
 - walls height H thickness T finish plaster.
 - window side offset width height sill [columns C rows R layers L frame F] or window wall N offset width height sill (polygon, N is the 0-based wall index in the declared outline). columns 2..8, rows 1..8, layers 1..3, frame 10..200; curtain is optional.
 - door side offset width height sill or door wall N offset width height sill.

@@ -91,6 +91,7 @@
 ** xref:house-plan.adoc[Дом: план этажа и этажи]
 ** xref:house-plan-pipeline.adoc[Дом: plan-first pipeline]
 ** xref:house-decl.adoc[Дом: декларативная сборка]
+** xref:house-decl-plan-polygon.adoc[Дом: polygon-план с наклонными стенами]
 ** xref:house-plan-wings.adoc[Дом: plan/wing, U/L и крыши]
 ** xref:house-ai-live-harness.adoc[AI: live-harness дома]
 ** xref:house-ai-eval-domvario.adoc[AI дома: eval по DomVario]

@@ -102,6 +102,15 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(example.contains(QStringLiteral("view photo_left")));
   }
 
+  void referenceShowsChamferedPolygon() {
+    const QString examples = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("examples"));
+    QVERIFY(examples.contains(QStringLiteral("non-rectilinear")) ||
+            examples.contains(QStringLiteral("chamfer")));
+    QVERIFY(examples.contains(
+        QStringLiteral("footprint polygon 0 0 6000 0 6000 4000 5000 5000 0 5000")));
+  }
+
   void rendersTopDownPlanWithWalls() {
     QJsonObject floor;
     floor[QStringLiteral("width")] = 12000.0;

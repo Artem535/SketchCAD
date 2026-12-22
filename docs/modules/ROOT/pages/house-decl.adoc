@@ -60,9 +60,10 @@ material wood_frame wood_honey
   `frame 110 columns 2 rows 1 layers 2`: без занавесок, видно остекление.
   Флаг `curtain` по-прежнему добавляет белую занавеску `window_curtain`
   поверх `glazing`; она пока непрозрачная.
-* `footprint polygon x0 y0 x1 y1 ...` задаёт замкнутый прямоугольный
-  (rectilinear) контур для U/L-планов. Прямоугольный `footprint W D` остаётся
-  сахаром. Для polygon-контура проёмы адресуются как
+* `footprint polygon x0 y0 x1 y1 ...` задаёт замкнутый контур в порядке
+  вершин: прямоугольный U/L или произвольный со скошенными/наклонными
+  стенами (xref:house-decl-plan-polygon.adoc[]). Прямоугольный
+  `footprint W D` остаётся сахаром. Для polygon-контура проёмы адресуются как
   `window wall N offset width height sill` и
   `door wall N offset width height sill` (числа: `999`, `window wall 0 500
   1200 1200 900`), где `N` — 0-based индекс сегмента в порядке объявления

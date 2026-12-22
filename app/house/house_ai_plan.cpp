@@ -121,7 +121,7 @@ QJsonObject house_model_tool() {
   QJsonObject footprint;
   footprint.insert(QStringLiteral("type"), QStringLiteral("object"));
   footprint.insert(QStringLiteral("description"),
-                   QStringLiteral("Rectangle: {width,depth}. Polygon U/L/composite: {points:[[x,y],...]} (rectilinear, plan mm)."));
+                   QStringLiteral("Rectangle: {width,depth}. Polygon: {points:[[x,y],...]} (closed plan, rectilinear or angled, plan mm)."));
   QJsonObject footprint_props;
   footprint_props.insert(QStringLiteral("width"), number());
   footprint_props.insert(QStringLiteral("depth"), number());

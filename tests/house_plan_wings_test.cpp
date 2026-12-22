@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "sketchcad/house_declarative.h"
@@ -57,6 +58,43 @@ TEST(HousePlanWingsTest, CompilesLPolygonIntoWalls) {
   const HouseWalls walls = build_level_walls(compiled.house.levels[0]);
   ASSERT_TRUE(walls.ok()) << walls.error;
   EXPECT_EQ(walls.walls.size(), 6u);
+}
+
+TEST(HousePlanWingsTest, AcceptsChamferedPolygonFootprint) {
+  const auto compiled = compile_house_declaration(R"(house "chamfer"
+units mm
+footprint polygon 0 0 6000 0 6000 4000 5000 5000 0 5000
+walls height 3000 thickness 250 finish plaster
+window wall 0 1000 1500 1500 900
+door wall 0 3500 1000 2100 0
+stoop wall 0 offset 3500 width 1800 depth 1200 top 300 thickness 150 steps 2
+roof_segment hip x 3000 y 2500 width 6000 depth 5000 rise 1500 overhang 400
+plinth 400
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const HouseWalls walls = build_level_walls(compiled.house.levels[0]);
+  ASSERT_TRUE(walls.ok()) << walls.error;
+  EXPECT_EQ(walls.walls.size(), 5u);
+  bool diagonal = false;
+  for (const PlanWall& wall : walls.walls) {
+    if (std::abs(wall.start.x - wall.end.x) > 1.0 &&
+        std::abs(wall.start.y - wall.end.y) > 1.0)
+      diagonal = true;
+  }
+  EXPECT_TRUE(diagonal);
+  int windows = 0, doors = 0, decks = 0, plinths = 0, roofs = 0;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "window") ++windows;
+    if (object.type_id == "entry_door") ++doors;
+    if (object.type_id == "porch_deck") ++decks;
+    if (object.type_id == "plinth") ++plinths;
+    if (object.type_id == "roof") ++roofs;
+  }
+  EXPECT_EQ(windows, 1);
+  EXPECT_EQ(doors, 1);
+  EXPECT_EQ(decks, 1);
+  EXPECT_EQ(plinths, 5);
+  EXPECT_EQ(roofs, 1);
 }
 
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {

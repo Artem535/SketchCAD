@@ -10,7 +10,7 @@ constexpr const char* kOverview = R"(HOUSE-DECL REFERENCE — overview
 house-decl is the only house authoring language. set_house_declaration is the only design tool; this reference is read-only.
 Sizes are millimetres and plan coordinates are millimetres. A declaration replaces the whole house.
 Commands: house "name"; units mm; footprint W D or footprint polygon x0 y0 x1 y1 ...; walls; window/door; stoop; roof; roof_segment; gable; roof_trim; gutters; carport; porch; paving; plinth; quoins; chimney; material; colors; photo; scene; view.
-Rectangles use side forms. U/L/composite plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport, porch or paving.
+Rectangles use side forms. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport, porch or paving.
 Use only the provided tools; do not return a JSON house schema.
 )";
 
@@ -86,6 +86,18 @@ roof_segment hip x 2000 y 6000 width 4000 depth 4000 rise 1200 overhang 350
 window wall 2 500 1200 1200 900
 material wall plaster_beige
 material roof roof_gray
+
+Chamfered non-rectilinear plan:
+house "chamfer"
+units mm
+footprint polygon 0 0 6000 0 6000 4000 5000 5000 0 5000
+walls height 3000 thickness 250 finish plaster
+window wall 0 1000 1500 1500 900
+door wall 0 3500 1000 2100 0
+stoop wall 0 offset 3500 width 1800 depth 1200 top 300 thickness 150 steps 2
+roof_segment hip x 3000 y 2500 width 6000 depth 5000 rise 1500 overhang 400
+plinth 400
+material wall plaster_beige
 
 Full photo house with a continuous carport roof:
 )";
