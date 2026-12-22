@@ -54,7 +54,8 @@ def main():
             command += ["--previous-render", previous_render]
         print(f"round {round_number}: {args.model}", flush=True)
         completed = subprocess.run(command, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True)
+                                   stderr=subprocess.PIPE, text=True,
+                                   encoding="utf-8", errors="replace")
         with open(os.path.join(round_dir, "run.log"), "w", encoding="utf-8") as log:
             log.write(completed.stdout)
             log.write(completed.stderr)
