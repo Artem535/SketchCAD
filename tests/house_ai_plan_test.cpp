@@ -128,6 +128,14 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(examples.contains(QStringLiteral("sill 3900")));
   }
 
+  void referenceShowsOneStoreyHouseWithAttic() {
+    const QString examples = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("examples"));
+    QVERIFY(examples.contains(QStringLiteral("One-storey house with attic")));
+    QVERIFY(examples.contains(QStringLiteral("gable wall left")));
+    QVERIFY(examples.contains(QStringLiteral("sill 3300")));
+  }
+
   void rendersTopDownPlanWithWalls() {
     QJsonObject floor;
     floor[QStringLiteral("width")] = 12000.0;

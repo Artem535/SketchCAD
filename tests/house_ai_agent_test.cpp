@@ -198,6 +198,7 @@ class HouseAiAgentTest : public QObject {
         QStringLiteral("hip roof alone does not require a polygon")));
     QVERIFY(prompt.contains(QStringLiteral("storeys N")));
     QVERIFY(prompt.contains(QStringLiteral("Do not fake storeys")));
+    QVERIFY(prompt.contains(QStringLiteral("attic is not a storey")));
     QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));
     QVERIFY(!prompt.contains(QStringLiteral("set_facade_parameters")));
     QVERIFY(!prompt.contains(QStringLiteral("house_depth")));

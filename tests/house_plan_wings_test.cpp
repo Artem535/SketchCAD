@@ -154,6 +154,33 @@ roof gable ridge y rise 1800 overhang 500 thickness 180
   EXPECT_EQ(upper_roofs, 1);
 }
 
+TEST(HousePlanWingsTest, CompilesGableAtticWithUpperWindow) {
+  const auto compiled = compile_house_declaration(R"(house "attic"
+units mm
+storeys 1
+footprint 8000 7000
+walls height 3000 thickness 250 finish plaster
+window front 1000 1200 1200 900
+door front 4500 1000 2100 0
+roof gable ridge y rise 3000 overhang 500 thickness 180
+gable wall left
+gable wall right
+window left 1500 800 1000 3300
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  EXPECT_EQ(compiled.house.levels.size(), 1u);
+  const auto& level = compiled.house.levels.front();
+  bool gable_infill = false;
+  bool upper_window = false;
+  for (const auto& object : level.objects) {
+    if (object.type_id == "gable_infill") gable_infill = true;
+    if (object.type_id == "window" && object.sill > 3000.0)
+      upper_window = true;
+  }
+  EXPECT_TRUE(gable_infill);
+  EXPECT_TRUE(upper_window);
+}
+
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {
   const auto compiled = compile_house_declaration(R"(house "r"
 units mm

@@ -31,6 +31,7 @@ House-decl is line-oriented:
 - footprint W D, or footprint polygon x0 y0 x1 y1 ... for closed U/L/composite or non-rectilinear/chamfered plans; vertices are in wall-index order. Never substitute a rectangle or L-shape for a non-rectangular plan.
 - walls height H thickness T finish plaster.
 - storeys N (1..10) stacks N identical floors at wall height H. window/door sill is measured from ground: use sill 900 for the ground floor and e.g. sill 3900 for the next floor. roof/gable/roof_trim/gutters/chimney go on the top floor; plinth/stoop/porch stay on the ground. Do not fake storeys with one tall wall.
+- An attic is not a storey: for one storey plus attic use storeys 1 (or omit storeys), a tall gable roof, `gable wall left|right|front|back`, and windows with sill above the eave (e.g. sill 3300 at walls height 3000). Do not use storeys 2 for an attic. Hip attics with dormers are not representable yet; do not fake them as a full second floor.
 - window side offset width height sill [columns C rows R layers L frame F] or window wall N offset width height sill (polygon, N is the 0-based wall index in the declared outline). columns 2..8, rows 1..8, layers 1..3, frame 10..200; curtain is optional.
 - door side offset width height sill or door wall N offset width height sill.
 - stoop front offset O width W depth D top T thickness T steps N, or stoop wall N offset O width W depth D top T thickness T steps N.

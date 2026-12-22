@@ -10,7 +10,7 @@ constexpr const char* kOverview = R"(HOUSE-DECL REFERENCE — overview
 house-decl is the only house authoring language. set_house_declaration is the only design tool; this reference is read-only.
 Sizes are millimetres and plan coordinates are millimetres. A declaration replaces the whole house.
 Commands: house "name"; units mm; footprint W D or footprint polygon x0 y0 x1 y1 ...; walls; window/door; stoop; roof; roof_segment; gable; roof_trim; gutters; carport; porch; paving; plinth; quoins; chimney; material; colors; photo; scene; view.
-Rectangles use side forms and may use roof_segment (for example a hip roof) without becoming a polygon. Use storeys N (1..10) for identical floors stacked at the wall height; window/door sills are measured from ground and roof/chimney/gable objects belong to the top floor. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport, porch or paving.
+Rectangles use side forms and may use roof_segment (for example a hip roof) without becoming a polygon. Use storeys N (1..10) for identical full floors stacked at the wall height; window/door sills are measured from ground and roof/chimney/gable objects belong to the top floor. An attic is not a storey: one storey plus attic uses a tall gable roof, gable wall sides and windows with sill above the eave; do not use storeys 2 for an attic. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport, porch or paving.
 Use only the provided tools; do not return a JSON house schema.
 )";
 
@@ -87,6 +87,19 @@ door front offset 4500 width 1000 height 2100 sill 0
 roof gable ridge y rise 1800 overhang 500 thickness 180
 material wall plaster_beige
 material roof roof_gray
+
+One-storey house with attic:
+house "attic"
+units mm
+footprint 8000 7000
+walls height 3000 thickness 250 finish plaster
+window front 1000 1200 1200 900
+door front 4500 1000 2100 0
+roof gable ridge y rise 3000 overhang 500 thickness 180
+gable wall left
+gable wall right
+window left offset 1500 width 800 height 1000 sill 3300
+material wall plaster_beige
 
 U plan with hip roof segment and stoop:
 house "u"
