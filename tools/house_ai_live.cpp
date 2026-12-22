@@ -212,6 +212,11 @@ int main(int argc, char** argv) {
         (QStringLiteral("data:") + render_mime + QStringLiteral(";base64,") +
          QString::fromLatin1(render_file.readAll().toBase64()))
             .toStdString();
+    QJsonObject judge_observation;
+    judge_observation.insert(QStringLiteral("declaration"),
+                             QString::fromStdString(final_declaration));
+    const std::string judge_context =
+        QJsonDocument(judge_observation).toJson(QJsonDocument::Compact).toStdString();
     sketchcad::ProviderRequest judge_request(
         "Compare the reference house photo with the current render. Return one "
         "JSON object only: {\"score\":0-100,\"geometry\":\"ok|off\","
@@ -219,12 +224,15 @@ int main(int argc, char** argv) {
         "\"materials\":\"ok|off\",\"scene\":\"ok|off\","
         "\"issues\":[\"concrete defect\"],\"next_changes\":["
         "\"concrete change\"]}.",
-        "{}", "{\"tools\":[]}", {}, {}, {data_url, render_data_url});
+        judge_context, "{\"tools\":[]}", {}, {}, {data_url, render_data_url});
     judge_request.system_prompt =
         "You are a strict architectural evaluator for SketchCAD. Compare the "
-        "rendered house with the reference photo. Reward matching plan shape, "
-        "roof form, openings, proportions, materials and landscaping. Do not "
-        "invent details; return valid JSON only.";
+        "rendered house with the reference photo. observation_json contains the "
+        "final generated house-declaration; use it to verify whether a feature "
+        "(porch, quoins, plinth, chimney, openings, roof) exists before reporting "
+        "it as missing, but judge visual similarity from the images. Reward "
+        "matching plan shape, roof form, openings, proportions, materials and "
+        "landscaping. Do not invent details; return valid JSON only.";
     QJsonArray sample_results;
     std::vector<QJsonObject> parsed_samples;
     std::vector<double> scores;
