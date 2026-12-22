@@ -77,8 +77,11 @@ material wood_frame wood_honey
 * `roof_segment hip ...`, `roof_segment gable ridge x|y ...` и
   `roof_segment lean-to ...` добавляют явный
   roof-объект (`roof`/`roof_gable_x`/`roof_gable_y`) к плану. Это путь для
-  polygon-контуров и составных крыш; с командой `roof` не комбинируется.
-  Геометрия сегмента задаётся в плановых координатах; `sill` — высота стен.
+  polygon-контуров и составных крыш, а также для прямоугольного дома с
+  hip/иной явной крышей: `footprint W D` при этом остаётся прямоугольным,
+  side-формы и `porch` доступны (xref:house-decl-rectangular-hip.adoc[]).
+  С командой `roof` не комбинируется. Геометрия сегмента задаётся в
+  плановых координатах; `sill` — высота стен.
 * `stoop front offset O width W depth D top T thickness T steps N` создаёт
   крыльцо-площадку со ступенями без колонн и навеса. Для polygon-контура
   используется `stoop wall N offset ... width ... depth ... top ... thickness

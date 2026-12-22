@@ -97,6 +97,33 @@ plinth 400
   EXPECT_EQ(roofs, 1);
 }
 
+TEST(HousePlanWingsTest, AcceptsRectangleHipRoofWithPorch) {
+  const auto compiled = compile_house_declaration(R"(house "hip-porch"
+units mm
+footprint 10840 10190
+walls height 3000 thickness 250 finish plaster
+window front 1000 1500 1500 900
+door front 4500 1000 2100 0
+porch front offset 4000 width 2200 depth 1500 top 300 thickness 150 column_height 2400 steps 2
+roof_segment hip x 5420 y 5095 width 10840 depth 10190 rise 1800 overhang 500 thickness 180
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const HouseWalls walls = build_level_walls(compiled.house.levels[0]);
+  ASSERT_TRUE(walls.ok()) << walls.error;
+  EXPECT_EQ(walls.walls.size(), 4u);
+  int windows = 0, doors = 0, decks = 0, roofs = 0;
+  for (const auto& object : compiled.house.levels[0].objects) {
+    if (object.type_id == "window") ++windows;
+    if (object.type_id == "entry_door") ++doors;
+    if (object.type_id == "porch_deck") ++decks;
+    if (object.type_id == "roof") ++roofs;
+  }
+  EXPECT_EQ(windows, 1);
+  EXPECT_EQ(doors, 1);
+  EXPECT_EQ(decks, 1);
+  EXPECT_EQ(roofs, 1);
+}
+
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {
   const auto compiled = compile_house_declaration(R"(house "r"
 units mm

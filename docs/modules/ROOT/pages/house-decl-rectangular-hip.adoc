@@ -1,0 +1,55 @@
+= Дом: прямоугольный hip через roof_segment и porch
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/398[#398].
+Связано с xref:house-decl.adoc[], xref:house-decl-plan-polygon.adoc[] и
+xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+`roof_segment` — это явная крыша, а не признак не-прямоугольного плана.
+Прямоугольный дом может остаться `footprint W D` и использовать
+`roof_segment hip` (или `gable`/`lean-to`), сохраняя side-формы окон/дверей
+и `porch`. Переход на `footprint polygon` нужен только тогда, когда
+непрямоугольным является сам контур стен.
+
+Это исправляет маршрутизацию модели: на hip-доме она выбирала polygon
+только ради `roof_segment`, после чего `porch` и входной навес становились
+недоступны.
+
+== Поведение
+
+* `footprint W D` + `roof_segment hip ...` компилируется и строится без
+  `footprint polygon`; `porch front`, side-формы окон/дверей и остальные
+  прямоугольные возможности остаются доступными.
+* `roof_segment` по-прежнему нельзя смешивать с `roof`. `roof`/`roof_trim`
+  и `roof_segment` не комбинируются.
+* System prompt явно говорит: «hip-крыша сама по себе не требует polygon;
+  прямоугольный план с hip сохраняет `footprint W D`, side-формы и
+  porch». Правило «не подменять непрямоугольный план прямоугольником»
+  остаётся для настоящих L/U/скошенных контуров.
+* `house_decl_reference` содержит полный пример прямоугольного hip-дома с
+  `porch front` и side-формами проёмов.
+* `house-decl.adoc` описывает `roof_segment` на прямоугольнике, а не только
+  на polygon.
+
+== Приёмка
+
+* `HousePlanWingsTest::AcceptsRectangleHipRoofWithPorch` компилирует
+  `footprint W D`, `roof_segment hip`, `window front`, `door front` и
+  `porch front`; проверяются окно/дверь/porch-объекты.
+* `HouseAiAgentTest` проверяет, что prompt запрещает выбирать polygon только
+  из-за hip-крыши.
+* `HouseAiPlanTest` проверяет прямоугольный hip+porch пример в
+  `house_decl_reference`.
+* Повторный live-прогон первого дома DomVario сохраняет прямоугольный
+  footprint с `roof_segment hip` и использует `porch`, а не только `stoop`
+  (или явно обосновывает остаточное ограничение).
+* Полный CTest и Antora зелёные.
+
+== Вне среза
+
+* Крытый porch/терраса на произвольной наклонной стене polygon.
+* Многоэтажность/мансарда.

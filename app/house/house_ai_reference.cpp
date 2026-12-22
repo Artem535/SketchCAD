@@ -10,7 +10,7 @@ constexpr const char* kOverview = R"(HOUSE-DECL REFERENCE — overview
 house-decl is the only house authoring language. set_house_declaration is the only design tool; this reference is read-only.
 Sizes are millimetres and plan coordinates are millimetres. A declaration replaces the whole house.
 Commands: house "name"; units mm; footprint W D or footprint polygon x0 y0 x1 y1 ...; walls; window/door; stoop; roof; roof_segment; gable; roof_trim; gutters; carport; porch; paving; plinth; quoins; chimney; material; colors; photo; scene; view.
-Rectangles use side forms. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport, porch or paving.
+Rectangles use side forms and may use roof_segment (for example a hip roof) without becoming a polygon. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport, porch or paving.
 Use only the provided tools; do not return a JSON house schema.
 )";
 
@@ -62,6 +62,19 @@ material wall plaster_beige
 material roof roof_gray
 material glass glass_clear
 
+Rectangle with hip roof and porch:
+house "hip-porch"
+units mm
+footprint 10840 10190
+walls height 3000 thickness 250 finish plaster
+window front 1000 1500 1500 900
+door front 4500 1000 2100 0
+porch front offset 4000 width 2200 depth 1500 top 300 thickness 150 column_height 2400 steps 2
+roof_segment hip x 5420 y 5095 width 10840 depth 10190 rise 1800 overhang 500 thickness 180
+material wall plaster_beige
+material roof roof_gray
+material trim white_paint
+
 U plan with hip roof segment and stoop:
 house "u"
 units mm
@@ -103,7 +116,7 @@ Full photo house with a continuous carport roof:
 )";
 
 constexpr const char* kRoofs = R"(HOUSE-DECL REFERENCE — roofs and roof details
-On a rectangle: roof gable ridge x|y rise R overhang OH center C thickness T.
+On a rectangle: roof gable ridge x|y rise R overhang OH center C thickness T. A hip roof alone does not require a polygon: a rectangle can use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T] while keeping footprint W D, side forms and porch.
 On a polygon or composite plan: roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]. width/depth are the plan footprint of that roof volume; x/y are its centre. Use one segment per wing/volume. Do not mix roof_segment with roof, roof_trim, gable, gutters or carport.
 gable left|right|front|back adds a gable face. gable front adds the wooden front gable panel and its band; a gable requires a roof. gable left/right/back add gable infill.
 roof_trim adds fascia and soffit; it requires a main roof with ridge y. gutters adds gutters and downspouts; it requires a roof and is not supported with a separate carport.
