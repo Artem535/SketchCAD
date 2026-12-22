@@ -155,6 +155,17 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(examples.contains(QStringLiteral("finish siding")));
   }
 
+  void referenceExplainsWindowMaterialsAndPolygonPorch() {
+    const QString materials = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("materials"));
+    QVERIFY(materials.contains(QStringLiteral("roof_gray")));
+    QVERIFY(materials.contains(QStringLiteral("window_frame")));
+    const QString limitations = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("limitations"));
+    QVERIFY(limitations.contains(QStringLiteral("porch front")));
+    QVERIFY(!limitations.contains(QStringLiteral("covered front porch is only")));
+  }
+
   void rendersTopDownPlanWithWalls() {
     QJsonObject floor;
     floor[QStringLiteral("width")] = 12000.0;

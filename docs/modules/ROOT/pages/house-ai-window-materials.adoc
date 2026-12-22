@@ -1,0 +1,38 @@
+= AI дома: окна, рамы и тёплые кровли по референсу
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/409[#409].
+Связано с xref:house-decl-material-filament.adoc[] и
+xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+После material/window-фиксов судья всё ещё видит окна с белыми рамами и
+одной вертикальной перекладиной, холодную серую кровлю и «кирпич» ярче
+референса. Модель не использует уже доступные `material window_frame`,
+`material wood_frame`, `columns/rows` и `colors roof`, а в reference
+осталась устаревшая фраза, что porch запрещён на polygon.
+
+== Поведение
+
+* Prompt/reference объясняют: `columns`/`rows` задают сетку переплёта; для
+  2×2 использовать `columns 2 rows 2`; не ставить одну перекладину, если на
+  референсе 2×2.
+* Для бежевых/деревянных рам — `material window_frame wood_honey`, для
+  тёмных — `wood_frame wood_honey` (дверь), для стекла — `glass glass_clear`.
+  `white_paint` — только если рамы действительно белые.
+* `material roof roof_gray` рендерит холодный серый; для тёплой коричневой
+  кровли использовать `colors roof #5a4a40` и не назначать `material roof`.
+* Limitations: `porch front` разрешён на polygon, если wall 0 — сплошная
+  горизонтальная передняя стена `y=0`; убрать устаревший запрет.
+* Reference materials/limitations обновлены.
+
+== Приёмка
+
+* `HouseAiAgentTest` проверяет в prompt фразы про `columns 2 rows 2` и
+  material window_frame.
+* `HouseAiPlanTest` проверяет отсутствие устаревшего запрета porch на
+  polygon и наличие guidance про roof_gray/colors.
+* CTest зелёный.

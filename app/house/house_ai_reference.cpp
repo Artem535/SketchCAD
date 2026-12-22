@@ -186,12 +186,15 @@ material trim white_paint
 material window_frame white_paint
 material glass glass_clear
 material wood_frame wood_honey
+Match the reference: use white_paint frames only when the frames are white;
+for beige/wood frames use wood_honey for window_frame and wood_frame. roof_gray
+is cool gray; for a warm brown roof use colors roof #5a4a40 and do not assign
+material roof. Match mullions with columns/rows (2x2 grid: columns 2 rows 2).
 )";
 
 constexpr const char* kLimitations = R"(HOUSE-DECL REFERENCE — limitations
 Quoins/pilasters are supported on a rectangle or polygon with `quoins` (optional `quoins size 400`). Plinth and chimney are supported on a polygon.
-Not supported on a polygon: roof, roof_trim, gable, gutters, carport, porch, paving. Use roof_segment, wall-index windows/doors/stoops, plinth, chimney, quoins and scene instead.
-A covered front porch is only supported on a rectangular plan. There is no per-door arbitrary color; the entry door uses wood_frame.
+Not supported on a polygon: roof, roof_trim, gable, gutters, carport, paving. `porch front` is supported on a polygon when wall 0 is a full-width horizontal front at y=0; otherwise use roof_segment, wall-index windows/doors/stoops, plinth, chimney, quoins and scene. There is no per-door arbitrary color; the entry door uses wood_frame.
 A carport requires a main gable roof with ridge y and is only supported on a rectangle. Without separate it continues the main roof slope and must not set rise/overhang/thickness; with separate it is an independent lean-to and those properties are allowed. gutters cannot be combined with a separate carport.
 State unsupported details as assumptions; do not invent commands and do not claim a detail was built if it is only a color guess.
 )";
