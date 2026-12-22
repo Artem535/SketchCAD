@@ -107,6 +107,7 @@ int main(int argc, char** argv) {
   if (outdir.isEmpty()) outdir = QStringLiteral("build/house-eval");
   QDir().mkpath(outdir);
   const QString render_only = argument(arguments, "--render-only");
+  const QString judge_only = argument(arguments, "--judge-only");
   if (!render_only.isEmpty()) {
     QFile declaration_file(render_only);
     if (!declaration_file.open(QIODevice::ReadOnly)) {
@@ -146,7 +147,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (image_path.trimmed().isEmpty()) {
-    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--review-rounds N] [--target-score T] [--view photo_left] | --render-only <house-decl> --outdir <dir>\n");
+    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--review-rounds N] [--target-score T] [--view photo_left] | --render-only <house-decl> --outdir <dir> | --judge-only <house-decl> --image <png> --outdir <run-dir>\n");
     return 3;
   }
   QFile image(image_path);
@@ -176,6 +177,44 @@ int main(int argc, char** argv) {
   QtHttpTransport transport(300000);
   sketchcad::OpenAiCompatibleProvider provider(config, transport);
   LoggingProvider logging(provider);
+  if (!judge_only.isEmpty()) {
+    QFile declaration_file(judge_only);
+    if (!declaration_file.open(QIODevice::ReadOnly)) {
+      std::fprintf(stderr, "cannot read house declaration: %s\n",
+                   judge_only.toUtf8().constData());
+      return 5;
+    }
+    const std::string declaration =
+        declaration_file.readAll().toStdString();
+    QFile render_file(outdir + QStringLiteral("/render.png"));
+    if (!render_file.open(QIODevice::ReadOnly)) {
+      std::fprintf(stderr, "cannot read render: %s/render.png\n",
+                   outdir.toUtf8().constData());
+      return 6;
+    }
+    const std::string render_data_url =
+        (QStringLiteral("data:image/png;base64,") +
+         QString::fromLatin1(render_file.readAll().toBase64()))
+            .toStdString();
+    const sketchcad::house_ai::HouseAiJudgeResult judged =
+        sketchcad::house_ai::judge_house_render(
+            logging, data_url, render_data_url, declaration, judge_samples);
+    QJsonObject judge;
+    judge.insert(QStringLiteral("samples"),
+                 judged.samples.value(QStringLiteral("samples")));
+    if (judged.ok) {
+      judge.insert(QStringLiteral("parsed"), judged.parsed);
+      std::fprintf(stderr, "judge-only: structure_score=%.1f score=%.1f\n",
+                   judged.structure_score, judged.score);
+    } else if (!judged.error.empty()) {
+      judge.insert(QStringLiteral("error"),
+                   QString::fromStdString(judged.error));
+    }
+    QFile judge_file(outdir + QStringLiteral("/judge.json"));
+    if (judge_file.open(QIODevice::WriteOnly | QIODevice::Text))
+      judge_file.write(QJsonDocument(judge).toJson(QJsonDocument::Indented));
+    return judged.ok ? 0 : 9;
+  }
   std::vector<std::string> request_images{data_url};
   if (!previous_render.trimmed().isEmpty()) {
     QFile previous(previous_render);

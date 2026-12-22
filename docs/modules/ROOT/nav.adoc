@@ -101,6 +101,7 @@
 ** xref:house-ai-window-materials.adoc[AI: окна, рамы, кровля]
 ** xref:house-decl-material-variants.adoc[Дом: тёмный кирпич/кровля]
 ** xref:house-ai-structure-judge.adoc[AI: структурная оценка]
+** xref:house-ai-live-judge-only.adoc[Eval: judge-only]
 ** xref:house-ai-live-filament.adoc[AI-прогон: Filament-снимки]
 ** xref:house-ai-live-review.adoc[AI-прогон: reviewer/repair-цикл]
 ** xref:house-ai-review-consistent-feedback.adoc[AI-судья: согласованные замечания]

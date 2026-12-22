@@ -1,0 +1,33 @@
+= house_ai_live: переоценка готового рендера по структуре
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/412[#412].
+Связано с xref:house-ai-structure-judge.adoc[] и
+xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+После введения `structure_score` старые 24 дома оценены judge без
+структурного поля. Чтобы не перегенерировать их агентом заново, нужен
+режим `house_ai_live --judge-only <house-decl>`, который берёт уже
+готовые `render.png` и `reference.png` из `--outdir`, вызывает только
+judge и перезаписывает `judge.json`.
+
+== Поведение
+
+* `--judge-only <house-decl> --image <reference> --outdir <run-dir>
+  [--judge-samples N]`: без агента и без рендера.
+* Читает `<house-decl>`, `<outdir>/render.png`, reference из `--image`.
+* Пишет `<outdir>/judge.json` в формате обычного прогона (`samples`,
+  `parsed`/`error`), с `structure_score` и структурными замечаниями.
+* Код возврата 0 при успешном judge, ненулевой при ошибке.
+* Не меняет `house.house`, `render.png` и `report.json`.
+
+== Приёмка
+
+* На существующем run-каталоге команда пишет `judge.json` с
+  `structure_score`.
+* Агент/render не запускаются.
+* CTest зелёный; режим задокументирован в usage.
