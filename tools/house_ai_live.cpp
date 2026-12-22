@@ -8,6 +8,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTextStream>
+#include <QUrl>
 
 #include <cstdio>
 #include <cstdlib>
@@ -51,6 +52,36 @@ QString argument(const QStringList& arguments, const char* name) {
   return at >= 0 && at + 1 < arguments.size() ? arguments.at(at + 1) : QString{};
 }
 
+bool save_filament_preview(HouseController& house, const QString& path,
+                           QString* error) {
+  if (!house.set_render_size(960, 540)) {
+    *error = house.error();
+    return false;
+  }
+  if (!house.set_render_quality(0)) {
+    *error = house.error();
+    return false;
+  }
+  if (!house.render_preview(QStringLiteral("filament"))) {
+    *error = house.preview_error().isEmpty()
+                 ? QStringLiteral("filament render failed")
+                 : house.preview_error();
+    return false;
+  }
+  QFile source(QUrl(house.preview_url()).toLocalFile());
+  if (!source.open(QIODevice::ReadOnly)) {
+    *error = QStringLiteral("cannot read filament preview");
+    return false;
+  }
+  QFile target(path);
+  if (!target.open(QIODevice::WriteOnly)) {
+    *error = QStringLiteral("cannot write filament render: ") + path;
+    return false;
+  }
+  target.write(source.readAll());
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -69,13 +100,47 @@ int main(int argc, char** argv) {
   QString outdir = argument(arguments, "--outdir");
   if (outdir.isEmpty()) outdir = QStringLiteral("build/house-eval");
   QDir().mkpath(outdir);
+  const QString render_only = argument(arguments, "--render-only");
+  if (!render_only.isEmpty()) {
+    QFile declaration_file(render_only);
+    if (!declaration_file.open(QIODevice::ReadOnly)) {
+      std::fprintf(stderr, "cannot read house declaration: %s\n",
+                   render_only.toUtf8().constData());
+      return 5;
+    }
+    const std::string declaration = declaration_file.readAll().toStdString();
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    if (!compiled.ok) {
+      std::fprintf(stderr, "house declaration failed: %s\n",
+                   compiled.error.c_str());
+      return 6;
+    }
+    HouseController house;
+    house.set_house_project(compiled.house);
+    if (!house.error().isEmpty()) {
+      std::fprintf(stderr, "house project failed: %s\n",
+                   house.error().toUtf8().constData());
+      return 7;
+    }
+    house.set_view_preset(view_preset);
+    const QString render_path = outdir + QStringLiteral("/render.png");
+    QString render_error;
+    if (!save_filament_preview(house, render_path, &render_error)) {
+      std::fprintf(stderr, "filament render failed: %s\n",
+                   render_error.toUtf8().constData());
+      return 8;
+    }
+    std::fprintf(stderr, "render-only ok: %s\n",
+                 render_path.toUtf8().constData());
+    return 0;
+  }
   const QString key = load_ai_key(argument(arguments, "--key-file"));
   if (key.isEmpty()) {
     std::fprintf(stderr, "AI key is not configured\n");
     return 2;
   }
   if (image_path.trimmed().isEmpty()) {
-    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--view photo_left]\n");
+    std::fprintf(stderr, "usage: house_ai_live --image <png> --steps N --goal <text> [--outdir <dir>] [--judge-samples N] [--view photo_left] | --render-only <house-decl> --outdir <dir>\n");
     return 3;
   }
   QFile image(image_path);
@@ -153,28 +218,28 @@ int main(int argc, char** argv) {
           return result;
         }
         render_house.set_view_preset(view_preset);
-        const QString scene = outdir + QStringLiteral("/snapshot-scene.json");
-        QString export_error;
-        if (!render_house.export_render_scene(scene, &export_error)) {
-          result.error = "scene export failed: " + export_error.toStdString();
-          return result;
-        }
-        const QString render = render_house.render_photo_image(
-            scene, 640, 360, 128, QStringLiteral("mitsuba-embedded"));
-        if (render.isEmpty()) {
-          result.error = "snapshot render failed";
+        const QString snapshot_path =
+            outdir + QStringLiteral("/snapshot-") +
+            QString::number(applied + 1) + QStringLiteral(".png");
+        QString render_error;
+        if (!save_filament_preview(render_house, snapshot_path,
+                                   &render_error)) {
+          result.error = "filament snapshot failed: " +
+                         render_error.toStdString();
           return result;
         }
         ++applied;
         last_declaration = state.declaration;
         result.ok = true;
-        QFile snapshot(outdir + QStringLiteral("/snapshot-") +
-                       QString::number(applied) + QStringLiteral(".png"));
-        if (snapshot.open(QIODevice::WriteOnly)) {
-          snapshot.write(QByteArray::fromBase64(
-              render.mid(render.indexOf(',') + 1).toLatin1()));
+        QFile snapshot(snapshot_path);
+        if (!snapshot.open(QIODevice::ReadOnly)) {
+          result.error = "cannot read filament snapshot";
+          return result;
         }
-        result.snapshot = render.toStdString();
+        result.snapshot =
+            (QStringLiteral("data:image/png;base64,") +
+             QString::fromLatin1(snapshot.readAll().toBase64()))
+                .toStdString();
         return result;
       });
   const auto result = agent.run(steps <= 0 ? 12 : steps);
@@ -193,18 +258,12 @@ int main(int argc, char** argv) {
     if (compiled.ok) {
       render_house.set_house_project(compiled.house);
       render_house.set_view_preset(view_preset);
-      const QString scene = outdir + QStringLiteral("/scene.json");
-      QString export_error;
-      if (render_house.export_render_scene(scene, &export_error)) {
-        const QString final_render = render_house.render_photo_image(
-            scene, 640, 360, 128, QStringLiteral("mitsuba-embedded"));
-        if (!final_render.isEmpty()) {
-          QFile image(outdir + QStringLiteral("/render.png"));
-          if (image.open(QIODevice::WriteOnly)) {
-            image.write(QByteArray::fromBase64(
-                final_render.mid(final_render.indexOf(',') + 1).toLatin1()));
-          }
-        }
+      QString render_error;
+      if (!save_filament_preview(
+              render_house, outdir + QStringLiteral("/render.png"),
+              &render_error)) {
+        std::fprintf(stderr, "final filament render failed: %s\n",
+                     render_error.toUtf8().constData());
       }
     }
   }

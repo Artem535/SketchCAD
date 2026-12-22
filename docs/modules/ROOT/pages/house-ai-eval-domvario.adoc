@@ -40,6 +40,10 @@ DomVario]: 45 домов. Путь `/projects` из robots.txt запрещён 
 
 == Метрики
 
+Снимки агента и judge в eval-пути рендерятся только Filament (960×540,
+quality 0) через `house_ai_live`; Mitsuba для eval-рендера не используется
+(xref:house-ai-live-filament.adoc[]).
+
 Первый image-only baseline показал, что масштаб дома по каталожному
 рендеру не выводится: для дома 10.84×10.19 м агент построил 6.5×5 м.
 Поэтому в eval-цикл передаётся **каталожный brief**: название, footprint

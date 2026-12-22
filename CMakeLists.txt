@@ -451,6 +451,16 @@ if(SKETCHCAD_BUILD_APP)
   add_executable(house_ai_live tools/house_ai_live.cpp)
   target_include_directories(house_ai_live PRIVATE app/ai)
   target_link_libraries(house_ai_live PRIVATE sketchcad_house sketchcad_ai_http sketchcad_settings Qt6::Core Qt6::Gui)
+  if(TARGET house_filament_test AND XVFB_RUN_EXECUTABLE)
+   add_test(NAME house_ai_live_render_only_filament
+    COMMAND ${XVFB_RUN_EXECUTABLE} -a -s "-screen 0 1280x800x24 +extension GLX +render"
+     $<TARGET_FILE:house_ai_live>
+     --render-only
+     ${CMAKE_CURRENT_SOURCE_DIR}/examples/photo-house-gable-carport.house
+     --outdir ${CMAKE_CURRENT_BINARY_DIR}/house-ai-live-render)
+   set_tests_properties(house_ai_live_render_only_filament PROPERTIES
+    ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 180)
+  endif()
  endif()
  add_executable(ai_smoke app/ai/main.cpp)
  target_link_libraries(ai_smoke PRIVATE sketchcad_ai_http)

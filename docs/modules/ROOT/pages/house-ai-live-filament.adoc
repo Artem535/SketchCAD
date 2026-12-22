@@ -1,0 +1,50 @@
+= AI-прогон дома: judge-снимки только через Filament
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/400[#400].
+Связано с xref:house-ai-eval-domvario.adoc[] и xref:house-ai-house-decl.adoc[].
+
+== Назначение
+
+Снимки, которые видит домовый AI и judge в `house_ai_live`/eval-цикле,
+рендерятся только Filament. Mitsuba в eval-пути не используется. Это
+фиксирует ранее принятое ограничение: judge должен оценивать тот же
+Filament-рендер, что и приложение, а не отдельный Mitsuba-кадр.
+
+== Поведение
+
+* `house_ai_live` после применения `house-decl` рендерит snapshot через
+  `HouseController::render_preview("filament")`; этот PNG (data URL)
+  передаётся агенту и judge. `export_render_scene` +
+  `render_photo_image("mitsuba-embedded")` из eval-пути удаляются.
+* Итоговый `render.png` для judge тоже формируется Filament.
+* Размер/качество снимка соответствуют приложению: 960×540, quality 0;
+  это не меняет 3D-геометрию, только источник изображения.
+* Снимок Filament должен работать headless: `house_ai_live` запускается под
+  `xvfb-run` с software GL (`LIBGL_ALWAYS_SOFTWARE=1`), как
+  `house_filament_test`; QGuiApplication уже создаётся. Просто
+  `QT_QPA_PLATFORM=offscreen` недостаточно, Filament требует X/GL-контекст.
+* `house_ai_live --render-only <house-decl-file> --outdir DIR` применяет
+  декларацию без провайдера/API, рендерит Filament в `DIR/render.png` и
+  возвращает 0 только при успехе. Это детерминированный smoke для
+  render-пути без AI-ключа.
+* Ошибки Filament (`preview_error`) возвращаются как ошибка применения, а
+  не подменяются другим backend.
+
+== Приёмка
+
+* CTest `house_ai_live_render_only_filament` запускает
+  `house_ai_live --render-only examples/photo-house-gable-carport.house`
+  headless и проверяет успех/наличие `render.png` 960×540.
+* `house_filament_test` и полный CTest зелёные.
+* В `tools/house_ai_live.cpp` в eval-пути нет `mitsuba`/`mitsuba-embedded`.
+* Live-прогон двухэтажного дома DomVario (`storeys`) использует только
+  Filament; judge получает Filament-снимок.
+
+== Вне среза
+
+* Улучшение освещения/фона Filament и выбор других ракурсов.
+* Переписывание существующего `mitsuba_embed_test`; он проверяет backend,
+  а не eval-путь.
