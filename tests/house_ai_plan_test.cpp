@@ -160,6 +160,8 @@ class HouseAiPlanTest : public QObject {
         sketchcad::house_ai::house_decl_reference_text("materials"));
     QVERIFY(materials.contains(QStringLiteral("roof_gray")));
     QVERIFY(materials.contains(QStringLiteral("window_frame")));
+    QVERIFY(materials.contains(QStringLiteral("brick_brown")));
+    QVERIFY(materials.contains(QStringLiteral("roof_brown")));
     const QString limitations = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("limitations"));
     QVERIFY(limitations.contains(QStringLiteral("porch front")));

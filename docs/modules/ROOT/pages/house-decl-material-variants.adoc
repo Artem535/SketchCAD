@@ -1,0 +1,31 @@
+= Дом: варианты материалов тёмного кирпича и тёплой кровли
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/410[#410].
+Связано с xref:house-decl-material-filament.adoc[].
+
+== Назначение
+
+После material/window-фиксов судья всё ещё пишет «brick is bright orange-red» и
+«roof is light blue-gray» даже при `colors #6a4030/#4a4038`, потому что в
+каталоге нет тёмно-коричневого кирпича и тёплой кровли. `roof_gray` —
+холодный серый, `brick_red` — яркий красно-коричневый.
+
+== Поведение
+
+* Добавлены материалы `brick_brown` (base #5c3f33) и `roof_brown`
+  (base #3f3833). Они используют CC0-текстуры brick_red/roof_gray с
+  затемнённым tint.
+* Prompt/reference перечисляют новые id; агент выбирает их для тёмного
+  кирпича и тёплой кровли.
+* Filament и `kind_colors` используют base_color нового материала.
+
+== Приёмка
+
+* `HouseMaterialsTest`: 10 материалов, `find_house_material("brick_brown")`
+  и `find_house_material("roof_brown")` найдены.
+* `HouseAiAgentTest`/`HouseAiPlanTest`: id перечислены в prompt/reference.
+* `material wall brick_brown`/`material roof roof_brown` компилируются.
+* CTest зелёный.
