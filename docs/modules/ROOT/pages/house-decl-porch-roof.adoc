@@ -1,0 +1,35 @@
+= Дом: тип кровли крыльца
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/413[#413].
+Связано с xref:house-decl-porch-polygon.adoc[] и
+xref:house-ai-structure-judge.adoc[].
+
+== Назначение
+
+Структурный судья в 50 замечаниях из 153 указывает на крыльцо: неверный
+тип кровли, слишком крутой/плоский скат, лишний щипец, отсутствие/наличие
+навеса. Сейчас `porch` всегда строит двускатную кровлю с фиксированным
+подъёмом `width/5`; выбора нет.
+
+== Поведение
+
+* `porch front ... [roof gable|shed|hip|none] [roof_rise R]
+  [roof_overhang O]`. По умолчанию `roof gable`.
+* `gable` — `roof_gable_y` + `roof_trim_gable_y` + `gable_panel` (как было).
+* `shed` — `roof_lean_to` + `roof_trim_lean_to`, без щипца.
+* `hip` — `roof` (hip_roof), без щипца.
+* `none` — отдельной кровли/трима/щипца нет (крыльцо под основной кровлей).
+* `roof_rise` задаёт подъём; по умолчанию `width/5`.
+  `roof_overhang` задаёт свес; по умолчанию текущий `kPorchCanopyOverhang`.
+* Работает для прямоугольного и polygon-крыльца.
+
+== Приёмка
+
+* `HousePlanWingsTest`: компилируются все четыре типа; в
+  `levels[0].objects` есть `roof_gable_y` / `roof_lean_to` / `roof` / нет
+  кровли для `none`.
+* Prompt/reference описывают синтаксис.
+* CTest зелёный.

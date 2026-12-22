@@ -252,6 +252,30 @@ material roof roof_brown
   ASSERT_TRUE(compiled.ok) << compiled.error;
 }
 
+TEST(HousePlanWingsTest, CompilesPorchRoofTypes) {
+  const std::string header =
+      "house \"porch-roof\"\nunits mm\nfootprint 9000 8000\n"
+      "walls height 3000 thickness 250 finish plaster\n"
+      "porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 "
+      "column_height 2500 steps 2 roof ";
+  const std::pair<const char*, const char*> cases[] = {
+      {"gable", "roof_gable_y"}, {"shed", "roof_lean_to"}, {"hip", "roof"}};
+  for (const auto& item : cases) {
+    const auto compiled = compile_house_declaration(
+        header + item.first + "\n");
+    ASSERT_TRUE(compiled.ok) << item.first << ": " << compiled.error;
+    bool found = false;
+    for (const auto& object : compiled.house.levels[0].objects)
+      if (object.type_id == item.second) found = true;
+    EXPECT_TRUE(found) << item.first << " expected " << item.second;
+  }
+  const auto no_roof =
+      compile_house_declaration(header + "none\n");
+  ASSERT_TRUE(no_roof.ok) << no_roof.error;
+  for (const auto& object : no_roof.house.levels[0].objects)
+    EXPECT_NE(object.type_id, "roof") << object.type_id;
+}
+
 TEST(HousePlanWingsTest, CompilesBrickAndSidingWallFinishes) {
   for (const char* finish : {"brick", "siding"}) {
     const std::string text = std::string("house \"finish\"\nunits mm\n"

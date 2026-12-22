@@ -92,6 +92,9 @@ struct PorchSpec {
   double column_height = 0.0;
   int steps = 0;
   bool railing = false;
+  std::string roof = "gable";
+  double roof_rise = 0.0;
+  double roof_overhang = -1.0;
 };
 
 struct PavingSpec {
@@ -821,6 +824,21 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           parsed = parse_int(token, value.steps) && value.steps >= 0 &&
                    value.steps <= 10;
           has_steps = parsed;
+        } else if (name == "roof") {
+          if (token != "gable" && token != "shed" && token != "hip" &&
+              token != "none") {
+            result.error = error_at(line_number,
+                                    "porch roof must be gable, shed, hip or none");
+            return result;
+          }
+          value.roof = token;
+          parsed = true;
+        } else if (name == "roof_rise") {
+          parsed = parse_number(token, value.roof_rise) &&
+                   positive(value.roof_rise);
+        } else if (name == "roof_overhang") {
+          parsed = parse_number(token, value.roof_overhang) &&
+                   value.roof_overhang >= 0.0;
         } else {
           result.error = error_at(line_number, "unknown porch property");
           return result;
@@ -1810,55 +1828,108 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
     const double eave = value.top + value.column_height;
-    const double canopy_rise = value.width / 5.0;
-    const double canopy_width = value.width + 2.0 * kPorchCanopyOverhang;
-    const double canopy_depth = value.depth + 2.0 * kPorchCanopyOverhang;
-    if (!add_floor_object(
-            "roof_gable_y", value.offset + value.width / 2.0,
-            -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise, eave,
-            "Кровля крыльца",
-            {{"width", parameter_text(value.width)},
-             {"depth", parameter_text(value.depth)},
-             {"height", parameter_text(canopy_rise)},
-             {"overhang", parameter_text(kPorchCanopyOverhang)},
-             {"thickness", parameter_text(kPorchCanopyThickness)}})) {
-      result.error = "cannot place porch canopy";
-      return result;
-    }
-    const double canopy_trim_scale =
-        canopy_rise / (canopy_rise + kPorchCanopyThickness);
-    const double canopy_trim_height =
-        canopy_rise + kPorchTrimDrop * canopy_trim_scale;
-    const double canopy_trim_sill =
-        eave - kPorchTrimDrop * canopy_trim_scale;
-    if (!add_floor_object(
-            "roof_trim_gable_y", value.offset + value.width / 2.0,
-            -value.depth / 2.0,
-            canopy_width + 2.0 * kPorchTrimProtrusion,
-            canopy_depth + 2.0 * kPorchTrimProtrusion, canopy_trim_height,
-            canopy_trim_sill, "Трим крыльца",
-            {{"width", parameter_text(value.width)},
-             {"depth", parameter_text(value.depth)},
-             {"height", parameter_text(canopy_rise)},
-             {"overhang", parameter_text(kPorchCanopyOverhang)},
-             {"thickness", parameter_text(kPorchCanopyThickness)},
-             {"drop", parameter_text(kPorchTrimDrop)},
-             {"board", parameter_text(kPorchTrimBoard)},
-             {"protrusion", parameter_text(kPorchTrimProtrusion)},
-             {"soffit", parameter_text(kPorchTrimSoffit)}})) {
-      result.error = "cannot place porch roof trim";
-      return result;
-    }
-    if (!add_floor_object(
-            "gable_panel", value.offset + value.width / 2.0,
-            -(value.depth + kPorchCanopyOverhang) + 50.0, canopy_width, 100.0,
-            canopy_rise, eave, "Фронтон крыльца",
-            {{"width", parameter_text(canopy_width)},
-             {"height", parameter_text(canopy_rise)},
-             {"thickness", parameter_text(100.0)},
-             {"center", parameter_text(0.0)}})) {
-      result.error = "cannot place porch gable panel";
-      return result;
+    if (value.roof != "none") {
+      const double canopy_rise =
+          value.roof_rise > 0.0 ? value.roof_rise : value.width / 5.0;
+      const double canopy_overhang = value.roof_overhang >= 0.0
+                                         ? value.roof_overhang
+                                         : kPorchCanopyOverhang;
+      const double canopy_width = value.width + 2.0 * canopy_overhang;
+      const double canopy_depth = value.depth + 2.0 * canopy_overhang;
+      if (value.roof == "gable") {
+        if (!add_floor_object(
+                "roof_gable_y", value.offset + value.width / 2.0,
+                -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise,
+                eave, "Кровля крыльца",
+                {{"width", parameter_text(value.width)},
+                 {"depth", parameter_text(value.depth)},
+                 {"height", parameter_text(canopy_rise)},
+                 {"overhang", parameter_text(canopy_overhang)},
+                 {"thickness", parameter_text(kPorchCanopyThickness)}})) {
+          result.error = "cannot place porch canopy";
+          return result;
+        }
+      } else if (value.roof == "shed") {
+        if (!add_floor_object(
+                "roof_lean_to", value.offset + value.width / 2.0,
+                -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise,
+                eave, "Кровля крыльца",
+                {{"width", parameter_text(canopy_width)},
+                 {"depth", parameter_text(canopy_depth)},
+                 {"rise", parameter_text(canopy_rise)},
+                 {"overhang", parameter_text(canopy_overhang)},
+                 {"thickness", parameter_text(kPorchCanopyThickness)}})) {
+          result.error = "cannot place porch canopy";
+          return result;
+        }
+      } else {
+        if (!add_floor_object(
+                "roof", value.offset + value.width / 2.0,
+                -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise,
+                eave, "Кровля крыльца",
+                {{"width", parameter_text(canopy_width)},
+                 {"depth", parameter_text(canopy_depth)},
+                 {"height", parameter_text(canopy_rise)}})) {
+          result.error = "cannot place porch canopy";
+          return result;
+        }
+      }
+      const double canopy_trim_scale =
+          canopy_rise / (canopy_rise + kPorchCanopyThickness);
+      const double canopy_trim_height =
+          canopy_rise + kPorchTrimDrop * canopy_trim_scale;
+      const double canopy_trim_sill =
+          eave - kPorchTrimDrop * canopy_trim_scale;
+      if (value.roof == "gable") {
+        if (!add_floor_object(
+                "roof_trim_gable_y", value.offset + value.width / 2.0,
+                -value.depth / 2.0,
+                canopy_width + 2.0 * kPorchTrimProtrusion,
+                canopy_depth + 2.0 * kPorchTrimProtrusion, canopy_trim_height,
+                canopy_trim_sill, "Трим крыльца",
+                {{"width", parameter_text(value.width)},
+                 {"depth", parameter_text(value.depth)},
+                 {"height", parameter_text(canopy_rise)},
+                 {"overhang", parameter_text(canopy_overhang)},
+                 {"thickness", parameter_text(kPorchCanopyThickness)},
+                 {"drop", parameter_text(kPorchTrimDrop)},
+                 {"board", parameter_text(kPorchTrimBoard)},
+                 {"protrusion", parameter_text(kPorchTrimProtrusion)},
+                 {"soffit", parameter_text(kPorchTrimSoffit)}})) {
+          result.error = "cannot place porch roof trim";
+          return result;
+        }
+        if (!add_floor_object(
+                "gable_panel", value.offset + value.width / 2.0,
+                -(value.depth + canopy_overhang) + 50.0, canopy_width, 100.0,
+                canopy_rise, eave, "Фронтон крыльца",
+                {{"width", parameter_text(canopy_width)},
+                 {"height", parameter_text(canopy_rise)},
+                 {"thickness", parameter_text(100.0)},
+                 {"center", parameter_text(0.0)}})) {
+          result.error = "cannot place porch gable panel";
+          return result;
+        }
+      } else if (value.roof == "shed") {
+        if (!add_floor_object(
+                "roof_trim_lean_to", value.offset + value.width / 2.0,
+                -value.depth / 2.0,
+                canopy_width + 2.0 * kPorchTrimProtrusion,
+                canopy_depth + 2.0 * kPorchTrimProtrusion, canopy_trim_height,
+                canopy_trim_sill, "Трим крыльца",
+                {{"width", parameter_text(canopy_width)},
+                 {"depth", parameter_text(canopy_depth)},
+                 {"rise", parameter_text(canopy_rise)},
+                 {"overhang", parameter_text(canopy_overhang)},
+                 {"thickness", parameter_text(kPorchCanopyThickness)},
+                 {"drop", parameter_text(kPorchTrimDrop)},
+                 {"board", parameter_text(kPorchTrimBoard)},
+                 {"protrusion", parameter_text(kPorchTrimProtrusion)},
+                 {"soffit", parameter_text(kPorchTrimSoffit)}})) {
+          result.error = "cannot place porch roof trim";
+          return result;
+        }
+      }
     }
     if (value.railing) {
       const double length = value.depth - 2.0 * kPorchInset;
