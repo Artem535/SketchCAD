@@ -151,6 +151,32 @@ constexpr const char* kAgentPrompt =
     "replace an already matching house with optional restyling. If an error "
     "names one field, fix that field and preserve everything else.";
 
+constexpr const char* kHouseDeclScriptPrompt = R"(
+House-decl is the only house design tool: call set_house_declaration with {"declaration":"<complete house-decl>"}. The code compiles and renders it; a declaration replaces the whole house, so revise the whole declaration while preserving correct fields. Never call set_house_model, set_facade_parameters, place_house_object, place_house_script_object or set_house_plan; they are not offered.
+House-decl is line-based and starts with: house "name"; units mm.
+Footprint: footprint W D for a rectangle, or footprint polygon x0 y0 x1 y1 ... for a rectilinear U/L/composite plan. Walls: walls height H thickness T finish plaster. Openings: window side offset width height sill [columns C rows R layers L frame F] or window wall N offset width height sill for polygon (N is the 0-based outline edge); door side|wall N offset width height sill. Polygon requires window/door/stoop wall N; side forms are for rectangles.
+Roof: roof gable ridge x|y rise R overhang O center C thickness T; gable left|right|front|back. Polygon/complex plans use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]; never mix roof and roof_segment and never use roof/porch/carport on a polygon.
+Details: stoop front offset O width W depth D top T thickness T steps N, or stoop wall N ... on polygon. porch front offset O width W depth D top T thickness T column_height C steps N [railing] and carport left width depth centerY columns [separate] [rise R] [overhang O] [thickness T] are for rectangles; carport requires roof and includes its columns and stone bases. plinth H; quoins [size S]; chimney x y width depth height capWidth capHeight; gutters; colors wall #rrggbb roof #rrggbb trim #rrggbb panel #rrggbb plinth #rrggbb; view iso|iso_left|front|photo_left.
+Materials: material <slot> <material_id>. Slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. Valid ids: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear. colors are fallback only; use valid ids.
+Scene: photo sky partly_cloudy|clear; photo light daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo trees 0..8; photo fence on|off; photo garden on|off; photo environment garden|none; and scene tree/shrub/boulder/path/fence/garden with plan-mm coordinates for visible objects.
+When syntax or proportions are uncertain call house_decl_reference section overview/examples/roofs/openings/materials/limitations/scene; it returns reference text and does not change the house. Preserve every already-correct field and fix only the concrete error/request. Attached images are the reference, current plan when available, and latest actual render snapshot. Compare the latest snapshot with the reference, revise the declaration, and reply DONE with a short summary when complete.
+)";
+
+constexpr const char* kStructuredModelPrompt = R"(
+Structured house model rules (the only house design tool is set_house_model):
+1. Call set_house_model with {"model":{...}}. The app generates house-decl in code; never emit raw house-decl. house_decl_reference is read-only (use section model_json when needed).
+2. footprint is {width,depth} for a rectangle or {points:[[x,y],...]} for a rectilinear U/L/composite plan. Use footprint polygon points for U/L; never substitute a rectangle.
+3. walls: {height,thickness,finish}. Openings: {kind:"window"|"door", side|wall, offset,width,height,sill}; polygon openings use wall N (0-based outline edge); rectangle side forms are allowed. Window fields include columns 2..8, rows 1..8, layers 1..3, frame, curtain. Stoops: {side|wall, offset,width,depth,top,thickness,steps}; stoop front for a rectangle, stoop wall N for a polygon.
+4. Roof: rectangle uses roof {ridge:"x"|"y",rise,overhang,center,thickness}; polygon uses roof_segments [{kind:"hip"|"gable"|"lean-to", x,y,width,depth,rise,overhang,thickness,ridge}]. One segment per volume; do not combine roof and roof_segments.
+5. Materials: materials map slot -> catalog id. Slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. Valid ids: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear. There is no door slot: use wood_frame. colors are fallback only.
+6. Optional details: plinth (height), chimney {x,y,width,depth,height,capWidth,capHeight}, quoins:true, porch {side:"front",offset,width,depth,top,thickness,column_height,steps,railing} and carport {width,depth,centerY,columns,separate,rise,overhang,thickness} for rectangular plans only (carport requires roof). Not supported: covered porch on a polygon, arbitrary per-door color. State assumptions instead of inventing commands.
+7. photo: {sky:"partly_cloudy"|"clear", light, grass, trees, fence, garden, environment} (photo sky partly_cloudy|clear); scene: [{kind:"tree"|"shrub"|"boulder"|"path"|"fence"|"garden",...}] for visible objects. Use scene tree, scene fence and other visible scene entries; scene coordinates are plan millimetres.
+8. A structured model replaces the whole house. Preserve every already-correct field; fix only the field named by an error or the request. Do not rewrite a matching house.
+9. If an error or missing field is unclear, call house_decl_reference section model_json; it returns examples and does not change the house.
+10. Do not call set_house_declaration, set_facade_parameters, place_house_object, place_house_script_object, set_house_plan or any other design tool; they are not offered. Only set_house_model designs or changes the house.
+11. Attached images are the user reference, then the current schematic plan when available, then the latest actual render snapshot. Compare the latest snapshot with the request, revise with set_house_model, and reply DONE with a short summary when complete.
+)";
+
 void report(const sketchcad::AgentProgress& progress, int step,
             const std::string& tool, const std::string& arguments, bool ok,
             const std::string& error = {}) {
@@ -347,8 +373,7 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
         history, request_images};
     request.system_prompt =
         std::string(sketchcad::house_agent_system_prompt()) + "\n" +
-        kDeclarationPrompt + "\n" + kHouseDeclRules + "\n" +
-        kScriptObjectPrompt + "\n" + kAgentPrompt;
+        kStructuredModelPrompt;
     if (token_callback_) {
       request.stream_callback = [this](
           const sketchcad::ProviderStreamEvent& event) {

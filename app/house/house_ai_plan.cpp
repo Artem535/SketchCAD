@@ -311,39 +311,8 @@ QJsonObject base_plan_schema_like_details() {
 }
 
 std::string details_tool_schema_json() {
-  QJsonParseError error;
-  const QJsonDocument base =
-      QJsonDocument::fromJson(QByteArray::fromStdString(house_plan_schema_json()),
-                              &error);
-  if (error.error != QJsonParseError::NoError || !base.isObject()) return {};
-  QJsonObject root = base.object();
-  QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
-  QJsonObject properties;
-  properties.insert(QStringLiteral("type_id"),
-                    QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}});
-  properties.insert(QStringLiteral("wall"),
-                    QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                {QStringLiteral("description"),
-                                 QStringLiteral("wall index, or -1 for floor/site")}});
-  for (const QString& key : {QStringLiteral("offset"), QStringLiteral("width"),
-                             QStringLiteral("height"), QStringLiteral("sill"),
-                             QStringLiteral("x"), QStringLiteral("y"),
-                             QStringLiteral("depth")}) {
-    properties.insert(key, QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}});
-  }
-  properties.insert(QStringLiteral("label"),
-                    QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}});
-  QJsonObject parameters;
-  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
-  parameters.insert(QStringLiteral("properties"), properties);
-  parameters.insert(QStringLiteral("required"),
-                    QJsonArray{QStringLiteral("type_id"), QStringLiteral("wall")});
-  parameters.insert(QStringLiteral("additionalProperties"), false);
-  QJsonObject tool;
-  tool.insert(QStringLiteral("name"), QString::fromLatin1(kHousePlanObjectTool));
-  tool.insert(QStringLiteral("parameters"), parameters);
-  tools.append(tool);
-  tools.append(house_script_object_tool());
+  QJsonObject root;
+  QJsonArray tools;
   tools.append(house_model_tool());
   tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
@@ -351,9 +320,9 @@ std::string details_tool_schema_json() {
 }
 
 std::string house_plan_tool_schema_json() {
-  QJsonObject root = base_plan_schema_like_details();
-  QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
-  tools.append(house_declaration_tool());
+  QJsonObject root;
+  QJsonArray tools;
+  tools.append(house_model_tool());
   tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
   return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
