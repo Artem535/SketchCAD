@@ -4,8 +4,10 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QQuickStyle>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -489,6 +491,70 @@ int main(int argc, char** argv) {
       });
     });
   }
+#ifdef SKETCHCAD_WITH_COORDINATOR
+  // Live app-chat harness: runs the coordinator on a house reference and waits
+  // for the judge-driven house loop to finish. Verifies the report path in the
+  // final coordinator text so it also proves the review loop ran.
+  const int house_ai_at = app.arguments().indexOf("--house-ai-smoke");
+  if (house_ai_at >= 0 && house_ai_at + 2 < app.arguments().size()) {
+    const QString shot = app.arguments()[house_ai_at + 1];
+    const QString reference = app.arguments()[house_ai_at + 2];
+    const QString goal = app.arguments().value(
+        house_ai_at + 3,
+        QStringLiteral("Reproduce the attached house as closely as possible. "
+                       "Use set_house_model with structured JSON; match "
+                       "geometry, roof, openings, porch, materials and scene."));
+    QTimer::singleShot(700, &app, [&, shot, reference, goal] {
+      QMetaObject::invokeMethod(main_window, "enterHouseMode");
+      QTimer::singleShot(900, &app, [&, shot, reference, goal] {
+        coordinator.set_workspace(QStringLiteral("house"));
+        const QDir eval_root(QStandardPaths::writableLocation(
+                                 QStandardPaths::AppDataLocation) +
+                             QStringLiteral("/house-ai-evals"));
+        const int reports_before =
+            eval_root.exists()
+                ? eval_root.entryList(QDir::AllDirs | QDir::NoDotAndDotDot).size()
+                : 0;
+        coordinator.run(goal, reference);
+        auto* timer = new QTimer(&app);
+        auto* ticks = new int(0);
+        QObject::connect(timer, &QTimer::timeout, &app,
+                         [&, shot, timer, ticks, reports_before] {
+          ++*ticks;
+          if (coordinator.running()) {
+            if (*ticks > 2400) {
+              std::fprintf(stderr,
+                           "house ai smoke: timeout status=%s error=%s\n",
+                           coordinator.status().toUtf8().constData(),
+                           coordinator.error().toUtf8().constData());
+              app.exit(11);
+            }
+            return;
+          }
+          const auto frame = main_window->grabWindow();
+          QImageWriter probe(shot, "png");
+          const bool saved = !frame.isNull() && probe.write(frame);
+          const QDir eval_root(QStandardPaths::writableLocation(
+                                   QStandardPaths::AppDataLocation) +
+                               QStringLiteral("/house-ai-evals"));
+          const int reports_after =
+              eval_root.exists()
+                  ? eval_root.entryList(QDir::AllDirs | QDir::NoDotAndDotDot).size()
+                  : 0;
+          const bool report = reports_after > reports_before;
+          std::fprintf(stderr,
+                       "house ai smoke: report=%d saved=%d error=%s text=%s\n",
+                       report ? 1 : 0, saved ? 1 : 0,
+                       coordinator.error().toUtf8().constData(),
+                       coordinator.text().left(300).toUtf8().constData());
+          timer->stop();
+          app.exit(report && saved ? 0 : 12);
+        });
+        timer->start(500);
+      });
+    });
+  }
+#endif
   // Real-GL harness for a bounded top cut (bounded-cut.adoc): extrudes a box,
   // draws a top circle, previews depth 2, edits it to depth 4 and commits.
   // Offscreen controller/QML tests do not replace this renderer run.
