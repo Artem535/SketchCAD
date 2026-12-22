@@ -687,6 +687,7 @@ static int render_impl(
       state.color_grading = ColorGrading::Builder()
                                 .quality(ColorGrading::QualityLevel::HIGH)
                                 .toneMapper(&tone_mapper)
+                                .exposure(1.0f)
                                 .contrast(1.04f)
                                 .saturation(1.04f)
                                 .vibrance(1.08f)

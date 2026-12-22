@@ -882,7 +882,7 @@ HouseController::HouseController(QObject* parent)
               const int old_height = render_height_;
               const int old_quality = render_quality_;
               set_render_size(960, 540);
-              set_render_quality(0);
+              set_render_quality(2);
               const bool rendered =
                   render_preview(QStringLiteral("filament"));
               set_render_size(old_width, old_height);

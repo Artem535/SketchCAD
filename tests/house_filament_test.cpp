@@ -106,6 +106,39 @@ class HouseFilamentTest : public QObject {
     QVERIFY(high.save(output_dir() + QStringLiteral("/render-high.png")));
   }
 
+  void judge_quality_is_brighter_than_draft() {
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(960, 540));
+    QVERIFY(house.set_render_quality(0));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage draft(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!draft.isNull());
+    QVERIFY(house.set_render_quality(2));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage judged(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!judged.isNull());
+    auto mean_luma = [](const QImage& image) {
+      double sum = 0.0;
+      for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+          const QColor color = image.pixelColor(x, y);
+          sum += 0.2126 * color.red() + 0.7152 * color.green() +
+                 0.0722 * color.blue();
+        }
+      }
+      return sum / (image.width() * image.height());
+    };
+    const double draft_luma = mean_luma(draft);
+    const double judge_luma = mean_luma(judged);
+    QVERIFY2(judge_luma > draft_luma * 1.10,
+             qPrintable(QStringLiteral("draft=%1 judge=%2")
+                            .arg(draft_luma)
+                            .arg(judge_luma)));
+  }
+
   void controller_saves_full_size_png() {
     HouseController house;
     QVERIFY(house.filament_available());

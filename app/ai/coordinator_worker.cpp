@@ -135,7 +135,7 @@ sketchcad::house_ai::HouseAiApplyResult apply_house(
         const int old_height = house->render_height();
         const int old_quality = house->render_quality();
         house->set_render_size(960, 540);
-        house->set_render_quality(0);
+        house->set_render_quality(2);
         const bool rendered = house->render_preview(QStringLiteral("filament"));
         house->set_render_size(old_width, old_height);
         house->set_render_quality(old_quality);

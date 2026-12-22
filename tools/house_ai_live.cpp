@@ -59,7 +59,7 @@ bool save_filament_preview(HouseController& house, const QString& path,
     *error = house.error();
     return false;
   }
-  if (!house.set_render_quality(0)) {
+  if (!house.set_render_quality(2)) {
     *error = house.error();
     return false;
   }

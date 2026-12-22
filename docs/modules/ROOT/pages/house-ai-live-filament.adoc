@@ -20,8 +20,13 @@ Filament-рендер, что и приложение, а не отдельны�
   передаётся агенту и judge. `export_render_scene` +
   `render_photo_image("mitsuba-embedded")` из eval-пути удаляются.
 * Итоговый `render.png` для judge тоже формируется Filament.
-* Размер/качество снимка соответствуют приложению: 960×540, quality 0;
-  это не меняет 3D-геометрию, только источник изображения.
+* Размер/качество снимка для AI/judge: 960×540, **quality 2**. Quality 0
+  отключает постобработку и даёт тёмный кадр; quality 2 включает Filmic
+  tone mapping, тени/AO и экспозицию. В приложении AI-снимок
+  (`coordinator_worker`, `house_controller` apply) тоже переведён на
+  quality 2; обычные превью UI могут оставаться quality 0.
+* В Filament color grading добавлена положительная экспозиция, чтобы
+  дневная сцена не читалась как ночь/пасмурный вечер.
 * Снимок Filament должен работать headless: `house_ai_live` запускается под
   `xvfb-run` с software GL (`LIBGL_ALWAYS_SOFTWARE=1`), как
   `house_filament_test`; QGuiApplication уже создаётся. Просто
