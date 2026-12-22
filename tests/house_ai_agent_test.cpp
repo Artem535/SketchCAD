@@ -1,5 +1,6 @@
 #include "house/house_ai_agent.h"
 #include "house/house_ai_plan.h"
+#include "house/house_ai_reference.h"
 #include "house/house_ai_review.h"
 
 #include <QJsonArray>
@@ -154,6 +155,55 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.ok);
     QCOMPARE(result.declaration, declaration);
   }
+  void usesOnlyHouseDeclarationForGableCarport() {
+    FakeHouseProvider provider;
+    const std::string declaration =
+        sketchcad::house_ai::house_decl_reference_text("gable_carport");
+    QVERIFY(!declaration.empty());
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    provider.responses.push_back(
+        declaration_response(declaration, "gable_declaration"));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(provider, "house from photo", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(20);
+    QVERIFY(result.ok);
+    QVERIFY(result.declaration.find("gable front") != std::string::npos);
+    QVERIFY(result.declaration.find("roof_trim") != std::string::npos);
+    QVERIFY(result.declaration.find("gutters") != std::string::npos);
+    QVERIFY(result.declaration.find("carport left 3600 10000 5000 4") !=
+            std::string::npos);
+
+    const QString schema =
+        QString::fromStdString(provider.requests.front().tool_schema_json);
+    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
+    QVERIFY(schema.contains(QStringLiteral("gable_carport")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
+    QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
+    QVERIFY(!schema.contains(QStringLiteral("model_json")));
+
+    const QString prompt =
+        QString::fromStdString(provider.requests.front().system_prompt);
+    QVERIFY(prompt.contains(QStringLiteral("House-decl")));
+    QVERIFY(prompt.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(prompt.contains(QStringLiteral("carport")));
+    QVERIFY(prompt.contains(QStringLiteral("gable")));
+    QVERIFY(prompt.contains(QStringLiteral("roof_trim")));
+    QVERIFY(prompt.contains(QStringLiteral("gutters")));
+    QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));
+    QVERIFY(!prompt.contains(QStringLiteral("set_facade_parameters")));
+    QVERIFY(!prompt.contains(QStringLiteral("house_depth")));
+
+    QVERIFY(provider.requests.size() >= 2);
+    const QString observation =
+        QString::fromStdString(provider.requests[1].observation_json);
+    QVERIFY(observation.contains(QString::fromStdString(declaration)));
+    QVERIFY(!observation.contains(QStringLiteral("{\"declaration\"")));
+  }
+
   void structuredHouseModelGeneratesDeclaration() {
     FakeHouseProvider provider;
     const QJsonObject model{
@@ -203,7 +253,8 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.declaration.find("quoins") != std::string::npos);
     const QString schema =
         QString::fromStdString(provider.requests.front().tool_schema_json);
-    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
   }
 
   void structuredRectangleModelSupportsPorch() {
@@ -352,6 +403,13 @@ class HouseAiAgentTest : public QObject {
     QCOMPARE(result.best_round, 1);
     QCOMPARE(result.best_score, 60.0);
     QVERIFY(apply_calls >= 3);
+    bool saw_house_declaration_goal = false;
+    for (const auto& request : provider.requests) {
+      QVERIFY(request.goal.find("set_house_model") == std::string::npos);
+      if (request.goal.find("set_house_declaration") != std::string::npos)
+        saw_house_declaration_goal = true;
+    }
+    QVERIFY(saw_house_declaration_goal);
   }
   void houseDeclarationReferenceToolReturnsExamples() {
     FakeHouseProvider provider;
@@ -434,50 +492,43 @@ class HouseAiAgentTest : public QObject {
 
     const QString schema =
         QString::fromStdString(provider.requests.front().tool_schema_json);
-    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
-    QVERIFY(!schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
     QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
     QVERIFY(!schema.contains(QStringLiteral("place_house_object")));
     QVERIFY(!schema.contains(QStringLiteral("place_house_script_object")));
-    QVERIFY(!QString::fromStdString(provider.requests.front().system_prompt)
-                 .contains(QStringLiteral("exactly once")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("photo sky partly_cloudy")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("actual render snapshot")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("columns 2..8")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("Preserve every already-correct")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("footprint polygon")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("polygon openings use wall N")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("roof_segments")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("lean-to")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("stoop front")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("stoop wall N")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("scene tree")));
-    QVERIFY(QString::fromStdString(provider.requests.front().system_prompt)
-                .contains(QStringLiteral("scene fence")));
-    const QString rules =
+    const QString prompt =
         QString::fromStdString(provider.requests.front().system_prompt);
-    QVERIFY(rules.contains(QStringLiteral("Structured house model rules")));
-    QVERIFY(rules.contains(QStringLiteral("There is no door slot: use wood_frame")));
-    QVERIFY(rules.contains(QStringLiteral("materials map")));
-    QVERIFY(rules.contains(QStringLiteral("quoins:true")));
-    QVERIFY(rules.contains(QStringLiteral("roof_segments")));
+    QVERIFY(!prompt.contains(QStringLiteral("exactly once")));
+    QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));
+    QVERIFY(!prompt.contains(QStringLiteral("set_facade_parameters")));
+    QVERIFY(!prompt.contains(QStringLiteral("house_depth")));
+    QVERIFY(prompt.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(prompt.contains(QStringLiteral("photo sky partly_cloudy")));
+    QVERIFY(prompt.contains(QStringLiteral("render snapshot")));
+    QVERIFY(prompt.contains(QStringLiteral("columns 2..8")));
+    QVERIFY(prompt.contains(QStringLiteral("Preserve every already-correct")));
+    QVERIFY(prompt.contains(QStringLiteral("footprint polygon")));
+    QVERIFY(prompt.contains(QStringLiteral("wall N")));
+    QVERIFY(prompt.contains(QStringLiteral("roof_segment")));
+    QVERIFY(prompt.contains(QStringLiteral("lean-to")));
+    QVERIFY(prompt.contains(QStringLiteral("stoop front")));
+    QVERIFY(prompt.contains(QStringLiteral("stoop wall N")));
+    QVERIFY(prompt.contains(QStringLiteral("scene tree")));
+    QVERIFY(prompt.contains(QStringLiteral("scene fence")));
+    QVERIFY(prompt.contains(QStringLiteral("gable")));
+    QVERIFY(prompt.contains(QStringLiteral("roof_trim")));
+    QVERIFY(prompt.contains(QStringLiteral("gutters")));
+    QVERIFY(prompt.contains(QStringLiteral("carport")));
+    QVERIFY(prompt.contains(QStringLiteral("There is no door slot: use wood_frame")));
     QCOMPARE(provider.requests.front().images.size(), 1u);
     QCOMPARE(provider.requests[1].images.size(), 3u);
     for (const auto& request : provider.requests) {
       const QString request_schema =
           QString::fromStdString(request.tool_schema_json);
-      QVERIFY(request_schema.contains(QStringLiteral("set_house_model")));
+      QVERIFY(request_schema.contains(QStringLiteral("set_house_declaration")));
+      QVERIFY(!request_schema.contains(QStringLiteral("set_house_model")));
       QVERIFY(!request_schema.contains(
           QStringLiteral("place_house_script_object")));
     }
@@ -641,7 +692,8 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.arguments_json.empty());
     const QString schema =
         QString::fromStdString(provider.requests.front().tool_schema_json);
-    QVERIFY(schema.contains(QStringLiteral("set_house_model")));
+    QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
+    QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
   }
 
   void placesHouseScriptObject() {
@@ -787,7 +839,9 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.declaration.find("photo sky clear") != std::string::npos);
     QCOMPARE(provider.requests.size(), 3u);
     QVERIFY(provider.requests.front().tool_schema_json.find(
-                "set_house_model") != std::string::npos);
+                "set_house_declaration") != std::string::npos);
+    QVERIFY(provider.requests.front().tool_schema_json.find(
+                "set_house_model") == std::string::npos);
     QVERIFY(progress >= 1);
   }
 };

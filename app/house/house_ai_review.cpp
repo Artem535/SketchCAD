@@ -16,7 +16,7 @@ namespace {
 
 std::string next_goal(double score, const QJsonObject& judge) {
   QString text = QStringLiteral(
-      "Continue improving the loaded structured house; preserve what is "
+      "Continue improving the loaded house; preserve what is "
       "correct. Previous judge score: %1/100.\nDefects:\n")
       .arg(score, 0, 'f', 1);
   const QJsonArray issues = judge.value(QStringLiteral("issues")).toArray();
@@ -27,9 +27,9 @@ std::string next_goal(double score, const QJsonObject& judge) {
   for (const QJsonValue& change : changes)
     text += QStringLiteral("- ") + change.toString() + QLatin1Char('\n');
   text += QStringLiteral(
-      "Use set_house_model with structured JSON for the revision. Do not call "
-      "place_house_object, place_house_script_object or set_facade_parameters. "
-      "State unsupported details as assumptions. Return DONE.");
+      "Use set_house_declaration with the complete house-decl for the "
+      "revision. Preserve correct lines. State unsupported details as "
+      "assumptions. Return DONE.");
   return text.toStdString();
 }
 

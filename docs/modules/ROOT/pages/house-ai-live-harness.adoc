@@ -1,7 +1,9 @@
-= Live-harness: референс → structured house → рендер → judge
+= Live-harness: референс → house-decl → рендер → judge
 
 Статус: активная работа. Цель — воспроизводимый цикл генерации дома по
-референсу и итеративного приближения к нему.
+референсу и итеративного приближения к нему. Авторский язык агента —
+`house-decl`; инструменты — только `set_house_declaration` и read-only
+`house_decl_reference`.
 
 == Запуск
 
@@ -14,9 +16,9 @@ build/filament/house_ai_live \
   --key-file <key-file>
 ----
 
-Опционально: `--resume <house.house>` — начать с уже принятой structured
-модели; `--previous-render <render.png>` — передать модели предыдущий кадр
-для сравнения; `--model`/`--base-url` переопределяют модель.
+Опционально: `--resume <house.house>` — начать с уже принятой декларации;
+`--previous-render <render.png>` — передать модели предыдущий кадр для
+сравнения; `--model`/`--base-url` переопределяют модель.
 
 == Автоматический цикл
 
@@ -50,14 +52,21 @@ python3 tools/house_ai_eval.py --image <reference.png> --rounds 3   --outdir bui
 
 == Цикл
 
-1. House-агент получает референс и структурированный tool `set_house_model`.
-2. Код генерирует house-decl и применяет его; harness возвращает реальный
-   рендер как snapshot.
+1. House-агент получает референс и единственный язык проектирования
+   `house-decl`.
+2. Модель возвращает полную декларацию через `set_house_declaration`; код
+   компилирует её и применяет дом, harness возвращает реальный рендер как
+   snapshot.
 3. Внешний judge сравнивает референс и рендер, возвращает score/проблемы/
    следующие изменения.
 4. При `--resume` модель продолжает с предыдущей декларации; harness
    передаёт ей предыдущий рендер и список дефектов.
 5. Повторять до совпадения; отчёт и рендеры сохраняются для каждого прогона.
+
+Регрессионный gable-carport: `examples/photo-house-gable-carport-photo.png`.
+Детерминированная часть (компиляция эталона и приём декларации агентом)
+входит в CTest; живой прогон с `house_ai_live`/`house_ai_eval.py` требует
+ключа и фиксируется в issue.
 
 На 2026-12-22 harness проверен на U-доме; judge ещё фиксирует расхождения по
 proportions, roof overhang, quoins/plinth, window frames, landscaping и

@@ -23,158 +23,24 @@
 namespace sketchcad::house_ai {
 namespace {
 
+constexpr const char* kHouseDeclAuthoringPrompt = R"(
+House-decl is the only house authoring language and set_house_declaration is the only design tool. Call set_house_declaration with {"declaration":"<complete house-decl>"}. The app compiles the declaration; a successful declaration replaces the whole house. If compilation fails, fix the reported line and resend the complete declaration. house_decl_reference is read-only; call its overview, examples, roofs, openings, materials, limitations, scene, carport or gable_carport section when syntax or proportions are uncertain. Only the provided tools exist; do not invent tools or return a JSON house schema.
 
-constexpr const char* kHouseDeclRules = R"(
-House-decl authoring rules (follow exactly):
-1. Shape: a rectangular house uses footprint W D. A U, L or composite plan uses footprint polygon x0 y0 x1 y1 ... with rectilinear closed edges; never substitute a rectangular footprint.
-2. Openings on a polygon use window wall N <offset> <width> <height> <sill> and door wall N ... (N is the 0-based index in the declared outline order). Side forms are for rectangular plans only. Example: window wall 0 500 1200 1200 900; door wall 4 500 1000 2100 0.
-3. Roof on a polygon: use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]. One segment per volume; never use roof/roof_trim/gable/carport on a polygon.
-4. Materials: emit material <slot> <material_id> lines for every visible surface. Valid slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. Valid material ids: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear. Use only these ids. There is no door slot: use wood_frame. colors are only fallback.
-5. Quoins/pilasters are supported with "quoins" (optional "quoins size 400"). Plinth and chimney are supported on polygon; use height/coordinates in plan mm. For a rectangular plan a covered front porch is supported with porch {side:"front",offset,width,depth,top,thickness,column_height,steps,railing}; a left-side carport is supported with carport {width,depth,centerY,columns,separate,rise,overhang,thickness} and requires roof. Carport includes columns and (for an attached carport) stone column bases. Not supported: covered porch on a polygon, and per-door arbitrary color. State these as assumptions; do not invent commands or claim them.
-6. Add scene tree/shrub/boulder/path/fence/garden only when visible; scene coordinates are plan millimetres.
-7. A declaration replaces the whole house. Preserve every already-correct field and fix only the field named by an error; do not rewrite a matching house.
-8. When syntax or proportions are uncertain, call house_decl_reference with section overview/examples/roofs/openings/materials/limitations/scene; it returns reference text and does not change the house.
-U example:
-house "u"
-units mm
-footprint polygon 0 0 4000 0 4000 3000 7000 3000 7000 0 11000 0 11000 8000 0 8000
-walls height 3000 thickness 250 finish plaster
-window wall 0 500 1200 1200 900
-window wall 2 500 1200 1200 900
-door wall 4 500 1000 2100 0
-stoop wall 4 offset 500 width 2000 depth 1200 top 300 thickness 150 steps 3
-roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 1500 overhang 450
-material wall plaster_beige
-material roof roof_gray
-)";
-
-constexpr const char* kDeclarationPrompt =
-    "Call set_house_model with {\"model\":{...}} to create or revise a house; "
-    "set_house_declaration is deprecated and is not offered. The code generates "
-    "house-decl from the structured model. The syntax below is reference only; "
-    "do not emit raw house-decl. A structured model replaces the whole house. "
-    "Use it when the user asks for a "
-    "declarative/script house or when the whole house is simpler to state "
-    "directly. house-decl is line-based: house \"name\"; units mm; "
-    "footprint W D or footprint polygon x0 y0 x1 y1 ... (rectilinear closed "
-    "outline for U/L plans; every edge axis-aligned); walls height H "
-    "thickness T finish plaster; "
-    "roof gable ridge x|y rise R overhang OH center C thickness T; "
-    "gable left|right|front|back; window side offset width height sill "
-    "columns C rows R layers L (columns 2..8, rows 1..8, layers 1..3) or "
-    "window wall N 500 1200 1200 900 for a polygon edge (N is 0-based in "
-    "declared outline order; the four values are offset width height sill); "
-    "door side offset width height sill or door wall N 500 1000 2100 0; "
-    "stoop front offset O width W depth D "
-    "top T thickness T steps N or stoop wall N offset O width W depth D top T "
-    "thickness T steps N (uncovered steps; polygon requires wall N); "
-    "roof_segment hip x X y Y width W depth D rise R overhang O; "
-    "roof_segment gable ridge x|y x X y Y width W depth D rise R overhang O "
-    "thickness T; roof_segment lean-to x X y Y width W depth D rise R "
-    "overhang O thickness T (explicit roof segments for polygon/complex "
-    "plans; do not "
-    "combine with roof); carport left width depth centerY columns; "
-    "colors wall #rrggbb roof #rrggbb trim #rrggbb panel #rrggbb plinth "
-    "#rrggbb; plinth H; gutters; chimney x y width depth height capWidth "
-    "capHeight; view iso|iso_left. Example: house \"simple\"\nunits mm\n"
-    "footprint 9000 10000\nwalls height 5600 thickness 250 finish plaster\n"
-    "roof gable ridge x rise 2600 overhang 500 center 0 thickness 180\n"
-    "gable left\ngable right\n. Photo/scene commands (optional, the reference "
-    "image decides them): photo sky partly_cloudy|clear; photo light "
-    "daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo "
-    "trees 0..8; photo fence on|off; photo garden on|off; photo environment "
-    "garden|none. Explicit hero objects (plan millimetres; rotation in "
-    "degrees): scene tree x X y Y [scale S] [rotation R]; scene shrub x X y Y "
-    "[scale S] [rotation R]; scene boulder x X y Y [scale S] [rotation R]; "
-    "scene path x X y Y width W depth D [rotation R]; scene fence x X y Y "
-    "width W [rotation R]; scene garden x X y Y width W depth D [rotation R]. "
-    "Use scene objects for the trees, shrubs, paths, fence segments, beds and "
-    "boulders visible in the reference; keep photo grass/sky/light/trees for "
-    "the background. Add them after the house commands when the scene is visible "
-    "in the reference; if unsure omit them and list assumptions. When a "
-    "photo render is available, the latest image is the actual photo render; "
-    "compare it with the reference and revise the house/photo commands. "
-    "Otherwise it is the 3D preview. Do not call other tools together with "
-    "set_house_model. A structured model replaces the whole house: preserve "
-    "every already-correct dimension, window, roof, carport column, color and "
-    "photo command unless the user explicitly asks to change it. Do not "
-    "rewrite a matching house just to make a new snapshot; fix only the "
-    "field named by a concrete error or request. On footprint polygon, use "
-    "window/door/stoop wall N, do not use side forms, and build the roof from "
-    "roof_segment hip/gable/lean-to pieces (roof/porch/carport/gable/chimney/paving/"
-    "plinth are not supported on polygon yet); state that limitation rather "
-    "than claiming an unsupported roof.";
-
-constexpr const char* kScriptObjectPrompt =
-    "To add one custom house object, call place_house_script_object with "
-    "{\"script\":\"<OpenSCAD-subset script>\",\"placement\":\"floor\","
-    "\"x\":...,\"y\":...,\"width\":...,\"depth\":...,\"height\":...,"
-    "\"sill\":...} for floor/site placement, or {\"script\":...,"
-    "\"placement\":\"wall\",\"wall\":0,\"offset\":...,\"width\":...,"
-    "\"height\":...,\"sill\":...} for wall placement. The script must "
-    "produce one or more solids (all become one compound object) and is "
-    "scaled to the given width/depth/height (wall: width/height); use it for "
-    "custom geometry, not for catalog "
-    "windows/doors. The script language is the same OpenSCAD subset used in "
-    "the Part editor.";
-
-constexpr const char* kAgentPrompt =
-    "Work step by step. All provided tools are available from the first "
-    "step. Use set_facade_parameters only for a rectangular plan or focused "
-    "facade/plan fields: provided fields replace previous values and omitted fields are "
-    "kept. Use place_house_object for typed library objects, "
-    "place_house_script_object for custom scripted geometry, and "
-    "set_house_model for a complete structured house replacement. After a "
-    "successful model only another set_house_model is accepted, because it "
-    "replaces the whole house. Each tool call is validated by the app; an "
-    "error is returned in the tool result and must be fixed before you "
-    "continue. Attached images are the user's reference first, then the "
-    "current schematic plan when available, then the latest 3D snapshot. Do "
-    "not stop after the plan: compare the latest snapshot with the request "
-    "and add the missing details. When the house is complete and the last "
-    "snapshot matches the request, reply with a short summary and no tool "
-    "calls (DONE). Prefer set_house_model with the structured JSON model for "
-    "every house/revision; it generates house-decl in code. After a structured "
-    "model is active do not call place_house_object, place_house_script_object "
-    "or set_facade_parameters; revise with set_house_model only and state "
-    "unsupported details as assumptions. Call "
-    "house_decl_reference section model_json for a JSON example. Call "
-    "house_decl_reference when syntax, fields or roof proportions are "
-    "uncertain; it returns examples/rules without changing the house. "
-    "For a U/L/composite plan never use set_facade_parameters: "
-    "it only represents a rectangular outline; use set_house_model with "
-    "footprint.points, wall-index openings, roof_segments and scene. "
-    "Treat the last accepted house as the baseline: for a rectangular plan "
-    "use set_facade_parameters for focused field changes and only use "
-    "set_house_model when a replacement is really needed; for a polygon "
-    "plan keep using set_house_model. Never "
-    "replace an already matching house with optional restyling. If an error "
-    "names one field, fix that field and preserve everything else.";
-
-constexpr const char* kHouseDeclScriptPrompt = R"(
-House-decl is the only house design tool: call set_house_declaration with {"declaration":"<complete house-decl>"}. The code compiles and renders it; a declaration replaces the whole house, so revise the whole declaration while preserving correct fields. Never call set_house_model, set_facade_parameters, place_house_object, place_house_script_object or set_house_plan; they are not offered.
-House-decl is line-based and starts with: house "name"; units mm.
-Footprint: footprint W D for a rectangle, or footprint polygon x0 y0 x1 y1 ... for a rectilinear U/L/composite plan. Walls: walls height H thickness T finish plaster. Openings: window side offset width height sill [columns C rows R layers L frame F] or window wall N offset width height sill for polygon (N is the 0-based outline edge); door side|wall N offset width height sill. Polygon requires window/door/stoop wall N; side forms are for rectangles.
-Roof: roof gable ridge x|y rise R overhang O center C thickness T; gable left|right|front|back. Polygon/complex plans use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]; never mix roof and roof_segment and never use roof/porch/carport on a polygon.
-Details: stoop front offset O width W depth D top T thickness T steps N, or stoop wall N ... on polygon. porch front offset O width W depth D top T thickness T column_height C steps N [railing] and carport left width depth centerY columns [separate] [rise R] [overhang O] [thickness T] are for rectangles; carport requires roof and includes its columns and stone bases. plinth H; quoins [size S]; chimney x y width depth height capWidth capHeight; gutters; colors wall #rrggbb roof #rrggbb trim #rrggbb panel #rrggbb plinth #rrggbb; view iso|iso_left|front|photo_left.
-Materials: material <slot> <material_id>. Slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. Valid ids: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear. colors are fallback only; use valid ids.
-Scene: photo sky partly_cloudy|clear; photo light daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo trees 0..8; photo fence on|off; photo garden on|off; photo environment garden|none; and scene tree/shrub/boulder/path/fence/garden with plan-mm coordinates for visible objects.
-When syntax or proportions are uncertain call house_decl_reference section overview/examples/roofs/openings/materials/limitations/scene; it returns reference text and does not change the house. Preserve every already-correct field and fix only the concrete error/request. Attached images are the reference, current plan when available, and latest actual render snapshot. Compare the latest snapshot with the reference, revise the declaration, and reply DONE with a short summary when complete.
-)";
-
-constexpr const char* kStructuredModelPrompt = R"(
-Structured house model rules (the only house design tool is set_house_model):
-1. Call set_house_model with {"model":{...}}. The app generates house-decl in code; never emit raw house-decl. house_decl_reference is read-only (use section model_json when needed).
-2. footprint is {width,depth} for a rectangle or {points:[[x,y],...]} for a rectilinear U/L/composite plan. Use footprint polygon points for U/L; never substitute a rectangle.
-3. walls: {height,thickness,finish}. Openings: {kind:"window"|"door", side|wall, offset,width,height,sill}; polygon openings use wall N (0-based outline edge); rectangle side forms are allowed. Window fields include columns 2..8, rows 1..8, layers 1..3, frame, curtain. Stoops: {side|wall, offset,width,depth,top,thickness,steps}; stoop front for a rectangle, stoop wall N for a polygon.
-4. Roof: rectangle uses roof {ridge:"x"|"y",rise,overhang,center,thickness}; polygon uses roof_segments [{kind:"hip"|"gable"|"lean-to", x,y,width,depth,rise,overhang,thickness,ridge}]. One segment per volume; do not combine roof and roof_segments.
-5. Materials: materials map slot -> catalog id. Slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. Valid ids: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear. There is no door slot: use wood_frame. colors are fallback only.
-6. Optional details: plinth (height), chimney {x,y,width,depth,height,capWidth,capHeight}, quoins:true, porch {side:"front",offset,width,depth,top,thickness,column_height,steps,railing} and carport {width,depth,centerY,columns,separate,rise,overhang,thickness} for rectangular plans only (carport requires roof). Not supported: covered porch on a polygon, arbitrary per-door color. State assumptions instead of inventing commands.
-7. photo: {sky:"partly_cloudy"|"clear", light, grass, trees, fence, garden, environment} (photo sky partly_cloudy|clear); scene: [{kind:"tree"|"shrub"|"boulder"|"path"|"fence"|"garden",...}] for visible objects. Use scene tree, scene fence and other visible scene entries; scene coordinates are plan millimetres.
-8. A structured model replaces the whole house. Preserve every already-correct field; fix only the field named by an error or the request. Do not rewrite a matching house.
-9. If an error or missing field is unclear, call house_decl_reference section model_json; it returns examples and does not change the house.
-10. Do not call set_house_declaration, set_facade_parameters, place_house_object, place_house_script_object, set_house_plan or any other design tool; they are not offered. Only set_house_model designs or changes the house.
-11. Attached images are the user reference, then the current schematic plan when available, then the latest actual render snapshot. Compare the latest snapshot with the request, revise with set_house_model, and reply DONE with a short summary when complete.
+House-decl is line-oriented:
+- house "name"; units mm; view iso|iso_left|photo_left.
+- footprint W D, or footprint polygon x0 y0 x1 y1 ... for rectilinear U/L/composite plans. Never substitute a rectangle for a U/L plan.
+- walls height H thickness T finish plaster.
+- window side offset width height sill [columns C rows R layers L frame F] or window wall N offset width height sill (polygon, N is the 0-based wall index in the declared outline). columns 2..8, rows 1..8, layers 1..3, frame 10..200; curtain is optional.
+- door side offset width height sill or door wall N offset width height sill.
+- stoop front offset O width W depth D top T thickness T steps N, or stoop wall N offset O width W depth D top T thickness T steps N.
+- roof gable ridge x|y rise R overhang O center C thickness T. On a polygon or composite roof use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]; never mix roof and roof_segment.
+- gable left|right|front|back adds the gable face; gable front adds the front wooden gable panel. roof_trim adds fascia and soffit; gutters adds gutters and downspouts. roof_trim requires a main roof with ridge y; gutters require a roof and do not combine with a separate carport.
+- carport left width depth centerY columns. Without separate the carport continues the same main roof slope: it requires the main roof with ridge y and must not have its own rise, overhang or thickness. With separate it is an independent lean-to and accepts rise R overhang O thickness T. Use separate only when the reference clearly shows a separate roof; the typical photo reference uses a continuation.
+- porch front offset O width W depth D top T thickness T column_height C steps N [railing] for a rectangle; paving margin thickness for a rectangle.
+- plinth H; quoins [size S]; chimney x y width depth height capWidth capHeight; colors wall roof trim panel plinth. Materials use material <slot> <id> with slots wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent. Valid ids: plaster_beige, brick_red, roof_gray, wood_honey, stone_beige, paving_gray, white_paint, glass_clear. There is no door slot: use wood_frame. colors are fallback only.
+- Photo presets: photo sky partly_cloudy|clear; photo light daylight|golden|overcast; photo grass mixed|lush|olive|dry|dark; photo trees 0..8; photo fence on|off; photo garden on|off; photo environment garden|none. Explicit scene objects use plan millimetres: scene tree, scene shrub, scene boulder, scene path, scene fence, scene garden.
+- Preserve every already-correct line when revising. Do not drop a gable, carport, roof_trim, gutters or an opening to make a new snapshot. A declaration replaces the whole house, so include the complete corrected text.
+- Attached images are the user reference first, the current plan when available, then the latest render snapshot. Compare the latest render snapshot with the reference, fix concrete defects, and reply DONE with a short summary and no tool calls only when the house is complete. If a requested detail is not supported by the language, say so in the final reply and state the assumption; do not invent commands.
 )";
 
 void report(const sketchcad::AgentProgress& progress, int step,
@@ -196,9 +62,8 @@ bool state_empty(const HouseAiState& state) {
 
 std::string state_observation(const HouseAiState& state) {
   if (!state.declaration.empty()) {
-    const QJsonObject root{{QStringLiteral("declaration"),
-                            QString::fromStdString(state.declaration)}};
-    return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
+    return "Current house-declaration (complete; preserve correct lines):\n" +
+           state.declaration;
   }
   return state.arguments_json.empty() ? std::string("{}")
                                       : state.arguments_json;
@@ -371,9 +236,7 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
     sketchcad::ProviderRequest request{
         goal_, state_observation(state), details_tool_schema_json(), feedback,
         history, request_images};
-    request.system_prompt =
-        std::string(sketchcad::house_agent_system_prompt()) + "\n" +
-        kStructuredModelPrompt;
+    request.system_prompt = kHouseDeclAuthoringPrompt;
     if (token_callback_) {
       request.stream_callback = [this](
           const sketchcad::ProviderStreamEvent& event) {
@@ -439,8 +302,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       if (call.name == sketchcad::kHousePlanTool) {
         if (!state.declaration.empty()) {
           error =
-              "declaration_active: call set_house_model to revise the "
-              "structured model";
+              "declaration_active: call set_house_declaration to revise the "
+              "house declaration";
         } else {
           QJsonParseError parse_error;
           const QJsonDocument document = QJsonDocument::fromJson(
@@ -465,8 +328,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       } else if (call.name == kHousePlanObjectTool) {
         if (!state.declaration.empty()) {
           error =
-              "declaration_active: call set_house_model to revise the "
-              "structured model";
+              "declaration_active: call set_house_declaration to revise the "
+              "house declaration";
         } else {
           QJsonParseError parse_error;
           const QJsonDocument document = QJsonDocument::fromJson(
@@ -495,8 +358,8 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
       } else if (call.name == kHouseScriptObjectTool) {
         if (!state.declaration.empty()) {
           error =
-              "declaration_active: call set_house_model to revise the "
-              "structured model";
+              "declaration_active: call set_house_declaration to revise the "
+              "house declaration";
         } else {
           QJsonParseError parse_error;
           const QJsonDocument document = QJsonDocument::fromJson(

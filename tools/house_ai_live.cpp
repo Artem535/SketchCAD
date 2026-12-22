@@ -118,9 +118,9 @@ int main(int argc, char** argv) {
   sketchcad::house_ai::HouseAiAgent agent(
       logging,
       goal.isEmpty() ? std::string("Build the house from the attached reference. "
-                                   "Use set_house_model with structured JSON; "
-                                   "do not emit a raw house declaration. "
-                                   "Return DONE after the house is applied.")
+                                   "Use set_house_declaration with a complete "
+                                   "house-decl. Return DONE after the house is "
+                                   "applied.")
                      : goal.toStdString(),
       request_images);
   int applied = 0;
@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
           const sketchcad::house_ai::HouseAiState& state) {
         sketchcad::house_ai::HouseAiApplyResult result;
         if (state.declaration.empty()) {
-          result.error = "no structured model applied";
+          result.error = "no house-decl applied";
           return result;
         }
         const auto compiled = sketchcad::compile_house_declaration(state.declaration);
