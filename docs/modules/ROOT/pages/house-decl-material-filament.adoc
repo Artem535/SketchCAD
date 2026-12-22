@@ -1,0 +1,37 @@
+= Дом: material-назначения в Filament-рендере
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/408[#408].
+Связано с xref:house-decl-wall-finish.adoc[] и xref:house-ai-live-filament.adoc[].
+
+== Назначение
+
+`material <slot> <id>` задаёт материал (цвет/текстуру), но Filament-превью
+и AI/judge-снимки брали только `colors ...`/дефолтные цвета. Поэтому
+`material wall brick_red` не был видим: судья писал «declared but not visibly
+applied», а стены оставались белыми. Это ломает materials-метрику и
+eval-цикл по всем 45 домам.
+
+== Поведение
+
+* При построении Filament colors и `kind_colors` сценария слот материала
+  (`wall`, `roof`, `panel`, `plinth`, `trim`, `window_frame`, `glass`,
+  `wood_frame`, `accent`, `slab`) берёт `base_color` назначенного
+  `HouseMaterial`; `colors ...` остаётся fallback для неназначенных слотов.
+* `finish` (brick/plaster/stone/wood/siding) по-прежнему задаёт
+  процедурный паттерн стены; material-цвет и finish дополняют друг друга.
+* Обычные `colors wall ...` без material-назначения работают как раньше.
+* Изменение влияет на app Filament preview, AI/judge-снимки и сцену
+  `export_render_scene` (kind_colors).
+
+== Приёмка
+
+* Тест: дом с `material wall brick_red` и без `colors wall` даёт
+  `kind_colors[wall] == #7d4a3a` (и Filament preview не белый).
+* Тест: дом без material-назначения сохраняет `colors wall`.
+* Material roof/trim/panel/plinth также отражаются в kind_colors.
+* Live-прогон дома с brick-материалом: judge materials больше не говорит,
+  что material не применён.
+* CTest и Antora зелёные.

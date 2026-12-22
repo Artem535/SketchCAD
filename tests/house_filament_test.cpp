@@ -2,6 +2,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSize>
 #include <QString>
 #include <QUrl>
@@ -137,6 +140,27 @@ class HouseFilamentTest : public QObject {
              qPrintable(QStringLiteral("draft=%1 judge=%2")
                             .arg(draft_luma)
                             .arg(judge_luma)));
+  }
+
+  void material_assignment_colors_are_exported() {
+    HouseController house;
+    const QString declaration = QStringLiteral(
+        "house \"material\"\n"
+        "units mm\n"
+        "footprint 9000 8000\n"
+        "walls height 3000 thickness 250 finish brick\n"
+        "material wall brick_red\n");
+    QVERIFY2(house.apply_ai_declaration(declaration, QStringLiteral("test")),
+             qPrintable(house.error()));
+    const QString scene = output_dir() + QStringLiteral("/material-scene.json");
+    QString error;
+    QVERIFY2(house.export_render_scene(scene, &error), qPrintable(error));
+    QFile file(scene);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonArray colors = root.value(QStringLiteral("kind_colors")).toArray();
+    QVERIFY(colors.size() > 0);
+    QCOMPARE(colors.at(0).toInt(), 0x7d4a3a);
   }
 
   void controller_saves_full_size_png() {

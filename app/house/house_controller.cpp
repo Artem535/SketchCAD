@@ -393,6 +393,17 @@ bool to_filament_camera(const CadCameraState& state,
 }  // namespace
 
 QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
+  if (const sketchcad::HouseMaterialSlot* slot =
+          sketchcad::house_material_slot_for_kind(kind)) {
+    const auto assignment = plan_material_assignments_.find(slot->id);
+    if (assignment != plan_material_assignments_.end()) {
+      if (const sketchcad::HouseMaterial* material =
+              sketchcad::find_house_material(assignment->second)) {
+        const QColor assigned(QString::fromStdString(material->base_color));
+        if (assigned.isValid()) return assigned;
+      }
+    }
+  }
   switch (kind) {
     case sketchcad::FacadeBoxKind::kWall:
       return QColor(plan_wall_color_);
@@ -6399,14 +6410,20 @@ bool HouseController::render_preview(const QString& kind) {
         SketchcadFilamentCamera camera{};
         const bool has_camera = current_filament_camera(&camera);
         SketchcadFilamentColors colors{
-            static_cast<unsigned int>(QColor(plan_wall_color_).rgb() & 0xffffff),
-            static_cast<unsigned int>(QColor(plan_roof_color_).rgb() & 0xffffff),
-            static_cast<unsigned int>(QColor(plan_panel_color_).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kWall).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kRoof).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kPanel).rgb() & 0xffffff),
             finish_code(plan_wall_finish_),
-            static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff),
-            static_cast<unsigned int>(QColor(plan_accent_color_).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kPlinth).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kAccent).rgb() & 0xffffff),
             finish_code(plan_accent_finish_),
-            static_cast<unsigned int>(QColor(plan_trim_color_).rgb() & 0xffffff)};
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kGutter).rgb() & 0xffffff)};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
             has_camera ? &camera : nullptr, render_quality_, &colors);
