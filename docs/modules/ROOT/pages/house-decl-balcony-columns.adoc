@@ -1,0 +1,28 @@
+= Дом: опоры балкона
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/417[#417].
+Связано с xref:house-decl-balcony.adoc[] и
+xref:house-ai-structure-judge.adoc[].
+
+== Назначение
+
+17 структурных замечаний — балкон висит плитой без опор и перил. Перила уже
+есть (`railing`), но опор у balcony нет: он не может опереться на стойки.
+
+== Поведение
+
+* `balcony front ... [railing] [columns N]`, `N` 0..4.
+* `columns N` добавляет N опор (`porch_column`) по передним углам балкона
+  от земли до низа плиты (`top - thickness`); N=2 — две передние опоры.
+* Опоры ставятся в пределах балкона; без `columns` поведение не меняется.
+
+== Приёмка
+
+* `HousePlanWingsTest`: `balcony ... columns 2` даёт два `porch_column` с
+  высотой `top - thickness`; опоры начинаются от земли и принадлежат
+  первому этажу.
+* Prompt/reference описывают `columns`.
+* CTest зелёный.

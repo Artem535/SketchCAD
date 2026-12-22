@@ -97,6 +97,7 @@ struct PorchSpec {
   double roof_overhang = -1.0;
   std::string steps_side = "center";
   double steps_width = 0.0;
+  int columns = 0;
 };
 
 struct PavingSpec {
@@ -927,6 +928,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           parsed = parse_number(token, value.thickness) &&
                    positive(value.thickness);
           has_thickness = parsed;
+        } else if (name == "columns") {
+          parsed = parse_int(token, value.columns) && value.columns >= 0 &&
+                   value.columns <= 2;
         } else {
           result.error = error_at(line_number, "unknown balcony property");
           return result;
@@ -2045,6 +2049,25 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
              {"height", parameter_text(value.thickness)}})) {
       result.error = "cannot place balcony deck";
       return result;
+    }
+    if (value.columns > 0) {
+      const double column_xs[2] = {
+          value.offset + kPorchInset + kPorchColumnSize / 2.0,
+          value.offset + value.width - kPorchInset - kPorchColumnSize / 2.0};
+      const double column_y =
+          -value.depth + kPorchInset + kPorchColumnSize / 2.0;
+      const double column_height = value.top - value.thickness;
+      for (int index = 0; index < value.columns; ++index) {
+        if (!add_floor_object(
+                "porch_column", column_xs[index], column_y, kPorchColumnSize,
+                kPorchColumnSize, column_height, ground, "Колонна балкона",
+                {{"width", parameter_text(kPorchColumnSize)},
+                 {"depth", parameter_text(kPorchColumnSize)},
+                 {"height", parameter_text(column_height)}})) {
+          result.error = "cannot place balcony column";
+          return result;
+        }
+      }
     }
     if (value.railing) {
       const double length = value.depth - 2.0 * kPorchInset;

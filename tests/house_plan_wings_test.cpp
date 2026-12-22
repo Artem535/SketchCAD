@@ -252,6 +252,27 @@ material roof roof_brown
   ASSERT_TRUE(compiled.ok) << compiled.error;
 }
 
+TEST(HousePlanWingsTest, BalconySupportsColumns) {
+  const auto compiled = compile_house_declaration(R"(house "balcony"
+units mm
+footprint 9000 8000
+storeys 2
+walls height 3000 thickness 250 finish plaster
+balcony front offset 1000 width 3000 depth 1200 top 3000 thickness 150 railing columns 2
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int columns = 0;
+  for (const auto& level : compiled.house.levels) {
+    for (const auto& object : level.objects) {
+      if (object.type_id != "porch_column") continue;
+      ++columns;
+      EXPECT_NEAR(object.height, 2850.0, 1.0);
+      EXPECT_NEAR(object.sill, 0.0, 1.0);
+    }
+  }
+  EXPECT_EQ(columns, 2);
+}
+
 TEST(HousePlanWingsTest, CompilesPerFloorFootprint) {
   const auto compiled = compile_house_declaration(R"(house "floors"
 units mm
