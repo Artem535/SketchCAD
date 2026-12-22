@@ -1,5 +1,6 @@
 #include "house/house_ai_agent.h"
 #include "house/house_ai_plan.h"
+#include "house/house_ai_review.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -64,6 +65,23 @@ sketchcad::ProviderResponse declaration_response(const std::string& text,
 
 // Mirrors the application's validation: the plan JSON must parse and every
 // plan object must be valid; a declaration must compile.
+
+sketchcad::ProviderResponse judge_response(int score, const std::string& geometry,
+                                           const std::string& materials) {
+  const QJsonObject parsed{
+      {QStringLiteral("score"), score},
+      {QStringLiteral("geometry"), QString::fromStdString(geometry)},
+      {QStringLiteral("roof"), QStringLiteral("off")},
+      {QStringLiteral("openings"), QStringLiteral("off")},
+      {QStringLiteral("materials"), QString::fromStdString(materials)},
+      {QStringLiteral("scene"), QStringLiteral("off")},
+      {QStringLiteral("issues"), QJsonArray{QStringLiteral("test issue")}},
+      {QStringLiteral("next_changes"), QJsonArray{QStringLiteral("test change")}}};
+  sketchcad::ProviderResponse response;
+  response.text = QJsonDocument(parsed).toJson(QJsonDocument::Compact).toStdString();
+  response.done = true;
+  return response;
+}
 sketchcad::house_ai::HouseAiApplyResult validate_state(
     const sketchcad::house_ai::HouseAiState& state) {
   using Result = sketchcad::house_ai::HouseAiApplyResult;
@@ -254,6 +272,40 @@ class HouseAiAgentTest : public QObject {
     const auto result = agent.run(20);
     QVERIFY2(result.ok, result.errors.empty() ? "no error" : result.errors[0].c_str());
     QVERIFY(result.declaration.find("carport left") != std::string::npos);
+  }
+
+  void reviewerStopsAtTargetScore() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("review")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model", QJsonObject{{QStringLiteral("model"), model}},
+        "review_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(judge_response(80, "ok", "ok"));
+    provider.responses.push_back(judge_response(80, "ok", "ok"));
+    provider.responses.push_back(judge_response(80, "ok", "ok"));
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        provider, "review house", {"data:image/png;base64,AAAA"},
+        validate_state, 70, 1, 3);
+    const auto result = reviewer.run();
+    QVERIFY(result.ok);
+    QCOMPARE(result.best_score, 80.0);
+    QCOMPARE(result.best_round, 1);
+    QVERIFY(result.reached_target);
+    QCOMPARE(result.rounds.size(), 1u);
   }
   void houseDeclarationReferenceToolReturnsExamples() {
     FakeHouseProvider provider;

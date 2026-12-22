@@ -1,0 +1,133 @@
+#include "house/house_ai_judge.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QString>
+#include <QStringList>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace sketchcad::house_ai {
+namespace {
+
+QJsonObject parse_json_object(const std::string& text) {
+  const auto first = text.find('{');
+  const auto last = text.rfind('}');
+  if (first == std::string::npos || last == std::string::npos || last <= first)
+    return {};
+  const QJsonDocument document = QJsonDocument::fromJson(
+      QByteArray::fromStdString(text.substr(first, last - first + 1)));
+  return document.isObject() ? document.object() : QJsonObject{};
+}
+
+}  // namespace
+
+HouseAiJudgeResult judge_house_render(
+    sketchcad::AiProvider& provider, const std::string& reference_data_url,
+    const std::string& render_data_url, const std::string& declaration,
+    int samples) {
+  HouseAiJudgeResult result;
+  if (samples <= 0) samples = 3;
+  if (reference_data_url.empty() || render_data_url.empty()) {
+    result.error = "reference or render image is missing";
+    return result;
+  }
+  QJsonObject observation;
+  observation.insert(QStringLiteral("declaration"),
+                     QString::fromStdString(declaration));
+  const std::string context =
+      QJsonDocument(observation).toJson(QJsonDocument::Compact).toStdString();
+  sketchcad::ProviderRequest request(
+      "Compare the reference house photo with the current render. Return one "
+      "JSON object only: {\"score\":0-100,\"geometry\":\"ok|off\","
+      "\"roof\":\"ok|off\",\"openings\":\"ok|off\","
+      "\"materials\":\"ok|off\",\"scene\":\"ok|off\","
+      "\"issues\":[\"concrete defect\"],\"next_changes\":["
+      "\"concrete change\"]}.",
+      context, "{\"tools\":[]}", {}, {},
+      {reference_data_url, render_data_url});
+  request.system_prompt =
+      "You are a strict architectural evaluator for SketchCAD. Compare the "
+      "rendered house with the reference photo. observation_json contains the "
+      "final generated house-declaration; use it to verify whether a feature "
+      "(porch, quoins, plinth, chimney, openings, roof) exists before reporting "
+      "it as missing, but judge visual similarity from the images. Reward "
+      "matching plan shape, roof form, openings, proportions, materials and "
+      "landscaping. Do not invent details; return valid JSON only.";
+
+  QJsonArray sample_results;
+  std::vector<QJsonObject> parsed_samples;
+  std::vector<double> scores;
+  for (int sample = 0; sample < samples; ++sample) {
+    const sketchcad::ProviderResponse response = provider.complete(request);
+    QJsonObject item;
+    if (!response.error.empty()) {
+      item.insert(QStringLiteral("error"), QString::fromStdString(response.error));
+    } else {
+      item.insert(QStringLiteral("raw"), QString::fromStdString(response.text));
+      QJsonObject parsed = parse_json_object(response.text);
+      if (!parsed.isEmpty()) {
+        item.insert(QStringLiteral("parsed"), parsed);
+        parsed_samples.push_back(parsed);
+        if (parsed.value(QStringLiteral("score")).isDouble())
+          scores.push_back(parsed.value(QStringLiteral("score")).toDouble());
+      }
+    }
+    sample_results.append(item);
+  }
+  result.samples.insert(QStringLiteral("samples"), sample_results);
+  if (parsed_samples.empty()) {
+    result.error = "judge returned no JSON";
+    return result;
+  }
+  QJsonObject combined;
+  if (!scores.empty()) {
+    std::sort(scores.begin(), scores.end());
+    result.score = scores[scores.size() / 2];
+    combined.insert(QStringLiteral("score"), result.score);
+  }
+  const QStringList status_fields{QStringLiteral("geometry"), QStringLiteral("roof"),
+                                  QStringLiteral("openings"), QStringLiteral("materials"),
+                                  QStringLiteral("scene")};
+  for (const QString& field : status_fields) {
+    int ok = 0, off = 0;
+    for (const QJsonObject& sample : parsed_samples) {
+      const QString value = sample.value(field).toString();
+      if (value == QStringLiteral("ok")) ++ok;
+      else if (value == QStringLiteral("off")) ++off;
+    }
+    const QString status = off >= ok ? QStringLiteral("off") : QStringLiteral("ok");
+    combined.insert(field, status);
+    if (field == QStringLiteral("geometry")) result.geometry = status.toStdString();
+    if (field == QStringLiteral("materials")) result.materials = status.toStdString();
+  }
+  QJsonArray issues, next_changes;
+  QStringList seen_issues, seen_next;
+  for (const QJsonObject& sample : parsed_samples) {
+    for (const QJsonValue& issue : sample.value(QStringLiteral("issues")).toArray()) {
+      const QString text = issue.toString();
+      if (!text.isEmpty() && !seen_issues.contains(text)) {
+        seen_issues.append(text);
+        issues.append(text);
+      }
+    }
+    for (const QJsonValue& next : sample.value(QStringLiteral("next_changes")).toArray()) {
+      const QString text = next.toString();
+      if (!text.isEmpty() && !seen_next.contains(text)) {
+        seen_next.append(text);
+        next_changes.append(text);
+      }
+    }
+  }
+  combined.insert(QStringLiteral("issues"), issues);
+  combined.insert(QStringLiteral("next_changes"), next_changes);
+  result.parsed = combined;
+  result.ok = true;
+  result.raw = parsed_samples.front().isEmpty() ? std::string()
+                                                : std::string();
+  return result;
+}
+
+}  // namespace sketchcad::house_ai

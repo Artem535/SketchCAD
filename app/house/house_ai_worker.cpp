@@ -1,17 +1,82 @@
 #include "house/house_ai_worker.h"
 
 #include <QElapsedTimer>
+#include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include <string>
 #include <vector>
 
 #include "house/house_ai_agent.h"
+#include "house/house_ai_review.h"
 #include "qt_http_transport.h"
 #include "sketchcad/openai_provider.h"
+
+namespace {
+
+bool write_data_url(const std::string& url, const QString& path) {
+  const auto comma = url.find(',');
+  if (comma == std::string::npos) return false;
+  QFile file(path);
+  if (!file.open(QIODevice::WriteOnly)) return false;
+  return file.write(QByteArray::fromBase64(
+             QByteArray::fromStdString(url.substr(comma + 1)))) >= 0;
+}
+
+QString save_review_report(const sketchcad::house_ai::HouseAiReviewResult& result,
+                           const std::vector<std::string>& images,
+                           const QString& model) {
+  const QString root =
+      QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+      QStringLiteral("/house-ai-evals/") +
+      QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
+  if (!QDir().mkpath(root)) return {};
+  QFile house(root + QStringLiteral("/house.house"));
+  if (house.open(QIODevice::WriteOnly | QIODevice::Text))
+    house.write(QByteArray::fromStdString(result.best_state.declaration));
+  QJsonArray rounds;
+  for (const auto& round : result.rounds) {
+    QJsonObject entry{{QStringLiteral("round"), round.round},
+                      {QStringLiteral("score"), round.score},
+                      {QStringLiteral("reached_target"), round.reached_target},
+                      {QStringLiteral("declaration"), QString::fromStdString(round.declaration)},
+                      {QStringLiteral("judge"), round.judge}};
+    QJsonArray errors;
+    for (const std::string& error : round.errors)
+      errors.append(QString::fromStdString(error));
+    entry.insert(QStringLiteral("errors"), errors);
+    rounds.append(entry);
+  }
+  const QJsonObject report{
+      {QStringLiteral("model"), model},
+      {QStringLiteral("target"), 70},
+      {QStringLiteral("best_round"), result.best_round},
+      {QStringLiteral("best_score"), result.best_score},
+      {QStringLiteral("reached_target"), result.reached_target},
+      {QStringLiteral("rounds"), rounds}};
+  QFile report_file(root + QStringLiteral("/report.json"));
+  if (report_file.open(QIODevice::WriteOnly | QIODevice::Text))
+    report_file.write(QJsonDocument(report).toJson(QJsonDocument::Indented));
+  if (result.best_round > 0 && result.best_round <= static_cast<int>(result.rounds.size())) {
+    const auto& best = result.rounds[result.best_round - 1];
+    QFile judge_file(root + QStringLiteral("/judge.json"));
+    if (judge_file.open(QIODevice::WriteOnly | QIODevice::Text))
+      judge_file.write(QJsonDocument(best.judge).toJson(QJsonDocument::Indented));
+    write_data_url(best.snapshot, root + QStringLiteral("/render.png"));
+  }
+  if (!images.empty()) write_data_url(images.front(), root + QStringLiteral("/reference.png"));
+  return root;
+}
+
+}  // namespace
 
 void HouseAiWorker::run(const QString& goal, const QString& image_path,
                         quint64 generation, const QString& base_url,
@@ -84,15 +149,10 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
     pending_reasoning.clear();
     token_timer.restart();
   };
-  sketchcad::house_ai::HouseAiAgent agent(
-      provider, goal.toStdString(), images,
-      [this, generation](const sketchcad::AgentStep& step) {
-        QString line = QStringLiteral("Шаг %1: %2")
-                           .arg(step.step)
-                           .arg(QString::fromStdString(step.tool));
-        if (!step.ok && !step.error.empty())
-          line += QStringLiteral(" — ") + QString::fromStdString(step.error);
-        emit progress(generation, line);
+  sketchcad::house_ai::HouseAiReviewer reviewer(
+      provider, goal.toStdString(), images, apply_provider_, 70, 3, 3,
+      [this, generation](const std::string& line) {
+        emit progress(generation, QString::fromStdString(line));
       },
       [&](std::string content, std::string reasoning) {
         pending_content += QString::fromStdString(content);
@@ -101,27 +161,25 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
             pending_content.size() + pending_reasoning.size() >= 4096)
           flush_tokens();
       });
-  agent.set_apply_provider(apply_provider_);
-  const auto result = agent.run(60);
+  const auto result = reviewer.run();
   flush_tokens();
+  QString report_path;
+  if (result.ok) report_path = save_review_report(result, images, model);
   if (!result.ok) {
-    QString error;
-    if (result.step_limit_reached) {
-      error = QStringLiteral(
-          "Достигнут лимит шагов AI (60). Дом неполный; упростите запрос "
-          "или повторите сборку.");
-    } else if (result.errors.empty()) {
-      error = QStringLiteral("ai_agent_failed");
-    } else {
-      error = QString::fromStdString(result.errors.front());
-    }
+    QString error = result.error.empty()
+                        ? QStringLiteral("ai_agent_failed")
+                        : QString::fromStdString(result.error);
     emit finished(generation, false, error, QString(), QString(),
-                  QString::fromStdString(result.text));
+                  QString::fromStdString(result.best_text));
     return;
   }
+  QString text = QString::fromStdString(result.best_text);
+  if (!result.summary.empty())
+    text += QStringLiteral("\n\n") + QString::fromStdString(result.summary);
+  if (!report_path.isEmpty())
+    text += QStringLiteral("\nОтчёт AI: ") + report_path;
   emit finished(generation, true, QString(),
-                QString::fromStdString(result.arguments_json),
-                QString::fromStdString(result.declaration),
-                QString::fromStdString(result.text));
+                QString::fromStdString(result.best_state.arguments_json),
+                QString::fromStdString(result.best_state.declaration), text);
 
 }

@@ -93,6 +93,7 @@
 ** xref:house-decl.adoc[Дом: декларативная сборка]
 ** xref:house-plan-wings.adoc[Дом: plan/wing, U/L и крыши]
 ** xref:house-ai-live-harness.adoc[AI: live-harness дома]
+** xref:house-ai-app-loop.adoc[AI: judge-loop в приложении]
 ** xref:house-ai-script-objects.adoc[Дом: AI, декларации и скрипты]
 ** xref:parametric-audit.adoc[Параметрическая цель: финальный аудит]
 ** xref:house-plan-facade.adoc[Дом: фасад на плане]
