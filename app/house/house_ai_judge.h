@@ -21,7 +21,8 @@ struct HouseAiJudgeResult {
 };
 
 // Runs the vision judge `samples` times, keeps the median score and conservative
-// ok/off statuses (off wins a tie), and unions issues/next_changes.
+// ok/off statuses (off wins a tie), and takes issues/next_changes from the
+// sample nearest the median score (no cross-sample union).
 HouseAiJudgeResult judge_house_render(
     sketchcad::AiProvider& provider, const std::string& reference_data_url,
     const std::string& render_data_url, const std::string& declaration,

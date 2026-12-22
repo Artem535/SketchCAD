@@ -1,4 +1,5 @@
 #include "house/house_ai_agent.h"
+#include "house/house_ai_judge.h"
 #include "house/house_ai_plan.h"
 #include "house/house_ai_reference.h"
 #include "house/house_ai_review.h"
@@ -329,6 +330,42 @@ class HouseAiAgentTest : public QObject {
     const auto result = agent.run(20);
     QVERIFY2(result.ok, result.errors.empty() ? "no error" : result.errors[0].c_str());
     QVERIFY(result.declaration.find("carport left") != std::string::npos);
+  }
+
+  void judgeFeedbackComesFromMedianSample() {
+    FakeHouseProvider provider;
+    const auto judge = [](int score, const char* issue, const char* change) {
+      const QJsonObject parsed{
+          {QStringLiteral("score"), score},
+          {QStringLiteral("geometry"), QStringLiteral("ok")},
+          {QStringLiteral("roof"), QStringLiteral("off")},
+          {QStringLiteral("openings"), QStringLiteral("off")},
+          {QStringLiteral("materials"), QStringLiteral("off")},
+          {QStringLiteral("scene"), QStringLiteral("off")},
+          {QStringLiteral("issues"), QJsonArray{QString::fromUtf8(issue)}},
+          {QStringLiteral("next_changes"), QJsonArray{QString::fromUtf8(change)}}};
+      sketchcad::ProviderResponse response;
+      response.text =
+          QJsonDocument(parsed).toJson(QJsonDocument::Compact).toStdString();
+      response.done = true;
+      return response;
+    };
+    provider.responses.push_back(judge(80, "eighty issue", "eighty change"));
+    provider.responses.push_back(judge(50, "fifty issue", "fifty change"));
+    provider.responses.push_back(judge(60, "sixty issue", "sixty change"));
+    const auto result = sketchcad::house_ai::judge_house_render(
+        provider, "data:image/png;base64,AAAA", "data:image/png;base64,BBBB",
+        "house \"x\"", 3);
+    QVERIFY(result.ok);
+    QCOMPARE(result.score, 60.0);
+    const QJsonArray issues =
+        result.parsed.value(QStringLiteral("issues")).toArray();
+    const QJsonArray changes =
+        result.parsed.value(QStringLiteral("next_changes")).toArray();
+    QCOMPARE(issues.size(), 1);
+    QCOMPARE(changes.size(), 1);
+    QCOMPARE(issues.at(0).toString(), QStringLiteral("sixty issue"));
+    QCOMPARE(changes.at(0).toString(), QStringLiteral("sixty change"));
   }
 
   void reviewerStopsAtTargetScore() {

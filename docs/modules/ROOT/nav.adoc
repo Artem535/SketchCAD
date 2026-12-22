@@ -96,6 +96,7 @@
 ** xref:house-decl-storeys.adoc[Дом: многоэтажность через storeys]
 ** xref:house-ai-live-filament.adoc[AI-прогон: Filament-снимки]
 ** xref:house-ai-live-review.adoc[AI-прогон: reviewer/repair-цикл]
+** xref:house-ai-review-consistent-feedback.adoc[AI-судья: согласованные замечания]
 ** xref:house-decl-attic.adoc[Дом: мансарда]
 ** xref:house-plan-wings.adoc[Дом: plan/wing, U/L и крыши]
 ** xref:house-ai-live-harness.adoc[AI: live-harness дома]

@@ -103,26 +103,24 @@ HouseAiJudgeResult judge_house_render(
     if (field == QStringLiteral("geometry")) result.geometry = status.toStdString();
     if (field == QStringLiteral("materials")) result.materials = status.toStdString();
   }
-  QJsonArray issues, next_changes;
-  QStringList seen_issues, seen_next;
-  for (const QJsonObject& sample : parsed_samples) {
-    for (const QJsonValue& issue : sample.value(QStringLiteral("issues")).toArray()) {
-      const QString text = issue.toString();
-      if (!text.isEmpty() && !seen_issues.contains(text)) {
-        seen_issues.append(text);
-        issues.append(text);
-      }
-    }
-    for (const QJsonValue& next : sample.value(QStringLiteral("next_changes")).toArray()) {
-      const QString text = next.toString();
-      if (!text.isEmpty() && !seen_next.contains(text)) {
-        seen_next.append(text);
-        next_changes.append(text);
-      }
+  // Feedback must come from one coherent sample, not the union of
+  // contradictory samples. Use the sample whose score is nearest the median.
+  std::size_t representative = 0;
+  double best_distance = -1.0;
+  for (std::size_t index = 0; index < parsed_samples.size(); ++index) {
+    const QJsonValue score = parsed_samples[index].value(QStringLiteral("score"));
+    if (!score.isDouble()) continue;
+    const double distance = std::abs(score.toDouble() - result.score);
+    if (best_distance < 0.0 || distance < best_distance) {
+      best_distance = distance;
+      representative = index;
     }
   }
-  combined.insert(QStringLiteral("issues"), issues);
-  combined.insert(QStringLiteral("next_changes"), next_changes);
+  const QJsonObject& feedback = parsed_samples[representative];
+  combined.insert(QStringLiteral("issues"),
+                  feedback.value(QStringLiteral("issues")).toArray());
+  combined.insert(QStringLiteral("next_changes"),
+                  feedback.value(QStringLiteral("next_changes")).toArray());
   result.parsed = combined;
   result.ok = true;
   result.raw = parsed_samples.front().isEmpty() ? std::string()

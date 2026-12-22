@@ -19,6 +19,7 @@
 
 #include "ai_key.h"
 #include "house/house_ai_agent.h"
+#include "house/house_ai_judge.h"
 #include "house/house_ai_review.h"
 #include "house/house_controller.h"
 #include "qt_http_transport.h"
@@ -296,101 +297,21 @@ int main(int argc, char** argv) {
   const QString render_path = outdir + QStringLiteral("/render.png");
   QFile render_file(render_path);
   if (render_file.open(QIODevice::ReadOnly)) {
-    const QString render_mime = QStringLiteral("image/png");
     const std::string render_data_url =
-        (QStringLiteral("data:") + render_mime + QStringLiteral(";base64,") +
+        (QStringLiteral("data:image/png;base64,") +
          QString::fromLatin1(render_file.readAll().toBase64()))
             .toStdString();
-    QJsonObject judge_observation;
-    judge_observation.insert(QStringLiteral("declaration"),
-                             QString::fromStdString(final_declaration));
-    const std::string judge_context =
-        QJsonDocument(judge_observation).toJson(QJsonDocument::Compact).toStdString();
-    sketchcad::ProviderRequest judge_request(
-        "Compare the reference house photo with the current render. Return one "
-        "JSON object only: {\"score\":0-100,\"geometry\":\"ok|off\","
-        "\"roof\":\"ok|off\",\"openings\":\"ok|off\","
-        "\"materials\":\"ok|off\",\"scene\":\"ok|off\","
-        "\"issues\":[\"concrete defect\"],\"next_changes\":["
-        "\"concrete change\"]}.",
-        judge_context, "{\"tools\":[]}", {}, {}, {data_url, render_data_url});
-    judge_request.system_prompt =
-        "You are a strict architectural evaluator for SketchCAD. Compare the "
-        "rendered house with the reference photo. observation_json contains the "
-        "final generated house-declaration; use it to verify whether a feature "
-        "(porch, quoins, plinth, chimney, openings, roof) exists before reporting "
-        "it as missing, but judge visual similarity from the images. Reward "
-        "matching plan shape, roof form, openings, proportions, materials and "
-        "landscaping. Do not invent details; return valid JSON only.";
-    QJsonArray sample_results;
-    std::vector<QJsonObject> parsed_samples;
-    std::vector<double> scores;
-    for (int sample = 0; sample < judge_samples; ++sample) {
-      const sketchcad::ProviderResponse judged = provider.complete(judge_request);
-      QJsonObject item;
-      if (!judged.error.empty()) {
-        item.insert(QStringLiteral("error"), QString::fromStdString(judged.error));
-      } else {
-        item.insert(QStringLiteral("raw"), QString::fromStdString(judged.text));
-        const std::string& text = judged.text;
-        const auto first = text.find('{');
-        const auto last = text.rfind('}');
-        if (first != std::string::npos && last != std::string::npos && last > first) {
-          const QJsonDocument parsed = QJsonDocument::fromJson(
-              QByteArray::fromStdString(text.substr(first, last - first + 1)));
-          if (parsed.isObject()) {
-            item.insert(QStringLiteral("parsed"), parsed.object());
-            parsed_samples.push_back(parsed.object());
-            if (parsed.object().value(QStringLiteral("score")).isDouble())
-              scores.push_back(parsed.object().value(QStringLiteral("score")).toDouble());
-          }
-        }
-      }
-      sample_results.append(item);
-    }
-    judge.insert(QStringLiteral("samples"), sample_results);
-    if (parsed_samples.empty()) {
-      if (!sample_results.isEmpty())
-        judge.insert(QStringLiteral("error"), QStringLiteral("judge returned no JSON"));
-    } else {
-      QJsonObject combined;
-      if (!scores.empty()) {
-        std::sort(scores.begin(), scores.end());
-        combined.insert(QStringLiteral("score"), scores[scores.size() / 2]);
-      }
-      const QStringList status_fields{QStringLiteral("geometry"), QStringLiteral("roof"),
-                                      QStringLiteral("openings"), QStringLiteral("materials"),
-                                      QStringLiteral("scene")};
-      for (const QString& field : status_fields) {
-        int ok = 0, off = 0;
-        for (const QJsonObject& sample : parsed_samples) {
-          const QString value = sample.value(field).toString();
-          if (value == QStringLiteral("ok")) ++ok;
-          else if (value == QStringLiteral("off")) ++off;
-        }
-        combined.insert(field, off >= ok ? QStringLiteral("off") : QStringLiteral("ok"));
-      }
-      QJsonArray issues, next_changes;
-      QStringList seen_issues, seen_next;
-      for (const QJsonObject& sample : parsed_samples) {
-        for (const QJsonValue& issue : sample.value(QStringLiteral("issues")).toArray()) {
-          const QString text = issue.toString();
-          if (!text.isEmpty() && !seen_issues.contains(text)) {
-            seen_issues.append(text);
-            issues.append(text);
-          }
-        }
-        for (const QJsonValue& next : sample.value(QStringLiteral("next_changes")).toArray()) {
-          const QString text = next.toString();
-          if (!text.isEmpty() && !seen_next.contains(text)) {
-            seen_next.append(text);
-            next_changes.append(text);
-          }
-        }
-      }
-      combined.insert(QStringLiteral("issues"), issues);
-      combined.insert(QStringLiteral("next_changes"), next_changes);
-      judge.insert(QStringLiteral("parsed"), combined);
+    const sketchcad::house_ai::HouseAiJudgeResult judged =
+        sketchcad::house_ai::judge_house_render(
+            logging, data_url, render_data_url, final_declaration,
+            judge_samples);
+    judge.insert(QStringLiteral("samples"),
+                 judged.samples.value(QStringLiteral("samples")));
+    if (judged.ok) {
+      judge.insert(QStringLiteral("parsed"), judged.parsed);
+    } else if (!judged.error.empty()) {
+      judge.insert(QStringLiteral("error"),
+                   QString::fromStdString(judged.error));
     }
     QFile judge_file(outdir + QStringLiteral("/judge.json"));
     if (judge_file.open(QIODevice::WriteOnly | QIODevice::Text))
