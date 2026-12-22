@@ -223,6 +223,15 @@ QJsonObject house_model_tool() {
                                  {QStringLiteral("description"), QStringLiteral("Rectangle only: covered front porch")},
                                  {QStringLiteral("properties"), porch_props},
                                  {QStringLiteral("additionalProperties"), false}});
+  QJsonObject carport_props;
+  for (const char* key : {"width", "depth", "centerY", "columns", "rise", "overhang", "thickness"})
+    carport_props.insert(QString::fromLatin1(key), number());
+  carport_props.insert(QStringLiteral("separate"), boolean());
+  model_props.insert(QStringLiteral("carport"),
+                     QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                 {QStringLiteral("description"), QStringLiteral("Rectangle only: left-side carport/canopy with columns; requires roof")},
+                                 {QStringLiteral("properties"), carport_props},
+                                 {QStringLiteral("additionalProperties"), false}});
   model_props.insert(QStringLiteral("roof"), roof);
   model_props.insert(QStringLiteral("roof_segments"),
                      QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},

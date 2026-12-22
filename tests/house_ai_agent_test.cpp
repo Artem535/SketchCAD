@@ -221,6 +221,40 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.ok);
     QVERIFY(result.declaration.find("porch front offset") != std::string::npos);
   }
+
+  void structuredRectangleModelSupportsCarport() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("carport")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 12000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}},
+        {QStringLiteral("carport"),
+         QJsonObject{{QStringLiteral("width"), 4200},
+                     {QStringLiteral("depth"), 9000},
+                     {QStringLiteral("centerY"), 4000},
+                     {QStringLiteral("columns"), 4},
+                     {QStringLiteral("separate"), false}}}};
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model",
+        QJsonObject{{QStringLiteral("model"), model}}, "carport_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(
+        provider, "carport house", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(20);
+    QVERIFY2(result.ok, result.errors.empty() ? "no error" : result.errors[0].c_str());
+    QVERIFY(result.declaration.find("carport left") != std::string::npos);
+  }
   void houseDeclarationReferenceToolReturnsExamples() {
     FakeHouseProvider provider;
     provider.responses.push_back(response_with_call(make_call(

@@ -265,6 +265,33 @@ bool house_model_to_declaration(const QJsonObject& model,
       if (!emit_stoop(stoop)) return false;
   }
 
+  if (model.contains(QStringLiteral("carport"))) {
+    if (polygon) return fail("carport is only supported for a rectangle plan");
+    const QJsonValue carport_value = model.value(QStringLiteral("carport"));
+    if (!carport_value.isObject()) return fail("carport must be an object");
+    const QJsonObject carport = carport_value.toObject();
+    double width = 0.0, depth = 0.0, center_y = 0.0, columns = 0.0;
+    if (!read_number(carport, "width", &width, true, 0.0, error) ||
+        !read_number(carport, "depth", &depth, true, 0.0, error) ||
+        !read_number(carport, "centerY", &center_y, true, 0.0, error) ||
+        !read_number(carport, "columns", &columns, true, 0.0, error))
+      return false;
+    if (!(width > 0.0) || !(depth > 0.0) || columns < 1.0 ||
+        std::floor(columns) != columns)
+      return fail("invalid carport width/depth/columns");
+    out << "carport left " << number(width) << ' ' << number(depth) << ' '
+        << number(center_y) << ' ' << static_cast<int>(columns);
+    if (carport.value(QStringLiteral("separate")).toBool(false))
+      out << " separate";
+    for (const char* key : {"rise", "overhang", "thickness"}) {
+      if (!carport.contains(QLatin1String(key))) continue;
+      double value = 0.0;
+      if (!read_number(carport, key, &value, true, 0.0, error)) return false;
+      if (value <= 0.0) return fail("carport dimensions must be positive");
+      out << ' ' << key << ' ' << number(value);
+    }
+    out << '\n';
+  }
   if (model.contains(QStringLiteral("porch"))) {
     if (polygon) return fail("porch is only supported for a rectangle plan");
     const QJsonValue porch_value = model.value(QStringLiteral("porch"));

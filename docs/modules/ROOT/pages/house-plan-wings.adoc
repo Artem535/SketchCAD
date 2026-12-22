@@ -141,6 +141,10 @@ plan-prompt прямо запрещает использовать `set_facade_p
   цвет двери);
 * `scene` — `scene tree/shrub/boulder/path/fence/garden`.
 
+Координатор перестраивает material-снимок перед каждым наблюдением, чтобы
+после `materials_assign` агент видел актуальные слоты, а не стартовые пустые
+значения.
+
 Агент вызывает справочник перед первой декларацией или при сомнениях в
 синтаксисе. Ответ инструмента содержит только текст раздела и не попадает в
 состояние применённого дома.
@@ -161,11 +165,14 @@ photo-параметрами; приложение генерирует house-de
   `frame`, `curtain`);
 * `stoops`: массив с `side` или `wall`, `offset`, `width`, `depth`, `top`,
   `thickness`, `steps`;
+* `porch`: `{side:"front",offset,width,depth,top,thickness,column_height,steps,railing}` для прямоугольника;
+* `carport`: `{width,depth,centerY,columns,separate,rise,overhang,thickness}` для прямоугольника; требует `roof`; колонны и каменные тумбы входят в дом;
 * `roof`: `{ridge,rise,overhang,center,thickness}` для прямоугольника;
 * `roof_segments`: массив hip/gable/lean-to с `x`, `y`, `width`, `depth`,
   `rise`, `overhang`, `thickness`, `ridge`;
 * `materials`: `{slot: material_id}`; `colors`: hex-карта; `photo`: пресеты;
-* `scene`: массив явных объектов; `plinth`, `view`, `house`.
+* `quoins`: boolean; `plinth`: высота; `chimney`: объект;
+* `scene`: массив явных объектов; `view`, `house`.
 
 Ошибки генерации возвращаются модели с полем, которое нужно исправить;
 ошибки компиляции приходят из существующего компилятора.

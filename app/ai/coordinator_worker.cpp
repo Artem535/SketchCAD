@@ -4,6 +4,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMetaObject>
 #include <QString>
 #include <QUrl>
@@ -72,6 +75,35 @@ QString preview_snapshot(HouseController* house) {
   const QByteArray bytes = file.readAll();
   if (bytes.isEmpty()) return {};
   return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64());
+}
+
+QString current_material_context(MaterialsController* materials) {
+  if (!materials) return {};
+  QString context;
+  QMetaObject::invokeMethod(
+      materials,
+      [materials, &context]() {
+        QJsonArray slot_rows;
+        for (const QVariant& entry : materials->surfaceSlots()) {
+          const QVariantMap row = entry.toMap();
+          slot_rows.append(QJsonObject{
+              {QStringLiteral("id"), row.value(QStringLiteral("id")).toString()},
+              {QStringLiteral("title"), row.value(QStringLiteral("title")).toString()},
+              {QStringLiteral("material"), row.value(QStringLiteral("material")).toString()}});
+        }
+        QJsonArray catalog;
+        for (const QVariant& entry : materials->materials()) {
+          const QVariantMap row = entry.toMap();
+          catalog.append(QJsonObject{
+              {QStringLiteral("id"), row.value(QStringLiteral("id")).toString()},
+              {QStringLiteral("title"), row.value(QStringLiteral("title")).toString()}});
+        }
+        context = QString::fromUtf8(QJsonDocument(
+            QJsonObject{{QStringLiteral("slots"), slot_rows},
+                        {QStringLiteral("catalog"), catalog}}).toJson(QJsonDocument::Compact));
+      },
+      Qt::BlockingQueuedConnection);
+  return context;
 }
 
 sketchcad::house_ai::HouseAiApplyResult apply_house(
@@ -286,10 +318,12 @@ void CoordinatorWorker::run(
                   const std::vector<std::string>&) {
         return run_part(QString::fromStdString(delegate_goal));
       },
-      [&current_workspace, &material_context]() {
-        const std::string materials = material_context.isEmpty()
+      [this, &current_workspace, &material_context]() {
+        QString fresh = current_material_context(materials_);
+        if (fresh.isEmpty()) fresh = material_context;
+        const std::string materials = fresh.isEmpty()
                                           ? std::string("{}")
-                                          : material_context.toStdString();
+                                          : fresh.toStdString();
         return "{\"workspace\":\"" + current_workspace.toStdString() +
                "\",\"materials\":" + materials + "}";
       },
