@@ -856,13 +856,9 @@ HouseController::HouseController(QObject* parent)
       [this](const sketchcad::house_ai::HouseAiState& state)
           -> sketchcad::house_ai::HouseAiApplyResult {
         sketchcad::house_ai::HouseAiApplyResult result;
-        const QString scene_path = QDir(QDir::tempPath())
-                                       .filePath(QStringLiteral("sketchcad-ai-scene-%1.json")
-                                                     .arg(QUuid::createUuid().toString(
-                                                         QUuid::WithoutBraces)));
         QMetaObject::invokeMethod(
             this,
-            [this, state, &result, scene_path]() {
+            [this, state, &result]() {
               if (!ai_running_) {
                 result.error = "ai_cancelled";
                 return;
@@ -882,10 +878,6 @@ HouseController::HouseController(QObject* parent)
                 return;
               }
               result.ok = true;
-              set_view_preset(QStringLiteral("photo_left"));
-              QString export_error;
-              if (!export_render_scene(scene_path, &export_error))
-                QFile::remove(scene_path);
               const int old_width = render_width_;
               const int old_height = render_height_;
               const int old_quality = render_quality_;
@@ -904,15 +896,6 @@ HouseController::HouseController(QObject* parent)
                                 bytes.toBase64().toStdString();
             },
             Qt::BlockingQueuedConnection);
-        if (!result.ok || !QFileInfo::exists(scene_path)) return result;
-
-        if (const QString photo =
-                render_photo_image(scene_path, 640, 360, 128,
-                                   QStringLiteral("mitsuba-embedded"));
-            !photo.isEmpty()) {
-          result.snapshot = photo.toStdString();
-        }
-        QFile::remove(scene_path);
         return result;
       });
   ai_worker_->moveToThread(&ai_thread_);
