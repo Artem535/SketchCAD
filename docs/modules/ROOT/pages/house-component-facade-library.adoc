@@ -1,0 +1,86 @@
+= Дом: библиотека фасада (M7a)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-roof-library.adoc[],
+xref:house-component-anchors.adoc[] и
+xref:house-component-use.adoc[].
+
+== Назначение
+
+M7a засевает файловую библиотеку фасада: существующие
+`.sketchcad`-модели отделки, окон, дверей, крыльца, цоколя, водостоков и
+дымоходов переносятся в `house-components/` с манифестами. Каталог AI/UI
+и `house-decl` автоматически видят новые компоненты; C++-код под каждый
+тип не добавляется.
+
+M7a — библиотечный срез. Новые формы (эркер, ставни, маркизы, сложные
+окна), якоря wall/eave/floor и проверка фасадного дома — M7b/M7c.
+
+== Компоненты
+
+Фасадная отделка (`category=facade`, слот `wall`):
+
+* `facade.plaster`, `facade.wood`, `facade.panels`, `facade.brick`,
+  `facade.stone`.
+
+Окна и двери (`category=opening`):
+
+* `window.standard` (`frame`,`glass`,`trim`), `window.trim` (`trim`),
+  `window.sill` (`trim`), `window.curtain` (`fabric`),
+  `glazing.panel` (`glass`,`frame`);
+* `door.standard`, `door.entry` (`door`,`frame`), `door.trim` (`trim`).
+
+Отделка и ограждения (`category=trim`):
+
+* `trim.gable_band` (`trim`), `trim.railing` (`railing`).
+
+Крыльцо и колонны (`category=porch`):
+
+* `porch.column`, `porch.deck`, `porch.railing`, `porch.step`,
+  `porch.assembly`;
+* `column.plain`, `column.base`.
+
+Участок (`category=site`):
+
+* `site.plinth` (`plinth`), `site.paving` (`slab`), `site.chimney`
+  (`masonry`), `site.chimney_cap` (`cap`), `site.step` (`slab`).
+
+Водостоки (`category=gutter`):
+
+* `gutter.horizontal`, `gutter.funnel`, `gutter.y`,
+  `downspout.elbow`, `downspout.vertical`.
+
+Всего 32 новых компонента; вместе с кровельными — 46. Параметры берутся
+из `parameter_specs` исходных моделей, манифест их не дублирует. Якоря
+пока пусты; они добавляются в M7b.
+
+== Загрузка и проверка
+
+* M1 находит все manifests в `house-components/`;
+* M2 разрешает defaults каждого компонента;
+* M3 строит локальную форму каждого компонента;
+* AI reference `components` и `HouseController.component_library`
+  перечисляют новые компоненты без ручного C++-каталога.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsFacadeLibrary` — все 32 id загружены,
+  material slots непусты, версия `1.0.0`.
+* `HouseComponentLibraryTest.BuildsEveryFacadeComponent` — каждый фасадный
+  компонент строится в непустую форму.
+* `HouseComponentLibraryTest.CatalogListsFacadeComponents` — AI-каталог
+  содержит `facade.plaster`, `window.standard`, `door.entry`.
+* `HouseAiPlanTest.referenceListsComponentCatalog` — reference видит
+  `window.standard`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения M7a
+
+* Нет новых форм: эркер, ставни, маркизы, арочные/витринные окна и
+  варианты дверей требуют новых моделей.
+* Нет якорей wall/eave/floor и материальных override-ов в геометрии.
+* Нет составного фасадного компонента/дома; это M7b/M7c.
+* QML-браузер и parent-scope bindings — отдельные срезы.
+* Android не проверялся.
