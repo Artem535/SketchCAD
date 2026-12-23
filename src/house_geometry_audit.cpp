@@ -22,6 +22,13 @@ struct Rect {
   double y1 = 0.0;
 };
 
+struct OuterFace {
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+};
+
 bool near(double a, double b) { return std::abs(a - b) <= kTolerance; }
 
 std::string number(double value) {
@@ -76,6 +83,63 @@ bool adjacent(const Rect& a, const Rect& b) {
   const bool y_overlap = overlaps(a.y0, a.y1, b.y0, b.y1);
   return (x_overlap && (near(a.y0, b.y1) || near(a.y1, b.y0))) ||
          (y_overlap && (near(a.x0, b.x1) || near(a.x1, b.x0)));
+}
+
+bool same_point(const Position& a, const Position& b) {
+  return near(a.x, b.x) && near(a.y, b.y);
+}
+
+bool edge_touches_face(double x0, double y0, double x1, double y1,
+                       const OuterFace& face) {
+  const double dx = face.x1 - face.x0;
+  const double dy = face.y1 - face.y0;
+  const double length = std::hypot(dx, dy);
+  if (!(length > 1e-6)) return false;
+  const auto line_distance = [&](double x, double y) {
+    return std::abs(dx * (y - face.y0) - dy * (x - face.x0)) / length;
+  };
+  if (line_distance(x0, y0) > kTolerance || line_distance(x1, y1) > kTolerance)
+    return false;
+  const auto projection = [&](double x, double y) {
+    return (dx * (x - face.x0) + dy * (y - face.y0)) / (length * length);
+  };
+  double t0 = projection(x0, y0);
+  double t1 = projection(x1, y1);
+  if (t0 > t1) std::swap(t0, t1);
+  return (std::min(1.0, t1) - std::max(0.0, t0)) * length > kTolerance;
+}
+
+std::optional<std::vector<OuterFace>> closed_outer_faces(
+    const HouseLevel& level) {
+  const HouseWalls walls = build_level_walls(level);
+  if (!walls.ok() || walls.walls.size() < 3) return std::nullopt;
+  const std::vector<PlanWall>& segments = walls.walls;
+  for (std::size_t index = 0; index < segments.size(); ++index) {
+    if (!same_point(segments[index].end,
+                    segments[(index + 1) % segments.size()].start))
+      return std::nullopt;
+  }
+  double area = 0.0;
+  for (const PlanWall& wall : segments) {
+    area += wall.start.x * wall.end.y - wall.end.x * wall.start.y;
+  }
+  if (std::abs(area) < 1e-6) return std::nullopt;
+  const double half = level.wall_thickness / 2.0;
+  const double orientation = area > 0.0 ? 1.0 : -1.0;
+  std::vector<OuterFace> faces;
+  faces.reserve(segments.size());
+  for (const PlanWall& wall : segments) {
+    const double dx = wall.end.x - wall.start.x;
+    const double dy = wall.end.y - wall.start.y;
+    const double length = std::hypot(dx, dy);
+    if (!(length > 1e-6)) return std::nullopt;
+    const double nx = orientation * dy / length;
+    const double ny = -orientation * dx / length;
+    faces.push_back(OuterFace{wall.start.x + nx * half,
+                              wall.start.y + ny * half, wall.end.x + nx * half,
+                              wall.end.y + ny * half});
+  }
+  return faces;
 }
 
 bool main_roof_type(const HousePlanObject& object) {
@@ -150,6 +214,33 @@ void audit_roof_coverage(const HouseLevel& level, std::size_t index,
                        " roof does not cover wall corner (" +
                        number(corner[0]) + ", " + number(corner[1]) + ") mm");
       return;
+    }
+  }
+}
+
+void audit_roof_coverage_faces(const HouseLevel& level, std::size_t index,
+                               const std::vector<OuterFace>& faces,
+                               std::vector<std::string>& issues) {
+  std::vector<const HousePlanObject*> roofs;
+  for (const HousePlanObject& object : level.objects) {
+    if (!main_roof_type(object) || auxiliary_roof(object)) continue;
+    roofs.push_back(&object);
+  }
+  if (roofs.empty()) return;
+  for (const OuterFace& face : faces) {
+    for (const double t : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+      const double x = face.x0 + (face.x1 - face.x0) * t;
+      const double y = face.y0 + (face.y1 - face.y0) * t;
+      const bool covered = std::any_of(
+          roofs.begin(), roofs.end(), [x, y](const HousePlanObject* roof) {
+            return rect_contains(object_rect(*roof), x, y);
+          });
+      if (!covered) {
+        issues.push_back("roof_coverage: " + level_name(index, level) +
+                         " roof does not cover wall face point (" + number(x) +
+                         ", " + number(y) + ") mm");
+        return;
+      }
     }
   }
 }
@@ -248,6 +339,30 @@ void audit_deck_wall_anchor(const HouseLevel& level, std::size_t index,
   }
 }
 
+void audit_deck_wall_anchor_faces(const HouseLevel& level, std::size_t index,
+                                  const std::vector<OuterFace>& faces,
+                                  std::vector<std::string>& issues) {
+  for (const HousePlanObject& object : level.objects) {
+    if (object.type_id != "porch_deck" && object.type_id != "porch") continue;
+    if (auxiliary_deck(object)) continue;
+    const Rect rect = object_rect(object);
+    bool attached = false;
+    for (const OuterFace& face : faces) {
+      if (edge_touches_face(rect.x0, rect.y0, rect.x1, rect.y0, face) ||
+          edge_touches_face(rect.x1, rect.y0, rect.x1, rect.y1, face) ||
+          edge_touches_face(rect.x1, rect.y1, rect.x0, rect.y1, face) ||
+          edge_touches_face(rect.x0, rect.y1, rect.x0, rect.y0, face)) {
+        attached = true;
+        break;
+      }
+    }
+    if (!attached) {
+      issues.push_back("deck_wall_anchor: " + level_name(index, level) +
+                       " deck does not touch an outer wall face");
+    }
+  }
+}
+
 void audit_steps(const HouseLevel& level, std::size_t index,
                  std::vector<std::string>& issues) {
   struct Node {
@@ -326,8 +441,16 @@ HouseGeometryAudit audit_house_geometry(const HouseProject& house) {
   for (std::size_t index = 0; index < house.levels.size(); ++index) {
     const HouseLevel& level = house.levels[index];
     const std::optional<Rect> outer = rectangular_outer_rect(level);
+    const std::optional<std::vector<OuterFace>> faces =
+        closed_outer_faces(level);
     if (outer) {
       audit_roof_coverage(level, index, *outer, audit.issues);
+    } else if (faces) {
+      audit_roof_coverage_faces(level, index, *faces, audit.issues);
+    }
+    if (faces) {
+      audit_deck_wall_anchor_faces(level, index, *faces, audit.issues);
+    } else if (outer) {
       audit_deck_wall_anchor(level, index, *outer, audit.issues);
     }
     audit_gable_ridge(level, index, audit.issues);
