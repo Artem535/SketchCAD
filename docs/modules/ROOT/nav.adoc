@@ -112,6 +112,7 @@
 ** xref:house-geometry-audit-polygon.adoc[Дом: геометрический аудит L/U/polygon-планов]
 ** xref:house-decl-expressions.adoc[Дом: переменные и вычисления в house-decl]
 ** xref:house-gable-wall-solids.adoc[Дом: целостность стены с фронтоном]
+** xref:house-component-system.adoc[Дом: компонентная система и библиотека]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]
