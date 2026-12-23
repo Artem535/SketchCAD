@@ -268,6 +268,8 @@ QML-подобное поведение:
 
 ### Task 8 (M7): Библиотека фасада
 
+> M7a (PR #468, issue #467): 32 фасадных/отделочных компонента из существующих моделей; всего 46. Осталось M7b/c: новые формы, якоря wall/eave/floor, составной фасадный дом, QML/parent-scope.
+
 **Files:**
 - Create: `house-components/facade/**`, `house-components/trim/**`, docs, tests
 - Modify: catalog/AI/UI.
