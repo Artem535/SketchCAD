@@ -130,6 +130,8 @@ class HouseAiPlanTest : public QObject {
         QStringLiteral("roof_rise + 200..500")));
     QVERIFY(overview.contains(
         QStringLiteral("An attached carport or porch is not part of the enclosed footprint")));
+    QVERIFY(overview.contains(
+        QStringLiteral("carport continuation (no separate)")));
   }
 
   void referenceShowsTwoStoreyHouse() {
