@@ -3,8 +3,10 @@
 #include "sketchcad/house_materials.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -13,6 +15,7 @@
 #include <vector>
 
 #include "sketchcad/house_plan.h"
+#include "sketchcad/parameters.h"
 #include "sketchcad/sketch.h"
 
 namespace sketchcad {
@@ -173,11 +176,79 @@ bool parse_int(const std::string& token, int& value) {
 }
 
 std::vector<std::string> split_words(const std::string& line) {
-  std::istringstream stream(line);
   std::vector<std::string> words;
   std::string word;
-  while (stream >> word) words.push_back(word);
+  int parentheses = 0;
+  for (const char character : line) {
+    if (character == '(') {
+      ++parentheses;
+    } else if (character == ')') {
+      parentheses = std::max(0, parentheses - 1);
+    }
+    if (std::isspace(static_cast<unsigned char>(character)) &&
+        parentheses == 0) {
+      if (!word.empty()) {
+        words.push_back(word);
+        word.clear();
+      }
+    } else {
+      word.push_back(character);
+    }
+  }
+  if (!word.empty()) words.push_back(word);
   return words;
+}
+
+std::string strip_comment(const std::string& line) {
+  for (std::size_t index = 0; index < line.size(); ++index) {
+    if (line[index] != '#') continue;
+    const bool left = index == 0 || line[index - 1] == ' ' ||
+                      line[index - 1] == '\t';
+    const bool right = index + 1 == line.size() || line[index + 1] == ' ' ||
+                       line[index + 1] == '\t';
+    if (left && right) return line.substr(0, index);
+  }
+  return line;
+}
+
+std::string trim_copy(std::string_view text) {
+  std::size_t begin = 0;
+  while (begin < text.size() &&
+         std::isspace(static_cast<unsigned char>(text[begin])))
+    ++begin;
+  std::size_t end = text.size();
+  while (end > begin &&
+         std::isspace(static_cast<unsigned char>(text[end - 1])))
+    --end;
+  return std::string(text.substr(begin, end - begin));
+}
+
+std::string parameter_error_message(const ParameterFailure& failure) {
+  switch (failure.reason) {
+    case ParameterError::kInvalidName:
+      return "invalid parameter name";
+    case ParameterError::kDuplicateName:
+      return "duplicate parameter name";
+    case ParameterError::kEmptyExpression:
+      return "empty parameter expression";
+    case ParameterError::kLimit:
+      return "too many parameters";
+    case ParameterError::kSyntax:
+      return "invalid parameter expression";
+    case ParameterError::kUnknownName:
+      return "unknown parameter '" + failure.reference + "'";
+    case ParameterError::kCycle:
+      return "cyclic parameter reference";
+    case ParameterError::kDivisionByZero:
+      return "division by zero";
+    case ParameterError::kNotFinite:
+      return "parameter expression is not finite";
+    case ParameterError::kOutOfRange:
+      return "parameter value out of range";
+    case ParameterError::kNone:
+      break;
+  }
+  return "invalid parameter";
 }
 
 std::string error_at(int line, const char* message) {
@@ -270,28 +341,82 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<HousePhotoBrief> photo_brief;
   std::vector<HouseSceneObject> scene_objects;
 
+  std::vector<PartParameter> parameters;
+  std::map<std::string, int> parameter_lines;
+  {
+    std::istringstream parameter_input{std::string(text)};
+    std::string parameter_line;
+    int parameter_line_number = 0;
+    while (std::getline(parameter_input, parameter_line)) {
+      ++parameter_line_number;
+      parameter_line = strip_comment(parameter_line);
+      std::istringstream stream(parameter_line);
+      std::string command;
+      stream >> command;
+      if (command != "param") continue;
+      std::string name;
+      if (!(stream >> name)) {
+        result.error = error_at(parameter_line_number,
+                                "param needs name = expression");
+        return result;
+      }
+      stream >> std::ws;
+      if (stream.peek() != '=') {
+        result.error = error_at(parameter_line_number,
+                                "param needs name = expression");
+        return result;
+      }
+      stream.get();
+      std::string expression;
+      std::getline(stream, expression);
+      parameters.push_back(PartParameter{name, trim_copy(expression)});
+      parameter_lines[name] = parameter_line_number;
+    }
+  }
+  const auto evaluated_parameters = evaluate_parameters(parameters);
+  if (const auto* failure =
+          std::get_if<ParameterFailure>(&evaluated_parameters)) {
+    int line = 1;
+    const auto found = parameter_lines.find(failure->name);
+    if (found != parameter_lines.end()) line = found->second;
+    result.error = "house declaration line " + std::to_string(line) + ": " +
+                   parameter_error_message(*failure);
+    return result;
+  }
+  const ParameterValues& parameter_values =
+      std::get<ParameterValues>(evaluated_parameters);
+  auto parse_number = [&parameter_values](const std::string& token,
+                                          double& value) -> bool {
+    const auto resolved = evaluate_expression(token, parameter_values);
+    const auto* number = std::get_if<double>(&resolved);
+    if (number == nullptr || !std::isfinite(*number)) return false;
+    value = *number;
+    return true;
+  };
+  auto parse_int = [&parameter_values](const std::string& token,
+                                       int& value) -> bool {
+    const auto resolved = evaluate_expression(token, parameter_values);
+    const auto* number = std::get_if<double>(&resolved);
+    if (number == nullptr || !std::isfinite(*number)) return false;
+    const double rounded = std::round(*number);
+    if (std::abs(*number - rounded) > 1e-9) return false;
+    if (rounded < static_cast<double>(std::numeric_limits<int>::min()) ||
+        rounded > static_cast<double>(std::numeric_limits<int>::max()))
+      return false;
+    value = static_cast<int>(rounded);
+    return true;
+  };
+
   std::istringstream input{std::string(text)};
   std::string line;
   int line_number = 0;
   while (std::getline(input, line)) {
     ++line_number;
-    std::size_t comment = std::string::npos;
-    for (std::size_t index = 0; index < line.size(); ++index) {
-      if (line[index] != '#') continue;
-      const bool left = index == 0 || line[index - 1] == ' ' ||
-                        line[index - 1] == '\t';
-      const bool right = index + 1 == line.size() || line[index + 1] == ' ' ||
-                         line[index + 1] == '\t';
-      if (left && right) {
-        comment = index;
-        break;
-      }
-    }
-    if (comment != std::string::npos) line.erase(comment);
+    line = strip_comment(line);
     const auto words = split_words(line);
     if (words.empty() || words.front() == "{" || words.front() == "}") continue;
     const std::string& command = words.front();
-    if (command == "house" || command == "units") {
+    if (command == "house" || command == "units" || command == "param") {
       continue;
     }
     if (command == "storeys") {
