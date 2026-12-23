@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Tracking issue:** [#446](https://github.com/Artem535/SketchCAD/issues/446)
+
 **Goal:** Сделать компонент полноценной единицей дома и SketchCAD: `.sketchcad`-модель с параметрами из файла, вложенными компонентами и override, якорями, материалами, версионируемой библиотекой и общим OCCT-билдером; дом, AI и UI собирать из компонентов без C++-спецкода под каждый тип крыши/фасада.
 
 **Architecture:** Параметры компонента берутся из `parameter_specs` его `.sketchcad`-модели; манифест добавляет якоря, материалы, роль, версию и зависимости. Композиция опирается на существующую `PartAssembly`/`AssemblyModel`-инфраструктуру: модель-родитель ссылается на дочерние компоненты с override параметров и transform/якорями. Общий загрузчик строит граф компонентов и рекурсивно собирает геометрию через существующие Part/script/OCCT-билдеры; `house-decl`, `HouseProject`, AI и UI работают с деревом экземпляров, а не с захардкоженными типами объектов. C++ остаётся только в generic-слое.
@@ -132,10 +134,10 @@ QML-подобное поведение:
 - Consumes: текущие `HouseObjectType`, `PartAssembly`, `HouseProject`, `house-decl`.
 - Produces: утверждённые решения по формату, scope, anchors, версии, backward compatibility, migration.
 
-- [ ] **Step 1: Зафиксировать ADR** с решениями: файл+манифест; параметры из `parameter_specs`; явный scope; reuse `PartAssembly`; версия; migration.
-- [ ] **Step 2: Составить таблицу соответствия** текущих команд/типов (`roof gable`, `gable`, `porch`, `window`, `door`, ...) и будущих компонентов.
-- [ ] **Step 3: Создать tracking issue** и привязать каждый milestone к отдельному issue при старте.
-- [ ] **Step 4: Зафиксировать non-goals** (mesh, freeform sculpt, Android) и метрики приёмки.
+- [x] **Step 1: Зафиксировать ADR** с решениями: файл+манифест; параметры из `parameter_specs`; явный scope; reuse `PartAssembly`; версия; migration.
+- [x] **Step 2: Составить таблицу соответствия** текущих команд/типов (`roof gable`, `gable`, `porch`, `window`, `door`, ...) и будущих компонентов.
+- [x] **Step 3: Создать tracking issue** и привязать каждый milestone к отдельному issue при старте.
+- [x] **Step 4: Зафиксировать non-goals** (mesh, freeform sculpt, Android) и метрики приёмки.
 
 **Exit criteria:** ADR и план доступны; tracking issue создан; следующий этап не меняет прод-код до появления спеки.
 
