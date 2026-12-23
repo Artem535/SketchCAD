@@ -2418,6 +2418,32 @@ class HouseControllerTest : public QObject {
              qPrintable(QStringLiteral("wall area below eave: %1 mm^2")
                             .arg(wall_area)));
   }
+  void renders_nested_component_children() {
+    const auto with = sketchcad::compile_house_declaration(R"(
+house "component-nested-render"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_trimmed 1.0.0 as main_roof at 0 0 3000
+component roof.trim_gable_y 1.0 0 as main_trim in main_roof use trim at 0 0 0
+)");
+    QVERIFY(!with.ok);
+    const auto nested = sketchcad::compile_house_declaration(R"(
+house "component-nested-render"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_trimmed 1.0.0 as main_roof at 0 0 3000
+component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim at 0 0 0
+)");
+    QVERIFY(nested.ok);
+    HouseController house;
+    house.set_house_project(nested.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.component_count() > 0);
+  }
+
   void renders_component_root_children() {
     const auto without = sketchcad::compile_house_declaration(R"(
 house "component-render-base"

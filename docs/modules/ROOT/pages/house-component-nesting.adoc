@@ -1,0 +1,88 @@
+= Дом: вложенные компоненты в house-decl (M5c)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/463[#463].
+Связано с xref:house-component-use.adoc[],
+xref:house-component-model.adoc[] и
+xref:house-component-builder.adoc[].
+
+== Назначение
+
+M5c добавляет пользовательский синтаксис вложенных экземпляров:
+дочерний компонент можно поместить в слот родителя (`uses`) с
+собственным alias, transform и overrides. Дерево экземпляров, разрешение
+M2 и сборка M3 уже умеют вложенность; не хватало авторского синтаксиса.
+
+== Синтаксис
+
+```text
+component <component-id> <version> as <alias>
+  [in <parent-alias> use <slot>]
+  [at X Y Z] [rot RX RY RZ] [set NAME VALUE]...
+```
+
+* Без `in ... use ...` — верхнеуровневый ребёнок корневого контейнера
+  `house`; его `use` равен alias (как в M5b).
+* С `in` — ребёнок компонента с указанным alias. `use` обязан совпадать
+  со слотом из `uses` родителя; это проверяет M2 при сборке.
+* `in`/`use` можно задать один раз; отсутствие `use`, неизвестный
+  родитель, родитель-не-компонент, цикл и дублирующийся слот среди
+  соседей — ошибка компиляции.
+* `set` по-прежнему вычисляется в области `param` дома при компиляции и
+  сохраняется числом. Bindings дочерних параметров к параметрам родителя
+  в `house-decl` пока не поддерживаются; M2-разрешение умеет parent scope,
+  но синтаксис M5c его не выставляет (зафиксировано в ограничениях).
+* Порядок строк не важен: родитель может быть объявлен после ребёнка.
+
+Алгоритм компилятора:
+
+1. собрать все `component`-строки в таблицу alias → узел;
+2. проверить уникальность alias, существование родителей, отсутствие
+   циклов и уникальность `use` среди детей одного родителя;
+3. восстановить дерево, установить `use` верхнеуровневым детям = alias;
+4. корневой контейнер `house` получает только верхнеуровневых детей;
+5. `HouseProject.project_parameters` получает `param`-таблицу дома.
+
+== Библиотека
+
+Добавляется составной компонент `roof.gable_trimmed`:
+
+* локальная форма — двускатная кровля;
+* `uses`: `trim` → `roof.trim_gable_y@1.0.0`;
+* `material_slots`: `roof` (trim-слот принадлежит дочернему компоненту);
+* пример использования:
+
+```text
+component roof.gable_trimmed 1.0.0 as main_roof at 0 0 3000
+component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim
+```
+
+Отсутствие дочернего экземпляра допустимо: слот объявлен, но не обязан
+быть заполнен (M2). Явный transform дочернего trim-компонента задаёт
+пользователь; якоря появятся в следующем срезе.
+
+== Приёмка
+
+* `HouseComponentDeclTest.ParsesNestedComponentChildren` — дерево
+  `house → main_roof → main_trim`, поля `use`/overrides/transform.
+* `HouseComponentDeclTest.RejectsInvalidNesting` — неизвестный родитель,
+  цикл, дублирующийся слот, `use` без родителя и родитель без `use`.
+* `HouseComponentUseTest.BuildsCompositeWithNestedTrim` — составной
+  компонент из библиотеки строится с дочерним trim и даёт непустую форму.
+* `HouseComponentLibraryTest.LoadsRoofLibrary` — 14 компонентов, включая
+  `roof.gable_trimmed` и его `uses`.
+* `HouseControllerTest.renders_nested_component_children` — вложенная
+  геометрия попадает в `HouseController` без ошибки.
+* AI reference/prompt содержат синтаксис `in ... use ...`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Дочерние overrides вычисляются в области `param` дома, а не в
+  параметрах родителя; parent-scope bindings остаются только в M2 API.
+* Якоря не используются: transform дочернего компонента явный.
+* Material slots не влияют на цвет.
+* QML-браузер — отдельный срез.
+* Android не проверялся.
