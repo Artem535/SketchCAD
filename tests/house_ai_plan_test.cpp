@@ -118,6 +118,10 @@ class HouseAiPlanTest : public QObject {
         QStringLiteral("Rectangle with hip roof and porch")));
     QVERIFY(examples.contains(QStringLiteral("roof_segment hip")));
     QVERIFY(examples.contains(QStringLiteral("porch front")));
+    const QString overview = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("overview"));
+    QVERIFY(overview.contains(
+        QStringLiteral("Repeat porch, stoop and balcony")));
   }
 
   void referenceShowsTwoStoreyHouse() {

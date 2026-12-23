@@ -414,6 +414,31 @@ walls height 3000 thickness 250 finish flat
   EXPECT_NE(compiled.error.find("finish"), std::string::npos) << compiled.error;
 }
 
+TEST(HousePlanWingsTest, KeepsRepeatedPorchStoopAndBalcony) {
+  const auto compiled = compile_house_declaration(R"(house "multi-outdoor"
+units mm
+footprint 12000 8000
+walls height 3000 thickness 250 finish plaster
+porch front offset 500 width 2500 depth 1500 top 300 thickness 150 column_height 2400 steps 2
+porch front offset 8500 width 2500 depth 1500 top 300 thickness 150 column_height 2400 steps 2
+stoop front offset 3500 width 1400 depth 1200 top 300 thickness 150 steps 2
+stoop front offset 5500 width 1400 depth 1200 top 300 thickness 150 steps 2
+storeys 2
+balcony front offset 500 width 2500 depth 1200 top 3300 thickness 150
+balcony front offset 4500 width 2500 depth 1200 top 3300 thickness 150
+balcony front offset 8500 width 2500 depth 1200 top 3300 thickness 150
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int decks = 0, porch_roofs = 0;
+  for (const auto& level : compiled.house.levels)
+    for (const auto& object : level.objects) {
+      if (object.type_id == "porch_deck") ++decks;
+      if (object.type_id == "roof_gable_y") ++porch_roofs;
+    }
+  EXPECT_EQ(decks, 7);
+  EXPECT_EQ(porch_roofs, 2);
+}
+
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {
   const auto compiled = compile_house_declaration(R"(house "r"
 units mm

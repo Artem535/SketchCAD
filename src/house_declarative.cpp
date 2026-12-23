@@ -251,9 +251,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::optional<ChimneySpec> chimney;
   std::optional<DormerSpec> dormer;
   std::optional<CarportSpec> carport;
-  std::optional<PorchSpec> porch;
-  std::optional<PorchSpec> balcony;
-  std::optional<PorchSpec> stoop;
+  std::vector<PorchSpec> porches;
+  std::vector<PorchSpec> balconies;
+  std::vector<PorchSpec> stoops;
   std::vector<RoofSegmentSpec> roof_segments;
   std::optional<PavingSpec> paving;
   std::map<std::string, std::string> material_assignments;
@@ -808,7 +808,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             "stoop needs offset width depth top thickness steps");
         return result;
       }
-      stoop = std::move(value);
+      stoops.push_back(std::move(value));
       continue;
     }
     if (command == "porch") {
@@ -906,7 +906,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             "column_height steps [railing]");
         return result;
       }
-      porch = std::move(value);
+      porches.push_back(std::move(value));
       continue;
     }
     if (command == "balcony") {
@@ -967,7 +967,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             "balcony needs: front offset width depth top thickness [railing]");
         return result;
       }
-      balcony = std::move(value);
+      balconies.push_back(std::move(value));
       continue;
     }
     if (command == "paving") {
@@ -1306,7 +1306,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
   }
   bool polygon_porch_allowed = false;
-  if (polygon_footprint && (porch || balcony) && polygon.size() >= 2) {
+  if (polygon_footprint && (!porches.empty() || !balconies.empty()) && polygon.size() >= 2) {
     const Position& a = polygon[0];
     const Position& b = polygon[1];
     const double x_low = std::min(a.x, b.x);
@@ -1317,9 +1317,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   if (polygon_footprint &&
       (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
-       has_gutters || carport || ((porch || balcony) && !polygon_porch_allowed) ||
+       has_gutters || carport || ((!porches.empty() || !balconies.empty()) && !polygon_porch_allowed) ||
        paving)) {
-    if ((porch || balcony) && !polygon_porch_allowed && !has_roof &&
+    if ((!porches.empty() || !balconies.empty()) && !polygon_porch_allowed && !has_roof &&
         !has_roof_trim && !has_front_gable && gable_sides.empty() && !has_gutters &&
         !carport && !paving) {
       result.error = "polygon porch requires a full-width front wall at y=0";
@@ -1416,12 +1416,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         "roof_segment cannot be combined with roof/roof_trim/gable/gutters/carport";
     return result;
   }
-  if (stoop) {
-    if (polygon_footprint && stoop->wall < 0) {
+  for (const PorchSpec& value : stoops) {
+    if (polygon_footprint && value.wall < 0) {
       result.error = "polygon footprint requires stoop wall <index>";
       return result;
     }
-    if (stoop->wall >= static_cast<int>(walls.walls.size())) {
+    if (value.wall >= static_cast<int>(walls.walls.size())) {
       result.error = "stoop wall index out of range";
       return result;
     }
@@ -1804,8 +1804,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
-  if (stoop) {
-    const PorchSpec& value = *stoop;
+  for (const PorchSpec& value : stoops) {
     if (!(value.top > ground)) {
       result.error = "stoop top must be above ground";
       return result;
@@ -1908,8 +1907,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
-  if (porch) {
-    const PorchSpec& value = *porch;
+  for (const PorchSpec& value : porches) {
     if (value.offset + value.width > width + 1e-6) {
       result.error = "porch exceeds the front wall";
       return result;
@@ -2098,8 +2096,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
-  if (balcony) {
-    const PorchSpec& value = *balcony;
+  for (const PorchSpec& value : balconies) {
     if (value.offset + value.width > width + 1e-6) {
       result.error = "balcony exceeds the front wall";
       return result;
