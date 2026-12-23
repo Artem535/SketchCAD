@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <variant>
 
 #include "sketchcad/house_declarative.h"
 #include "sketchcad/house_levels.h"
+#include "sketchcad/project_io.h"
 
 namespace sketchcad {
 namespace {
@@ -380,6 +382,36 @@ TEST(HousePlanWingsTest, CompilesBrickAndSidingWallFinishes) {
     const auto compiled = compile_house_declaration(text);
     ASSERT_TRUE(compiled.ok) << compiled.error;
   }
+}
+
+TEST(HousePlanWingsTest, EncodesPanelFinishAsCanonicalPanels) {
+  const auto compiled = compile_house_declaration(R"(house "panel"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish panel
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  EXPECT_EQ(compiled.house.settings.wall_finish, "panels");
+  ProjectData project;
+  project.sketch = compiled.house.levels.front().plan;
+  project.house = compiled.house;
+  const auto bytes = encode_project(project);
+  ASSERT_TRUE(bytes.has_value());
+  const auto decoded = decode_project(*bytes);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const ProjectData& restored = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(restored.house.has_value());
+  EXPECT_EQ(restored.house->settings.wall_finish, "panels");
+}
+
+TEST(HousePlanWingsTest, RejectsUnknownWallFinish) {
+  const auto compiled = compile_house_declaration(R"(house "bad-finish"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish flat
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("finish"), std::string::npos) << compiled.error;
 }
 
 TEST(HousePlanWingsTest, RectangleKeepsSideWindows) {

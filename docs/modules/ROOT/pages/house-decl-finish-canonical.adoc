@@ -1,0 +1,38 @@
+= Дом: каноническое значение finish в house-decl
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/422[#422].
+Связано с xref:house-decl-wall-finish.adoc[] и xref:house-decl.adoc[].
+
+== Назначение
+
+`house-decl` принимает `finish panel` (это значение есть в prompt,
+`house_decl_reference` и таблице `house-decl.adoc`), рендерер трактует его
+как код 0, но каноническое значение в `HouseConceptSettings::wall_finish`
+— `panels`. Компилятор сохранял строку `panel` как есть, и encoder проекта
+(`encode_project`) отклонял дом: `house_decl_compile` печатал
+`cannot encode house project`. Дом `01a27ed7` из eval DomVario не
+сохранялся, хотя декларация валидна.
+
+== Поведение
+
+* Язык `house-decl` принимает `finish panel` и сохраняет каноническое
+  значение `panels`; `finish brick`, `plaster`, `stone`, `wood`, `siding`
+  сохраняются как есть.
+* Неизвестное значение `finish` (например `flat`) отклоняется компилятором
+  с ошибкой декларации, а не превращается в проект, который нельзя
+  закодировать.
+* `encode_project` для скомпилированного дома с `finish panel` возвращает
+  байты; round-trip сохраняет `wall_finish == "panels"`.
+* Рендер не меняется: `panel` и `panels` дают код 0.
+
+== Приёмка
+
+* `HousePlanWingsTest`: `finish panel` компилируется с
+  `wall_finish == "panels"`, `encode_project` успешен; неизвестное значение
+  отклоняется.
+* `house_decl_compile` на всех 45 лучших домах DomVario: 45 валидных
+  деклараций, 45 закодированных проектов.
+* CTest и Antora зелёные.

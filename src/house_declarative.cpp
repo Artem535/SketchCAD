@@ -387,7 +387,17 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             return result;
           }
         } else if (words[index] == "finish") {
-          wall_finish = words[index + 1];
+          std::string finish = words[index + 1];
+          if (finish == "panel") finish = "panels";
+          if (finish != "panels" && finish != "brick" &&
+              finish != "plaster" && finish != "stone" &&
+              finish != "wood" && finish != "siding") {
+            result.error = error_at(
+                line_number,
+                "unknown wall finish (use brick, panel, plaster, stone, wood or siding)");
+            return result;
+          }
+          wall_finish = std::move(finish);
         } else {
           result.error = error_at(line_number, "unknown walls property");
           return result;

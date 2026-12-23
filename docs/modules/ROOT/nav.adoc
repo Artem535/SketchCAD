@@ -97,6 +97,7 @@
 ** xref:house-decl-storeys.adoc[Дом: многоэтажность через storeys]
 ** xref:house-decl-balcony.adoc[Дом: балкон]
 ** xref:house-decl-wall-finish.adoc[Дом: отделка стен]
+** xref:house-decl-finish-canonical.adoc[Дом: каноническое finish]
 ** xref:house-decl-material-filament.adoc[Дом: material в Filament]
 ** xref:house-ai-window-materials.adoc[AI: окна, рамы, кровля]
 ** xref:house-decl-material-variants.adoc[Дом: тёмный кирпич/кровля]
