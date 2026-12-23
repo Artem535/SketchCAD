@@ -39,6 +39,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QVariantList openings READ openings NOTIFY changed)
   Q_PROPERTY(QVariantList object_library READ object_library NOTIFY changed)
   Q_PROPERTY(QVariantList component_library READ component_library NOTIFY changed)
+  Q_PROPERTY(QVariantList component_instances READ component_instances NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(bool valid READ valid NOTIFY changed)
   Q_PROPERTY(bool geometry_ready READ geometry_ready NOTIFY changed)
@@ -128,6 +129,7 @@ class HouseController : public QObject {
   QVariantList openings() const;
   QVariantList object_library() const;
   QVariantList component_library() const;
+  QVariantList component_instances() const;
   QString error() const { return error_; }
   bool valid() const { return error_.isEmpty(); }
   bool geometry_ready() const;
@@ -278,6 +280,12 @@ class HouseController : public QObject {
   bool plan_gutter_enabled() const { return plan_gutter_enabled_; }
   QString view_preset() const { return view_preset_; }
   Q_INVOKABLE bool clear_plan();
+  Q_INVOKABLE bool add_component(const QString& component_id,
+                                  const QString& version, const QString& alias,
+                                  double x, double y, double z,
+                                  const QVariantMap& parameters,
+                                  const QVariantMap& materials);
+  Q_INVOKABLE bool remove_component(const QString& alias);
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
   std::optional<sketchcad::HouseProject> house_project();

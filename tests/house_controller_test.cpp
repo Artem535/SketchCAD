@@ -2470,6 +2470,40 @@ component roof.gable_y 1.0.0 as main_roof at 0 0 3000 set width 6000
     QVERIFY(house.component_count() > base_components);
   }
 
+  void component_browser_adds_and_removes_component() {
+    const auto result = sketchcad::compile_house_declaration(R"(
+house "component-browser"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+)");
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    const int before = house.component_count();
+    QVERIFY(house.add_component(QStringLiteral("roof.gable_y"),
+                                QStringLiteral("1.0.0"),
+                                QStringLiteral("browser_roof"), 0.0, 0.0,
+                                3000.0, {}, {}));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.component_count() > before);
+    bool found = false;
+    for (const QVariant& value : house.component_instances()) {
+      const QVariantMap instance = value.toMap();
+      if (instance.value(QStringLiteral("path")).toString() ==
+          QStringLiteral("browser_roof")) {
+        found = true;
+        QCOMPARE(instance.value(QStringLiteral("component_id")).toString(),
+                 QStringLiteral("roof.gable_y"));
+        QVERIFY(instance.value(QStringLiteral("topLevel")).toBool());
+      }
+    }
+    QVERIFY(found);
+    QVERIFY(house.remove_component(QStringLiteral("browser_roof")));
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.component_instances().isEmpty());
+  }
+
   void component_library_lists_file_components() {
     HouseController house;
     const QVariantList library = house.component_library();

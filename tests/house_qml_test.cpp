@@ -184,6 +184,14 @@ class HouseQmlTest : public QObject {
     QVERIFY(!item("houseRender")->isEnabled());
     QVERIFY(item("housePlanRoof"));
     QVERIFY(item("houseObjectParameters"));
+    QVERIFY(item("houseComponentLibrary"));
+    QVERIFY(item("houseComponentInstances"));
+    QVERIFY(item("houseComponentAdd_roof.gable_y"));
+    click("houseComponentAdd_roof.gable_y");
+    QTRY_VERIFY(!house.component_instances().isEmpty());
+    QVERIFY(item("houseComponentRemove_0"));
+    click("houseComponentRemove_0");
+    QTRY_VERIFY(house.component_instances().isEmpty());
     QVERIFY(!house.plan_roof_enabled());
     click("housePlanRoof");
     QTRY_VERIFY(house.plan_roof_enabled());
