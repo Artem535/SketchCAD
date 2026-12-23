@@ -225,6 +225,8 @@ QML-подобное поведение:
 
 ### Task 6 (M5): `house-decl`, AI и UI переходят на компоненты
 
+> M5a (PR #460, issue #459): runtime-каталог `house-components`, AI-секция `components` и `HouseController.component_library`. M5b: use-синтаксис/рендер; M5c: QML-браузер.
+
 **Files:**
 - Modify: `src/house_declarative.cpp` (parse/compile `use`/instances; old commands -> adapter)
 - Modify: `app/house/house_ai_agent.cpp`, `app/house/house_ai_reference.cpp`, `app/house/house_ai_plan.cpp`
