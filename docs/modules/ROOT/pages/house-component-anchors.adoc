@@ -1,0 +1,94 @@
+= Дом: якоря компонентов (M6b1)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-model.adoc[],
+xref:house-component-nesting.adoc[] и
+xref:house-component-project.adoc[].
+
+== Назначение
+
+M6b1 включает якоря, которые уже описаны в манифестах:
+дочерний экземпляр может быть привязан к именованному якорю родителя
+через `anchor <id>`. Его `translation`/`rotation` тогда отсчитываются в
+системе якоря, а не от начала родителя.
+
+== Модель
+
+Новое поле `HouseComponentInstance::anchor` (и `ResolvedHouseComponent`):
+
+* пустое — прежнее поведение, transform относительно родителя;
+* непустое — имя якоря из `anchors` родительского компонента;
+* у корня и у верхнеуровневых детей контейнера `house` якорь запрещён:
+  у контейнера нет якорей.
+
+M2 проверяет существование якоря у родителя при разрешении. M3 применяет
+кадр якоря:
+
+```text
+A = [x_axis y_axis z_axis]      // строки матрицы, локальный кадр родителя
+T = translate(child.translation) * Rz * Ry * Rx
+effective = A * T
+```
+
+Итоговый поворот хранится в `HouseComponentGeometry::basis` (3×3,
+row-major); итоговый перенос — в `translation`. `compose_house_component_shape`
+использует `basis`, поэтому цепочка вложенных якорей композируется без
+потерь на перевод Эйлера.
+
+== Синтаксис
+
+```text
+component <id> <version> as <alias> [in <parent> use <slot>] \\
+  [anchor <anchor-id>] [at X Y Z] [rot RX RY RZ] [set NAME VALUE]...
+```
+
+Пример:
+
+```text
+component roof.gable_trimmed 1.0.0 as main_roof at 0 0 3000
+component roof.trim_gable_y 1.0.0 as main_trim \\
+  in main_roof use trim anchor trim
+```
+
+Верхнеуровневый `component` с `anchor` — ошибка компиляции.
+Неизвестный якорь родителя обнаруживается M2 при сборке геометрии.
+
+== Библиотека
+
+`roof.gable_trimmed` получает якорь `trim` (identity). Это даёт
+составному компоненту параметрический слот для дочернего trim. Якоря
+`support`/`ridge` для отдельных кровель и их параметрические кадры —
+следующий срез M6b2.
+
+== Персистентность
+
+Формат проекта поднимается до v63: у компонента появляется optional
+`anchor`; v38–v62 читаются как раньше. v63 используется только если в
+дереве есть непустой якорь. Валидация M4 запрещает якорь у корня.
+
+== Приёмка
+
+* `HouseComponentEvalTest.AnchorMustExistOnParent` — M2 отвергает
+  неизвестный якорь и принимает известный.
+* `HouseComponentBuilderTest.ChildAnchorPlacesGeometry` — дочерняя форма
+  сдвигается в кадр якоря (bbox/translation).
+* `HouseComponentDeclTest.ParsesAnchor` и
+  `HouseComponentDeclTest.RejectsTopLevelAnchor`.
+* `HouseComponentUseTest.BuildsAnchoredComposite` — составной компонент
+  собирается с дочерним trim через `anchor trim`.
+* `HouseProjectIo.RoundTripsAnchoredComponentTreeV63` — якорь сохраняется;
+  v62 без якоря остаётся совместимым.
+* `HouseComponentLibraryTest` проверяет anchor `trim` у composite.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Якоря статические: origin/axes задаются в манифесте, не параметрами;
+  параметрические кадры (конёк/опора) — M6b2.
+* Якорь доступен только вложенным компонентам; якоря корневого
+  контейнера дома не поддерживаются.
+* `House-decl` по-прежнему не выставляет parent-scope bindings.
+* Material slots не влияют на цвет; QML-браузер — отдельный срез.
+* Android не проверялся.
