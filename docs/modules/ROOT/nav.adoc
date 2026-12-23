@@ -107,6 +107,7 @@
 ** xref:house-decl-porch-roof.adoc[Дом: кровля крыльца]
 ** xref:house-decl-porch-steps.adoc[Дом: ступени крыльца]
 ** xref:house-semantic-anchors.adoc[Дом: семантические якоря кровли и крыльца]
+** xref:house-semantic-anchors-2.adoc[Дом: семантические якоря кровли и крыльца, второй срез]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]
