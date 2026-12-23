@@ -36,6 +36,10 @@ class HouseComponentBuilder {
  public:
   HouseComponentBuildResult build(const ResolvedHouseComponent& instance,
                                   const HouseComponentLibrary& library);
+  HouseComponentBuildResult build_container(
+      const HouseComponentInstance& container,
+      const HouseComponentLibrary& library,
+      const ParameterValues& project_parameters = {});
   std::size_t cache_size() const;
   void clear_cache();
 

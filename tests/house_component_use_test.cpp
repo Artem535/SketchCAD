@@ -1,0 +1,38 @@
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <variant>
+
+#include "house/house_component_builder.h"
+#include "sketchcad/house_component.h"
+#include "sketchcad/house_declarative.h"
+
+namespace sketchcad {
+namespace {
+
+TEST(HouseComponentUseTest, BuildsContainerWithRoofComponent) {
+  const auto result = compile_house_declaration(R"(
+house "component-use"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof at 0 0 3000 set width 6000
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded));
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  const auto& geometry = std::get<HouseComponentGeometry>(built);
+  ASSERT_EQ(geometry.children.size(), 1u);
+  EXPECT_FALSE(compose_house_component_shape(geometry).IsNull());
+}
+
+}  // namespace
+}  // namespace sketchcad

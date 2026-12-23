@@ -940,3 +940,31 @@ walls height 3000 thickness 250 finish plaster
   EXPECT_FALSE(reloaded.house->component_root.has_value());
   EXPECT_TRUE(reloaded.house->project_parameters.empty());
 }
+
+TEST(HouseProjectIo, RoundTripsComponentContainer) {
+  const auto result = compile_house_declaration(R"(
+house "component-container"
+units mm
+footprint 5000 6000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof at 0 0 3000 set width 5000
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  ASSERT_TRUE(reloaded.house->component_root.has_value());
+  const auto& root = *reloaded.house->component_root;
+  EXPECT_EQ(root.id, "house");
+  EXPECT_TRUE(root.component_id.empty());
+  ASSERT_EQ(root.children.size(), 1u);
+  EXPECT_EQ(root.children.front().id, "main_roof");
+  EXPECT_EQ(root.children.front().parameters.at("width"), "5000");
+}

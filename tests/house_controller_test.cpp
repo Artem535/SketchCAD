@@ -2418,6 +2418,32 @@ class HouseControllerTest : public QObject {
              qPrintable(QStringLiteral("wall area below eave: %1 mm^2")
                             .arg(wall_area)));
   }
+  void renders_component_root_children() {
+    const auto without = sketchcad::compile_house_declaration(R"(
+house "component-render-base"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+)");
+    QVERIFY(without.ok);
+    HouseController base;
+    base.set_house_project(without.house);
+    const int base_components = base.component_count();
+    const auto with = sketchcad::compile_house_declaration(R"(
+house "component-render"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof at 0 0 3000 set width 6000
+)");
+    QVERIFY(with.ok);
+    HouseController house;
+    house.set_house_project(with.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.component_count() > base_components);
+  }
+
   void component_library_lists_file_components() {
     HouseController house;
     const QVariantList library = house.component_library();

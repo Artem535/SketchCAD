@@ -229,6 +229,34 @@ HouseComponentBuildResult HouseComponentBuilder::build_node(
   return geometry;
 }
 
+HouseComponentBuildResult HouseComponentBuilder::build_container(
+    const HouseComponentInstance& container,
+    const HouseComponentLibrary& library,
+    const ParameterValues& project_parameters) {
+  const auto resolved = resolve_house_component_children(
+      container, library, project_parameters);
+  if (const auto* failure =
+          std::get_if<HouseComponentError>(&resolved))
+    return *failure;
+  HouseComponentGeometry root;
+  root.instance_id = container.id;
+  root.use = container.use;
+  root.component_id = container.component_id;
+  root.version = container.version;
+  root.materials = container.materials;
+  root.translation = container.translation;
+  root.rotation = container.rotation;
+  for (const ResolvedHouseComponent& child :
+       std::get<std::vector<ResolvedHouseComponent>>(resolved)) {
+    auto built = build(child, library);
+    if (const auto* failure = std::get_if<HouseComponentError>(&built))
+      return *failure;
+    root.children.push_back(
+        std::get<HouseComponentGeometry>(std::move(built)));
+  }
+  return root;
+}
+
 std::size_t HouseComponentBuilder::cache_size() const {
   return local_shapes_.size();
 }
