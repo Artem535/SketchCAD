@@ -291,9 +291,30 @@ int main(int argc, char** argv) {
   sketchcad::house_ai::HouseAiReviewResult review_result;
   const bool review_used = review_rounds > 1;
   if (review_used) {
+    std::optional<sketchcad::house_ai::HouseAiState> initial_state;
+    std::string initial_snapshot;
+    if (!resume.trimmed().isEmpty()) {
+      QFile resume_file(resume);
+      if (resume_file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        sketchcad::house_ai::HouseAiState state;
+        state.declaration = resume_file.readAll().toStdString();
+        initial_state = std::move(state);
+        if (!previous_render.trimmed().isEmpty()) {
+          QFile previous(previous_render);
+          if (previous.open(QIODevice::ReadOnly) &&
+              previous.size() <= 8 * 1024 * 1024) {
+            initial_snapshot =
+                (QStringLiteral("data:image/png;base64,") +
+                 QString::fromLatin1(previous.readAll().toBase64()))
+                    .toStdString();
+          }
+        }
+      }
+    }
     sketchcad::house_ai::HouseAiReviewer reviewer(
         logging, goal_text, request_images, apply_provider, target_score,
-        review_rounds, judge_samples);
+        review_rounds, judge_samples, {}, {}, std::move(initial_state),
+        initial_snapshot);
     review_result = reviewer.run();
     result.ok = review_result.ok;
     result.done = review_result.reached_target;

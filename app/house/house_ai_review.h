@@ -49,7 +49,9 @@ class HouseAiReviewer {
                   std::vector<std::string> images,
                   HouseAiAgent::ApplyProvider apply, int target_score = 70,
                   int max_rounds = 3, int judge_samples = 3,
-                  Progress progress = {}, Token token = {});
+                  Progress progress = {}, Token token = {},
+                  std::optional<HouseAiState> initial_state = std::nullopt,
+                  std::string initial_snapshot = {});
   HouseAiReviewResult run();
 
  private:
@@ -62,6 +64,8 @@ class HouseAiReviewer {
   int judge_samples_;
   Progress progress_;
   Token token_;
+  std::optional<HouseAiState> initial_state_;
+  std::string initial_snapshot_;
 };
 
 }  // namespace sketchcad::house_ai

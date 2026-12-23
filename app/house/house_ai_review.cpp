@@ -49,7 +49,8 @@ HouseAiReviewer::HouseAiReviewer(
     sketchcad::AiProvider& provider, std::string goal,
     std::vector<std::string> images, HouseAiAgent::ApplyProvider apply,
     int target_score, int max_rounds, int judge_samples, Progress progress,
-    Token token)
+    Token token, std::optional<HouseAiState> initial_state,
+    std::string initial_snapshot)
     : provider_(provider),
       goal_(std::move(goal)),
       images_(std::move(images)),
@@ -58,7 +59,9 @@ HouseAiReviewer::HouseAiReviewer(
       max_rounds_(std::max(1, max_rounds)),
       judge_samples_(std::max(1, judge_samples)),
       progress_(std::move(progress)),
-      token_(std::move(token)) {}
+      token_(std::move(token)),
+      initial_state_(std::move(initial_state)),
+      initial_snapshot_(std::move(initial_snapshot)) {}
 
 HouseAiReviewResult HouseAiReviewer::run() {
   HouseAiReviewResult result;
@@ -70,6 +73,36 @@ HouseAiReviewResult HouseAiReviewer::run() {
   int best_round = 0;
   bool have_best = false;
   std::string current_goal = goal_;
+  if (initial_state_ && !initial_state_->declaration.empty() &&
+      !initial_snapshot_.empty() && !images_.empty()) {
+    const HouseAiJudgeResult initial = judge_house_render(
+        provider_, images_.front(), initial_snapshot_,
+        initial_state_->declaration, judge_samples_);
+    if (initial.ok) {
+      have_best = true;
+      best_round = 0;
+      best_state = *initial_state_;
+      best_snapshot = initial_snapshot_;
+      best_judge = initial.parsed;
+      best_score = initial.structure_score >= 0.0 ? initial.structure_score
+                                                   : initial.score;
+      best_text = "initial";
+      if (best_score >= target_score_) {
+        result.ok = true;
+        result.reached_target = true;
+        result.best_round = best_round;
+        result.best_score = best_score;
+        result.best_state = best_state;
+        result.best_text = best_text;
+        result.summary = "AI-оценка: " +
+                         std::to_string(static_cast<int>(best_score)) +
+                         "/100, лучший раунд 0, раундов 0";
+        apply_(best_state);
+        return result;
+      }
+      current_goal = next_goal(best_score, best_judge);
+    }
+  }
 
   for (int round = 1; round <= max_rounds_; ++round) {
     std::string last_snapshot;

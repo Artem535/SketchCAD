@@ -543,6 +543,49 @@ class HouseAiAgentTest : public QObject {
     }
     QVERIFY(saw_house_declaration_goal);
   }
+  void reviewerKeepsSeededInitial() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("seed")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}}};
+    provider.responses.push_back(
+        structural_judge_response(60, 60, "initial issue"));
+    provider.responses.push_back(response_with_call(make_call(
+        "set_house_model", QJsonObject{{QStringLiteral("model"), model}},
+        "seed_call")));
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(
+        structural_judge_response(50, 40, "round issue"));
+    sketchcad::house_ai::HouseAiState initial;
+    initial.declaration = R"(house "initial"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+)";
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        provider, "review house", {"data:image/png;base64,AAAA"},
+        validate_state, 70, 1, 1, {}, {}, initial,
+        "data:image/png;base64,CCCC");
+    const auto result = reviewer.run();
+    QVERIFY(result.ok);
+    QCOMPARE(result.best_score, 60.0);
+    QCOMPARE(result.best_round, 0);
+    QCOMPARE(result.rounds.size(), 1u);
+    QVERIFY(!result.reached_target);
+    QVERIFY(result.best_state.declaration == initial.declaration);
+  }
+
   void houseDeclarationReferenceToolReturnsExamples() {
     FakeHouseProvider provider;
     provider.responses.push_back(response_with_call(make_call(
