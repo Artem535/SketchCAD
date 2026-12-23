@@ -546,7 +546,7 @@ TEST(HousePlanWingsTest, StoopOnPolygonWallUsesWallNormal) {
   });
   ASSERT_NE(deck, objects.end());
   EXPECT_DOUBLE_EQ(deck->x, 1500.0);
-  EXPECT_DOUBLE_EQ(deck->y, -600.0);
+  EXPECT_DOUBLE_EQ(deck->y, -725.0);
   EXPECT_DOUBLE_EQ(deck->width, 2000.0);
   EXPECT_DOUBLE_EQ(deck->depth, 1200.0);
   int steps = 0;

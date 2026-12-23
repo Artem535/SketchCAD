@@ -285,10 +285,10 @@ TEST(HouseProjectIo, CompilesTwoStoryHouseFromReference) {
         if (object.type_id != "roof_gable_y") return false;
         const auto width = object.parameter_overrides.find("width");
         return width != object.parameter_overrides.end() &&
-               width->second == "7000";
+               width->second == "7250";
       });
   ASSERT_NE(main_roof, objects.end());
-  EXPECT_EQ(main_roof->parameter_overrides.at("depth"), "9000");
+  EXPECT_EQ(main_roof->parameter_overrides.at("depth"), "9250");
   EXPECT_EQ(main_roof->parameter_overrides.at("height"), "4000");
   EXPECT_EQ(main_roof->parameter_overrides.at("overhang"), "500");
   for (const HousePlanObject& object : objects)

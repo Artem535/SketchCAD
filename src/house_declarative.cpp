@@ -141,6 +141,16 @@ constexpr double kCarportColumnBaseHeight = 450.0;
 constexpr double kCarportFloorThickness = 80.0;
 constexpr double kCombinedRoofTrimDrop = 60.0;
 
+double porch_step_rise(double top, double ground, int steps) {
+  return (top - ground) / (steps + 1);
+}
+
+double porch_deck_plate_height(double top, double ground, int steps,
+                               double thickness) {
+  if (steps <= 0) return thickness;
+  return std::max(thickness, porch_step_rise(top, ground, steps));
+}
+
 bool valid_side(const std::string& side) {
   return side == "front" || side == "right" || side == "back" ||
          side == "left";
@@ -1553,6 +1563,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
   }
+  const double wall_half = wall_thickness / 2.0;
+  const double outer_width = width + wall_thickness;
+  const double outer_depth = depth + wall_thickness;
   double roof_drop = 0.0;
   if (has_roof) {
     if (roof_ridge == "x") {
@@ -1562,10 +1575,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
       if (!add_floor_object(
               "roof_gable_x", width / 2.0, depth / 2.0,
-              width + 2.0 * roof_overhang, depth + 2.0 * roof_overhang,
+              outer_width + 2.0 * roof_overhang,
+              outer_depth + 2.0 * roof_overhang,
               roof_rise, wall_height, "Двускатная кровля",
-              {{"width", parameter_text(width)},
-               {"depth", parameter_text(depth)},
+              {{"width", parameter_text(outer_width)},
+               {"depth", parameter_text(outer_depth)},
                {"height", parameter_text(roof_rise)},
                {"overhang", parameter_text(roof_overhang)},
                {"thickness", parameter_text(roof_thickness)}})) {
@@ -1602,10 +1616,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     } else if (!add_floor_object(
                    "roof_gable_y", width / 2.0, depth / 2.0,
-                   width + 2.0 * roof_overhang, depth + 2.0 * roof_overhang,
+                   outer_width + 2.0 * roof_overhang,
+                   outer_depth + 2.0 * roof_overhang,
                    roof_rise, wall_height, "Двускатная кровля",
-                   {{"width", parameter_text(width)},
-                    {"depth", parameter_text(depth)},
+                   {{"width", parameter_text(outer_width)},
+                    {"depth", parameter_text(outer_depth)},
                     {"height", parameter_text(roof_rise)},
                     {"overhang", parameter_text(roof_overhang)},
                     {"thickness", parameter_text(roof_thickness)}})) {
@@ -1700,11 +1715,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       const double trim_sill = wall_height - kRoofTrimDrop * trim_scale;
       if (!add_floor_object(
               "roof_trim_gable_y", width / 2.0, depth / 2.0,
-              width + 2.0 * roof_overhang + 2.0 * kRoofTrimProtrusion,
-              depth + 2.0 * roof_overhang + 2.0 * kRoofTrimProtrusion,
+              outer_width + 2.0 * roof_overhang +
+                  2.0 * kRoofTrimProtrusion,
+              outer_depth + 2.0 * roof_overhang +
+                  2.0 * kRoofTrimProtrusion,
               trim_height, trim_sill, "Трим кровли",
-              {{"width", parameter_text(width)},
-               {"depth", parameter_text(depth)},
+              {{"width", parameter_text(outer_width)},
+               {"depth", parameter_text(outer_depth)},
                {"height", parameter_text(roof_rise)},
                {"overhang", parameter_text(roof_overhang)},
                {"thickness", parameter_text(roof_thickness)},
@@ -1720,16 +1737,16 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   if (has_front_gable) {
     if (!has_roof ||
         !add_floor_object(
-            "gable_panel", width / 2.0, -wall_thickness / 2.0 - 50.0, width,
+            "gable_panel", width / 2.0, -wall_half - 50.0, outer_width,
             100.0, roof_rise, wall_height, "Фронтон",
-            {{"width", parameter_text(width)},
+            {{"width", parameter_text(outer_width)},
              {"height", parameter_text(roof_rise)},
              {"center", parameter_text(roof_center)}})) {
       result.error = "cannot place gable panel";
       return result;
     }
     if (!add_floor_object(
-            "gable_band", width / 2.0, -wall_thickness / 2.0 - 60.0, width,
+            "gable_band", width / 2.0, -wall_half - 60.0, outer_width,
             120.0, 80.0, wall_height - 40.0, "Пояс фронтона")) {
       result.error = "cannot place gable band";
       return result;
@@ -1741,8 +1758,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   }
   for (const std::string& side : gable_sides) {
     const bool across_depth = side == "right" || side == "left";
-    const double span = across_depth ? depth : width;
-    if (!add_wall_object("gable_infill", side, 0.0, span, roof_rise,
+    const double span = across_depth ? outer_depth : outer_width;
+    if (!add_wall_object("gable_infill", side, -wall_half, span, roof_rise,
                          wall_height, "Фронтон")) {
       result.error = "cannot place gable panel";
       return result;
@@ -1825,24 +1842,27 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = "stoop exceeds the front wall";
         return result;
       }
+      const double deck_height = porch_deck_plate_height(
+          value.top, ground, value.steps, value.thickness);
       if (!add_floor_object(
               "porch_deck", value.offset + value.width / 2.0,
-              -value.depth / 2.0, value.width, value.depth, value.thickness,
-              value.top - value.thickness, "Площадка крыльца",
+              -wall_half - value.depth / 2.0, value.width, value.depth,
+              deck_height, value.top - deck_height, "Площадка крыльца",
               {{"width", parameter_text(value.width)},
                {"depth", parameter_text(value.depth)},
-               {"height", parameter_text(value.thickness)}})) {
+               {"height", parameter_text(deck_height)}})) {
         result.error = "cannot place stoop deck";
         return result;
       }
       if (value.steps > 0) {
-        const double rise = (value.top - ground) / (value.steps + 1);
+        const double rise = porch_step_rise(value.top, ground, value.steps);
         for (int index = 0; index < value.steps; ++index) {
           const double step_top = value.top - rise * (index + 1);
           const double step_height = step_top - ground;
           if (!add_floor_object(
                   "porch_step", value.offset + value.width / 2.0,
-                  -value.depth - kPorchStepRun / 2.0 - index * kPorchStepRun,
+                  -wall_half - value.depth -
+                      kPorchStepRun / 2.0 - index * kPorchStepRun,
                   value.width, kPorchStepRun, step_height, ground,
                   "Ступень крыльца",
                   {{"width", parameter_text(value.width)},
@@ -1883,24 +1903,26 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       };
       const double deck_width = horizontal ? value.width : value.depth;
       const double deck_depth = horizontal ? value.depth : value.width;
+      const double deck_height = porch_deck_plate_height(
+          value.top, ground, value.steps, value.thickness);
       const Position deck = point_at(value.offset + value.width / 2.0,
-                                      value.depth / 2.0);
+                                      wall_half + value.depth / 2.0);
       if (!add_floor_object(
               "porch_deck", deck.x, deck.y, deck_width, deck_depth,
-              value.thickness, value.top - value.thickness,
-              "Площадка крыльца",
+              deck_height, value.top - deck_height, "Площадка крыльца",
               {{"width", parameter_text(deck_width)},
                {"depth", parameter_text(deck_depth)},
-               {"height", parameter_text(value.thickness)}})) {
+               {"height", parameter_text(deck_height)}})) {
         result.error = "cannot place stoop deck";
         return result;
       }
       if (value.steps > 0) {
-        const double rise = (value.top - ground) / (value.steps + 1);
+        const double rise = porch_step_rise(value.top, ground, value.steps);
         for (int index = 0; index < value.steps; ++index) {
           const Position center = point_at(
               value.offset + value.width / 2.0,
-              value.depth + kPorchStepRun / 2.0 + index * kPorchStepRun);
+              wall_half + value.depth + kPorchStepRun / 2.0 +
+                  index * kPorchStepRun);
           const double step_top = value.top - rise * (index + 1);
           const double step_height = step_top - ground;
           const double step_width = horizontal ? value.width : kPorchStepRun;
@@ -1927,13 +1949,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       result.error = "porch top must be above ground";
       return result;
     }
+    const double deck_height = porch_deck_plate_height(
+        value.top, ground, value.steps, value.thickness);
     if (!add_floor_object(
             "porch_deck", value.offset + value.width / 2.0,
-            -value.depth / 2.0, value.width, value.depth, value.thickness,
-            value.top - value.thickness, "Площадка крыльца",
+            -wall_half - value.depth / 2.0, value.width, value.depth,
+            deck_height, value.top - deck_height, "Площадка крыльца",
             {{"width", parameter_text(value.width)},
              {"depth", parameter_text(value.depth)},
-             {"height", parameter_text(value.thickness)}})) {
+             {"height", parameter_text(deck_height)}})) {
       result.error = "cannot place porch deck";
       return result;
     }
@@ -1941,7 +1965,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         value.offset + kPorchInset + kPorchColumnSize / 2.0,
         value.offset + value.width - kPorchInset - kPorchColumnSize / 2.0};
     const double column_y =
-        -value.depth + kPorchInset + kPorchColumnSize / 2.0;
+        -wall_half - value.depth + kPorchInset + kPorchColumnSize / 2.0;
     for (const double column_x : column_xs) {
       if (!add_floor_object(
               "porch_column", column_x, column_y, kPorchColumnSize,
@@ -1966,7 +1990,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       if (value.roof == "gable") {
         if (!add_floor_object(
                 "roof_gable_y", value.offset + value.width / 2.0,
-                -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise,
+                -wall_half - value.depth / 2.0, canopy_width, canopy_depth,
+                canopy_rise,
                 eave, "Кровля крыльца",
                 {{"width", parameter_text(value.width)},
                  {"depth", parameter_text(value.depth)},
@@ -1979,7 +2004,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       } else if (value.roof == "shed") {
         if (!add_floor_object(
                 "roof_lean_to", value.offset + value.width / 2.0,
-                -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise,
+                -wall_half - value.depth / 2.0, canopy_width, canopy_depth,
+                canopy_rise,
                 eave, "Кровля крыльца",
                 {{"width", parameter_text(canopy_width)},
                  {"depth", parameter_text(canopy_depth)},
@@ -1992,7 +2018,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       } else {
         if (!add_floor_object(
                 "roof", value.offset + value.width / 2.0,
-                -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise,
+                -wall_half - value.depth / 2.0, canopy_width, canopy_depth,
+                canopy_rise,
                 eave, "Кровля крыльца",
                 {{"width", parameter_text(canopy_width)},
                  {"depth", parameter_text(canopy_depth)},
@@ -2010,7 +2037,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       if (value.roof == "gable") {
         if (!add_floor_object(
                 "roof_trim_gable_y", value.offset + value.width / 2.0,
-                -value.depth / 2.0,
+                -wall_half - value.depth / 2.0,
                 canopy_width + 2.0 * kPorchTrimProtrusion,
                 canopy_depth + 2.0 * kPorchTrimProtrusion, canopy_trim_height,
                 canopy_trim_sill, "Трим крыльца",
@@ -2028,7 +2055,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         }
         if (!add_floor_object(
                 "gable_panel", value.offset + value.width / 2.0,
-                -(value.depth + canopy_overhang) + 50.0, canopy_width, 100.0,
+                -wall_half - (value.depth + canopy_overhang) + 50.0,
+                canopy_width, 100.0,
                 canopy_rise, eave, "Фронтон крыльца",
                 {{"width", parameter_text(canopy_width)},
                  {"height", parameter_text(canopy_rise)},
@@ -2040,7 +2068,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       } else if (value.roof == "shed") {
         if (!add_floor_object(
                 "roof_trim_lean_to", value.offset + value.width / 2.0,
-                -value.depth / 2.0,
+                -wall_half - value.depth / 2.0,
                 canopy_width + 2.0 * kPorchTrimProtrusion,
                 canopy_depth + 2.0 * kPorchTrimProtrusion, canopy_trim_height,
                 canopy_trim_sill, "Трим крыльца",
@@ -2066,7 +2094,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
       const double rail_xs[2] = {value.offset + kPorchInset,
                                  value.offset + value.width - kPorchInset};
-      const double rail_y = -value.depth / 2.0 + kPorchInset;
+      const double rail_y = -wall_half - value.depth / 2.0 + kPorchInset;
       for (const double rail_x : rail_xs) {
         if (!add_floor_object(
                 "porch_railing", rail_x, rail_y, kPorchRailingThickness,
@@ -2089,13 +2117,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         step_center = value.offset + step_width / 2.0;
       else if (value.steps_side == "right")
         step_center = value.offset + value.width - step_width / 2.0;
-      const double rise = (value.top - ground) / (value.steps + 1);
+      const double rise = porch_step_rise(value.top, ground, value.steps);
       for (int index = 0; index < value.steps; ++index) {
         const double step_top = value.top - rise * (index + 1);
         const double step_height = step_top - ground;
         if (!add_floor_object(
                 "porch_step", step_center,
-                -value.depth - kPorchStepRun / 2.0 - index * kPorchStepRun,
+                -wall_half - value.depth - kPorchStepRun / 2.0 -
+                    index * kPorchStepRun,
                 step_width, kPorchStepRun, step_height, ground,
                 "Ступень крыльца",
                 {{"width", parameter_text(value.width)},
