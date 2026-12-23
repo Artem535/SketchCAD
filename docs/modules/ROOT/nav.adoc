@@ -115,6 +115,7 @@
 ** xref:house-component-system.adoc[Дом: компонентная система и библиотека]
 ** xref:house-component-model.adoc[Дом: модель компонента и загрузчик библиотеки (M1)]
 ** xref:house-component-evaluation.adoc[Дом: scope, bindings и вложенные компоненты (M2)]
+** xref:house-component-builder.adoc[Дом: общий OCCT-билдер компонентов (M3)]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]
