@@ -31,7 +31,7 @@ target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
   constraint_diagnostics_test sketch_frame_test
-  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test house_materials_test agent_coordinator_test house_plan_wings_test house_semantic_anchors_test house_geometry_audit_test house_decl_expressions_test house_component_test house_component_eval_test)
+  constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test house_materials_test agent_coordinator_test house_plan_wings_test house_semantic_anchors_test house_geometry_audit_test house_decl_expressions_test house_component_test house_component_eval_test house_component_decl_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)
   gtest_discover_tests(${name})
@@ -229,6 +229,11 @@ if(SKETCHCAD_BUILD_APP)
   target_compile_definitions(house_component_library_test PRIVATE
    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_component_library_test COMMAND house_component_library_test)
+  add_executable(house_component_use_test tests/house_component_use_test.cpp)
+  target_link_libraries(house_component_use_test PRIVATE sketchcad_house GTest::gtest_main)
+  target_compile_definitions(house_component_use_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME house_component_use_test COMMAND house_component_use_test)
   set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
   add_executable(materials_qml_test tests/materials_qml_test.cpp)

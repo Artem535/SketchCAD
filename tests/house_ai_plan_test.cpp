@@ -91,6 +91,7 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(catalog.contains(QStringLiteral("roof.gable_y")));
     QVERIFY(catalog.contains(QStringLiteral("roof.hip")));
     QVERIFY(catalog.contains(QStringLiteral("width")));
+    QVERIFY(catalog.contains(QStringLiteral("component ID VERSION as ALIAS")));
   }
 
   void referenceDocumentsContinuousGableCarport() {

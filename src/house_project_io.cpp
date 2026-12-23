@@ -195,10 +195,14 @@ bool valid_project_parameters(const std::map<std::string, double>& parameters) {
 bool valid_component_instance(const HouseComponentInstance& instance, bool root,
                               int depth, std::size_t* count) {
   if (depth > 64 || ++*count > 10000) return false;
-  if (instance.id.empty() || instance.id.size() > 128 ||
-      instance.component_id.empty() || instance.version.empty())
-    return false;
-  if (root ? !instance.use.empty() : instance.use.empty()) return false;
+  if (instance.id.empty() || instance.id.size() > 128) return false;
+  if (instance.component_id.empty() != instance.version.empty()) return false;
+  const bool container = instance.component_id.empty();
+  if (root) {
+    if (!instance.use.empty()) return false;
+  } else {
+    if (instance.use.empty() || container) return false;
+  }
   for (const double value : instance.translation)
     if (!std::isfinite(value)) return false;
   for (const double value : instance.rotation)

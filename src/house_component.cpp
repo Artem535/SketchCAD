@@ -548,6 +548,38 @@ HouseComponentResolveResult resolve_house_component_instance(
   return resolve_internal(instance, library, project_parameters, {}, {}, true);
 }
 
+HouseComponentChildrenResolveResult resolve_house_component_children(
+    const HouseComponentInstance& container,
+    const HouseComponentLibrary& library,
+    const ParameterValues& project_parameters) {
+  if (!valid_instance_id(container.id))
+    return HouseComponentError{"invalid container id", container.id, {}};
+  if (!container.use.empty() || !container.component_id.empty() ||
+      !container.version.empty())
+    return HouseComponentError{
+        "component container must have an empty component/version/use",
+        container.id, {}};
+  std::set<std::string> ids;
+  std::set<std::string> uses;
+  std::vector<ResolvedHouseComponent> children;
+  for (const HouseComponentInstance& child : container.children) {
+    const std::string path = container.id + "/" + child.id;
+    if (!ids.insert(child.id).second)
+      return HouseComponentError{"duplicate instance id '" + child.id + "'",
+                                 path, {}};
+    if (child.use.empty())
+      return HouseComponentError{"top-level child use is empty", path, {}};
+    if (!uses.insert(child.use).second)
+      return HouseComponentError{"duplicate use '" + child.use + "'", path, {}};
+    auto resolved = resolve_internal(child, library, project_parameters, {},
+                                     container.id, false);
+    if (const auto* failure = std::get_if<HouseComponentError>(&resolved))
+      return *failure;
+    children.push_back(std::get<ResolvedHouseComponent>(std::move(resolved)));
+  }
+  return children;
+}
+
 std::variant<HouseComponentLibrary, HouseComponentError>
 load_house_component_library(const std::filesystem::path& root) {
   std::error_code ec;

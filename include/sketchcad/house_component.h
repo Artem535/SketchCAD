@@ -87,6 +87,8 @@ struct ResolvedHouseComponent {
 
 using HouseComponentResolveResult =
     std::variant<ResolvedHouseComponent, HouseComponentError>;
+using HouseComponentChildrenResolveResult =
+    std::variant<std::vector<ResolvedHouseComponent>, HouseComponentError>;
 
 // File-backed component library. Definitions are sorted by (id, version).
 // Versions are not resolved automatically: callers ask for an exact pair.
@@ -108,6 +110,12 @@ class HouseComponentLibrary {
 
 HouseComponentResolveResult resolve_house_component_instance(
     const HouseComponentInstance& instance,
+    const HouseComponentLibrary& library,
+    const ParameterValues& project_parameters = {});
+// Resolves top-level children of an empty-component root container. Each child
+// keeps its alias in `use`; ids/uses must be unique.
+HouseComponentChildrenResolveResult resolve_house_component_children(
+    const HouseComponentInstance& container,
     const HouseComponentLibrary& library,
     const ParameterValues& project_parameters = {});
 

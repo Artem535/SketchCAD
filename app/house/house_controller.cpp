@@ -56,6 +56,7 @@
 #include "cad_colored_shape.h"
 #include "cad_view.h"
 #include "house/house_ai_worker.h"
+#include "house/house_component_builder.h"
 #include "house/house_component_catalog.h"
 #include "house/house_object_builder.h"
 #ifdef SKETCHCAD_WITH_FILAMENT
@@ -849,6 +850,8 @@ struct HouseController::Impl {
   std::vector<sketchcad::HouseLevel> plan_levels;
   int active_plan_level = 0;
   std::vector<sketchcad::PlanWall> plan_walls;
+  std::optional<sketchcad::HouseComponentInstance> component_root;
+  sketchcad::ParameterValues project_parameters;
 };
 
 HouseController::HouseController(QObject* parent)
@@ -2150,6 +2153,8 @@ bool HouseController::clear_plan() {
   impl_->plan_levels.clear();
   impl_->active_plan_level = 0;
   impl_->plan_walls.clear();
+  impl_->component_root.reset();
+  impl_->project_parameters.clear();
   plan_material_assignments_.clear();
   plan_photo_brief_.reset();
   error_.clear();
@@ -2250,6 +2255,8 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
   project.facade.house_width = house_width_;
   project.facade.house_depth = house_depth_;
   project.facade.active_wall = active_wall_;
+  project.component_root = impl_->component_root;
+  project.project_parameters = impl_->project_parameters;
   return project;
 }
 
@@ -2272,6 +2279,8 @@ void HouseController::set_house_project(
     emit changed();
     return;
   }
+  impl_->component_root = candidate.component_root;
+  impl_->project_parameters = candidate.project_parameters;
   impl_->plan_levels = std::move(candidate.levels);
   impl_->active_plan_level = static_cast<int>(candidate.active_level);
   impl_->plan_mode = true;
@@ -3307,6 +3316,47 @@ void HouseController::build_plan_geometry() {
           CadColoredShape{fascia, material_color(sketchcad::FacadeBoxKind::kGutter)});
       impl_->component_kinds.push_back(sketchcad::FacadeBoxKind::kGutter);
       builder.Add(overall, fascia);
+    }
+  }
+  if (impl_->component_root && !impl_->component_root->children.empty()) {
+    std::string library_error;
+    const auto library = sketchcad::house_components::load(&library_error);
+    if (!library) {
+      error_ = QString::fromStdString(library_error);
+      return;
+    }
+    sketchcad::HouseComponentBuilder component_builder;
+    const auto built = component_builder.build_container(
+        *impl_->component_root, *library, impl_->project_parameters);
+    if (const auto* failure =
+            std::get_if<sketchcad::HouseComponentError>(&built)) {
+      error_ = QString::fromStdString(failure->message);
+      return;
+    }
+    const auto& container = std::get<sketchcad::HouseComponentGeometry>(built);
+    for (const auto& child : container.children) {
+      const TopoDS_Shape shape =
+          sketchcad::compose_house_component_shape(child);
+      sketchcad::FacadeBoxKind kind = sketchcad::FacadeBoxKind::kWall;
+      if (const auto* definition =
+              library->find(child.component_id, child.version)) {
+        const bool trim_slot =
+            std::find(definition->material_slots.begin(),
+                      definition->material_slots.end(), "trim") !=
+            definition->material_slots.end();
+        if (definition->category == "gable")
+          kind = sketchcad::FacadeBoxKind::kPanel;
+        else if (trim_slot)
+          kind = sketchcad::FacadeBoxKind::kGutter;
+        else if (definition->category == "roof" ||
+                 definition->category == "carport")
+          kind = sketchcad::FacadeBoxKind::kRoof;
+      }
+      impl_->components.push_back(CadColoredShape{shape, material_color(kind)});
+      impl_->component_kinds.push_back(kind);
+      builder.Add(overall, shape);
+      impl_->overall = overall;
+      impl_->geometry_ready = true;
     }
   }
   error_.clear();

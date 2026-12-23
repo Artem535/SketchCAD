@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -255,6 +256,10 @@ std::string error_at(int line, const char* message) {
   return "house declaration line " + std::to_string(line) + ": " + message;
 }
 
+std::string error_at(int line, const std::string& message) {
+  return "house declaration line " + std::to_string(line) + ": " + message;
+}
+
 double coordinate(const PlanWall& wall, bool x, int which) {
   return x ? (which == 0 ? wall.start.x : wall.end.x)
            : (which == 0 ? wall.start.y : wall.end.y);
@@ -340,6 +345,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::map<std::string, std::string> material_assignments;
   std::optional<HousePhotoBrief> photo_brief;
   std::vector<HouseSceneObject> scene_objects;
+  std::vector<HouseComponentInstance> component_instances;
+  std::set<std::string> component_aliases;
 
   std::vector<PartParameter> parameters;
   std::map<std::string, int> parameter_lines;
@@ -417,6 +424,82 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     if (words.empty() || words.front() == "{" || words.front() == "}") continue;
     const std::string& command = words.front();
     if (command == "house" || command == "units" || command == "param") {
+      continue;
+    }
+    if (command == "component") {
+      if (words.size() < 5 || words[3] != "as") {
+        result.error = error_at(
+            line_number, "component needs ID VERSION as ALIAS");
+        return result;
+      }
+      HouseComponentInstance instance;
+      instance.id = words[4];
+      instance.use = words[4];
+      instance.component_id = words[1];
+      instance.version = words[2];
+      if (!component_aliases.insert(instance.id).second) {
+        result.error = error_at(line_number,
+                                "duplicate component alias '" + instance.id + "'");
+        return result;
+      }
+      std::size_t index = 5;
+      while (index < words.size()) {
+        if (words[index] == "at" || words[index] == "rot") {
+          const bool translation = words[index] == "at";
+          if (index + 3 >= words.size()) {
+            result.error = error_at(
+                line_number,
+                std::string("component ") + words[index] + " needs X Y Z");
+            return result;
+          }
+          std::array<double, 3> values{0.0, 0.0, 0.0};
+          for (int axis = 0; axis < 3; ++axis) {
+            if (!parse_number(words[index + 1 + axis], values[axis])) {
+              result.error = error_at(
+                  line_number,
+                  std::string("component ") + words[index] +
+                      " needs numeric X Y Z");
+              return result;
+            }
+          }
+          if (translation)
+            instance.translation = values;
+          else
+            instance.rotation = values;
+          index += 4;
+          continue;
+        }
+        if (words[index] == "set") {
+          if (index + 2 >= words.size()) {
+            result.error = error_at(line_number,
+                                    "component set needs NAME VALUE");
+            return result;
+          }
+          const std::string& name = words[index + 1];
+          double value = 0.0;
+          if (!valid_parameter_name(name) ||
+              !parse_number(words[index + 2], value)) {
+            result.error = error_at(
+                line_number,
+                "component set needs valid NAME and numeric VALUE");
+            return result;
+          }
+          if (instance.parameters.contains(name)) {
+            result.error = error_at(
+                line_number,
+                "duplicate component set for parameter '" + name + "'");
+            return result;
+          }
+          instance.parameters[name] = parameter_text(value);
+          index += 3;
+          continue;
+        }
+        result.error = error_at(
+            line_number,
+            "unknown component property '" + words[index] + "'");
+        return result;
+      }
+      component_instances.push_back(std::move(instance));
       continue;
     }
     if (command == "storeys") {
@@ -2678,6 +2761,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     result.house.levels.push_back(std::move(level));
   }
   result.house.active_level = 0;
+  if (!component_instances.empty()) {
+    HouseComponentInstance root;
+    root.id = "house";
+    root.children = std::move(component_instances);
+    result.house.component_root = std::move(root);
+    result.house.project_parameters = parameter_values;
+  }
   result.ok = true;
   return result;
 }

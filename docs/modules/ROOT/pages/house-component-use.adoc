@@ -1,0 +1,122 @@
+= Дом: use-синтаксис компонентов и рендер (M5b)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/461[#461].
+Связано с xref:house-component-catalog.adoc[],
+xref:house-component-project.adoc[] и
+xref:house-component-builder.adoc[].
+
+== Назначение
+
+M5b добавляет практическое использование файловых компонентов:
+`house-decl` получает строки `component`, дом получает корневой
+контейнер компонентов, а `HouseController` добавляет построенную
+компонентную геометрию к существующей геометрии дома.
+
+Старые команды дома и обязательные footprint/walls сохраняются. Компоненты
+пока являются **дополнительными** объектами; компонентный house-only режим —
+следующий срез.
+
+== Синтаксис
+
+```text
+component <component-id> <version> as <alias>
+  [at X Y Z] [rot RX RY RZ] [set NAME VALUE]...
+```
+
+Одна строка без переносов:
+
+```text
+component roof.gable_y 1.0.0 as main_roof at 3200 4000 3000 rot 0 0 0 set width 6400
+```
+
+* `alias` уникален среди компонентов дома; он же становится `id` и `use`
+  экземпляра.
+* `at` — перенос в мм; `rot` — поворот XYZ в градусах. Оба необязательны.
+* `set NAME VALUE` — override входного параметра; `VALUE` — числовое
+  выражение в области `house-decl` (включая `param` и арифметику).
+  Значение вычисляется при компиляции и сохраняется числом; несколько
+  `set` для одного имени — ошибка.
+* Компонент не проверяется по библиотеке при компиляции: это делает
+  `HouseController` при сборке геометрии. Неизвестный id/версия — ошибка
+  сборки с путём экземпляра.
+* `at`/`rot` и `set` можно повторять; `set` duplicates and unknown
+  properties reject.
+
+Корневой контейнер создаётся компилятором при наличии хотя бы одной
+строки `component`:
+
+```cpp
+HouseComponentInstance root;
+root.id = "house";
+root.component_id = "";
+root.version = "";
+root.children = components;
+```
+
+`component_id`/`version` пустые только у такого корня-контейнера. Дети
+имеют непустые id/use/component/version. `HouseProject.project_parameters`
+получает вычисленную таблицу `param` дома (для будущих bindings).
+
+== Ядро и персистентность
+
+* M2 получает `resolve_house_component_children(container, library,
+  project_parameters)` — разрешает детей контейнера.
+* M3 получает `HouseComponentBuilder::build_container(container, library,
+  project_parameters)` — возвращает `HouseComponentGeometry` с пустой
+  локальной формой и построенными детьми.
+* M4-валидация разрешает корень с пустыми `component_id`/`version`, но
+  запрещает это для не-корня; дети контейнера по-прежнему требуют
+  непустой `use`. Формат проекта остаётся v62.
+
+== HouseController
+
+`HouseController` хранит `component_root` и `project_parameters` и
+переносит их в `house_project()`. После обычной сборки плана/дома:
+
+1. если `component_root` пуст — поведение не меняется;
+2. библиотека загружается через `house_components::load`;
+3. `build_container` строит детей;
+4. каждый дочерний `HouseComponentGeometry` компонуется через
+   `compose_house_component_shape` и добавляется в компоненты/overall;
+5. цвет выбирается по категории компонента (roof/carport → roof,
+   gable → panel, trim → trim, иначе wall); material overrides пока не
+   применяются к OCCT-цвету;
+6. ошибка библиотеки/сборки компонента выставляет `error_` и прерывает
+   сборку.
+
+== AI
+
+* `house_decl_reference("components")` больше не говорит, что компоненты
+  не инстанцируются: секция содержит синтаксис `component` и каталог.
+* `house_ai_agent` упоминает команду `component` и секцию `components`.
+* AI может добавить компонент к дому, но обязан помнить, что footprint и
+  walls всё ещё нужны, а transform задаётся явно.
+
+== Приёмка
+
+* `HouseComponentDeclTest.ParsesComponentChildren` — строка `component`
+  даёт корневой контейнер с детьми, transform и overrides.
+* `HouseComponentDeclTest.ComponentSetUsesHouseParam` — `set width (width - 200)`
+  вычисляется по `param` дома.
+* `HouseComponentDeclTest.RejectsMalformedComponentLine` — неверный
+  синтаксис даёт ошибку строки.
+* `HouseComponentUseTest.BuildsContainerWithRoofComponent` — дом компилируется
+  с `component roof.gable_y`, контейнер строится в непустую форму.
+* `HouseControllerTest.renders_component_root_children` — после
+  `set_house_project` компонентная геометрия присутствует и нет ошибки.
+* `HouseProjectIo.RoundTripsComponentContainer` — контейнер сохраняется и
+  читается.
+* AI reference/prompt содержат `component` и обновлённый каталог.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Компоненты — дополнительные объекты; footprint/walls обязательны, дом
+  целиком из компонентов ещё не описывается.
+* Якоря не используются: transform явный, ошибки размещения возможны.
+* Material slots не влияют на цвет; цвет по категории.
+* QML-браузер/инспектор — M5c.
+* Android не проверялся.

@@ -119,6 +119,7 @@
 ** xref:house-component-project.adoc[Дом: дерево компонентов в HouseProject и persistence (M4)]
 ** xref:house-component-roof-library.adoc[Дом: библиотека компонентов кровли (M6a)]
 ** xref:house-component-catalog.adoc[Дом: runtime-каталог компонентов и AI/UI-доступ (M5a)]
+** xref:house-component-use.adoc[Дом: use-синтаксис компонентов и рендер (M5b)]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]

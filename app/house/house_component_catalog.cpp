@@ -55,9 +55,10 @@ std::optional<HouseComponentLibrary> load(std::string* error) {
 std::string catalog_text() {
   std::ostringstream output;
   output << "HOUSE COMPONENT LIBRARY (read-only)\n"
-         << "The current house-decl syntax does not instantiate these library "
-            "components yet; use the existing house-decl commands. This "
-            "catalog is available for inspection and future component use.\n";
+         << "Use a component in house-decl with: component ID VERSION as ALIAS "
+            "[at X Y Z] [rot RX RY RZ] [set NAME VALUE]...\n"
+         << "The house still needs footprint and walls; components are added "
+            "to the house component container.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {
