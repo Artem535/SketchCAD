@@ -42,6 +42,7 @@ struct HouseComponentDefinition {
   std::string source;
   std::filesystem::path source_path;
   std::vector<PartParameterSpec> parameters;
+  std::vector<PartParameter> parameter_expressions;
   std::map<std::string, double> parameter_defaults;
   std::vector<HouseComponentAnchor> anchors;
   std::vector<std::string> material_slots;
@@ -51,8 +52,37 @@ struct HouseComponentDefinition {
 
 struct HouseComponentError {
   std::string message;
+  std::string instance_path;
+  std::string parameter;
   bool operator==(const HouseComponentError&) const = default;
 };
+
+// An instance in a component tree. `parameters` holds override expressions and
+// `materials` holds material-slot overrides. `use` is empty only for the root.
+struct HouseComponentInstance {
+  std::string id;
+  std::string use;
+  std::string component_id;
+  std::string version;
+  std::map<std::string, std::string> parameters;
+  std::map<std::string, std::string> materials;
+  std::vector<HouseComponentInstance> children;
+  bool operator==(const HouseComponentInstance&) const = default;
+};
+
+struct ResolvedHouseComponent {
+  std::string instance_id;
+  std::string use;
+  std::string component_id;
+  std::string version;
+  std::map<std::string, double> parameters;
+  std::map<std::string, std::string> materials;
+  std::vector<ResolvedHouseComponent> children;
+  bool operator==(const ResolvedHouseComponent&) const = default;
+};
+
+using HouseComponentResolveResult =
+    std::variant<ResolvedHouseComponent, HouseComponentError>;
 
 // File-backed component library. Definitions are sorted by (id, version).
 // Versions are not resolved automatically: callers ask for an exact pair.
@@ -71,6 +101,11 @@ class HouseComponentLibrary {
  private:
   std::vector<HouseComponentDefinition> components_;
 };
+
+HouseComponentResolveResult resolve_house_component_instance(
+    const HouseComponentInstance& instance,
+    const HouseComponentLibrary& library,
+    const ParameterValues& project_parameters = {});
 
 // Recursively scans root for component.json, validates manifests and sources,
 // checks declared dependencies and cycles, and returns the loaded library.

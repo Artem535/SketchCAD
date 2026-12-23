@@ -176,10 +176,10 @@ QML-подобное поведение:
 - Типы length/number/integer/boolean/enum/string/material; derived-параметры; проверка min/max/типов.
 - Override-выражение видит параметры родителя; project scope только явно; ошибка при неизвестном имени/цикле.
 
-- [ ] **Step 1: RED-тесты**: parent→child override; nested 2 уровня; derived; material override; unknown param; type error; цикл bindings.
-- [ ] **Step 2: Реализовать scope/evaluator** без Qt/OCCT.
-- [ ] **Step 3: Расширить `AssemblyModel`/instance** полями параметров/override/якорей.
-- [ ] **Step 4: Ошибки** с instance path и именем параметра.
+- [x] **Step 1: RED-тесты**: parent→child override; nested 2 уровня; derived; material override; unknown param; type error; цикл bindings.
+- [x] **Step 2: Реализовать scope/evaluator** без Qt/OCCT.
+- [x] **Step 3: Расширить `HouseComponentInstance`** полями параметров/override; перенос в `AssemblyModel` — в M3 при сборке геометрии.
+- [x] **Step 4: Ошибки** с instance path и именем параметра.
 
 **Exit criteria:** вложенные компоненты и override вычисляются детерминированно; одинаковые имена у разных компонентов не конфликтуют.
 

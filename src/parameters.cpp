@@ -190,12 +190,13 @@ class Parser {
     const std::size_t begin = position_;
     while (position_ < text_.size() &&
            (ascii_letter(text_[position_]) || ascii_digit(text_[position_]) ||
-            text_[position_] == '_')) {
+            text_[position_] == '_' || text_[position_] == '.')) {
       ++position_;
     }
     const std::string reference(text_.substr(begin, position_ - begin));
     std::size_t lookahead = position_;
-    while (lookahead < text_.size() && ascii_space(text_[lookahead])) ++lookahead;
+    while (lookahead < text_.size() && ascii_space(text_[lookahead]))
+      ++lookahead;
     if (lookahead < text_.size() && text_[lookahead] == '(') {
       position_ = lookahead + 1;
       return function(reference);
@@ -230,17 +231,20 @@ class Parser {
       }
     }
     if (failure_) return 0;
-    if (name == "ceil" || name == "floor" || name == "round" ||
-        name == "abs") {
+    if (name == "ceil" || name == "floor" || name == "round" || name == "abs") {
       if (arguments.size() != 1) {
         remember(ParameterError::kSyntax);
         return 0;
       }
       double value = arguments.front();
-      if (name == "ceil") value = std::ceil(value);
-      else if (name == "floor") value = std::floor(value);
-      else if (name == "round") value = std::round(value);
-      else value = std::abs(value);
+      if (name == "ceil")
+        value = std::ceil(value);
+      else if (name == "floor")
+        value = std::floor(value);
+      else if (name == "round")
+        value = std::round(value);
+      else
+        value = std::abs(value);
       check_finite(value);
       return value;
     }
@@ -321,8 +325,11 @@ bool valid_parameter_name(std::string_view name) {
   return true;
 }
 
-std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
-    const std::vector<PartParameter>& parameters) {
+namespace {
+
+std::variant<ParameterValues, ParameterFailure> evaluate_parameters_impl(
+    const std::vector<PartParameter>& parameters,
+    const ParameterValues& fixed_values) {
   if (parameters.size() > kParameterMaxCount)
     return failure(ParameterError::kLimit);
   std::map<std::string, const PartParameter*> by_name;
@@ -335,8 +342,15 @@ std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
       return ParameterFailure{
           ParameterError::kDuplicateName, parameter.name, {}};
   }
+  for (const auto& [name, value] : fixed_values) {
+    if (by_name.find(name) == by_name.end())
+      return ParameterFailure{ParameterError::kUnknownName, name, {}};
+    if (!std::isfinite(value))
+      return ParameterFailure{ParameterError::kNotFinite, name, {}};
+  }
   for (const auto& [name, parameter] : by_name) {
-    if (trim(parameter->expression).empty())
+    if (fixed_values.find(name) == fixed_values.end() &&
+        trim(parameter->expression).empty())
       return ParameterFailure{ParameterError::kEmptyExpression, name, {}};
   }
 
@@ -347,6 +361,12 @@ std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
       [&](const std::string& name) -> std::optional<ParameterFailure> {
     const int mark = marks[name];
     if (mark == 2) return std::nullopt;
+    const auto fixed = fixed_values.find(name);
+    if (fixed != fixed_values.end()) {
+      values[name] = fixed->second;
+      marks[name] = 2;
+      return std::nullopt;
+    }
     marks[name] = 1;
     const PartParameter& parameter = *by_name.at(name);
     std::vector<std::string> references;
@@ -375,6 +395,19 @@ std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
   return values;
 }
 
+}  // namespace
+
+std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
+    const std::vector<PartParameter>& parameters) {
+  return evaluate_parameters_impl(parameters, {});
+}
+
+std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
+    const std::vector<PartParameter>& parameters,
+    const ParameterValues& fixed_values) {
+  return evaluate_parameters_impl(parameters, fixed_values);
+}
+
 std::optional<ParameterFailure> validate_parameter_values(
     const std::vector<PartParameterSpec>& specs,
     const ParameterValues& values) {
@@ -385,8 +418,7 @@ std::optional<ParameterFailure> validate_parameter_values(
     const double value = found->second;
     if (!std::isfinite(value))
       return ParameterFailure{ParameterError::kNotFinite, spec.name, {}};
-    if (spec.type == PartParameterType::kInteger &&
-        value != std::floor(value))
+    if (spec.type == PartParameterType::kInteger && value != std::floor(value))
       return ParameterFailure{ParameterError::kOutOfRange, spec.name, {}};
     if (spec.type == PartParameterType::kBoolean && value != 0.0 &&
         value != 1.0)

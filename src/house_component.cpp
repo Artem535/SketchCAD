@@ -243,6 +243,7 @@ bool load_definition(const std::filesystem::path& manifest_path,
   }
   if (project.part) {
     result.parameters = project.part->parameter_specs;
+    result.parameter_expressions = project.part->parameters;
     std::set<std::string> names;
     for (const PartParameterSpec& spec : result.parameters) {
       if (!valid_parameter_name(spec.name)) {
@@ -321,6 +322,209 @@ bool load_definition(const std::filesystem::path& manifest_path,
   return true;
 }
 
+std::string parameter_failure_text(const ParameterFailure& failure) {
+  switch (failure.reason) {
+    case ParameterError::kInvalidName:
+      return "invalid parameter name";
+    case ParameterError::kDuplicateName:
+      return "duplicate parameter name";
+    case ParameterError::kEmptyExpression:
+      return "empty expression";
+    case ParameterError::kLimit:
+      return "expression limit exceeded";
+    case ParameterError::kSyntax:
+      return "invalid expression";
+    case ParameterError::kUnknownName:
+      return "unknown name '" + failure.reference + "'";
+    case ParameterError::kCycle:
+      return "cyclic parameter reference";
+    case ParameterError::kDivisionByZero:
+      return "division by zero";
+    case ParameterError::kNotFinite:
+      return "non-finite value";
+    case ParameterError::kOutOfRange:
+      return "value out of range";
+    case ParameterError::kNone:
+      break;
+  }
+  return "invalid parameter";
+}
+
+bool valid_instance_id(std::string_view id) {
+  return !id.empty() && id.size() <= 128 &&
+         id.find('/') == std::string_view::npos;
+}
+
+HouseComponentError resolve_error(const std::string& instance_path,
+                                  const std::string& text,
+                                  const std::string& parameter = {}) {
+  HouseComponentError error;
+  error.message = "instance '" + instance_path + "': " + text;
+  error.instance_path = instance_path;
+  error.parameter = parameter;
+  return error;
+}
+
+std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
+    const HouseComponentInstance& instance,
+    const HouseComponentLibrary& library,
+    const ParameterValues& project_parameters,
+    const ParameterValues& parent_scope, std::string parent_path,
+    bool is_root) {
+  if (!valid_instance_id(instance.id)) {
+    return resolve_error(parent_path.empty() ? "?" : parent_path,
+                         "invalid instance id");
+  }
+  const std::string instance_path =
+      parent_path.empty() ? instance.id : parent_path + "/" + instance.id;
+  if (is_root && !instance.use.empty())
+    return resolve_error(instance_path, "root instance must not have use");
+  const HouseComponentDefinition* definition =
+      library.find(instance.component_id, instance.version);
+  if (!definition) {
+    return resolve_error(instance_path,
+                         "unknown component '" + instance.component_id +
+                             "' version '" + instance.version + "'");
+  }
+
+  ParameterValues evaluation_scope = parent_scope;
+  for (const auto& [name, value] : project_parameters) {
+    if (!valid_parameter_name(name)) {
+      return resolve_error(instance_path,
+                           "invalid project parameter '" + name + "'", name);
+    }
+    if (!std::isfinite(value)) {
+      return resolve_error(instance_path,
+                           "project parameter '" + name + "' is not finite",
+                           name);
+    }
+    evaluation_scope["project." + name] = value;
+  }
+
+  std::map<std::string, const PartParameterSpec*> specs;
+  for (const PartParameterSpec& spec : definition->parameters) {
+    specs[spec.name] = &spec;
+  }
+  ParameterValues fixed_values;
+  for (const auto& [name, expression] : instance.parameters) {
+    const auto found = specs.find(name);
+    if (found == specs.end()) {
+      return resolve_error(instance_path, "unknown parameter '" + name + "'",
+                           name);
+    }
+    if (found->second->role == PartParameterRole::kDerived) {
+      return resolve_error(
+          instance_path,
+          "derived parameter '" + name + "' cannot be overridden", name);
+    }
+    if (found->second->type == PartParameterType::kEnum ||
+        found->second->type == PartParameterType::kString) {
+      return resolve_error(instance_path,
+                           "typed parameter '" + name +
+                               "' is not supported by component bindings",
+                           name);
+    }
+    const auto evaluated = evaluate_expression(expression, evaluation_scope);
+    if (const auto* failure = std::get_if<ParameterFailure>(&evaluated)) {
+      return resolve_error(instance_path,
+                           "invalid override for parameter '" + name +
+                               "': " + parameter_failure_text(*failure),
+                           name);
+    }
+    fixed_values[name] = std::get<double>(evaluated);
+  }
+
+  const auto evaluated_parameters =
+      evaluate_parameters(definition->parameter_expressions, fixed_values);
+  if (const auto* failure =
+          std::get_if<ParameterFailure>(&evaluated_parameters)) {
+    return resolve_error(instance_path,
+                         "invalid parameter '" + failure->name +
+                             "': " + parameter_failure_text(*failure),
+                         failure->name);
+  }
+  const ParameterValues& values =
+      std::get<ParameterValues>(evaluated_parameters);
+  if (const auto failure =
+          validate_parameter_values(definition->parameters, values)) {
+    return resolve_error(instance_path,
+                         "invalid value for parameter '" + failure->name +
+                             "': " + parameter_failure_text(*failure),
+                         failure->name);
+  }
+
+  for (const auto& [slot, material] : instance.materials) {
+    const bool known = std::find(definition->material_slots.begin(),
+                                 definition->material_slots.end(),
+                                 slot) != definition->material_slots.end();
+    if (!known) {
+      return resolve_error(instance_path,
+                           "unknown material slot '" + slot + "'", slot);
+    }
+    if (material.empty()) {
+      return resolve_error(instance_path,
+                           "empty material for slot '" + slot + "'", slot);
+    }
+  }
+
+  ParameterValues exposed;
+  for (const PartParameterSpec& spec : definition->parameters) {
+    const auto value = values.find(spec.name);
+    if (value != values.end()) exposed[spec.name] = value->second;
+  }
+
+  std::map<std::string, const HouseComponentUse*> uses;
+  for (const HouseComponentUse& use : definition->uses) uses[use.id] = &use;
+  std::set<std::string> child_ids;
+  std::set<std::string> child_uses;
+  std::vector<ResolvedHouseComponent> resolved_children;
+  for (const HouseComponentInstance& child_instance : instance.children) {
+    if (!valid_instance_id(child_instance.id)) {
+      return resolve_error(instance_path, "invalid child instance id");
+    }
+    const std::string child_path = instance_path + "/" + child_instance.id;
+    if (!child_ids.insert(child_instance.id).second) {
+      return resolve_error(child_path,
+                           "duplicate instance id '" + child_instance.id + "'");
+    }
+    if (child_instance.use.empty()) {
+      return resolve_error(child_path, "child use is empty");
+    }
+    const auto use = uses.find(child_instance.use);
+    if (use == uses.end()) {
+      return resolve_error(child_path,
+                           "unknown use '" + child_instance.use + "'");
+    }
+    if (!child_uses.insert(child_instance.use).second) {
+      return resolve_error(child_path,
+                           "duplicate use '" + child_instance.use + "'");
+    }
+    if (child_instance.component_id != use->second->component ||
+        child_instance.version != use->second->version) {
+      return resolve_error(child_path, "component mismatch for use '" +
+                                           child_instance.use + "'");
+    }
+    auto resolved =
+        resolve_internal(child_instance, library, project_parameters, exposed,
+                         instance_path, false);
+    if (const auto* error = std::get_if<HouseComponentError>(&resolved)) {
+      return *error;
+    }
+    resolved_children.push_back(
+        std::get<ResolvedHouseComponent>(std::move(resolved)));
+  }
+
+  ResolvedHouseComponent result;
+  result.instance_id = instance.id;
+  result.use = instance.use;
+  result.component_id = instance.component_id;
+  result.version = instance.version;
+  result.parameters = values;
+  result.materials = instance.materials;
+  result.children = std::move(resolved_children);
+  return result;
+}
+
 }  // namespace
 
 HouseComponentLibrary::HouseComponentLibrary(
@@ -333,6 +537,13 @@ const HouseComponentDefinition* HouseComponentLibrary::find(
     if (component.id == id && component.version == version) return &component;
   }
   return nullptr;
+}
+
+HouseComponentResolveResult resolve_house_component_instance(
+    const HouseComponentInstance& instance,
+    const HouseComponentLibrary& library,
+    const ParameterValues& project_parameters) {
+  return resolve_internal(instance, library, project_parameters, {}, {}, true);
 }
 
 std::variant<HouseComponentLibrary, HouseComponentError>
