@@ -2637,8 +2637,7 @@ void HouseController::build_plan_geometry() {
       const int level_wall = level_wall_index(*opening_level, wall);
       if (level_wall >= 0) {
         bool has_gable = false;
-        TopoDS_Compound wall_with_gables;
-        builder.MakeCompound(wall_with_gables);
+        TopoDS_Shape wall_with_gables;
         for (const sketchcad::HousePlanObject& object :
              opening_level->objects) {
           if (object.wall != level_wall || object.type_id != "gable_infill")
@@ -2652,10 +2651,19 @@ void HouseController::build_plan_geometry() {
                   wall, opening_level->elevation);
           if (!built.ok) continue;
           if (!has_gable) {
-            builder.Add(wall_with_gables, wall_shape);
-            has_gable = true;
+            wall_with_gables = wall_shape;
           }
-          builder.Add(wall_with_gables, built.shape);
+          BRepAlgoAPI_Fuse fuse(wall_with_gables, built.shape);
+          if (fuse.IsDone() && !fuse.Shape().IsNull()) {
+            wall_with_gables = fuse.Shape();
+          } else {
+            TopoDS_Compound fallback;
+            builder.MakeCompound(fallback);
+            builder.Add(fallback, wall_with_gables);
+            builder.Add(fallback, built.shape);
+            wall_with_gables = fallback;
+          }
+          has_gable = true;
         }
         if (has_gable) wall_shape = wall_with_gables;
       }
