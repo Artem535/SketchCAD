@@ -96,6 +96,7 @@ class HouseAiPlanTest : public QObject {
     const QString example = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("gable_carport"));
     QVERIFY(example.contains(QStringLiteral("gable front")));
+    QVERIFY(example.contains(QStringLiteral("gable back")));
     QVERIFY(example.contains(QStringLiteral("roof_trim")));
     QVERIFY(example.contains(QStringLiteral("gutters")));
     QVERIFY(example.contains(QStringLiteral("carport left 3600 10000 5000 4")));
@@ -132,6 +133,8 @@ class HouseAiPlanTest : public QObject {
         QStringLiteral("An attached carport or porch is not part of the enclosed footprint")));
     QVERIFY(overview.contains(
         QStringLiteral("carport continuation (no separate)")));
+    QVERIFY(overview.contains(
+        QStringLiteral("an unmentioned gable end is open")));
   }
 
   void referenceShowsTwoStoreyHouse() {

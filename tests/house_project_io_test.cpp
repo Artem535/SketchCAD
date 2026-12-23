@@ -94,7 +94,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(count("roof_gable"), 0);
   EXPECT_EQ(count("gable_panel"), 1);
   EXPECT_EQ(count("gable_band"), 1);
-  EXPECT_EQ(count("gable_infill"), 0);
+  EXPECT_EQ(count("gable_infill"), 1);
   EXPECT_EQ(count("entry_door"), 1);
   EXPECT_DOUBLE_EQ(result.house.levels.front().height, 3500.0);
   EXPECT_EQ(count("plinth"), 1);

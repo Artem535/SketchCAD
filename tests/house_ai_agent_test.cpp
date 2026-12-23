@@ -199,6 +199,7 @@ class HouseAiAgentTest : public QObject {
     const auto result = agent.run(20);
     QVERIFY(result.ok);
     QVERIFY(result.declaration.find("gable front") != std::string::npos);
+    QVERIFY(result.declaration.find("gable back") != std::string::npos);
     QVERIFY(result.declaration.find("roof_trim") != std::string::npos);
     QVERIFY(result.declaration.find("gutters") != std::string::npos);
     QVERIFY(result.declaration.find("carport left 3600 10000 5000 4") !=
@@ -244,6 +245,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(prompt.contains(QStringLiteral("roof_rise + 200..500")));
     QVERIFY(prompt.contains(QStringLiteral("carport or porch does not make the house footprint an L/U polygon")));
     QVERIFY(prompt.contains(QStringLiteral("carport continuation (no separate)")));
+    QVERIFY(prompt.contains(QStringLiteral("An unmentioned gable end stays open")));
     QVERIFY(prompt.contains(QStringLiteral("narrow tall slits")));
     QVERIFY(prompt.contains(QStringLiteral("roof_brown")));
     QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));

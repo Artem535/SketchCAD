@@ -1,0 +1,37 @@
+= AI дома: закрытый задний фронтон
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/431[#431].
+Связано с xref:house-decl.adoc[] и xref:house-ai-carport-continuation.adoc[].
+
+== Назначение
+
+На gable-carport-доме без `gable back` задний фронтон остаётся открытым:
+через треугольник над стеной видна внутренняя сторона передней деревянной
+панели (`gable_panel`), а планка `roof_trim` висит над проёмом. Пользователь
+видит это как «щель»/«проблему» на 3D-виде. Причина — пример
+`photo-house-gable-carport.house` и reference-пример содержат только
+`gable front`; модель копирует их и не закрывает второй торец.
+
+== Поведение
+
+* Двускатная крыша прямоугольного дома должна закрывать оба торца:
+  `gable front` даёт переднюю деревянную панель, `gable back` — задний
+  `gable_infill`. Для `ridge x` торцы — `gable left` / `gable right`.
+* Prompt и `house_decl_reference` явно говорят: не упомянутый торец
+  остаётся открытым; при двускатной крыше добавляй оба торца, если на
+  референсе нет открытого фронтона.
+* Канонический пример `photo-house-gable-carport.house` и reference-пример
+  `gable_carport` содержат `gable front` и `gable back`.
+
+== Приёмка
+
+* `examples/photo-house-gable-carport.house` и reference-пример содержат
+  `gable back`; `HouseProjectIo.CompilesDeclarativeGableCarportHouse`
+  ожидает `gable_infill == 1`.
+* `HouseAiAgentTest`/`HouseAiPlanTest` проверяют правило и пример.
+* `house_ai_live --render-only ... --view back` показывает стену, а не
+  внутреннюю деревянную панель.
+* CTest и Antora зелёные.
