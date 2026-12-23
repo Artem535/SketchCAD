@@ -9,9 +9,9 @@ namespace {
 constexpr const char* kOverview = R"(HOUSE-DECL REFERENCE — overview
 house-decl is the only house authoring language. set_house_declaration is the only design tool; this reference is read-only.
 Sizes are millimetres and plan coordinates are millimetres. A declaration replaces the whole house.
-Commands: house "name"; units mm; footprint W D or footprint polygon x0 y0 x1 y1 ...; walls; window/door; stoop; roof; roof_segment; gable; roof_trim; gutters; carport; porch; paving; plinth; quoins; chimney; material; colors; photo; scene; view. An attached carport or porch is not part of the enclosed footprint: keep footprint W D and use carport/porch, not footprint polygon. For the standard gable-carport reference use the carport continuation (no separate); separate is only for a visibly different roof plane. porch supports roof gable|shed|hip|none, roof_rise R, roof_overhang O, steps_side left|right|center and steps_width W; choose from the reference. Repeat porch, stoop and balcony lines for more than one; each creates its own element. Steps may be at one end, not always centred.
+Commands: house "name"; units mm; footprint W D or footprint polygon x0 y0 x1 y1 ...; walls; window/door; stoop; roof; roof_segment; gable; roof_trim; gutters; carport; porch; paving; plinth; quoins; chimney; material; colors; photo; scene; view. An attached carport or porch is not part of the enclosed footprint: keep footprint W D and use carport/porch, not footprint polygon. For the standard gable-carport reference use the carport continuation (no separate); separate is only for a visibly different roof plane. For a low three-quarter reference use view photo_left, not iso. porch supports roof gable|shed|hip|none, roof_rise R, roof_overhang O, steps_side left|right|center and steps_width W; choose from the reference. Repeat porch, stoop and balcony lines for more than one; each creates its own element. Steps may be at one end, not always centred.
 Structural proportions: windows are usually 1200-1800 wide and 1100-1600 tall, not narrow tall slits; use columns 1 for a narrow window. Roof rise is eave-to-ridge (about 0.18-0.35 of the span for 20-35 degrees), overhang 400-700. Chimney height is the stack above the eave; a chimney that rises above the ridge uses height = roof_rise + 200..500 (the cap is added on top), not the total building height. Add porch railing along the open porch edges (leave the stair gap) and balcony railing when the reference shows them. Materials are secondary to these proportions.
-Rectangles use side forms and may use roof_segment (for example a hip roof) without becoming a polygon. Use storeys N (1..10) for floors stacked at the wall height; add floor INDEX footprint W D for a centred smaller upper floor on a rectangular house (the main gable roof, trim and gable panel follow the top-floor footprint; use roof_segment for a different upper roof). Window/door sills are measured from ground and roof/chimney/gable objects belong to the top floor. An attic is not a storey: one storey plus attic uses a tall gable roof, gable wall sides and windows with sill above the eave; hip attics can use roof_segment hip plus `dormer front offset width depth rise sill`. When the catalog brief says 1 storey plus attic, treat the house as attic even if the title says two-storey. A hip attic keeps storeys 1 with a tall hip (rise at least 2000) plus dormer lines and/or windows with sill above the eave; without them it reads as one storey. Do not use storeys 2 for an attic. A gable roof closes both ends: use gable front plus gable back (or gable left/right); an unmentioned gable end is open. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport or paving, but a polygon may use porch front when wall 0 is a full-width horizontal front wall at y=0.
+Rectangles use side forms and may use roof_segment (for example a hip roof) without becoming a polygon. Use storeys N (1..10) for floors stacked at the wall height; add floor INDEX footprint W D for a centred smaller upper floor on a rectangular house (the main gable roof, trim and gable panel follow the top-floor footprint; use roof_segment for a different upper roof). Window/door sills are measured from ground and roof/chimney/gable objects belong to the top floor. An attic is not a storey: one storey plus attic uses a tall gable roof, gable wall sides and windows with sill above the eave; hip attics can use roof_segment hip plus `dormer front offset width depth rise sill`. When the catalog brief says 1 storey plus attic, treat the house as attic even if the title says two-storey. A hip attic keeps storeys 1 with a tall hip (rise at least 2000) plus dormer lines and/or windows with sill above the eave; without them it reads as one storey. Do not use storeys 2 for an attic. A gable roof closes both ends: use gable front plus gable back (or gable left/right); an unmentioned gable end is open. A plain wall gable uses gable wall front; gable wall front closes a plain wall gable with wall material, while gable front adds a wooden panel only when the reference shows one. For a raised porch (top > 0) a door behind a raised porch must use sill = top; column_height must clear the door. For compact cottages 250-400 overhang and 120-160 thickness are normal; not a default 600/180. Horizontal boards = finish siding; do not use finish brick for a brown board wall. The compact_cottage section has a complete compact cottage example. For a low three-quarter reference use view photo_left, not iso. U/L/composite, chamfered and other non-rectilinear plans use footprint polygon, wall-index openings/stoops and explicit roof_segment; polygon plans cannot use roof, roof_trim, gable, gutters, carport or paving, but a polygon may use porch front when wall 0 is a full-width horizontal front wall at y=0.
 Use only the provided tools; do not return a JSON house schema.
 )";
 
@@ -48,6 +48,39 @@ photo trees 3
 photo fence on
 photo garden on
 photo environment garden
+)";
+
+constexpr const char* kCompactCottageExample = R"(house "compact-cottage"
+units mm
+view photo_left
+footprint 5000 5800
+walls height 2700 thickness 250 finish siding
+window front 600 1500 1300 850 frame 110 columns 2 rows 1 layers 2
+door front offset 3400 width 950 height 2050 sill 400
+window left 1400 1200 1200 850 frame 110 columns 2 rows 1 layers 2
+porch front offset 3000 width 1900 depth 1200 top 400 thickness 150 column_height 1800 steps 3 railing steps_side right steps_width 1000 roof gable roof_rise 450 roof_overhang 250
+roof gable ridge y rise 1600 overhang 300 thickness 130
+roof_trim
+gable wall front
+gable back
+plinth 300
+material wall brick_brown
+material roof roof_brown
+material panel wood_honey
+material plinth paving_gray
+material slab wood_honey
+material trim wood_honey
+material window_frame wood_honey
+material glass glass_clear
+material wood_frame wood_honey
+colors wall #6b4a3a roof #5a4a40 trim #c79a5b panel #c79a5b
+photo sky clear
+photo light daylight
+photo grass lush
+photo trees 0
+photo fence off
+photo garden off
+photo environment none
 )";
 
 constexpr const char* kExamples = R"(HOUSE-DECL REFERENCE — examples
@@ -163,7 +196,7 @@ Full photo house with a continuous carport roof:
 constexpr const char* kRoofs = R"(HOUSE-DECL REFERENCE — roofs and roof details
 On a rectangle: roof gable ridge x|y rise R overhang OH center C thickness T. A hip roof alone does not require a polygon: a rectangle can use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T] while keeping footprint W D, side forms and porch.
 On a polygon or composite plan: roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]. width/depth are the plan footprint of that roof volume; x/y are its centre. Use one segment per wing/volume. Do not mix roof_segment with roof, roof_trim, gable, gutters or carport.
-gable left|right|front|back adds a gable face. gable front adds the wooden front gable panel and its band; a gable requires a roof. gable left/right/back add gable infill. A gable roof closes both ends: use gable front plus gable back (or gable left/right); an unmentioned gable end is open.
+gable left|right|front|back adds a gable face. gable front adds the wooden front gable panel and its band; gable wall front closes a plain wall gable with wall material; gable front only when the reference shows a wooden panel. A gable requires a roof. gable left/right/back add gable infill. A gable roof closes both ends: use gable front plus gable back (or gable left/right); an unmentioned gable end is open.
 roof_trim adds fascia and soffit; it requires a main roof with ridge y. gutters adds gutters and downspouts; it requires a roof and is not supported with a separate carport.
 )";
 
@@ -227,7 +260,8 @@ scene garden x 2000 y -1500 width 3000 depth 800
 bool valid_house_decl_reference_section(std::string_view section) {
   for (const std::string_view name :
        {"overview", "examples", "roofs", "openings", "materials",
-        "limitations", "scene", "carport", "gable_carport"}) {
+        "limitations", "scene", "carport", "gable_carport",
+        "compact_cottage"}) {
     if (section == name) return true;
   }
   return false;
@@ -244,6 +278,7 @@ std::string house_decl_reference_text(std::string_view section) {
   if (section == "scene") return kScene;
   if (section == "carport") return kCarport;
   if (section == "gable_carport") return kGableCarportExample;
+  if (section == "compact_cottage") return kCompactCottageExample;
   return {};
 }
 

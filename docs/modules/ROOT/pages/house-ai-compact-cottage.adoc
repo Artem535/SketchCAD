@@ -1,0 +1,52 @@
+= AI дома: компактный дом с крыльцом
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/433[#433].
+Связано с xref:house-decl.adoc[] и xref:house-ai-speed-settings.adoc[].
+
+== Назначение
+
+На референсе маленького коричневого дома с крыльцом модель построила
+`footprint 6000 6800`, стены 2800, свес крыши 600, деревянный `gable front`,
+а дверь на крыльце с `top 420` оставила с `sill 0`. На виде сбоку глубокий
+свес даёт большую чёрную тень на фронтоне (пользователь принял её за дыру
+в крыше); `view iso` судьи эту тень не видит. Крыльцо ниже двери: дверь
+упирается в площадку.
+
+== Поведение
+
+* Компилятор: если `door` на передней стене попадает в зону `porch front`
+  с `top > 0` и его `sill` меньше `top`, `sill` поднимается до `top`
+  (дверь стоит на площадке). Это документируется в xref:house-decl.adoc[].
+* Prompt и reference:
+  - `gable wall front` — для фронтона цвета стены; `gable front` — только
+    когда на референсе видна деревянная панель.
+  - Для `ridge y` закрывать оба торца: `gable wall front`/`gable front` +
+    `gable back`.
+  - У поднятого крыльца (`top > 0`) дверь за ним имеет `sill = top`, а
+    `column_height` достаточен, чтобы навес не резал дверь.
+  - Свес и толщину крыши читать с референса: компактный дом —
+    `overhang 250-400`, `thickness 120-160`; не по умолчанию 600/180.
+  - Для низкого ракурса три четверти ставить `view photo_left`, а не `iso`:
+    иначе рендер/судья не видит свес и крыльцо.
+  - Горизонтальные доски стены — `finish siding`, даже если цвет коричневый.
+* Reference получает секцию `compact_cottage` с правильным домом:
+  `footprint 5000 5800`, стены 2700, `finish siding`, `view photo_left`,
+  `roof gable ridge y rise 1600 overhang 300 thickness 130`,
+  `gable wall front`, `gable back`, `porch front ... top 400 ... column_height 1800`,
+  `door front ... sill 400`.
+
+== Приёмка
+
+* Тест компилятора: `door front ... sill 0` в зоне `porch front top 420`
+  компилируется с `entry_door.sill == 420`; дверь вне зоны и `top 0` не
+  меняются.
+* `HouseAiAgentTest`/`HouseAiPlanTest`: prompt/reference содержат правила
+  и секцию `compact_cottage`.
+* Live-прогон на референсе маленького дома даёт `gable wall front`,
+  `door ... sill 400`, `overhang <= 400`, `view photo_left`; рендер с
+  `photo_left` без чёрного треугольника от свеса (проверено уменьшением
+  свеса 600→300).
+* CTest и Antora зелёные.

@@ -1280,6 +1280,17 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     result.error = error_at(line_number, "unknown command");
     return result;
   }
+  for (const PorchSpec& porch : porches) {
+    if (porch.side != "front" || porch.top <= 0.0) continue;
+    for (DoorSpec& door : doors) {
+      const bool overlaps = door.offset < porch.offset + porch.width &&
+                            door.offset + door.width > porch.offset;
+      if (!overlaps) continue;
+      const bool front =
+          door.side == "front" || (door.side.empty() && door.wall == 0);
+      if (front && door.sill < porch.top) door.sill = porch.top;
+    }
+  }
   if (!has_footprint) {
     result.error = "house declaration needs footprint";
     return result;

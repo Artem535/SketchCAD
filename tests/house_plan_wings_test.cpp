@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <string>
 #include <variant>
 
@@ -703,6 +704,27 @@ window front 500 1200 1200 900
 )");
   ASSERT_FALSE(compiled.ok);
   EXPECT_NE(compiled.error.find("wall"), std::string::npos);
+}
+
+TEST(HousePlanWingsTest, RaisesDoorSillToRaisedPorchTop) {
+  const std::string declaration = R"(house "x"
+units mm
+footprint 5000 5000
+walls height 2700 thickness 250 finish plaster
+door front offset 3000 width 900 height 2100 sill 0
+door front offset 200 width 900 height 2100 sill 0
+porch front offset 2500 width 1500 depth 1200 top 400 thickness 150 column_height 1800 steps 2
+roof gable ridge y rise 1500 overhang 300 thickness 140
+)";
+  const auto compiled = compile_house_declaration(declaration);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  std::map<double, double> sills;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "entry_door") sills[object.offset] = object.sill;
+  ASSERT_EQ(sills.count(3000.0), 1u);
+  ASSERT_EQ(sills.count(200.0), 1u);
+  EXPECT_DOUBLE_EQ(sills[3000.0], 400.0);
+  EXPECT_DOUBLE_EQ(sills[200.0], 0.0);
 }
 
 }  // namespace

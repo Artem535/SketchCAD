@@ -308,6 +308,9 @@ porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 
   300, низ на `ground`), две боковые стойки `porch_railing` при `railing`,
   кровля крыльца `roof_gable_y` (конёк `width/5`, свес 180, толщина 100) и
   фронтон `gable_panel`. `ground` — низ цоколя, если цоколь задан, иначе 0.
+* Если `door` на передней стене попадает в зону `porch front` с `top > 0`,
+  компилятор поднимает `sill` двери до `top`: дверь стоит на площадке, а не
+  под ней. Дверь вне зоны крыльца и крыльцо с `top 0` не меняются.
 * `material <slot> <id>` — назначает материал библиотеки слоту дома (см.
   xref:materials-plugin.adoc[]). Слоты: `wall`, `roof`, `panel`, `plinth`,
   `slab`, `trim`, `window_frame`, `glass`, `wood_frame`, `accent`. Неизвестный

@@ -1,5 +1,6 @@
 #include "house/house_ai_plan.h"
 #include "house/house_ai_reference.h"
+#include "sketchcad/house_declarative.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -101,6 +102,32 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(example.contains(QStringLiteral("gutters")));
     QVERIFY(example.contains(QStringLiteral("carport left 3600 10000 5000 4")));
     QVERIFY(example.contains(QStringLiteral("view photo_left")));
+  }
+
+  void referenceShowsCompactCottage() {
+    QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section(
+        "compact_cottage"));
+    const QString example = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("compact_cottage"));
+    QVERIFY(example.contains(QStringLiteral("view photo_left")));
+    QVERIFY(example.contains(QStringLiteral("finish siding")));
+    QVERIFY(example.contains(QStringLiteral("gable wall front")));
+    QVERIFY(example.contains(QStringLiteral("gable back")));
+    QVERIFY(example.contains(QStringLiteral("top 400")));
+    QVERIFY(example.contains(QStringLiteral("sill 400")));
+    QVERIFY(example.contains(QStringLiteral("overhang 300")));
+    const auto compiled =
+        sketchcad::compile_house_declaration(example.toStdString());
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    const QString overview = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("overview"));
+    QVERIFY(overview.contains(QStringLiteral("gable wall front closes a plain wall gable")));
+    QVERIFY(overview.contains(QStringLiteral("a door behind a raised porch")));
+    QVERIFY(overview.contains(QStringLiteral("compact cottages 250-400")));
+    QVERIFY(overview.contains(QStringLiteral("not a default 600/180")));
+    QVERIFY(overview.contains(QStringLiteral("view photo_left")));
+    QVERIFY(overview.contains(QStringLiteral("Horizontal boards = finish siding")));
+    QVERIFY(overview.contains(QStringLiteral("compact_cottage")));
   }
 
   void referenceShowsChamferedPolygon() {

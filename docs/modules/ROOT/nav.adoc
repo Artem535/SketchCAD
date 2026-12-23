@@ -116,6 +116,7 @@
 ** xref:house-ai-judge-carport-consistency.adoc[AI: судья и форма навеса]
 ** xref:house-ai-gable-back.adoc[AI: закрытый задний фронтон]
 ** xref:house-ai-speed-settings.adoc[AI: рассуждение, раунды и сэмплы]
+** xref:house-ai-compact-cottage.adoc[AI: компактный дом с крыльцом]
 ** xref:house-ai-reviewer-render.adoc[AI: ревьюер показывает агенту текущий рендер]
 ** xref:house-ai-porch-railing-guidance.adoc[AI: подсказка про ограждение крыльца]
 ** xref:house-decl-per-floor-footprint.adoc[Дом: этажный контур]

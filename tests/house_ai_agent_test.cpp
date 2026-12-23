@@ -210,6 +210,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
     QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
     QVERIFY(schema.contains(QStringLiteral("gable_carport")));
+    QVERIFY(schema.contains(QStringLiteral("compact_cottage")));
     QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
     QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
     QVERIFY(!schema.contains(QStringLiteral("model_json")));
@@ -246,6 +247,13 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(prompt.contains(QStringLiteral("carport or porch does not make the house footprint an L/U polygon")));
     QVERIFY(prompt.contains(QStringLiteral("carport continuation (no separate)")));
     QVERIFY(prompt.contains(QStringLiteral("An unmentioned gable end stays open")));
+    QVERIFY(prompt.contains(QStringLiteral("gable wall front closes a plain wall gable")));
+    QVERIFY(prompt.contains(QStringLiteral("a door behind it must use sill = top")));
+    QVERIFY(prompt.contains(QStringLiteral("compact cottages 250-400")));
+    QVERIFY(prompt.contains(QStringLiteral("not a default 600/180")));
+    QVERIFY(prompt.contains(QStringLiteral("do not choose iso for a low image")));
+    QVERIFY(prompt.contains(QStringLiteral("Horizontal boards = finish siding")));
+    QVERIFY(prompt.contains(QStringLiteral("compact_cottage")));
     QVERIFY(prompt.contains(QStringLiteral("narrow tall slits")));
     QVERIFY(prompt.contains(QStringLiteral("roof_brown")));
     QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));
