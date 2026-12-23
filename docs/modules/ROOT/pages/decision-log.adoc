@@ -16,6 +16,7 @@
 |Q30–Q35 |Конкретный набор 0.1, три платформы, macros later; contributions agreement; release gates/compatibility; Antora Vision/Scopes/Roadmap/Decision Log.
 |Q36–Q40 |Priority details -> assemblies -> drawings -> direct; право relicensing через contributor agreement; DOF/conflict в 0.1; DXF geometry only; документы до реализации.
 |Q41 |ADR-0006: скрипт-импорт хранится как базовая фича `script_body` и перестраивается детерминированным интерпретатором подмножества; один импорт — одно тело; B-rep не хранится; multi-body — отдельная фаза.
+|Q42 |Компонентная система дома: .sketchcad-модель + манифест; parameter_specs — интерфейс; вложенные компоненты с override, явным scope, якорями и material slots; общий OCCT-билдер; файловая версионируемая библиотека крыш/фасада; см. xref:house-component-system.adoc[].
 |===
 
 == Изменение лицензии Q24 (2026-12-19)
