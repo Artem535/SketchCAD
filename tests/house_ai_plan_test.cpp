@@ -128,6 +128,8 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(overview.contains(QStringLiteral("view photo_left")));
     QVERIFY(overview.contains(QStringLiteral("Horizontal boards = finish siding")));
     QVERIFY(overview.contains(QStringLiteral("compact_cottage")));
+    QVERIFY(overview.contains(QStringLiteral("param NAME = EXPRESSION")));
+    QVERIFY(overview.contains(QStringLiteral("numeric argument")));
   }
 
   void referenceShowsChamferedPolygon() {
