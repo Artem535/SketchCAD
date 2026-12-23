@@ -310,6 +310,8 @@ QML-подобное поведение:
 
 ### Task 10 (M9): Валидация, аудит, производительность, миграция и очистка
 
+> M9a (PR #478, issue #477): `audit_house_components` — counts/anchors/bbox/errors, детерминизм и 100 повторных экземпляров. Осталось M9b: миграция реестров/примеров, документация/handoff, визуальные регрессии.
+
 **Files:**
 - Modify: audit modules, `house_controller`, `house_object_library`, examples, docs, `house_project_io`, CMake/tests.
 - Create: performance benchmark/tests.
