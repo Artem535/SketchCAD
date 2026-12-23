@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "sketchcad/house_geometry_audit.h"
+
 namespace sketchcad::house_ai {
 namespace {
 
@@ -188,6 +190,21 @@ HouseAiJudgeResult judge_house_render(
     combined.insert(
         QStringLiteral("structure_next_changes"),
         structural.value(QStringLiteral("structure_next_changes")).toArray());
+  }
+  const HouseGeometryAudit audit = audit_house_declaration(declaration);
+  if (audit.compiled && !audit.issues.empty()) {
+    QJsonArray geometry_issues;
+    for (const std::string& issue : audit.issues)
+      geometry_issues.append(QString::fromStdString(issue));
+    QJsonArray structure_issues =
+        combined.value(QStringLiteral("structure_issues")).toArray();
+    for (const QJsonValue& issue : geometry_issues)
+      structure_issues.append(issue);
+    combined.insert(QStringLiteral("geometry"), QStringLiteral("off"));
+    combined.insert(QStringLiteral("geometry_issues"), geometry_issues);
+    combined.insert(QStringLiteral("structure_issues"), structure_issues);
+    result.geometry = "off";
+    result.geometry_issues = audit.issues;
   }
   result.parsed = combined;
   result.ok = true;

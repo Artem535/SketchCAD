@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/438[#438].
 Связано с xref:house-semantic-anchors.adoc[],
 xref:house-semantic-anchors-2.adoc[] и xref:house-ai-structure-judge.adoc[].
 

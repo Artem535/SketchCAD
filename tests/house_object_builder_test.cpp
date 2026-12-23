@@ -13,6 +13,7 @@
 #include <variant>
 
 #include "house/house_object_builder.h"
+#include "sketchcad/house_declarative.h"
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/house_levels.h"
 #include "sketchcad/part_rebuild.h"
@@ -90,16 +91,14 @@ TEST(HouseObjectBuilder, CombinedRoofParametersControlOverhang) {
 }
 
 TEST(HouseObjectBuilder, RoofDoesNotIntersectGableOrColumns) {
-  std::ifstream file(kRoot + "/photo-house-declarative.sketchcad",
+  std::ifstream file(kRoot + "/photo-house-gable-carport.house",
                      std::ios::binary);
   ASSERT_TRUE(file);
   const std::string bytes((std::istreambuf_iterator<char>(file)),
                           std::istreambuf_iterator<char>());
-  const auto decoded = sketchcad::decode_project(bytes);
-  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
-  const auto& project = std::get<sketchcad::ProjectData>(decoded);
-  ASSERT_TRUE(project.house.has_value());
-  const auto& objects = project.house->levels.front().objects;
+  const auto compiled = sketchcad::compile_house_declaration(bytes);
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const auto& objects = compiled.house.levels.front().objects;
   const auto build = [&objects](const char* type) {
     const auto it = std::find_if(
         objects.begin(), objects.end(), [type](const auto& object) {
