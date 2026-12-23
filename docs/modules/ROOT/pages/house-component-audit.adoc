@@ -1,0 +1,74 @@
+= Дом: аудит компонентного графа и геометрии (M9a)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-builder.adoc[],
+xref:house-component-anchors.adoc[] и
+xref:house-geometry-audit.adoc[].
+
+== Назначение
+
+M9a добавляет аудит компонентного проекта, не зависящий от подписей
+legacy-объектов: проверяются ссылки, якоря, параметры, материалы,
+вложенность, строится геометрия и собираются детерминированные метрики.
+
+== API
+
+`app/house/house_component_audit.h`:
+
+```cpp
+struct HouseComponentAudit {
+  bool ok = false;
+  std::string error;
+  int instances = 0;
+  int anchored_instances = 0;
+  int unique_components = 0;
+  bool has_bounds = false;
+  std::array<double, 3> min{0, 0, 0};
+  std::array<double, 3> max{0, 0, 0};
+  std::vector<std::string> warnings;
+};
+
+HouseComponentAudit audit_house_components(
+    const HouseProject& house,
+    const HouseComponentLibrary& library);
+```
+
+* Нет `component_root` — валидный legacy-проект: `ok=true`,
+  `instances=0`, warning `no_components`.
+* Контейнерный корень разрешается через M2
+  `resolve_house_component_children` и собирается M3
+  `build_container`; прямой компонентный корень — через
+  `resolve_house_component_instance`/`build`.
+* Ошибки M2/M3 возвращаются в `error` с instance path; геометрия не
+  подменяется.
+* Метрики: количество непустых экземпляров, количество с anchor,
+  количество уникальных `id@version`, bbox собранной формы.
+* Повторный аудит одного проекта даёт те же counts/bbox (детерминизм).
+* Кэш M3 переиспользует одинаковые resolved-формы; отдельный benchmark
+  проверяет 100 одинаковых экземпляров в разумном бюджете.
+
+== Приёмка
+
+* `HouseComponentAuditTest.AuditsValidComponentProject` — composite с
+  anchor `trim`: ok, instances 2, anchored 1, unique 2, bbox конечен.
+* `HouseComponentAuditTest.ReportsUnknownComponent` — неизвестный id даёт
+  `ok=false` и path/ошибку.
+* `HouseComponentAuditTest.ReportsUnknownAnchor` — неизвестный anchor
+  даёт `ok=false` и ошибку anchor.
+* `HouseComponentAuditTest.LegacyProjectIsValidWithoutComponents` — нет
+  component_root → ok, warning `no_components`.
+* `HouseComponentAuditTest.IsDeterministic` — два аудита совпадают.
+* `HouseComponentAuditTest.BuildsHundredRepeatedInstances` — 100
+  экземпляров `roof.gable_y` собираются, count=100, время в бюджете.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Аудит не проверяет wall/roof invariants legacy-плана; для этого остаётся
+  `house_geometry_audit`.
+* Нет проверки физического пересечения компонентов.
+* Audit не подключён к UI/автоматическому ремонту; только API и тесты.
+* Миграция старых реестров и live eval — следующие срезы M9/M8.
+* Android не проверялся.
