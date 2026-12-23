@@ -7,6 +7,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVariantList>
@@ -2337,6 +2340,83 @@ class HouseControllerTest : public QObject {
     QVERIFY(!after_clear->settings.material_assignments.count("roof"));
     QVERIFY(!materials.assign(QStringLiteral("missing"),
                               QStringLiteral("brick_red")));
+  }
+  void gable_infill_overhang_keeps_wall_solids() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 6000, 0);
+    add_line(6000, 0, 6000, 8000);
+    add_line(6000, 8000, 0, 8000);
+    add_line(0, 8000, 0, 0);
+    sketchcad::HouseProject project;
+    sketchcad::HouseLevel level;
+    level.plan = plan;
+    level.height = 3000.0;
+    level.wall_thickness = 250.0;
+    project.levels.push_back(level);
+    project.active_level = 0;
+
+    sketchcad::HousePlanObject gable;
+    gable.type_id = "gable_infill";
+    gable.wall = 0;
+    gable.offset = -125.0;
+    gable.width = 6250.0;
+    gable.height = 4000.0;
+    gable.sill = 3000.0;
+    gable.label = "Фронтон";
+    project.levels.front().objects.push_back(gable);
+
+    HouseController house;
+    house.set_house_project(project);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+
+    QTemporaryDir dir;
+    const QString scene = dir.filePath(QStringLiteral("scene.json"));
+    QString error;
+    QVERIFY2(house.export_render_scene(scene, &error), qPrintable(error));
+    QFile file(scene);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    QVERIFY(document.isObject());
+    const QJsonArray triangles =
+        document.object().value(QStringLiteral("triangles")).toArray();
+    QVERIFY(!triangles.isEmpty());
+    double wall_area = 0.0;
+    for (const QJsonValue& value : triangles) {
+      const QJsonObject triangle = value.toObject();
+      if (triangle.value(QStringLiteral("kind")).toInt() != 0) continue;
+      const QJsonArray vertices =
+          triangle.value(QStringLiteral("v")).toArray();
+      QCOMPARE(vertices.size(), 3);
+      double point[3][3] = {};
+      for (int vertex = 0; vertex < 3; ++vertex) {
+        const QJsonArray coordinates = vertices.at(vertex).toArray();
+        QCOMPARE(coordinates.size(), 3);
+        for (int axis = 0; axis < 3; ++axis)
+          point[vertex][axis] = coordinates.at(axis).toDouble();
+      }
+      const double centroid_z =
+          (point[0][2] + point[1][2] + point[2][2]) / 3.0;
+      if (centroid_z >= 3000.0) continue;
+      const double ax = point[1][0] - point[0][0];
+      const double ay = point[1][1] - point[0][1];
+      const double az = point[1][2] - point[0][2];
+      const double bx = point[2][0] - point[0][0];
+      const double by = point[2][1] - point[0][1];
+      const double bz = point[2][2] - point[0][2];
+      const double cx = ay * bz - az * by;
+      const double cy = az * bx - ax * bz;
+      const double cz = ax * by - ay * bx;
+      wall_area += 0.5 * std::sqrt(cx * cx + cy * cy + cz * cz);
+    }
+    QVERIFY2(wall_area > 30000000.0,
+             qPrintable(QStringLiteral("wall area below eave: %1 mm^2")
+                            .arg(wall_area)));
   }
 };
 
