@@ -1,0 +1,10 @@
+{
+  "id": "carport.roof",
+  "version": "1.0.0",
+  "title": "Навес",
+  "category": "carport",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "roof"
+  ]
+}

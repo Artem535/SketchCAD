@@ -1,0 +1,10 @@
+{
+  "id": "gable.infill",
+  "version": "1.0.0",
+  "title": "Фронтон",
+  "category": "gable",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "panel"
+  ]
+}

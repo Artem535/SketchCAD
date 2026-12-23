@@ -1,0 +1,10 @@
+{
+  "id": "roof.trim_lean_to",
+  "version": "1.0.0",
+  "title": "Трим односкатной кровли",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "trim"
+  ]
+}

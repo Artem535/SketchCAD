@@ -1,0 +1,119 @@
+#include <gtest/gtest.h>
+
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+#include <filesystem>
+#include <set>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "house/house_component_builder.h"
+#include "sketchcad/house_component.h"
+
+namespace sketchcad {
+namespace {
+
+const std::filesystem::path kLibraryRoot =
+    std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components";
+
+HouseComponentInstance root_instance(const std::string& component_id,
+                                     const std::string& version) {
+  HouseComponentInstance instance;
+  instance.id = "root";
+  instance.component_id = component_id;
+  instance.version = version;
+  return instance;
+}
+
+struct Bounds {
+  double x0 = 0;
+  double x1 = 0;
+  double y0 = 0;
+  double y1 = 0;
+  double z0 = 0;
+  double z1 = 0;
+};
+
+Bounds bounds_of(const TopoDS_Shape& shape) {
+  Bnd_Box box;
+  BRepBndLib::Add(shape, box);
+  Bounds bounds;
+  box.Get(bounds.x0, bounds.y0, bounds.z0, bounds.x1, bounds.y1, bounds.z1);
+  return bounds;
+}
+
+TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  std::set<std::string> ids;
+  for (const HouseComponentDefinition& component : library.components()) {
+    ids.insert(component.id);
+    EXPECT_FALSE(component.parameters.empty()) << component.id;
+    EXPECT_FALSE(component.material_slots.empty()) << component.id;
+    EXPECT_EQ(component.version, "1.0.0");
+  }
+  for (const char* id :
+       {"roof.hip", "roof.gable", "roof.gable_x", "roof.gable_y",
+        "roof.lean_to", "roof.gable_carport", "roof.trim_gable_y",
+        "roof.trim_gable_carport", "roof.trim_lean_to", "carport.roof",
+        "gable.panel", "gable.infill", "gable.band"}) {
+    EXPECT_EQ(ids.count(id), 1u) << id;
+  }
+  EXPECT_EQ(library.components().size(), 13u);
+}
+
+TEST(HouseComponentLibraryTest, BuildsEveryRoofComponent) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentBuilder builder;
+  for (const HouseComponentDefinition& component : library.components()) {
+    const auto resolved = resolve_house_component_instance(
+        root_instance(component.id, component.version), library, {});
+    ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+        << component.id << ": "
+        << std::get<HouseComponentError>(resolved).message;
+    const auto built =
+        builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+    ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+        << component.id << ": " << std::get<HouseComponentError>(built).message;
+    EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull())
+        << component.id;
+  }
+}
+
+TEST(HouseComponentLibraryTest, RoofOverrideChangesShape) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentInstance default_instance =
+      root_instance("roof.gable_y", "1.0.0");
+  HouseComponentInstance wide_instance = default_instance;
+  wide_instance.parameters["width"] = "12000";
+  const auto default_resolved =
+      resolve_house_component_instance(default_instance, library, {});
+  const auto wide_resolved =
+      resolve_house_component_instance(wide_instance, library, {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(default_resolved));
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(wide_resolved));
+  HouseComponentBuilder builder;
+  const auto default_built = builder.build(
+      std::get<ResolvedHouseComponent>(default_resolved), library);
+  const auto wide_built =
+      builder.build(std::get<ResolvedHouseComponent>(wide_resolved), library);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(default_built));
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(wide_built));
+  const Bounds default_bounds = bounds_of(compose_house_component_shape(
+      std::get<HouseComponentGeometry>(default_built)));
+  const Bounds wide_bounds = bounds_of(compose_house_component_shape(
+      std::get<HouseComponentGeometry>(wide_built)));
+  EXPECT_GT(wide_bounds.x1 - wide_bounds.x0,
+            default_bounds.x1 - default_bounds.x0 + 100.0);
+}
+
+}  // namespace
+}  // namespace sketchcad

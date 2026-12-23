@@ -1,0 +1,10 @@
+{
+  "id": "roof.gable_carport",
+  "version": "1.0.0",
+  "title": "Двускатная кровля с навесом",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "roof"
+  ]
+}

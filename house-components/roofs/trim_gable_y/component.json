@@ -1,0 +1,10 @@
+{
+  "id": "roof.trim_gable_y",
+  "version": "1.0.0",
+  "title": "Трим двускатной кровли",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "trim"
+  ]
+}

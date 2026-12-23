@@ -1,0 +1,10 @@
+{
+  "id": "roof.gable_x",
+  "version": "1.0.0",
+  "title": "Двускатная кровля вдоль X",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "roof"
+  ]
+}

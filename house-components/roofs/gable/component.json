@@ -1,0 +1,10 @@
+{
+  "id": "roof.gable",
+  "version": "1.0.0",
+  "title": "Двускатная кровля",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "roof"
+  ]
+}
