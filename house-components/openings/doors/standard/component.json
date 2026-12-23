@@ -1,0 +1,11 @@
+{
+  "id": "door.standard",
+  "version": "1.0.0",
+  "title": "Дверь",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "door",
+    "frame"
+  ]
+}

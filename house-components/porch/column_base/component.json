@@ -1,0 +1,10 @@
+{
+  "id": "column.base",
+  "version": "1.0.0",
+  "title": "База колонны",
+  "category": "porch",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "column"
+  ]
+}

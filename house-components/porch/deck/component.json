@@ -1,0 +1,10 @@
+{
+  "id": "porch.deck",
+  "version": "1.0.0",
+  "title": "Площадка крыльца",
+  "category": "porch",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "porch"
+  ]
+}

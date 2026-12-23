@@ -1,0 +1,10 @@
+{
+  "id": "window.curtain",
+  "version": "1.0.0",
+  "title": "Штора",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "fabric"
+  ]
+}

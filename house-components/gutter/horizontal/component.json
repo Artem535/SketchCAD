@@ -1,0 +1,10 @@
+{
+  "id": "gutter.horizontal",
+  "version": "1.0.0",
+  "title": "Желоб",
+  "category": "gutter",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "gutter"
+  ]
+}

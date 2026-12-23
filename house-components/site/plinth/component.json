@@ -1,0 +1,10 @@
+{
+  "id": "site.plinth",
+  "version": "1.0.0",
+  "title": "Цоколь",
+  "category": "site",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "plinth"
+  ]
+}

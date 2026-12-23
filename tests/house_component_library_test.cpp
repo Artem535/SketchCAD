@@ -63,7 +63,7 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
         "carport.roof", "gable.panel", "gable.infill", "gable.band"}) {
     EXPECT_EQ(ids.count(id), 1u) << id;
   }
-  EXPECT_EQ(library.components().size(), 14u);
+  EXPECT_EQ(library.components().size(), 46u);
   const HouseComponentDefinition* composite =
       library.find("roof.gable_trimmed", "1.0.0");
   ASSERT_NE(composite, nullptr);
@@ -131,6 +131,66 @@ TEST(HouseComponentLibraryTest, RoofOverrideChangesShape) {
       std::get<HouseComponentGeometry>(wide_built)));
   EXPECT_GT(wide_bounds.x1 - wide_bounds.x0,
             default_bounds.x1 - default_bounds.x0 + 100.0);
+}
+
+TEST(HouseComponentLibraryTest, LoadsFacadeLibrary) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const std::vector<std::string> ids{
+      "facade.plaster", "facade.wood", "facade.panels", "facade.brick",
+      "facade.stone", "window.standard", "window.trim", "window.sill",
+      "window.curtain", "glazing.panel", "door.standard", "door.entry",
+      "door.trim", "trim.gable_band", "trim.railing", "porch.column",
+      "porch.deck", "porch.railing", "porch.step", "porch.assembly",
+      "column.plain", "column.base", "site.plinth", "site.paving",
+      "site.chimney", "site.chimney_cap", "site.step", "gutter.horizontal",
+      "gutter.funnel", "gutter.y", "downspout.elbow", "downspout.vertical"};
+  for (const std::string& id : ids) {
+    const HouseComponentDefinition* component = library.find(id, "1.0.0");
+    ASSERT_NE(component, nullptr) << id;
+    EXPECT_FALSE(component->parameters.empty()) << id;
+    EXPECT_FALSE(component->material_slots.empty()) << id;
+    EXPECT_EQ(component->version, "1.0.0");
+  }
+  EXPECT_EQ(ids.size(), 32u);
+}
+
+TEST(HouseComponentLibraryTest, BuildsEveryFacadeComponent) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const std::vector<std::string> ids{
+      "facade.plaster", "facade.wood", "facade.panels", "facade.brick",
+      "facade.stone", "window.standard", "window.trim", "window.sill",
+      "window.curtain", "glazing.panel", "door.standard", "door.entry",
+      "door.trim", "trim.gable_band", "trim.railing", "porch.column",
+      "porch.deck", "porch.railing", "porch.step", "porch.assembly",
+      "column.plain", "column.base", "site.plinth", "site.paving",
+      "site.chimney", "site.chimney_cap", "site.step", "gutter.horizontal",
+      "gutter.funnel", "gutter.y", "downspout.elbow", "downspout.vertical"};
+  HouseComponentBuilder builder;
+  for (const std::string& id : ids) {
+    const auto resolved =
+        resolve_house_component_instance(root_instance(id, "1.0.0"), library, {});
+    ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+        << id << ": " << std::get<HouseComponentError>(resolved).message;
+    const auto built =
+        builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+    ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+        << id << ": " << std::get<HouseComponentError>(built).message;
+    EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull())
+        << id;
+  }
+}
+
+TEST(HouseComponentLibraryTest, CatalogListsFacadeComponents) {
+  const std::string catalog = house_components::catalog_text();
+  EXPECT_NE(catalog.find("facade.plaster"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("window.standard"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("door.entry"), std::string::npos) << catalog;
 }
 
 }  // namespace

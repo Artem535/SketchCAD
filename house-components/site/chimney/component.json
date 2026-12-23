@@ -1,0 +1,10 @@
+{
+  "id": "site.chimney",
+  "version": "1.0.0",
+  "title": "Дымоход",
+  "category": "site",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "masonry"
+  ]
+}

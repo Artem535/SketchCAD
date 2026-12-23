@@ -1,0 +1,12 @@
+{
+  "id": "window.standard",
+  "version": "1.0.0",
+  "title": "Окно",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "frame",
+    "glass",
+    "trim"
+  ]
+}

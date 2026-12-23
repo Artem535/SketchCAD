@@ -1,0 +1,11 @@
+{
+  "id": "porch.railing",
+  "version": "1.0.0",
+  "title": "Ограждение крыльца",
+  "category": "porch",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "porch",
+    "railing"
+  ]
+}

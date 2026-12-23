@@ -1,0 +1,11 @@
+{
+  "id": "porch.assembly",
+  "version": "1.0.0",
+  "title": "Крыльцо",
+  "category": "porch",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "porch",
+    "trim"
+  ]
+}

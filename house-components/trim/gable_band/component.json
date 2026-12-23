@@ -1,0 +1,10 @@
+{
+  "id": "trim.gable_band",
+  "version": "1.0.0",
+  "title": "Пояс фронтона",
+  "category": "trim",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "trim"
+  ]
+}
