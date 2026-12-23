@@ -2418,6 +2418,23 @@ class HouseControllerTest : public QObject {
              qPrintable(QStringLiteral("wall area below eave: %1 mm^2")
                             .arg(wall_area)));
   }
+  void component_library_lists_file_components() {
+    HouseController house;
+    const QVariantList library = house.component_library();
+    bool found = false;
+    for (const QVariant& value : library) {
+      const QVariantMap component = value.toMap();
+      if (component.value(QStringLiteral("id")).toString() ==
+          QStringLiteral("roof.gable_y")) {
+        found = true;
+        QVERIFY(!component.value(QStringLiteral("parameters"))
+                     .toList()
+                     .isEmpty());
+        break;
+      }
+    }
+    QVERIFY(found);
+  }
 };
 
 QTEST_MAIN(HouseControllerTest)

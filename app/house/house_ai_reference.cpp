@@ -3,6 +3,8 @@
 #include <array>
 #include <string>
 
+#include "house/house_component_catalog.h"
+
 namespace sketchcad::house_ai {
 namespace {
 
@@ -261,7 +263,7 @@ bool valid_house_decl_reference_section(std::string_view section) {
   for (const std::string_view name :
        {"overview", "examples", "roofs", "openings", "materials",
         "limitations", "scene", "carport", "gable_carport",
-        "compact_cottage"}) {
+        "compact_cottage", "components"}) {
     if (section == name) return true;
   }
   return false;
@@ -279,6 +281,7 @@ std::string house_decl_reference_text(std::string_view section) {
   if (section == "carport") return kCarport;
   if (section == "gable_carport") return kGableCarportExample;
   if (section == "compact_cottage") return kCompactCottageExample;
+  if (section == "components") return house_components::catalog_text();
   return {};
 }
 

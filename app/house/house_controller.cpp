@@ -56,6 +56,7 @@
 #include "cad_colored_shape.h"
 #include "cad_view.h"
 #include "house/house_ai_worker.h"
+#include "house/house_component_catalog.h"
 #include "house/house_object_builder.h"
 #ifdef SKETCHCAD_WITH_FILAMENT
 #include "house/house_filament_abi.h"
@@ -1086,6 +1087,58 @@ QVariantList HouseController::object_library() const {
       parameters.append(value);
     }
     item.insert(QStringLiteral("parameters"), parameters);
+    result.append(item);
+  }
+  return result;
+}
+
+QVariantList HouseController::component_library() const {
+  QVariantList result;
+  const auto library = sketchcad::house_components::load();
+  if (!library) return result;
+  for (const sketchcad::HouseComponentDefinition& component :
+       library->components()) {
+    QVariantMap item;
+    item.insert(QStringLiteral("id"), QString::fromStdString(component.id));
+    item.insert(QStringLiteral("version"),
+                QString::fromStdString(component.version));
+    item.insert(QStringLiteral("title"), QString::fromStdString(component.title));
+    item.insert(QStringLiteral("category"),
+                QString::fromStdString(component.category));
+    QVariantList parameters;
+    for (const sketchcad::PartParameterSpec& parameter : component.parameters) {
+      QVariantMap value;
+      value.insert(QStringLiteral("id"), QString::fromStdString(parameter.name));
+      value.insert(QStringLiteral("label"),
+                   QString::fromStdString(parameter.label));
+      value.insert(QStringLiteral("unit"), QString::fromStdString(parameter.unit));
+      const auto default_value =
+          component.parameter_defaults.find(parameter.name);
+      if (default_value != component.parameter_defaults.end())
+        value.insert(QStringLiteral("default"), default_value->second);
+      if (parameter.minimum) value.insert(QStringLiteral("min"), *parameter.minimum);
+      if (parameter.maximum) value.insert(QStringLiteral("max"), *parameter.maximum);
+      value.insert(QStringLiteral("role"),
+                   parameter.role == sketchcad::PartParameterRole::kDerived
+                       ? QStringLiteral("derived")
+                       : QStringLiteral("input"));
+      parameters.append(value);
+    }
+    item.insert(QStringLiteral("parameters"), parameters);
+    QVariantList material_slots;
+    for (const std::string& slot : component.material_slots)
+      material_slots.append(QString::fromStdString(slot));
+    item.insert(QStringLiteral("material_slots"), material_slots);
+    QVariantList anchors;
+    for (const sketchcad::HouseComponentAnchor& anchor : component.anchors) {
+      QVariantMap frame;
+      frame.insert(QStringLiteral("id"), QString::fromStdString(anchor.id));
+      frame.insert(QStringLiteral("origin"),
+                   QVariantList{anchor.origin[0], anchor.origin[1],
+                                anchor.origin[2]});
+      anchors.append(frame);
+    }
+    item.insert(QStringLiteral("anchors"), anchors);
     result.append(item);
   }
   return result;

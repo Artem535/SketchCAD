@@ -38,6 +38,7 @@ class HouseController : public QObject {
   Q_PROPERTY(QVariantMap parameters READ parameters NOTIFY changed)
   Q_PROPERTY(QVariantList openings READ openings NOTIFY changed)
   Q_PROPERTY(QVariantList object_library READ object_library NOTIFY changed)
+  Q_PROPERTY(QVariantList component_library READ component_library NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
   Q_PROPERTY(bool valid READ valid NOTIFY changed)
   Q_PROPERTY(bool geometry_ready READ geometry_ready NOTIFY changed)
@@ -126,6 +127,7 @@ class HouseController : public QObject {
   QVariantMap parameters() const;
   QVariantList openings() const;
   QVariantList object_library() const;
+  QVariantList component_library() const;
   QString error() const { return error_; }
   bool valid() const { return error_.isEmpty(); }
   bool geometry_ready() const;

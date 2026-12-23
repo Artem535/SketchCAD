@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "house/house_component_builder.h"
+#include "house/house_component_catalog.h"
 #include "sketchcad/house_component.h"
 
 namespace sketchcad {
@@ -84,6 +85,15 @@ TEST(HouseComponentLibraryTest, BuildsEveryRoofComponent) {
     EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull())
         << component.id;
   }
+}
+
+TEST(HouseComponentLibraryTest, CatalogListsRoofComponents) {
+  const std::string catalog = house_components::catalog_text();
+  EXPECT_NE(catalog.find("roof.gable_y"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("roof.hip"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("width"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("roof"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("component"), std::string::npos) << catalog;
 }
 
 TEST(HouseComponentLibraryTest, RoofOverrideChangesShape) {
