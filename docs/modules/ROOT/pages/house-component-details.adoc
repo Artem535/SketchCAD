@@ -1,0 +1,58 @@
+= Дом: новые детали кровли и фасада (M6b2/M7b)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-roof-library.adoc[],
+xref:house-component-facade-library.adoc[] и
+xref:house-component-anchors.adoc[].
+
+== Назначение
+
+M6b2/M7b добавляют новые файловые детали, которых не было в
+legacy-моделях: fascia, bargeboard, soffit, ridge_cap, dormer, shutter,
+awning. Они сделаны `.sketchcad`-моделями и манифестами; C++-код под них
+не добавляется. Компоненты сразу появляются в AI-каталоге и QML-браузере.
+
+== Компоненты
+
+Кровля (`category=roof`, слот `trim`/`roof`):
+
+* `trim.fascia` — доска карниза (`width`,`depth`,`height`);
+* `trim.bargeboard` — лобовая доска (`width`,`depth`,`height`);
+* `trim.soffit` — софит (`width`,`depth`,`height`);
+* `roof.ridge_cap` — коньковый элемент (gable-призма);
+* `roof.dormer` — компактный двускатный домик (gable-призма).
+
+Фасад (`category=facade`):
+
+* `facade.shutter` — ставня (`width`,`depth`,`height`);
+* `facade.awning` — маркиза/козырёк (`width`,`depth`,`height`).
+
+У box-деталей есть статический anchor `support` (identity); у gable-деталей
+— тоже `support`; параметрические якоря (ridge/support по размерам) —
+следующий срез. Все параметры берутся из `parameter_specs`; manifest не
+дублирует их. Всего в библиотеке 53 компонента.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsDetailComponents` — 7 новых id
+  загружены, версия `1.0.0`, material slots и anchor `support` заданы.
+* `HouseComponentLibraryTest.BuildsEveryDetailComponent` — каждый новый
+  компонент строится в непустую форму.
+* `HouseComponentLibraryTest.CatalogListsDetailComponents` — AI-каталог
+  содержит `trim.fascia` и `facade.shutter`.
+* `HouseComponentLibraryTest.LoadsRoofLibrary` — обновлён до 53.
+* `HouseComponentUseTest.BuildsContainerWithDetailComponent` — деталь
+  добавляется в дом через `house-decl` и даёт непустую форму.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Это новые детали, но не полный список M6/M7: cross-gable, вальмы
+  сложной формы, bay/эркер, арочные/витринные окна и варианты дверей
+  ещё впереди.
+* Якоря статические; параметрические ridge/support и размещение по
+  wall/eave — M6b3/M7c.
+* Компоненты по-прежнему дополнительные: footprint/walls обязательны.
+* Android не проверялся.
