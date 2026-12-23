@@ -126,6 +126,7 @@
 ** xref:house-component-bindings.adoc[Дом: bindings и material overrides компонентов (M5d)]
 ** xref:house-component-material-style.adoc[Дом: material overrides в геометрии (M5e)]
 ** xref:house-photo-measurements.adoc[Дом: фото → измерения и компоненты (M8a)]
+** xref:house-component-browser.adoc[Дом: QML-браузер компонентов (M5f)]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]

@@ -1148,6 +1148,153 @@ QVariantList HouseController::component_library() const {
   return result;
 }
 
+QVariantList HouseController::component_instances() const {
+  QVariantList result;
+  if (!impl_->component_root) return result;
+  const auto append = [&](const sketchcad::HouseComponentInstance& instance,
+                          const std::string& path, bool top_level,
+                          auto& self) -> void {
+    QVariantMap item;
+    item.insert(QStringLiteral("path"), QString::fromStdString(path));
+    item.insert(QStringLiteral("id"), QString::fromStdString(instance.id));
+    item.insert(QStringLiteral("use"), QString::fromStdString(instance.use));
+    item.insert(QStringLiteral("component_id"),
+                QString::fromStdString(instance.component_id));
+    item.insert(QStringLiteral("version"),
+                QString::fromStdString(instance.version));
+    item.insert(QStringLiteral("anchor"),
+                QString::fromStdString(instance.anchor));
+    item.insert(QStringLiteral("topLevel"), top_level);
+    QVariantMap parameters;
+    for (const auto& [name, value] : instance.parameters)
+      parameters.insert(QString::fromStdString(name),
+                        QString::fromStdString(value));
+    item.insert(QStringLiteral("parameters"), parameters);
+    QVariantMap materials;
+    for (const auto& [slot, material] : instance.materials)
+      materials.insert(QString::fromStdString(slot),
+                       QString::fromStdString(material));
+    item.insert(QStringLiteral("materials"), materials);
+    item.insert(QStringLiteral("translation"),
+                QVariantList{instance.translation[0], instance.translation[1],
+                             instance.translation[2]});
+    item.insert(QStringLiteral("rotation"),
+                QVariantList{instance.rotation[0], instance.rotation[1],
+                             instance.rotation[2]});
+    result.append(item);
+    for (const sketchcad::HouseComponentInstance& child : instance.children)
+      self(child, path + "/" + child.id, false, self);
+  };
+  if (!impl_->component_root->component_id.empty()) {
+    append(*impl_->component_root, impl_->component_root->id, true, append);
+    return result;
+  }
+  for (const sketchcad::HouseComponentInstance& child :
+       impl_->component_root->children)
+    append(child, child.id, true, append);
+  return result;
+}
+
+bool HouseController::add_component(const QString& component_id,
+                                     const QString& version,
+                                     const QString& alias, double x, double y,
+                                     double z, const QVariantMap& parameters,
+                                     const QVariantMap& materials) {
+  if (!impl_->plan_mode) {
+    error_ = QStringLiteral("component_requires_plan");
+    emit changed();
+    return false;
+  }
+  const std::string component = component_id.toStdString();
+  const std::string component_version = version.toStdString();
+  const std::string instance_id = alias.toStdString();
+  if (component.empty() || component_version.empty() ||
+      instance_id.empty()) {
+    error_ = QStringLiteral("component_add_invalid");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentInstance container;
+  if (impl_->component_root) {
+    if (!impl_->component_root->component_id.empty()) {
+      error_ = QStringLiteral("component_root_is_not_container");
+      emit changed();
+      return false;
+    }
+    container = *impl_->component_root;
+  } else {
+    container.id = "house";
+  }
+  for (const sketchcad::HouseComponentInstance& child : container.children) {
+    if (child.id == instance_id || child.use == instance_id) {
+      error_ = QStringLiteral("component_alias_duplicate");
+      emit changed();
+      return false;
+    }
+  }
+  sketchcad::HouseComponentInstance instance;
+  instance.id = instance_id;
+  instance.use = instance_id;
+  instance.component_id = component;
+  instance.version = component_version;
+  instance.translation = {x, y, z};
+  for (auto it = parameters.begin(); it != parameters.end(); ++it) {
+    instance.parameters[it.key().toStdString()] = it.value().toString().toStdString();
+  }
+  for (auto it = materials.begin(); it != materials.end(); ++it) {
+    instance.materials[it.key().toStdString()] = it.value().toString().toStdString();
+  }
+  container.children.push_back(instance);
+  std::string library_error;
+  const auto library = sketchcad::house_components::load(&library_error);
+  if (!library) {
+    error_ = QString::fromStdString(library_error);
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentBuilder builder;
+  const auto built = builder.build_container(container, *library,
+                                              impl_->project_parameters);
+  if (const auto* failure =
+          std::get_if<sketchcad::HouseComponentError>(&built)) {
+    error_ = QString::fromStdString(failure->message);
+    emit changed();
+    return false;
+  }
+  impl_->component_root = std::move(container);
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return error_.isEmpty();
+}
+
+bool HouseController::remove_component(const QString& alias) {
+  if (!impl_->plan_mode || !impl_->component_root ||
+      !impl_->component_root->component_id.empty()) {
+    error_ = QStringLiteral("component_remove_unavailable");
+    emit changed();
+    return false;
+  }
+  const std::string instance_id = alias.toStdString();
+  auto& children = impl_->component_root->children;
+  const auto found =
+      std::find_if(children.begin(), children.end(),
+                   [&](const sketchcad::HouseComponentInstance& child) {
+                     return child.id == instance_id;
+                   });
+  if (found == children.end()) {
+    error_ = QStringLiteral("component_not_found");
+    emit changed();
+    return false;
+  }
+  children.erase(found);
+  if (children.empty()) impl_->component_root.reset();
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return error_.isEmpty();
+}
+
 QVariantList HouseController::openings() const {
   QVariantList list;
   const bool house_wall_openings =

@@ -1120,6 +1120,78 @@ Rectangle {
                         Layout.rightMargin: 12
                         theme: pane.theme
                     }
+                    ColumnLayout {
+                        visible: house.plan_mode
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        spacing: 4
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Компоненты")
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: pane.inkC
+                        }
+                        Label {
+                            objectName: "houseComponentLibrary"
+                            Layout.fillWidth: true
+                            text: qsTr("Библиотека: %1").arg(house.component_library.length)
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 11
+                            color: pane.mutedC
+                        }
+                        Repeater {
+                            model: house.component_library
+                            delegate: RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.id + " · " + modelData.title
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 11
+                                    color: pane.inkC
+                                }
+                                FormButton {
+                                    objectName: "houseComponentAdd_" + modelData.id
+                                    text: "+"
+                                    onClicked: house.add_component(
+                                        modelData.id, modelData.version,
+                                        modelData.id.replace(/\./g, "_") + "_" + house.component_instances.length,
+                                        0, 0, 3000, {}, {})
+                                }
+                            }
+                        }
+                        Label {
+                            objectName: "houseComponentInstances"
+                            Layout.fillWidth: true
+                            text: qsTr("Установлено: %1").arg(house.component_instances.length)
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 11
+                            color: pane.mutedC
+                        }
+                        Repeater {
+                            model: house.component_instances
+                            delegate: RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.path + " · " + modelData.component_id
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 11
+                                    color: pane.inkC
+                                }
+                                FormButton {
+                                    objectName: "houseComponentRemove_" + index
+                                    visible: modelData.topLevel
+                                    text: "×"
+                                    onClicked: house.remove_component(modelData.id)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
