@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "sketchcad/facade_layout.h"
+#include "sketchcad/house_component.h"
 #include "sketchcad/house_object_library.h"
 #include "sketchcad/sketch.h"
 
@@ -135,6 +136,9 @@ struct HouseProject {
   std::size_t active_level = 0;
   HouseConceptSettings settings;
   HouseFacadeSettings facade;
+  // Optional component-based source model. Legacy projects keep only levels.
+  std::optional<HouseComponentInstance> component_root;
+  ParameterValues project_parameters;
 };
 
 struct HouseWalls {

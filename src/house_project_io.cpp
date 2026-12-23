@@ -1,21 +1,21 @@
 #include "house_project_io.h"
 
-#include "sketchcad/house_materials.h"
-
-#include "sketchcad/house_object_library.h"
-#include "sketchcad/house_plan.h"
-
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <limits>
 #include <map>
 #include <optional>
+#include <rfl.hpp>
+#include <rfl/json.hpp>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include "sketchcad/house_materials.h"
+#include "sketchcad/house_object_library.h"
+#include "sketchcad/house_plan.h"
 
 namespace sketchcad {
 namespace house_project_detail {
@@ -153,11 +153,24 @@ struct WireFacade {
   std::optional<double> house_depth;
   std::optional<int> active_wall;
 };
+struct WireHouseComponent {
+  std::string id;
+  std::string use;
+  std::string component_id;
+  std::string version;
+  std::optional<std::map<std::string, std::string>> parameters;
+  std::optional<std::map<std::string, std::string>> materials;
+  std::optional<std::array<double, 3>> translation;
+  std::optional<std::array<double, 3>> rotation;
+  std::optional<std::vector<WireHouseComponent>> children;
+};
 struct WireHouse {
   int active;
   std::vector<WireHouseLevel> levels;
   std::optional<WireHouseConcept> settings;
   std::optional<WireFacade> facade;
+  std::optional<WireHouseComponent> component;
+  std::optional<std::map<std::string, double>> project_parameters;
 };
 struct WireHouseProject {
   std::string format;
@@ -172,6 +185,72 @@ bool valid_level(const WireHouseLevel& level) {
          level.wall_thickness > 0.0;
 }
 
+bool valid_project_parameters(const std::map<std::string, double>& parameters) {
+  for (const auto& [name, value] : parameters) {
+    if (!valid_parameter_name(name) || !std::isfinite(value)) return false;
+  }
+  return true;
+}
+
+bool valid_component_instance(const HouseComponentInstance& instance, bool root,
+                              int depth, std::size_t* count) {
+  if (depth > 64 || ++*count > 10000) return false;
+  if (instance.id.empty() || instance.id.size() > 128 ||
+      instance.component_id.empty() || instance.version.empty())
+    return false;
+  if (root ? !instance.use.empty() : instance.use.empty()) return false;
+  for (const double value : instance.translation)
+    if (!std::isfinite(value)) return false;
+  for (const double value : instance.rotation)
+    if (!std::isfinite(value)) return false;
+  std::set<std::string> ids;
+  std::set<std::string> uses;
+  for (const HouseComponentInstance& child : instance.children) {
+    if (!ids.insert(child.id).second || !uses.insert(child.use).second)
+      return false;
+    if (!valid_component_instance(child, false, depth + 1, count)) return false;
+  }
+  return true;
+}
+
+HouseComponentInstance decode_component(const WireHouseComponent& wire) {
+  HouseComponentInstance instance;
+  instance.id = wire.id;
+  instance.use = wire.use;
+  instance.component_id = wire.component_id;
+  instance.version = wire.version;
+  if (wire.parameters) instance.parameters = *wire.parameters;
+  if (wire.materials) instance.materials = *wire.materials;
+  if (wire.translation) instance.translation = *wire.translation;
+  if (wire.rotation) instance.rotation = *wire.rotation;
+  if (wire.children) {
+    for (const WireHouseComponent& child : *wire.children)
+      instance.children.push_back(decode_component(child));
+  }
+  return instance;
+}
+
+WireHouseComponent encode_component(const HouseComponentInstance& instance) {
+  WireHouseComponent wire;
+  wire.id = instance.id;
+  wire.use = instance.use;
+  wire.component_id = instance.component_id;
+  wire.version = instance.version;
+  if (!instance.parameters.empty()) wire.parameters = instance.parameters;
+  if (!instance.materials.empty()) wire.materials = instance.materials;
+  if (instance.translation != std::array<double, 3>{0, 0, 0})
+    wire.translation = instance.translation;
+  if (instance.rotation != std::array<double, 3>{0, 0, 0})
+    wire.rotation = instance.rotation;
+  if (!instance.children.empty()) {
+    std::vector<WireHouseComponent> children;
+    for (const HouseComponentInstance& child : instance.children)
+      children.push_back(encode_component(child));
+    wire.children = std::move(children);
+  }
+  return wire;
+}
+
 }  // namespace house_project_detail
 
 using namespace house_project_detail;
@@ -181,8 +260,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       project.next_feature_id != 3)
     return std::nullopt;
   const HouseProject& house = *project.house;
-  if (house.levels.empty() ||
-      house.active_level >= house.levels.size())
+  if (house.levels.empty() || house.active_level >= house.levels.size())
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
@@ -193,18 +271,37 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       has_overrides = has_overrides || !object.parameter_overrides.empty();
       has_script = has_script || !object.script.empty();
     }
+  const bool has_components =
+      house.component_root.has_value() || !house.project_parameters.empty();
+  if (has_components) {
+    if (!valid_project_parameters(house.project_parameters))
+      return std::nullopt;
+    if (house.component_root) {
+      std::size_t component_count = 0;
+      if (!valid_component_instance(*house.component_root, true, 0,
+                                    &component_count))
+        return std::nullopt;
+    }
+  }
   const bool has_materials = !house.settings.material_assignments.empty();
   const bool has_photo = house.settings.photo_brief.has_value();
   const bool has_scene_objects =
       has_photo && !house.settings.photo_brief->objects.empty();
-  wire.version = has_scene_objects ? 61 : has_photo ? 60 : (has_materials ? 59
-                                               : (has_script ? 58
-                                                             : (has_overrides ? 57 : 56)));
+  wire.version =
+      has_components
+          ? 62
+          : (has_scene_objects ? 61
+             : has_photo
+                 ? 60
+                 : (has_materials
+                        ? 59
+                        : (has_script ? 58 : (has_overrides ? 57 : 56))));
   wire.revision = std::to_string(project.revision);
   wire.house.active = static_cast<int>(house.active_level);
   for (const HouseLevel& level : house.levels) {
-    WireHouseLevel out{level.name, level.elevation, level.height,
-                       level.wall_thickness, {}, std::vector<WireHouseLevelObject>{}};
+    WireHouseLevel out{level.name,   level.elevation,
+                       level.height, level.wall_thickness,
+                       {},           std::vector<WireHouseLevelObject>{}};
     if (!valid_level(out)) return std::nullopt;
     for (const HousePlanObject& object : level.objects) {
       if (!valid_house_plan_object(object)) return std::nullopt;
@@ -213,11 +310,10 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         overrides = object.parameter_overrides;
       std::optional<std::string> script;
       if (!object.script.empty()) script = object.script;
-      out.objects->push_back(
-          WireHouseLevelObject{object.type_id, object.wall, object.offset,
-                               object.width, object.height, object.sill,
-                               object.x, object.y, object.depth,
-                               object.label, overrides, script});
+      out.objects->push_back(WireHouseLevelObject{
+          object.type_id, object.wall, object.offset, object.width,
+          object.height, object.sill, object.x, object.y, object.depth,
+          object.label, overrides, script});
     }
     ProjectData plan;
     plan.sketch = level.plan;
@@ -227,11 +323,14 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     out.plan = std::move(*bytes);
     wire.house.levels.push_back(std::move(out));
   }
+  if (house.component_root)
+    wire.house.component = encode_component(*house.component_root);
+  if (!house.project_parameters.empty())
+    wire.house.project_parameters = house.project_parameters;
   const HouseConceptSettings& settings = house.settings;
   if (!std::isfinite(settings.roof_height) || settings.roof_height <= 0.0 ||
       !std::isfinite(settings.roof_overhang) || settings.roof_overhang < 0.0 ||
-      !std::isfinite(settings.slab_thickness) ||
-      settings.slab_thickness <= 0.0)
+      !std::isfinite(settings.slab_thickness) || settings.slab_thickness <= 0.0)
     return std::nullopt;
   for (const auto& side : settings.openings) {
     for (const FacadeOpening& opening : side) {
@@ -262,21 +361,18 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
   concept_settings.openings.resize(house.settings.openings.size());
   for (std::size_t i = 0; i < house.settings.openings.size(); ++i) {
     for (const FacadeOpening& opening : house.settings.openings[i]) {
-      concept_settings.openings[i].push_back(
-          WireHouseOpening{opening.x, opening.y, opening.width, opening.height});
+      concept_settings.openings[i].push_back(WireHouseOpening{
+          opening.x, opening.y, opening.width, opening.height});
     }
   }
   if (settings.chimney_enabled) {
-    concept_settings.chimney = WireChimney{settings.chimney_x, settings.chimney_y,
-                                           settings.chimney_width,
-                                           settings.chimney_depth,
-                                           settings.chimney_height};
+    concept_settings.chimney = WireChimney{
+        settings.chimney_x, settings.chimney_y, settings.chimney_width,
+        settings.chimney_depth, settings.chimney_height};
   }
   if (settings.accent_side != "none") {
-    if ((settings.accent_side != "front" &&
-         settings.accent_side != "right" &&
-         settings.accent_side != "back" &&
-         settings.accent_side != "left") ||
+    if ((settings.accent_side != "front" && settings.accent_side != "right" &&
+         settings.accent_side != "back" && settings.accent_side != "left") ||
         (settings.accent_finish != "panels" &&
          settings.accent_finish != "plaster" &&
          settings.accent_finish != "brick" &&
@@ -285,20 +381,18 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
          settings.accent_finish != "siding") ||
         !sketchcad::is_valid_hex_color(settings.accent_color))
       return std::nullopt;
-    concept_settings.accent = WireAccent{settings.accent_side,
-                                         settings.accent_finish,
-                                         settings.accent_color};
+    concept_settings.accent = WireAccent{
+        settings.accent_side, settings.accent_finish, settings.accent_color};
   }
   if (settings.plinth_enabled) {
     if (!std::isfinite(settings.plinth_height) ||
         !std::isfinite(settings.plinth_thickness) ||
-        !(settings.plinth_height > 0.0) ||
-        !(settings.plinth_thickness > 0.0) ||
+        !(settings.plinth_height > 0.0) || !(settings.plinth_thickness > 0.0) ||
         !sketchcad::is_valid_hex_color(settings.plinth_color))
       return std::nullopt;
-    concept_settings.plinth = WirePlinth{
-        settings.plinth_height, settings.plinth_thickness,
-        settings.plinth_color};
+    concept_settings.plinth =
+        WirePlinth{settings.plinth_height, settings.plinth_thickness,
+                   settings.plinth_color};
   }
   if (settings.terrace_enabled) {
     if ((settings.terrace_side != "front" && settings.terrace_side != "right" &&
@@ -308,17 +402,17 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         !std::isfinite(settings.terrace_depth) ||
         !std::isfinite(settings.terrace_height) ||
         settings.terrace_offset < 0.0 || !(settings.terrace_width > 0.0) ||
-        !(settings.terrace_depth > 0.0) ||
-        !(settings.terrace_height > 200.0) || settings.terrace_columns < 2 ||
-        settings.terrace_columns > 4)
+        !(settings.terrace_depth > 0.0) || !(settings.terrace_height > 200.0) ||
+        settings.terrace_columns < 2 || settings.terrace_columns > 4)
       return std::nullopt;
     if (settings.terrace_steps < 0 || settings.terrace_steps > 3)
       return std::nullopt;
-    concept_settings.terrace = WireTerrace{
-        settings.terrace_side, settings.terrace_offset, settings.terrace_width,
-        settings.terrace_depth, settings.terrace_height,
-        settings.terrace_columns, settings.terrace_railing,
-        settings.terrace_steps, settings.terrace_under_roof};
+    concept_settings.terrace =
+        WireTerrace{settings.terrace_side,      settings.terrace_offset,
+                    settings.terrace_width,     settings.terrace_depth,
+                    settings.terrace_height,    settings.terrace_columns,
+                    settings.terrace_railing,   settings.terrace_steps,
+                    settings.terrace_under_roof};
   }
   if (!sketchcad::is_valid_hex_color(settings.wall_color) ||
       !sketchcad::is_valid_hex_color(settings.roof_color) ||
@@ -327,15 +421,15 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
   concept_settings.wall_color = settings.wall_color;
   concept_settings.roof_color = settings.roof_color;
   concept_settings.panel_color = settings.panel_color;
-  if (settings.wall_finish != "panels" &&
-      settings.wall_finish != "plaster" &&
+  if (settings.wall_finish != "panels" && settings.wall_finish != "plaster" &&
       settings.wall_finish != "brick" && settings.wall_finish != "stone" &&
       settings.wall_finish != "wood" && settings.wall_finish != "siding")
     return std::nullopt;
   concept_settings.wall_finish = settings.wall_finish;
   if (!sketchcad::is_valid_hex_color(settings.trim_color)) return std::nullopt;
   concept_settings.trim_color = settings.trim_color;
-  if (!settings.view_preset.empty()) concept_settings.view_preset = settings.view_preset;
+  if (!settings.view_preset.empty())
+    concept_settings.view_preset = settings.view_preset;
   if (settings.assumptions.size() > 16) return std::nullopt;
   for (const std::string& assumption : settings.assumptions) {
     if (assumption.size() > 500) return std::nullopt;
@@ -366,8 +460,8 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
         brief.trees < 0 || brief.trees > 8 ||
         (brief.environment != "garden" && brief.environment != "none"))
       return std::nullopt;
-    WirePhotoBrief encoded_photo{brief.sky, brief.light, brief.grass,
-                                 brief.trees, brief.fence, brief.garden,
+    WirePhotoBrief encoded_photo{brief.sky,        brief.light, brief.grass,
+                                 brief.trees,      brief.fence, brief.garden,
                                  brief.environment};
     if (!brief.objects.empty()) {
       std::vector<WireSceneObject> objects;
@@ -381,8 +475,7 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     concept_settings.photo = std::move(encoded_photo);
   }
   wire.house.settings = std::move(concept_settings);
-  if (house.facade.batten_type != "nfs" &&
-      house.facade.batten_type != "wood")
+  if (house.facade.batten_type != "nfs" && house.facade.batten_type != "wood")
     return std::nullopt;
   {
     sketchcad::FacadeParams p = house.facade.params;
@@ -412,8 +505,8 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
     facade.drip_cap_height = p.drip_cap_height;
     facade.framing_width = p.framing_width;
     for (const FacadeOpening& opening : p.openings)
-      facade.openings.push_back(
-          WireFacadeOpening{opening.x, opening.y, opening.width, opening.height});
+      facade.openings.push_back(WireFacadeOpening{
+          opening.x, opening.y, opening.width, opening.height});
     if (house.facade.shape != "wall" && house.facade.shape != "house")
       return std::nullopt;
     if (!std::isfinite(house.facade.house_width) ||
@@ -435,8 +528,8 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
 
 ProjectDecodeResult decode_house_project(yyjson_val* root) {
   const auto invalid = ProjectError::kInvalidProject;
-  auto parsed =
-      rfl::json::read<WireHouseProject, rfl::NoExtraFields>(rfl::json::InputVarType(root));
+  auto parsed = rfl::json::read<WireHouseProject, rfl::NoExtraFields>(
+      rfl::json::InputVarType(root));
   if (!parsed) return invalid;
   WireHouseProject wire = std::move(*parsed);
   if (wire.format != "SketchCAD" ||
@@ -447,7 +540,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 50 && wire.version != 51 && wire.version != 52 &&
        wire.version != 53 && wire.version != 54 && wire.version != 55 &&
        wire.version != 56 && wire.version != 57 && wire.version != 58 &&
-       wire.version != 59 && wire.version != 60 && wire.version != 61))
+       wire.version != 59 && wire.version != 60 && wire.version != 61 &&
+       wire.version != 62))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -466,8 +560,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
   for (const WireHouseLevel& source : wire.house.levels) {
     if (!valid_level(source)) return invalid;
     auto decoded = decode_project(source.plan);
-    if (auto* error = std::get_if<ProjectError>(&decoded))
-      return *error;
+    if (auto* error = std::get_if<ProjectError>(&decoded)) return *error;
     auto& plan = std::get<ProjectData>(decoded);
     if (plan.part || plan.house || plan.extrusion_height || plan.revision != 0)
       return invalid;
@@ -562,9 +655,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     }
     if (concept_settings.plinth) {
       const WirePlinth& source = *concept_settings.plinth;
-      if (!std::isfinite(source.height) ||
-          !std::isfinite(source.thickness) || !(source.height > 0.0) ||
-          !(source.thickness > 0.0) ||
+      if (!std::isfinite(source.height) || !std::isfinite(source.thickness) ||
+          !(source.height > 0.0) || !(source.thickness > 0.0) ||
           !sketchcad::is_valid_hex_color(source.color))
         return invalid;
       house.settings.plinth_enabled = true;
@@ -638,8 +730,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
           photo.trees < 0 || photo.trees > 8 ||
           (photo.environment != "garden" && photo.environment != "none"))
         return invalid;
-      HousePhotoBrief decoded_photo{photo.sky, photo.light, photo.grass,
-                                    photo.trees, photo.fence, photo.garden,
+      HousePhotoBrief decoded_photo{photo.sky,        photo.light, photo.grass,
+                                    photo.trees,      photo.fence, photo.garden,
                                     photo.environment};
       if (photo.objects) {
         for (const WireSceneObject& object : *photo.objects) {
@@ -648,9 +740,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
                object.kind != "fence" && object.kind != "garden") ||
               !std::isfinite(object.x) || !std::isfinite(object.y) ||
               !std::isfinite(object.width) || !std::isfinite(object.depth) ||
-              !std::isfinite(object.scale) ||
-              !std::isfinite(object.rotation) || object.scale <= 0.0 ||
-              object.width < 0.0 || object.depth < 0.0) {
+              !std::isfinite(object.scale) || !std::isfinite(object.rotation) ||
+              object.scale <= 0.0 || object.width < 0.0 || object.depth < 0.0) {
             return invalid;
           }
           const bool point = object.kind == "tree" || object.kind == "shrub" ||
@@ -659,9 +750,9 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
           if (object.kind == "path" || object.kind == "garden") {
             if (object.depth <= 0.0) return invalid;
           }
-          decoded_photo.objects.push_back(HouseSceneObject{
-              object.kind, object.x, object.y, object.width, object.depth,
-              object.scale, object.rotation});
+          decoded_photo.objects.push_back(
+              HouseSceneObject{object.kind, object.x, object.y, object.width,
+                               object.depth, object.scale, object.rotation});
         }
       }
       house.settings.photo_brief = std::move(decoded_photo);
@@ -673,12 +764,11 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     }
     if (concept_settings.view_preset) {
       const std::string& preset = *concept_settings.view_preset;
-      if (preset != "iso" && preset != "iso_left" &&
-          preset != "photo_left" && preset != "top" && preset != "front" &&
-          preset != "left" && preset != "right" && preset != "back" &&
-          preset != "frontz" && preset != "backz" && preset != "backzup" &&
-          preset != "bottom" && preset != "lefty" && preset != "righty" &&
-          preset != "isoy")
+      if (preset != "iso" && preset != "iso_left" && preset != "photo_left" &&
+          preset != "top" && preset != "front" && preset != "left" &&
+          preset != "right" && preset != "back" && preset != "frontz" &&
+          preset != "backz" && preset != "backzup" && preset != "bottom" &&
+          preset != "lefty" && preset != "righty" && preset != "isoy")
         return invalid;
       house.settings.view_preset = preset;
     }
@@ -757,6 +847,21 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
       if (*source.active_wall < 0 || *source.active_wall > 3) return invalid;
       house.facade.active_wall = *source.active_wall;
     }
+  }
+  if (wire.version < 62 &&
+      (wire.house.component || wire.house.project_parameters))
+    return invalid;
+  if (wire.house.component) {
+    house.component_root = decode_component(*wire.house.component);
+    std::size_t component_count = 0;
+    if (!valid_component_instance(*house.component_root, true, 0,
+                                  &component_count))
+      return invalid;
+  }
+  if (wire.house.project_parameters) {
+    if (!valid_project_parameters(*wire.house.project_parameters))
+      return invalid;
+    house.project_parameters = *wire.house.project_parameters;
   }
   ProjectData project;
   project.sketch = house.levels[house.active_level].plan;

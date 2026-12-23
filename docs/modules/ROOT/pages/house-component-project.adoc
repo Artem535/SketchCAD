@@ -1,0 +1,100 @@
+= Дом: дерево компонентов в HouseProject и persistence (M4)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/455[#455].
+Связано с xref:house-component-system.adoc[],
+xref:house-component-evaluation.adoc[] и
+xref:house-component-builder.adoc[].
+
+== Назначение
+
+M4 сохраняет параметрическую компонентную модель в `HouseProject` и
+файле проекта. Сейчас M2/M3 умеют разрешать дерево экземпляров и строить
+геометрию, но результат не переживает save/open: в проекте остаются только
+плоские `HouseLevel`/`HousePlanObject`.
+
+== Модель HouseProject
+
+В `HouseProject` добавляются:
+
+```cpp
+std::optional<HouseComponentInstance> component_root;
+ParameterValues project_parameters;  // project scope для bindings
+```
+
+`component_root` — корень дерева M2/M3 (id/version, parameter overrides,
+material overrides, translation/rotation, children). `project_parameters`
+используется как явный `project.<name>` в M2. Поля необязательны: старые
+проекты и проекты без компонентов остаются валидными.
+
+== Формат проекта
+
+`WireHouseProject` v62 получает необязательные поля:
+
+```json
+{
+  "component": {
+    "id": "root",
+    "use": "",
+    "component_id": "house.example",
+    "version": "1.0.0",
+    "parameters": {"width": "6000"},
+    "materials": {"wall": "brick_red"},
+    "translation": [0, 0, 0],
+    "rotation": [0, 0, 0],
+    "children": []
+  },
+  "project_parameters": {"base_width": 6000}
+}
+```
+
+Правила:
+
+* v62 используется только если `component_root` или `project_parameters`
+  непусты. Проекты без них продолжают кодироваться в 38–61 и не меняют
+  ожидаемые версии существующих тестов.
+* `component` — рекурсивное дерево; отсутствующие `parameters`, `materials`,
+  `translation`, `rotation`, `children` читаются как пустые/нулевые.
+* Декодер принимает 38–62; для v38–61 компонентные поля отсутствуют.
+* `project_parameters` — только конечные числа с валидными именами
+  параметров.
+
+== Валидация
+
+Перед кодированием и после декодирования проверяется:
+
+* непустые `id`, `component_id`, `version`;
+* у корня `use` пустой; у детей `use` непустой;
+* уникальные `id` и `use` среди соседей;
+* конечные `translation`/`rotation`;
+* глубина дерева и количество узлов ограничены;
+* project-параметры: валидные имена и конечные значения.
+
+Компоненты/версии не проверяются по библиотеке в core: это делает M2/M5.
+Ошибка структуры — `ProjectError::kInvalidProject`, частичный проект не
+публикуется.
+
+== Приёмка
+
+* `HouseProjectIo.RoundTripsComponentTreeV62` — root с параметрами,
+  материалами, transform и дочерним узлом; после encode/decode дерево и
+  project scope совпадают.
+* `HouseProjectIo.RoundTripsProjectScope` — project parameters сохраняются,
+  версия 62.
+* `HouseProjectIo.RejectsInvalidComponentTree` — дубликат id, пустой
+  component id, non-finite transform или невалидный project parameter дают
+  `kInvalidProject`.
+* `HouseProjectIo.KeepsLegacyVersionWithoutComponents` — старый проект без
+  компонентов по-прежнему кодируется в прежнюю версию и декодируется.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения M4
+
+* Библиотека в core не загружается; ссылки component/version валидируются
+  в M2/M5.
+* Геометрия при открытии не пересобирается автоматически; это интеграция
+  M5.
+* Enum/string typed values по-прежнему metadata-only.
+* Android не проверялся.

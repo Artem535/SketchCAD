@@ -216,10 +216,10 @@ QML-подобное поведение:
 - Round-trip encode/decode; версия формата; миграция старого проекта; ошибка missing component/version.
 - Пересборка после изменения override; сохранение не теряет `param`-выражения/overrides.
 
-- [ ] **Step 1: RED-тесты** round-trip, migration, missing dependency, override persistence.
-- [ ] **Step 2: Формат хранения** и версионирование; детерминированный JSON.
-- [ ] **Step 3: Связь с legacy** `HouseLevel`/`HousePlanObject`.
-- [ ] **Step 4: Проверка**, что открытие и повторная сборка дают тот же HouseProject/render.
+- [x] **Step 1: RED-тесты** round-trip, migration, override persistence, invalid tree/scope.
+- [x] **Step 2: Формат хранения** и версионирование; детерминированный JSON.
+- [x] **Step 3: Связь с legacy** `HouseLevel`/`HousePlanObject`.
+- [x] **Step 4: Проверка round-trip** дерева и project scope; пересборка геометрии — M5.
 
 **Exit criteria:** параметрическая модель переживает save/open; старые проекты открываются; missing/version errors управляемы.
 
