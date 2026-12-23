@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Tracking issue: будет добавлен после создания issue.
+Статус: активная работа. Tracking issue:
+https://github.com/Artem535/SketchCAD/issues/446[#446].
 Связано с xref:house-decl.adoc[], xref:house-plan-pipeline.adoc[],
 xref:house-ai-plan.adoc[] и xref:parametric-objects.adoc[].
 
