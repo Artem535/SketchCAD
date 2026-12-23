@@ -14,7 +14,7 @@ namespace sketchcad {
 // terrace under roof (v53), view preset (v54), typed plan objects (v55) and
 // floor-object placement fields (v56), script objects (v58), materials (v59),
 // photo brief (v60), explicit scene objects (v61), component tree and project
-// scope (v62).
+// scope (v62), component anchors (v63).
 // Each plan is embedded as a serialized sketch project.
 ProjectDecodeResult decode_house_project(yyjson_val* root);
 std::optional<std::string> encode_house_project(const ProjectData& project);

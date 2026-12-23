@@ -379,6 +379,8 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
       parent_path.empty() ? instance.id : parent_path + "/" + instance.id;
   if (is_root && !instance.use.empty())
     return resolve_error(instance_path, "root instance must not have use");
+  if (is_root && !instance.anchor.empty())
+    return resolve_error(instance_path, "root instance must not have anchor");
   const HouseComponentDefinition* definition =
       library.find(instance.component_id, instance.version);
   if (!definition) {
@@ -504,6 +506,16 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
       return resolve_error(child_path, "component mismatch for use '" +
                                            child_instance.use + "'");
     }
+    if (!child_instance.anchor.empty()) {
+      const bool known =
+          std::any_of(definition->anchors.begin(), definition->anchors.end(),
+                      [&](const HouseComponentAnchor& anchor) {
+                        return anchor.id == child_instance.anchor;
+                      });
+      if (!known)
+        return resolve_error(child_path,
+                             "unknown anchor '" + child_instance.anchor + "'");
+    }
     auto resolved =
         resolve_internal(child_instance, library, project_parameters, exposed,
                          instance_path, false);
@@ -523,6 +535,7 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
   result.materials = instance.materials;
   result.translation = instance.translation;
   result.rotation = instance.rotation;
+  result.anchor = instance.anchor;
   result.children = std::move(resolved_children);
   return result;
 }
@@ -569,6 +582,9 @@ HouseComponentChildrenResolveResult resolve_house_component_children(
                                  path, {}};
     if (child.use.empty())
       return HouseComponentError{"top-level child use is empty", path, {}};
+    if (!child.anchor.empty())
+      return HouseComponentError{
+          "top-level child cannot use an anchor", path, {}};
     if (!uses.insert(child.use).second)
       return HouseComponentError{"duplicate use '" + child.use + "'", path, {}};
     auto resolved = resolve_internal(child, library, project_parameters, {},

@@ -121,6 +121,7 @@
 ** xref:house-component-catalog.adoc[Дом: runtime-каталог компонентов и AI/UI-доступ (M5a)]
 ** xref:house-component-use.adoc[Дом: use-синтаксис компонентов и рендер (M5b)]
 ** xref:house-component-nesting.adoc[Дом: вложенные компоненты в house-decl (M5c)]
+** xref:house-component-anchors.adoc[Дом: якоря компонентов (M6b1)]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]

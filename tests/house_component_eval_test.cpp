@@ -175,6 +175,35 @@ TEST(HouseComponentEvalTest, ParentScopePassesToChild) {
   EXPECT_DOUBLE_EQ(root.children[0].parameters.at("depth"), 300.0);
 }
 
+TEST(HouseComponentEvalTest, AnchorMustExistOnParent) {
+  TempLibrary library;
+  const std::string anchors = R"("anchors":[{"id":"support","origin":[0,0,0],)"
+                              R"("x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}])";
+  library.add("roof", manifest("roof.gable",
+                               uses({{"inner", "roof.b"}}) + "," + anchors));
+  library.add("b", manifest("roof.b"));
+  const auto loaded = load_house_component_library(library.root());
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  HouseComponentInstance instance = root_instance();
+  HouseComponentInstance inner = child("inner-instance", "inner", "roof.b");
+  inner.anchor = "support";
+  instance.children.push_back(inner);
+  const auto resolved = resolve_house_component_instance(
+      instance, std::get<HouseComponentLibrary>(loaded), {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  EXPECT_EQ(std::get<ResolvedHouseComponent>(resolved).children[0].anchor,
+            "support");
+
+  instance.children[0].anchor = "missing";
+  const auto missing = resolve_house_component_instance(
+      instance, std::get<HouseComponentLibrary>(loaded), {});
+  ASSERT_TRUE(std::holds_alternative<HouseComponentError>(missing));
+  EXPECT_NE(std::get<HouseComponentError>(missing).message.find("anchor"),
+            std::string::npos);
+}
+
 TEST(HouseComponentEvalTest, RejectsParentInternalParameterReference) {
   TempLibrary library;
   library.add("roof", manifest("roof.gable", uses({{"inner", "roof.b"}})));

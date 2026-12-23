@@ -1,11 +1,12 @@
 #include "house/house_ai_plan.h"
-#include "house/house_ai_reference.h"
-#include "sketchcad/house_declarative.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QtTest>
+
+#include "house/house_ai_reference.h"
+#include "sketchcad/house_declarative.h"
 
 class HouseAiPlanTest : public QObject {
   Q_OBJECT
@@ -64,8 +65,8 @@ class HouseAiPlanTest : public QObject {
   }
 
   void detailsSchemaOffersOnlyHouseDeclaration() {
-    const QString schema = QString::fromStdString(
-        sketchcad::house_ai::details_tool_schema_json());
+    const QString schema =
+        QString::fromStdString(sketchcad::house_ai::details_tool_schema_json());
     QVERIFY(schema.contains(QStringLiteral("set_house_declaration")));
     QVERIFY(schema.contains(QStringLiteral("house_decl_reference")));
     QVERIFY(!schema.contains(QStringLiteral("set_house_model")));
@@ -84,8 +85,8 @@ class HouseAiPlanTest : public QObject {
   }
 
   void referenceListsComponentCatalog() {
-    QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section(
-        "components"));
+    QVERIFY(
+        sketchcad::house_ai::valid_house_decl_reference_section("components"));
     const QString catalog = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("components"));
     QVERIFY(catalog.contains(QStringLiteral("roof.gable_y")));
@@ -93,14 +94,15 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(catalog.contains(QStringLiteral("width")));
     QVERIFY(catalog.contains(QStringLiteral("component ID VERSION as ALIAS")));
     QVERIFY(catalog.contains(QStringLiteral("in PARENT use SLOT")));
+    QVERIFY(catalog.contains(QStringLiteral("anchor ANCHOR")));
   }
 
   void referenceDocumentsContinuousGableCarport() {
     QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section("carport"));
     QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section(
         "gable_carport"));
-    QVERIFY(!sketchcad::house_ai::valid_house_decl_reference_section(
-        "model_json"));
+    QVERIFY(
+        !sketchcad::house_ai::valid_house_decl_reference_section("model_json"));
     const QString carport = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("carport"));
     QVERIFY(carport.contains(QStringLiteral("separate")));
@@ -133,12 +135,14 @@ class HouseAiPlanTest : public QObject {
     QVERIFY2(compiled.ok, compiled.error.c_str());
     const QString overview = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("overview"));
-    QVERIFY(overview.contains(QStringLiteral("gable wall front closes a plain wall gable")));
+    QVERIFY(overview.contains(
+        QStringLiteral("gable wall front closes a plain wall gable")));
     QVERIFY(overview.contains(QStringLiteral("a door behind a raised porch")));
     QVERIFY(overview.contains(QStringLiteral("compact cottages 250-400")));
     QVERIFY(overview.contains(QStringLiteral("not a default 600/180")));
     QVERIFY(overview.contains(QStringLiteral("view photo_left")));
-    QVERIFY(overview.contains(QStringLiteral("Horizontal boards = finish siding")));
+    QVERIFY(
+        overview.contains(QStringLiteral("Horizontal boards = finish siding")));
     QVERIFY(overview.contains(QStringLiteral("compact_cottage")));
     QVERIFY(overview.contains(QStringLiteral("param NAME = EXPRESSION")));
     QVERIFY(overview.contains(QStringLiteral("numeric argument")));
@@ -149,33 +153,31 @@ class HouseAiPlanTest : public QObject {
         sketchcad::house_ai::house_decl_reference_text("examples"));
     QVERIFY(examples.contains(QStringLiteral("non-rectilinear")) ||
             examples.contains(QStringLiteral("chamfer")));
-    QVERIFY(examples.contains(
-        QStringLiteral("footprint polygon 0 0 6000 0 6000 4000 5000 5000 0 5000")));
+    QVERIFY(examples.contains(QStringLiteral(
+        "footprint polygon 0 0 6000 0 6000 4000 5000 5000 0 5000")));
   }
 
   void referenceShowsRectangleHipWithPorch() {
     const QString examples = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("examples"));
-    QVERIFY(examples.contains(
-        QStringLiteral("Rectangle with hip roof and porch")));
+    QVERIFY(
+        examples.contains(QStringLiteral("Rectangle with hip roof and porch")));
     QVERIFY(examples.contains(QStringLiteral("roof_segment hip")));
     QVERIFY(examples.contains(QStringLiteral("porch front")));
     const QString overview = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("overview"));
-    QVERIFY(overview.contains(
-        QStringLiteral("Repeat porch, stoop and balcony")));
-    QVERIFY(overview.contains(
-        QStringLiteral("treat the house as attic even if the title says two-storey")));
-    QVERIFY(overview.contains(
-        QStringLiteral("A hip attic keeps storeys 1")));
-    QVERIFY(overview.contains(
-        QStringLiteral("roof_rise + 200..500")));
-    QVERIFY(overview.contains(
-        QStringLiteral("An attached carport or porch is not part of the enclosed footprint")));
+    QVERIFY(
+        overview.contains(QStringLiteral("Repeat porch, stoop and balcony")));
+    QVERIFY(overview.contains(QStringLiteral(
+        "treat the house as attic even if the title says two-storey")));
+    QVERIFY(overview.contains(QStringLiteral("A hip attic keeps storeys 1")));
+    QVERIFY(overview.contains(QStringLiteral("roof_rise + 200..500")));
+    QVERIFY(overview.contains(QStringLiteral(
+        "An attached carport or porch is not part of the enclosed footprint")));
     QVERIFY(overview.contains(
         QStringLiteral("carport continuation (no separate)")));
-    QVERIFY(overview.contains(
-        QStringLiteral("an unmentioned gable end is open")));
+    QVERIFY(
+        overview.contains(QStringLiteral("an unmentioned gable end is open")));
   }
 
   void referenceShowsTwoStoreyHouse() {
@@ -223,7 +225,8 @@ class HouseAiPlanTest : public QObject {
     const QString limitations = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("limitations"));
     QVERIFY(limitations.contains(QStringLiteral("porch front")));
-    QVERIFY(!limitations.contains(QStringLiteral("covered front porch is only")));
+    QVERIFY(
+        !limitations.contains(QStringLiteral("covered front porch is only")));
   }
 
   void rendersTopDownPlanWithWalls() {
@@ -272,8 +275,8 @@ class HouseAiPlanTest : public QObject {
       }
     }
     QVERIFY(dark > 100);
-    QVERIFY(sketchcad::house_ai::plan_image_data_url(plan, 256)
-                .startsWith(QStringLiteral("data:image/png;base64,")));
+    QVERIFY(sketchcad::house_ai::plan_image_data_url(plan, 256).startsWith(
+        QStringLiteral("data:image/png;base64,")));
   }
 };
 
