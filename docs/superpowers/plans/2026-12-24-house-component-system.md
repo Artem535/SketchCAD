@@ -225,7 +225,7 @@ QML-подобное поведение:
 
 ### Task 6 (M5): `house-decl`, AI и UI переходят на компоненты
 
-> M5a (PR #460, issue #459): runtime-каталог `house-components`, AI-секция `components` и `HouseController.component_library`. M5b (PR #462, issue #461): `component`-синтаксис, корневой контейнер и рендер в `HouseController`. M5c (PR #464, issue #463): вложенные компоненты `in PARENT use SLOT` и составной `roof.gable_trimmed`. M5d (PR #470, issue #469): `bind` для parent/project scope и `material` override. Осталось: QML-браузер/инспектор, material override в цвете, полный переход со старых команд.
+> M5a (PR #460, issue #459): runtime-каталог `house-components`, AI-секция `components` и `HouseController.component_library`. M5b (PR #462, issue #461): `component`-синтаксис, корневой контейнер и рендер в `HouseController`. M5c (PR #464, issue #463): вложенные компоненты `in PARENT use SLOT` и составной `roof.gable_trimmed`. M5d (PR #470, issue #469): `bind` для parent/project scope и `material` override. M5e (PR #472, issue #471): material override в цвете и flatten. M5f (PR #476, issue #475): QML-браузер и добавление/удаление экземпляров. Осталось: инспектор, полный переход со старых команд.
 
 **Files:**
 - Modify: `src/house_declarative.cpp` (parse/compile `use`/instances; old commands -> adapter)
