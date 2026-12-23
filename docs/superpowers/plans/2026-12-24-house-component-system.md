@@ -247,6 +247,8 @@ QML-подобное поведение:
 
 ### Task 7 (M6): Библиотека крыш
 
+> M6a (PR #458, issue #457): 13/14 базовых кровельных компонентов. M6b1 (PR #466, issue #465): статические якоря и `anchor` в house-decl, формат v63. Осталось M6b2: параметрические якоря и новые формы (cross-gable, dormer, fascia/soffit, водостоки).
+
 **Files:**
 - Create: `house-components/roofs/**/component.json` + `model.sketchcad`
 - Modify: library loader/tests, `app/house/house_controller.cpp` (root path/resolution), docs
