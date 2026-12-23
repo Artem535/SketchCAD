@@ -85,5 +85,62 @@ component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim anchor trim
           .IsNull());
 }
 
+TEST(HouseComponentUseTest, ResolvesParentScopeBind) {
+  const auto result = compile_house_declaration(R"(
+house "component-parent-bind"
+units mm
+param base = 6000
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_trimmed 1.0.0 as main_roof set width (base)
+component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim bind width (width - 200)
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto resolved = resolve_house_component_children(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded),
+      result.house.project_parameters);
+  ASSERT_TRUE(
+      std::holds_alternative<std::vector<ResolvedHouseComponent>>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  const auto& children =
+      std::get<std::vector<ResolvedHouseComponent>>(resolved);
+  ASSERT_EQ(children.size(), 1u);
+  ASSERT_EQ(children[0].children.size(), 1u);
+  EXPECT_DOUBLE_EQ(children[0].children[0].parameters.at("width"), 5800.0);
+}
+
+TEST(HouseComponentUseTest, ResolvesTopLevelProjectBind) {
+  const auto result = compile_house_declaration(R"(
+house "component-project-bind"
+units mm
+param base = 6000
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof bind width (project.base - 200) material roof roof_brown
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto resolved = resolve_house_component_children(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded),
+      result.house.project_parameters);
+  ASSERT_TRUE(
+      std::holds_alternative<std::vector<ResolvedHouseComponent>>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  const auto& children =
+      std::get<std::vector<ResolvedHouseComponent>>(resolved);
+  ASSERT_EQ(children.size(), 1u);
+  EXPECT_DOUBLE_EQ(children[0].parameters.at("width"), 5800.0);
+  EXPECT_EQ(children[0].materials.at("roof"), "roof_brown");
+}
+
 }  // namespace
 }  // namespace sketchcad

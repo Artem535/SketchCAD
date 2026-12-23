@@ -102,6 +102,40 @@ TEST(HouseComponentDeclTest, NestedParentMayFollowChild) {
             "trim");
 }
 
+TEST(HouseComponentDeclTest, ParsesBindAndMaterial) {
+  const auto result = compile_house_declaration(R"(
+house "component-bind"
+units mm
+param base = 6000
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof bind width (project.base - 200) material roof roof_brown
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ASSERT_EQ(result.house.component_root->children.size(), 1u);
+  const HouseComponentInstance& child =
+      result.house.component_root->children.front();
+  EXPECT_EQ(child.parameters.at("width"), "(project.base - 200)");
+  EXPECT_EQ(child.materials.at("roof"), "roof_brown");
+}
+
+TEST(HouseComponentDeclTest, RejectsBindAndSetDuplicates) {
+  EXPECT_FALSE(compile_with_component(
+                   "component roof.gable_y 1.0.0 as main set width 100 "
+                   "bind width 200")
+                   .ok);
+  EXPECT_FALSE(compile_with_component("component roof.gable_y 1.0.0 as main "
+                                      "material roof a material roof b")
+                   .ok);
+  EXPECT_FALSE(
+      compile_with_component("component roof.gable_y 1.0.0 as main bind width")
+          .ok);
+  EXPECT_FALSE(compile_with_component(
+                   "component roof.gable_y 1.0.0 as main material roof")
+                   .ok);
+}
+
 TEST(HouseComponentDeclTest, ParsesAnchor) {
   const auto result = compile_with_component(
       "component roof.gable_trimmed 1.0.0 as main_roof\n"

@@ -57,7 +57,7 @@ std::string catalog_text() {
   output << "HOUSE COMPONENT LIBRARY (read-only)\n"
          << "Use a component in house-decl with: component ID VERSION as ALIAS "
             "[in PARENT use SLOT] [anchor ANCHOR] [at X Y Z] [rot RX RY RZ] "
-            "[set NAME VALUE]...\n"
+            "[set NAME EXPR] [bind NAME EXPR] [material SLOT MATERIAL]...\n"
          << "The house still needs footprint and walls; components are added "
             "to the house component container.\n";
   std::string error;

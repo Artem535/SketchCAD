@@ -526,6 +526,43 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           index += 3;
           continue;
         }
+        if (words[index] == "bind") {
+          if (index + 2 >= words.size() || !valid_parameter_name(words[index + 1]) ||
+              words[index + 2].empty()) {
+            result.error = error_at(line_number,
+                                    "component bind needs NAME EXPR");
+            return result;
+          }
+          const std::string& name = words[index + 1];
+          if (instance.parameters.contains(name)) {
+            result.error = error_at(
+                line_number,
+                "duplicate component set/bind for parameter '" + name + "'");
+            return result;
+          }
+          instance.parameters[name] = words[index + 2];
+          index += 3;
+          continue;
+        }
+        if (words[index] == "material") {
+          if (index + 2 >= words.size() ||
+              !valid_parameter_name(words[index + 1]) ||
+              words[index + 2].empty()) {
+            result.error = error_at(line_number,
+                                    "component material needs SLOT MATERIAL");
+            return result;
+          }
+          const std::string& slot = words[index + 1];
+          if (instance.materials.contains(slot)) {
+            result.error = error_at(
+                line_number,
+                "duplicate component material for slot '" + slot + "'");
+            return result;
+          }
+          instance.materials[slot] = words[index + 2];
+          index += 3;
+          continue;
+        }
         result.error = error_at(
             line_number,
             "unknown component property '" + words[index] + "'");
