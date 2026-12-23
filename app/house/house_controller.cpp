@@ -4572,11 +4572,14 @@ void HouseController::plan_ai(const QString& goal, const QString& image_path) {
   const QString reasoning =
       ai_settings_ ? ai_settings_->reasoning_effort()
                    : qEnvironmentVariable("AI_REASONING_EFFORT", "high");
+  const int max_rounds = ai_settings_ ? ai_settings_->house_rounds() : 3;
+  const int judge_samples = ai_settings_ ? ai_settings_->judge_samples() : 1;
   QMetaObject::invokeMethod(
       ai_worker_, "run", Qt::QueuedConnection, Q_ARG(QString, goal),
       Q_ARG(QString, image_path), Q_ARG(quint64, ai_generation_),
       Q_ARG(QString, base_url), Q_ARG(QString, model), Q_ARG(QString, key),
-      Q_ARG(QString, reasoning));
+      Q_ARG(QString, reasoning), Q_ARG(int, max_rounds),
+      Q_ARG(int, judge_samples));
 }
 
 void HouseController::cancel_ai() {

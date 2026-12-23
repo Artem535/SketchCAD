@@ -74,11 +74,17 @@ void AiSettings::load() {
                           .toString()
                           .trimmed()
                           .toLower();
-  if (reasoning_effort_ != QStringLiteral("low") &&
+  if (reasoning_effort_ != QStringLiteral("off") &&
+      reasoning_effort_ != QStringLiteral("low") &&
       reasoning_effort_ != QStringLiteral("high") &&
       reasoning_effort_ != QStringLiteral("max")) {
     reasoning_effort_ = QStringLiteral("high");
   }
+  house_rounds_ = settings_->value(QStringLiteral("ai/houseRounds"), 3).toInt();
+  if (house_rounds_ < 1 || house_rounds_ > 10) house_rounds_ = 3;
+  judge_samples_ =
+      settings_->value(QStringLiteral("ai/judgeSamples"), 1).toInt();
+  if (judge_samples_ < 1 || judge_samples_ > 5) judge_samples_ = 1;
   QString availability_error;
   keychain_available_ = store_ && store_->available(&availability_error);
   if (!keychain_available_) {
@@ -100,6 +106,8 @@ bool AiSettings::persist_non_secret() {
   settings_->setValue(QStringLiteral("ai/baseUrl"), base_url_);
   settings_->setValue(QStringLiteral("ai/model"), model_);
   settings_->setValue(QStringLiteral("ai/reasoningEffort"), reasoning_effort_);
+  settings_->setValue(QStringLiteral("ai/houseRounds"), house_rounds_);
+  settings_->setValue(QStringLiteral("ai/judgeSamples"), judge_samples_);
   settings_->sync();
   if (settings_->status() != QSettings::NoError) {
     error_ = tr("Не удалось сохранить настройки на диск.");
@@ -165,14 +173,32 @@ bool AiSettings::save(const QString& base_url, const QString& model,
 bool AiSettings::save_reasoning_effort(const QString& effort) {
   error_.clear();
   const QString clean = effort.trimmed().toLower();
-  if (clean != QStringLiteral("low") && clean != QStringLiteral("high") &&
-      clean != QStringLiteral("max")) {
-    error_ = tr("Допустимые значения рассуждения: low, high, max.");
+  if (clean != QStringLiteral("off") && clean != QStringLiteral("low") &&
+      clean != QStringLiteral("high") && clean != QStringLiteral("max")) {
+    error_ = tr("Допустимые значения рассуждения: off, low, high, max.");
     emit changed();
     return false;
   }
   if (reasoning_effort_ == clean) return true;
   reasoning_effort_ = clean;
+  if (!persist_non_secret()) {
+    emit changed();
+    return false;
+  }
+  emit changed();
+  return true;
+}
+
+bool AiSettings::save_house_loop(int rounds, int samples) {
+  error_.clear();
+  if (rounds < 1 || rounds > 10 || samples < 1 || samples > 5) {
+    error_ = tr("Раунды: 1..10, сэмплы судьи: 1..5.");
+    emit changed();
+    return false;
+  }
+  if (house_rounds_ == rounds && judge_samples_ == samples) return true;
+  house_rounds_ = rounds;
+  judge_samples_ = samples;
   if (!persist_non_secret()) {
     emit changed();
     return false;

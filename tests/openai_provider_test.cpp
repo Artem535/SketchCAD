@@ -239,6 +239,17 @@ TEST(OpenAiCompatibleProvider, SendsReasoningEffortAndParsesReasoningContent) {
             std::string::npos);
 }
 
+TEST(OpenAiCompatibleProvider, TreatsOffReasoningEffortAsDisabled) {
+  FakeTransport transport;
+  transport.response = {200, stop_response(), {}};
+  OpenAiCompatibleConfig config{"key", "deepseek-chat",
+                                "https://api.deepseek.com", "off"};
+  OpenAiCompatibleProvider provider(config, transport);
+  const auto response = provider.complete(request());
+  ASSERT_TRUE(response.error.empty()) << response.error;
+  EXPECT_EQ(transport.body.find("\"reasoning_effort\""), std::string::npos);
+}
+
 TEST(OpenAiCompatibleProvider, OmitsReasoningEffortWhenDisabled) {
   FakeTransport transport;
   transport.response = {200, stop_response(), {}};

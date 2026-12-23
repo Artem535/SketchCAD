@@ -625,7 +625,9 @@ ProviderResponse OpenAiCompatibleProvider::complete(const ProviderRequest& reque
   }
 
   std::optional<std::string> reasoning_effort;
-  if (!config_.reasoning_effort.empty())
+  if (!config_.reasoning_effort.empty() &&
+      config_.reasoning_effort != "off" &&
+      config_.reasoning_effort != "none")
     reasoning_effort = config_.reasoning_effort;
   const ChatRequestWire body{config_.model, chat_messages(request),
                              std::move(tools), "auto", 0.0, config_.stream,

@@ -30,7 +30,8 @@ class CoordinatorWorker : public QObject {
                        const QString& workspace,
                        const sketchcad::PartDefinition& part_context,
                        const std::vector<sketchcad::ProviderMessage>& history,
-                       const QString& material_context);
+                       const QString& material_context, int max_rounds,
+                       int judge_samples);
 
  signals:
   void progress(quint64 generation, const QString& line);

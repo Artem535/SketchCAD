@@ -73,6 +73,33 @@ class AiSettingsTest : public QObject {
     QVERIFY(!read_file(file).contains(QStringLiteral("sk-secret-value")));
   }
 
+  void speed_settings_default_persist_and_validate() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString file = dir.filePath("settings.ini");
+    const auto store = make_memory_secret_store();
+    {
+      AiSettings settings(store, file);
+      QCOMPARE(settings.house_rounds(), 3);
+      QCOMPARE(settings.judge_samples(), 1);
+      QCOMPARE(settings.reasoning_effort(), QStringLiteral("high"));
+      QVERIFY(settings.save_house_loop(5, 2));
+      QCOMPARE(settings.house_rounds(), 5);
+      QCOMPARE(settings.judge_samples(), 2);
+      QVERIFY(settings.save_reasoning_effort(QStringLiteral("off")));
+      QCOMPARE(settings.reasoning_effort(), QStringLiteral("off"));
+      QVERIFY(!settings.save_house_loop(0, 1));
+      QVERIFY(!settings.save_house_loop(1, 0));
+      QVERIFY(!settings.save_house_loop(11, 1));
+      QVERIFY(!settings.save_house_loop(1, 6));
+      QVERIFY(!settings.save_reasoning_effort(QStringLiteral("invalid")));
+    }
+    AiSettings restarted(store, file);
+    QCOMPARE(restarted.house_rounds(), 5);
+    QCOMPARE(restarted.judge_samples(), 2);
+    QCOMPARE(restarted.reasoning_effort(), QStringLiteral("off"));
+  }
+
   void reasoning_defaults_high_and_persists() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());

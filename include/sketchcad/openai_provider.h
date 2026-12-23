@@ -39,7 +39,8 @@ struct OpenAiCompatibleConfig {
   std::string api_key;
   std::string model;
   std::string base_url;
-  // Forwarded as reasoning_effort (low/high/max); empty disables it.
+  // Forwarded as reasoning_effort (low/high/max); empty, "off" and "none"
+  // disable it.
   std::string reasoning_effort;
   // SSE streaming: keeps the request alive for long reasoning/tool runs.
   bool stream = false;

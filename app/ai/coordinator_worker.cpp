@@ -162,7 +162,7 @@ void CoordinatorWorker::run(
     const QString& reasoning_effort, const QString& workspace,
     const sketchcad::PartDefinition& part_context,
     const std::vector<sketchcad::ProviderMessage>& history,
-    const QString& material_context) {
+    const QString& material_context, int max_rounds, int judge_samples) {
   QString image_error;
   const auto image = image_data_url(image_path, &image_error);
   if (!image_error.isEmpty()) {
@@ -183,7 +183,7 @@ void CoordinatorWorker::run(
 
   const auto run_house =
       [this, &image_path, generation, &base_url, &model, &api_key,
-       &reasoning_effort](
+       &reasoning_effort, max_rounds, judge_samples](
           const QString& delegate_goal) -> sketchcad::CoordinatorDelegateResult {
     sketchcad::CoordinatorDelegateResult result;
     if (cancelled_.load()) {
@@ -227,7 +227,7 @@ void CoordinatorWorker::run(
           emit progress(generation, QStringLiteral("Дом: ") + line);
         });
     worker.run(delegate_goal, image_path, generation, base_url, model, api_key,
-               reasoning_effort);
+               reasoning_effort, max_rounds, judge_samples);
     if (cancelled_.load()) {
       result.error = "ai_cancelled";
       return result;

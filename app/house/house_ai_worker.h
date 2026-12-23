@@ -23,7 +23,8 @@ class HouseAiWorker : public QObject {
   Q_INVOKABLE void run(const QString& goal, const QString& image_path,
                        quint64 generation, const QString& base_url,
                        const QString& model, const QString& api_key,
-                       const QString& reasoning_effort);
+                       const QString& reasoning_effort, int max_rounds,
+                       int judge_samples);
  private:
   ApplyProvider apply_provider_;
 

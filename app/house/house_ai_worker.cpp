@@ -12,6 +12,7 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -81,7 +82,8 @@ QString save_review_report(const sketchcad::house_ai::HouseAiReviewResult& resul
 void HouseAiWorker::run(const QString& goal, const QString& image_path,
                         quint64 generation, const QString& base_url,
                         const QString& model, const QString& api_key,
-                        const QString& reasoning_effort) {
+                        const QString& reasoning_effort, int max_rounds,
+                        int judge_samples) {
   if (api_key.isEmpty()) {
     emit finished(generation, false,
                   QStringLiteral("AI key is not configured. Open settings to "
@@ -160,7 +162,8 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
         return applied;
       };
   sketchcad::house_ai::HouseAiReviewer reviewer(
-      provider, goal.toStdString(), images, apply_with_progress, 70, 5, 3,
+      provider, goal.toStdString(), images, apply_with_progress, 70,
+      std::clamp(max_rounds, 1, 10), std::clamp(judge_samples, 1, 5),
       [this, generation](const std::string& line) {
         emit progress(generation, QString::fromStdString(line));
       },

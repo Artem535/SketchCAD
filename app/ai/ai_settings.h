@@ -17,6 +17,8 @@ class AiSettings : public QObject {
   Q_PROPERTY(QString baseUrl READ base_url NOTIFY changed)
   Q_PROPERTY(QString model READ model NOTIFY changed)
   Q_PROPERTY(QString reasoningEffort READ reasoning_effort NOTIFY changed)
+  Q_PROPERTY(int houseRounds READ house_rounds NOTIFY changed)
+  Q_PROPERTY(int judgeSamples READ judge_samples NOTIFY changed)
   Q_PROPERTY(bool hasKey READ has_key NOTIFY changed)
   Q_PROPERTY(bool keychainAvailable READ keychain_available NOTIFY changed)
   Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -33,6 +35,8 @@ class AiSettings : public QObject {
   QString base_url() const { return base_url_; }
   QString model() const { return model_; }
   QString reasoning_effort() const { return reasoning_effort_; }
+  int house_rounds() const { return house_rounds_; }
+  int judge_samples() const { return judge_samples_; }
   bool has_key() const { return has_key_; }
   bool keychain_available() const { return keychain_available_; }
   QString error() const { return error_; }
@@ -44,6 +48,7 @@ class AiSettings : public QObject {
   Q_INVOKABLE bool save(const QString& base_url, const QString& model,
                         const QString& key);
   Q_INVOKABLE bool save_reasoning_effort(const QString& effort);
+  Q_INVOKABLE bool save_house_loop(int rounds, int samples);
   Q_INVOKABLE bool remove_key();
   Q_INVOKABLE void reload();
 
@@ -59,6 +64,8 @@ class AiSettings : public QObject {
   QString base_url_;
   QString model_;
   QString reasoning_effort_ = QStringLiteral("high");
+  int house_rounds_ = 3;
+  int judge_samples_ = 1;
   QString api_key_;
   QString error_;
   QString status_;

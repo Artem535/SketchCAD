@@ -17,7 +17,7 @@ Dialog {
     x: parent ? (parent.width - width) / 2 : 0
     y: parent ? (parent.height - height) / 2 : 0
     width: Math.min(parent ? parent.width - 32 : 560, 560)
-    height: Math.min(parent ? parent.height - 32 : 480, 480)
+    height: Math.min(parent ? parent.height - 32 : 560, 560)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     title: qsTr("Настройки AI")
     background: Rectangle {
@@ -77,7 +77,33 @@ Dialog {
             id: reasoningBox
             objectName: "settingsReasoning"
             Layout.fillWidth: true
-            model: ["high", "low", "max"]
+            model: ["off", "low", "high", "max"]
+        }
+        Label {
+            text: qsTr("Раунды дома (1..10)")
+            color: dialog.appTheme.muted
+            font.pixelSize: 12
+        }
+        SpinBox {
+            id: roundsBox
+            objectName: "settingsHouseRounds"
+            Layout.fillWidth: true
+            from: 1
+            to: 10
+            value: 3
+        }
+        Label {
+            text: qsTr("Сэмплы судьи (1..5)")
+            color: dialog.appTheme.muted
+            font.pixelSize: 12
+        }
+        SpinBox {
+            id: samplesBox
+            objectName: "settingsJudgeSamples"
+            Layout.fillWidth: true
+            from: 1
+            to: 5
+            value: 1
         }
         Label {
             text: qsTr("Ключ API")
@@ -146,6 +172,8 @@ Dialog {
                                                keyField.text)) {
                         dialog.controller.save_reasoning_effort(
                             reasoningBox.currentText)
+                        dialog.controller.save_house_loop(roundsBox.value,
+                                                          samplesBox.value)
                         keyField.text = ""
                     }
                 }
@@ -170,6 +198,8 @@ Dialog {
         modelField.text = dialog.controller.model
         const reason = dialog.controller.reasoningEffort
         reasoningBox.currentIndex = reasoningBox.find(reason)
+        roundsBox.value = dialog.controller.houseRounds
+        samplesBox.value = dialog.controller.judgeSamples
         keyField.text = ""
     }
 }

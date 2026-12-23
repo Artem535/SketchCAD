@@ -76,6 +76,8 @@ void CoordinatorController::run(const QString& goal, const QString& image_path) 
                             ? settings_->model()
                             : default_ai_model();
   const QString reasoning = settings_ ? settings_->reasoning_effort() : QString();
+  const int max_rounds = settings_ ? settings_->house_rounds() : 3;
+  const int judge_samples = settings_ ? settings_->judge_samples() : 1;
   generation_++;
   running_ = true;
   worker_->begin_run();
@@ -120,10 +122,10 @@ void CoordinatorController::run(const QString& goal, const QString& image_path) 
       worker_,
       [worker = worker_, goal, image_path, generation, base_url, model, key,
        reasoning, workspace = workspace_, part_context, history,
-       material_context]() {
+       material_context, max_rounds, judge_samples]() {
         worker->run(goal, image_path, generation, base_url, model, key,
                     reasoning, workspace, part_context, history,
-                    material_context);
+                    material_context, max_rounds, judge_samples);
       },
       Qt::QueuedConnection);
 }
