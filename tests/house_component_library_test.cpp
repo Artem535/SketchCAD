@@ -59,9 +59,8 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
   for (const char* id :
        {"roof.hip", "roof.gable", "roof.gable_x", "roof.gable_y",
         "roof.lean_to", "roof.gable_carport", "roof.gable_trimmed",
-        "roof.trim_gable_y",
-        "roof.trim_gable_carport", "roof.trim_lean_to", "carport.roof",
-        "gable.panel", "gable.infill", "gable.band"}) {
+        "roof.trim_gable_y", "roof.trim_gable_carport", "roof.trim_lean_to",
+        "carport.roof", "gable.panel", "gable.infill", "gable.band"}) {
     EXPECT_EQ(ids.count(id), 1u) << id;
   }
   EXPECT_EQ(library.components().size(), 14u);
@@ -71,6 +70,8 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
   ASSERT_EQ(composite->uses.size(), 1u);
   EXPECT_EQ(composite->uses.front().id, "trim");
   EXPECT_EQ(composite->uses.front().component, "roof.trim_gable_y");
+  ASSERT_EQ(composite->anchors.size(), 1u);
+  EXPECT_EQ(composite->anchors.front().id, "trim");
 }
 
 TEST(HouseComponentLibraryTest, BuildsEveryRoofComponent) {

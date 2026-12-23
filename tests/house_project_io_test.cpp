@@ -968,3 +968,33 @@ component roof.gable_y 1.0.0 as main_roof at 0 0 3000 set width 5000
   EXPECT_EQ(root.children.front().id, "main_roof");
   EXPECT_EQ(root.children.front().parameters.at("width"), "5000");
 }
+
+TEST(HouseProjectIo, RoundTripsAnchoredComponentTreeV63) {
+  const auto result = compile_house_declaration(R"(
+house "component-anchor"
+units mm
+footprint 5000 6000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_trimmed 1.0.0 as main_roof
+component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim anchor trim
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":63"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  ASSERT_TRUE(reloaded.house->component_root.has_value());
+  ASSERT_EQ(reloaded.house->component_root->children.size(), 1u);
+  ASSERT_EQ(reloaded.house->component_root->children.front().children.size(),
+            1u);
+  EXPECT_EQ(
+      reloaded.house->component_root->children.front().children.front().anchor,
+      "trim");
+}

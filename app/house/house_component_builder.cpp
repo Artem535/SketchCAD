@@ -118,32 +118,65 @@ std::optional<TopoDS_Shape> build_local_shape(
   return std::nullopt;
 }
 
-TopoDS_Shape transformed_shape(const TopoDS_Shape& shape,
-                               const std::array<double, 3>& translation,
-                               const std::array<double, 3>& rotation) {
+using Basis = std::array<double, 9>;
+
+Basis rotation_basis(const std::array<double, 3>& rotation) {
+  const double radians = std::numbers::pi_v<double> / 180.0;
+  const double cx = std::cos(rotation[0] * radians);
+  const double sx = std::sin(rotation[0] * radians);
+  const double cy = std::cos(rotation[1] * radians);
+  const double sy = std::sin(rotation[1] * radians);
+  const double cz = std::cos(rotation[2] * radians);
+  const double sz = std::sin(rotation[2] * radians);
+  return {cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx,
+          sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx,
+          -sy,     cy * sx,                cy * cx};
+}
+
+Basis anchor_basis(const HouseComponentAnchor& anchor) {
+  return {anchor.x_axis[0], anchor.y_axis[0], anchor.z_axis[0],
+          anchor.x_axis[1], anchor.y_axis[1], anchor.z_axis[1],
+          anchor.x_axis[2], anchor.y_axis[2], anchor.z_axis[2]};
+}
+
+Basis multiply_basis(const Basis& left, const Basis& right) {
+  Basis result{};
+  for (int row = 0; row < 3; ++row) {
+    for (int column = 0; column < 3; ++column) {
+      double value = 0.0;
+      for (int inner = 0; inner < 3; ++inner)
+        value += left[row * 3 + inner] * right[inner * 3 + column];
+      result[row * 3 + column] = value;
+    }
+  }
+  return result;
+}
+
+std::array<double, 3> apply_basis(const Basis& basis,
+                                  const std::array<double, 3>& value) {
+  return {basis[0] * value[0] + basis[1] * value[1] + basis[2] * value[2],
+          basis[3] * value[0] + basis[4] * value[1] + basis[5] * value[2],
+          basis[6] * value[0] + basis[7] * value[1] + basis[8] * value[2]};
+}
+
+TopoDS_Shape transformed_shape(const TopoDS_Shape& shape, const Basis& basis,
+                               const std::array<double, 3>& translation) {
   if (shape.IsNull()) return shape;
-  if (translation == std::array<double, 3>{0, 0, 0} &&
-      rotation == std::array<double, 3>{0, 0, 0})
-    return shape;
+  bool identity = translation == std::array<double, 3>{0, 0, 0};
+  for (const double value : basis) {
+    if (!std::isfinite(value)) return shape;
+  }
   for (const double value : translation)
     if (!std::isfinite(value)) return shape;
-  for (const double value : rotation)
-    if (!std::isfinite(value)) return shape;
-  const double radians = std::numbers::pi_v<double> / 180.0;
-  gp_Trsf rotate_x;
-  gp_Trsf rotate_y;
-  gp_Trsf rotate_z;
-  rotate_x.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)),
-                       rotation[0] * radians);
-  rotate_y.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)),
-                       rotation[1] * radians);
-  rotate_z.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
-                       rotation[2] * radians);
-  const gp_Trsf rotation_transform = rotate_z * rotate_y * rotate_x;
-  gp_Trsf translation_transform;
-  translation_transform.SetTranslation(
-      gp_Vec(translation[0], translation[1], translation[2]));
-  const gp_Trsf transform = translation_transform * rotation_transform;
+  for (int index = 0; index < 9; ++index) {
+    const double expected = index / 3 == index % 3 ? 1.0 : 0.0;
+    if (std::abs(basis[index] - expected) > 1e-12) identity = false;
+  }
+  if (identity) return shape;
+  gp_Trsf transform;
+  transform.SetValues(basis[0], basis[1], basis[2], translation[0],
+                      basis[3], basis[4], basis[5], translation[1],
+                      basis[6], basis[7], basis[8], translation[2]);
   BRepBuilderAPI_Transform moved(shape, transform, true);
   if (!moved.IsDone() || moved.Shape().IsNull()) return shape;
   return moved.Shape();
@@ -158,7 +191,7 @@ TopoDS_Shape compose_node(const HouseComponentGeometry& geometry) {
     const TopoDS_Shape child_shape = compose_node(child);
     if (!child_shape.IsNull()) builder.Add(compound, child_shape);
   }
-  return transformed_shape(compound, geometry.translation, geometry.rotation);
+  return transformed_shape(compound, geometry.basis, geometry.translation);
 }
 
 bool finite_transform(const ResolvedHouseComponent& instance) {
@@ -219,12 +252,34 @@ HouseComponentBuildResult HouseComponentBuilder::build_node(
   geometry.materials = instance.materials;
   geometry.translation = instance.translation;
   geometry.rotation = instance.rotation;
+  geometry.basis = rotation_basis(instance.rotation);
+  geometry.anchor = instance.anchor;
   for (const ResolvedHouseComponent& child : instance.children) {
     auto resolved_child = build_node(child, library, instance_path);
     if (const auto* error = std::get_if<HouseComponentError>(&resolved_child))
       return *error;
-    geometry.children.push_back(
-        std::get<HouseComponentGeometry>(std::move(resolved_child)));
+    HouseComponentGeometry child_geometry =
+        std::get<HouseComponentGeometry>(std::move(resolved_child));
+    if (!child.anchor.empty()) {
+      const HouseComponentAnchor* anchor = nullptr;
+      for (const HouseComponentAnchor& candidate : definition->anchors) {
+        if (candidate.id == child.anchor) {
+          anchor = &candidate;
+          break;
+        }
+      }
+      if (anchor == nullptr)
+        return builder_error(instance_path + "/" + child.instance_id,
+                             "unknown anchor '" + child.anchor + "'");
+      const Basis frame = anchor_basis(*anchor);
+      const std::array<double, 3> shifted =
+          apply_basis(frame, child_geometry.translation);
+      child_geometry.translation = {anchor->origin[0] + shifted[0],
+                                    anchor->origin[1] + shifted[1],
+                                    anchor->origin[2] + shifted[2]};
+      child_geometry.basis = multiply_basis(frame, child_geometry.basis);
+    }
+    geometry.children.push_back(std::move(child_geometry));
   }
   return geometry;
 }
@@ -246,6 +301,8 @@ HouseComponentBuildResult HouseComponentBuilder::build_container(
   root.materials = container.materials;
   root.translation = container.translation;
   root.rotation = container.rotation;
+  root.basis = rotation_basis(container.rotation);
+  root.anchor = container.anchor;
   for (const ResolvedHouseComponent& child :
        std::get<std::vector<ResolvedHouseComponent>>(resolved)) {
     auto built = build(child, library);

@@ -23,6 +23,10 @@ struct HouseComponentGeometry {
   std::map<std::string, std::string> materials;
   std::array<double, 3> translation{0, 0, 0};
   std::array<double, 3> rotation{0, 0, 0};
+  // Row-major effective rotation basis. Composition uses this instead of
+  // Euler angles so anchor frames compose without gimbal conversion.
+  std::array<double, 9> basis{1, 0, 0, 0, 1, 0, 0, 0, 1};
+  std::string anchor;
   std::vector<HouseComponentGeometry> children;
 };
 

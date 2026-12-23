@@ -466,6 +466,16 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           index += 4;
           continue;
         }
+        if (words[index] == "anchor") {
+          if (index + 1 >= words.size() || !instance.anchor.empty()) {
+            result.error = error_at(line_number,
+                                    "component anchor needs ANCHOR-ID");
+            return result;
+          }
+          instance.anchor = words[index + 1];
+          index += 2;
+          continue;
+        }
         if (words[index] == "at" || words[index] == "rot") {
           const bool translation = words[index] == "at";
           if (index + 3 >= words.size()) {
@@ -2790,7 +2800,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     std::map<std::string, std::set<std::string>> sibling_uses;
     for (std::size_t index = 0; index < component_specs.size(); ++index) {
       const PendingComponentInstance& spec = component_specs[index];
-      if (spec.parent.empty()) continue;
+      if (spec.parent.empty()) {
+        if (!spec.instance.anchor.empty()) {
+          result.error = error_at(
+              spec.line, "top-level component cannot use an anchor");
+          return result;
+        }
+        continue;
+      }
       if (spec.parent == spec.instance.id ||
           !index_by_alias.contains(spec.parent)) {
         result.error = error_at(

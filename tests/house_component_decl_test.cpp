@@ -102,6 +102,27 @@ TEST(HouseComponentDeclTest, NestedParentMayFollowChild) {
             "trim");
 }
 
+TEST(HouseComponentDeclTest, ParsesAnchor) {
+  const auto result = compile_with_component(
+      "component roof.gable_trimmed 1.0.0 as main_roof\n"
+      "component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim "
+      "anchor trim at 10 20 30");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ASSERT_EQ(result.house.component_root->children.size(), 1u);
+  ASSERT_EQ(result.house.component_root->children.front().children.size(), 1u);
+  const HouseComponentInstance& trim =
+      result.house.component_root->children.front().children.front();
+  EXPECT_EQ(trim.anchor, "trim");
+  EXPECT_EQ(trim.translation, (std::array<double, 3>{10.0, 20.0, 30.0}));
+}
+
+TEST(HouseComponentDeclTest, RejectsTopLevelAnchor) {
+  const auto result = compile_with_component(
+      "component roof.gable_y 1.0.0 as main_roof anchor support");
+  EXPECT_FALSE(result.ok);
+}
+
 TEST(HouseComponentDeclTest, RejectsInvalidNesting) {
   EXPECT_FALSE(compile_with_component(
                    "component roof.trim_gable_y 1.0.0 as trim in missing "

@@ -30,7 +30,8 @@ material overrides, translation/rotation, children). С M5b корень мож�
 верхнеуровневые компоненты дома (см. xref:house-component-use.adoc[]).
 `project_parameters` используется как явный `project.<name>` в M2. Поля
 необязательны: старые проекты и проекты без компонентов остаются
-валидными.
+валидными. M6b1 добавляет v63 с optional `anchor` у экземпляра
+(xref:house-component-anchors.adoc[]); v62 остаётся совместимым.
 
 == Формат проекта
 

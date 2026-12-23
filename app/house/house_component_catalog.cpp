@@ -56,7 +56,7 @@ std::string catalog_text() {
   std::ostringstream output;
   output << "HOUSE COMPONENT LIBRARY (read-only)\n"
          << "Use a component in house-decl with: component ID VERSION as ALIAS "
-            "[in PARENT use SLOT] [at X Y Z] [rot RX RY RZ] "
+            "[in PARENT use SLOT] [anchor ANCHOR] [at X Y Z] [rot RX RY RZ] "
             "[set NAME VALUE]...\n"
          << "The house still needs footprint and walls; components are added "
             "to the house component container.\n";
