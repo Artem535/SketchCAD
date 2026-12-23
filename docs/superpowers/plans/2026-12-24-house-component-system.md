@@ -192,14 +192,14 @@ QML-подобное поведение:
 - Create: `tests/house_component_builder_test.cpp`
 
 **Interfaces:**
-- `build_component_graph(resolved_instance, library, ...) -> shape | Error`.
-- Рекурсивная сборка `PartAssembly`/`AssemblyModel` с transform; material slot mapping; cache key.
+- `HouseComponentBuilder::build(resolved_instance, library)` возвращает дерево `HouseComponentGeometry`; `compose_house_component_shape` собирает shape.
+- Рекурсивная сборка из `ResolvedHouseComponent` с явным transform; material overrides в узлах; cache key.
 - Поддержка `.sketchcad` part/script моделей; новые OCCT-операции добавляются как generic features, не как `if (type == roof_gable)`.
 
-- [ ] **Step 1: RED-тесты**: простая компонентная модель; вложенная; override меняет размер; material slot; ошибка missing source; cache miss/hit.
-- [ ] **Step 2: Реализовать рекурсивный билдер** и кэш.
-- [ ] **Step 3: Проверить одну существующую крышу** через компонентный билдер без отдельной C++-команды (vertical slice).
-- [ ] **Step 4: Убедиться**, что старый `house_object_builder` работает через adapter.
+- [x] **Step 1: RED-тесты**: простая компонентная модель; вложенная; override меняет размер; material slot; ошибка missing source; cache miss/hit.
+- [x] **Step 2: Реализовать рекурсивный билдер** и кэш.
+- [x] **Step 3: Проверить одну существующую крышу** через компонентный билдер без отдельной C++-команды (vertical slice).
+- [x] **Step 4: Убедиться**, что старый `house_object_builder` остаётся рабочим; adapter — при интеграции M5.
 
 **Exit criteria:** геометрия компонента строится без C++-логики, зависящей от его id/типа; nested transform и overrides корректны.
 

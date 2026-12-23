@@ -66,6 +66,8 @@ struct HouseComponentInstance {
   std::string version;
   std::map<std::string, std::string> parameters;
   std::map<std::string, std::string> materials;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
   std::vector<HouseComponentInstance> children;
   bool operator==(const HouseComponentInstance&) const = default;
 };
@@ -77,6 +79,8 @@ struct ResolvedHouseComponent {
   std::string version;
   std::map<std::string, double> parameters;
   std::map<std::string, std::string> materials;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
   std::vector<ResolvedHouseComponent> children;
   bool operator==(const ResolvedHouseComponent&) const = default;
 };

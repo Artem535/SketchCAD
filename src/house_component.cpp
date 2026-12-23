@@ -521,6 +521,8 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
   result.version = instance.version;
   result.parameters = values;
   result.materials = instance.materials;
+  result.translation = instance.translation;
+  result.rotation = instance.rotation;
   result.children = std::move(resolved_children);
   return result;
 }
