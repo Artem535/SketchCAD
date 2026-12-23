@@ -83,11 +83,16 @@ material wood_frame wood_honey
   hip/иной явной крышей: `footprint W D` при этом остаётся прямоугольным,
   side-формы и `porch` доступны (xref:house-decl-rectangular-hip.adoc[]).
   С командой `roof` не комбинируется. Геометрия сегмента задаётся в
-  плановых координатах; `sill` — высота стен.
+  плановых координатах по осям стен: `width`/`depth` увеличиваются на
+  `wall_thickness` с каждой стороны, а `overhang` отсчитывается от наружного
+  контура; `sill` — высота стен. Для `lean-to` свес добавляется только по
+  глубине.
 * `balcony front offset O width W depth D top T thickness T [railing]`
   создаёт балкон на этаже, содержащем абсолютную отметку `top`; `porch_deck`
   и опциональные `porch_railing`, без навеса/колонн/ступеней
-  (xref:house-decl-balcony.adoc[]).
+  (xref:house-decl-balcony.adoc[]). Площадка примыкает к наружной грани стены
+  (`y = −wall_thickness/2`); на верхнем этаже с собственным
+  `floor ... footprint` балкон дополнительно сдвигается в центр этого этажа.
 * `stoop front offset O width W depth D top T thickness T steps N` создаёт
   крыльцо-площадку со ступенями без колонн и навеса. Для polygon-контура
   используется `stoop wall N offset ... width ... depth ... top ... thickness
@@ -109,8 +114,10 @@ material wood_frame wood_honey
   wall_thickness`; конёк остаётся на оси дома. `gable_panel`, `gable_band` и
   `gable_infill` также получают ширину наружного контура, а `gable_infill`
   может начинаться на `−wall_thickness/2` от оси стены. Объединённая кровля
-  с навесом и кровля с собственным `floor ... footprint` пока сохраняют
-  прежнюю привязку к осям.
+  с навесом использует файловый объект с параметром `wall_thickness` и
+  асимметричным левым скатом; кровля, трим и фронтоны верхнего этажа с
+  `floor ... footprint` считаются от наружного контура этого этажа
+  (xref:house-semantic-anchors-2.adoc[]).
 * `roof_trim` добавляет `roof_trim_gable_y` к основной двускатной кровле без
   навеса или `roof_trim_gable_carport` к объединённой кровле: лобовые и
   карнизные доски цвета `trim` и подшивку `soffit` под свесом. У
@@ -125,7 +132,9 @@ material wood_frame wood_honey
     каменных тумбах `column_base` 320×320×450, их высота выводится из
     undersides ската; `center`/`overhang`/`thickness` основной кровли задают
     этот объект. Именно так устроен эталон: скат над навесом — продолжение
-    ската дома, без излома и отдельной кровли;
+    ската дома, без излома и отдельной кровли. Кровля и трим получают
+    `wall_thickness`; левый карниз и площадка навеса привязаны к наружной
+    левой грани дома, правый карниз — к наружной правой;
   - с `separate` — запасной режим: основная кровля остаётся `roof_gable_y`, а
     навес получает отдельную односкатную кровлю `roof_lean_to`; трим
     `roof_trim_lean_to`; посты — `porch_column` 160×160; площадка — `porch`.

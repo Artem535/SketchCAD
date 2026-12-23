@@ -756,55 +756,57 @@ union() {
       // carport eave, the ridge is offset by center. The band extends down
       // by thickness + drop and covers the whole left slope up to the ridge.
       const std::string script = R"(
-roof_drop = height*carport_width/(width/2+center);
+half = wall_thickness/2;
+roof_drop = height*carport_width/(width/2+center+half);
 ridge = width/2+center;
 h = thickness + drop;
 union() {
   translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
     linear_extrude(height=board)
-      polygon([[-carport_width,0],[ridge,-(roof_drop+height)],
-               [width+overhang,-roof_drop],
-               [width+overhang,-roof_drop+h],
-               [ridge,-(roof_drop+height)+h],[-carport_width,h]]);
+      polygon([[-carport_width-half,0],[ridge,-(roof_drop+height)],
+               [width+half+overhang,-roof_drop],
+               [width+half+overhang,-roof_drop+h],
+               [ridge,-(roof_drop+height)+h],[-carport_width-half,h]]);
   translate([0,depth+overhang+protrusion-board,0]) rotate([-90,0,0])
     linear_extrude(height=board)
-      polygon([[-carport_width,0],[ridge,-(roof_drop+height)],
-               [width+overhang,-roof_drop],
-               [width+overhang,-roof_drop+h],
-               [ridge,-(roof_drop+height)+h],[-carport_width,h]]);
-  translate([-carport_width-protrusion,-overhang-protrusion,-h])
+      polygon([[-carport_width-half,0],[ridge,-(roof_drop+height)],
+               [width+half+overhang,-roof_drop],
+               [width+half+overhang,-roof_drop+h],
+               [ridge,-(roof_drop+height)+h],[-carport_width-half,h]]);
+  translate([-carport_width-half-protrusion,-overhang-protrusion,-h])
     cube([board,depth+2*overhang+2*protrusion,h]);
-  translate([width+overhang+protrusion-board,-overhang-protrusion,
+  translate([width+half+overhang+protrusion-board,-overhang-protrusion,
              roof_drop-h])
     cube([board,depth+2*overhang+2*protrusion,h]);
   // Solid white corner blocks close the rake/eave mitres.
-  translate([-carport_width-protrusion,-overhang-protrusion,-h])
+  translate([-carport_width-half-protrusion,-overhang-protrusion,-h])
     cube([board,board,h]);
-  translate([width+overhang+protrusion-board,-overhang-protrusion,
+  translate([width+half+overhang+protrusion-board,-overhang-protrusion,
              roof_drop-h])
     cube([board,board,h]);
-  translate([-carport_width-protrusion,
+  translate([-carport_width-half-protrusion,
              depth+overhang+protrusion-board,-h])
     cube([board,board,h]);
-  translate([width+overhang+protrusion-board,
+  translate([width+half+overhang+protrusion-board,
              depth+overhang+protrusion-board,roof_drop-h])
     cube([board,board,h]);
   // White soffit layer under the whole asymmetric roof.
   translate([0,-overhang-protrusion,0]) rotate([-90,0,0])
     linear_extrude(height=depth+2*overhang+2*protrusion)
-      polygon([[-carport_width,thickness+5],
+      polygon([[-carport_width-half,thickness+5],
                [ridge,-(roof_drop+height)+thickness+5],
-               [width+overhang,-roof_drop+thickness+5],
-               [width+overhang,-roof_drop+thickness+5+soffit],
+               [width+half+overhang,-roof_drop+thickness+5],
+               [width+half+overhang,-roof_drop+thickness+5+soffit],
                [ridge,-(roof_drop+height)+thickness+5+soffit],
-               [-carport_width,thickness+5+soffit]]);
+               [-carport_width-half,thickness+5+soffit]]);
 }
 )";
       if (!write_parametric_script_object(
               root, object.id, script,
               {{"width", 5640.0}, {"depth", 10000.0}, {"height", 1500.0},
                {"overhang", 500.0}, {"center", 0.0}, {"thickness", 140.0},
-               {"carport_width", 2300.0}, {"drop", 60.0},
+               {"carport_width", 2300.0}, {"wall_thickness", 250.0},
+               {"drop", 60.0},
                {"board", 60.0}, {"protrusion", 20.0}, {"soffit", 30.0}}))
         return 1;
     } else if (object.id == "roof_lean_to") {
@@ -917,16 +919,17 @@ union() {
       // ridge; the ridge is offset right by `center`. The carport is not a
       // separate roof object or a separate lean-to.
       const std::string script = R"(
-drop = height*carport_width/(width/2+center);
+half = wall_thickness/2;
+drop = height*carport_width/(width/2+center+half);
 union() {
   translate([0,-overhang,0]) rotate([-90,0,0])
     linear_extrude(height=depth+2*overhang)
-      polygon([[-carport_width,0],[width/2+center,-(drop+height)],
-               [width/2+center,-(drop+height)+thickness],[-carport_width,thickness]]);
+      polygon([[-carport_width-half,0],[width/2+center,-(drop+height)],
+               [width/2+center,-(drop+height)+thickness],[-carport_width-half,thickness]]);
   translate([0,-overhang,0]) rotate([-90,0,0])
     linear_extrude(height=depth+2*overhang)
-      polygon([[width/2+center,-(drop+height)],[width+overhang,-drop],
-               [width+overhang,-drop+thickness],
+      polygon([[width/2+center,-(drop+height)],[width+half+overhang,-drop],
+               [width+half+overhang,-drop+thickness],
                [width/2+center,-(drop+height)+thickness]]);
 }
 )";
@@ -934,7 +937,8 @@ union() {
               root, object.id, script,
               {{"width", 5640.0}, {"depth", 10000.0}, {"height", 840.0},
                {"overhang", 350.0}, {"center", 300.0},
-               {"thickness", 180.0}, {"carport_width", 3000.0}}))
+               {"thickness", 180.0}, {"carport_width", 3000.0},
+               {"wall_thickness", 250.0}}))
         return 1;
     } else if (object.id == "carport_roof") {
       const std::string script =
