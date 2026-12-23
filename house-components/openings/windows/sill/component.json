@@ -1,0 +1,10 @@
+{
+  "id": "window.sill",
+  "version": "1.0.0",
+  "title": "Подоконник",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "trim"
+  ]
+}

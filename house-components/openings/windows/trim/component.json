@@ -1,0 +1,10 @@
+{
+  "id": "window.trim",
+  "version": "1.0.0",
+  "title": "Наличник окна",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "trim"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "facade.plaster",
+  "version": "1.0.0",
+  "title": "Штукатурный фасад",
+  "category": "facade",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "wall"
+  ]
+}

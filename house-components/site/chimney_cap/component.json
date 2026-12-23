@@ -1,0 +1,10 @@
+{
+  "id": "site.chimney_cap",
+  "version": "1.0.0",
+  "title": "Колпак дымохода",
+  "category": "site",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "cap"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "glazing.panel",
+  "version": "1.0.0",
+  "title": "Остекление",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "glass",
+    "frame"
+  ]
+}

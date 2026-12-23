@@ -1,0 +1,10 @@
+{
+  "id": "gutter.funnel",
+  "version": "1.0.0",
+  "title": "Воронка водостока",
+  "category": "gutter",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "gutter"
+  ]
+}

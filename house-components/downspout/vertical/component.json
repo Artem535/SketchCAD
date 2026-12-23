@@ -1,0 +1,10 @@
+{
+  "id": "downspout.vertical",
+  "version": "1.0.0",
+  "title": "Водосточная труба",
+  "category": "gutter",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "gutter"
+  ]
+}

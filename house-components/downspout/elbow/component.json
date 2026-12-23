@@ -1,0 +1,10 @@
+{
+  "id": "downspout.elbow",
+  "version": "1.0.0",
+  "title": "Колено водостока",
+  "category": "gutter",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "gutter"
+  ]
+}

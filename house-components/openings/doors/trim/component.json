@@ -1,0 +1,10 @@
+{
+  "id": "door.trim",
+  "version": "1.0.0",
+  "title": "Наличник двери",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "trim"
+  ]
+}

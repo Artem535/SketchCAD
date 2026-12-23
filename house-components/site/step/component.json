@@ -1,0 +1,10 @@
+{
+  "id": "site.step",
+  "version": "1.0.0",
+  "title": "Ступень",
+  "category": "site",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "slab"
+  ]
+}

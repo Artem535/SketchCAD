@@ -1,0 +1,10 @@
+{
+  "id": "trim.railing",
+  "version": "1.0.0",
+  "title": "Ограждение",
+  "category": "trim",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "railing"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "column.plain",
+  "version": "1.0.0",
+  "title": "Колонна",
+  "category": "porch",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "column"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "facade.brick",
+  "version": "1.0.0",
+  "title": "Кирпичный фасад",
+  "category": "facade",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "wall"
+  ]
+}

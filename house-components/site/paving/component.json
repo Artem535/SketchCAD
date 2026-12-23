@@ -1,0 +1,10 @@
+{
+  "id": "site.paving",
+  "version": "1.0.0",
+  "title": "Мощение",
+  "category": "site",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "slab"
+  ]
+}

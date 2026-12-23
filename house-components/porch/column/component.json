@@ -1,0 +1,11 @@
+{
+  "id": "porch.column",
+  "version": "1.0.0",
+  "title": "Колонна крыльца",
+  "category": "porch",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "porch",
+    "trim"
+  ]
+}
