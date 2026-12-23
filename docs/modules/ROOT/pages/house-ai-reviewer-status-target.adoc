@@ -1,0 +1,38 @@
+= AI: ревьюер достигает цели только при ok-статусах
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/425[#425].
+Связано с xref:house-ai-reviewer-seed.adoc[] и
+xref:house-ai-structure-judge.adoc[].
+
+== Назначение
+
+Цель eval — `structure_score ≥ 70` **и** `geometry=ok`, `roof=ok`,
+`openings=ok`. Сейчас `HouseAiReviewer` считает цель достигнутой по одному
+`structure_score`, поэтому при score 77 и `roof=off` он останавливается и не
+даёт агенту исправить статус. Например, `01a27ed7` после ревью получил 77,
+но `roof=off` и в цель не попал.
+
+== Поведение
+
+* `reached_target` выставляется только когда `structure_score ≥ target`
+  **и** все три статуса (`geometry`, `roof`, `openings`) равны `ok`.
+* То же условие применяется к засеянному исходному дому: если score уже
+  выше цели, но статус off, ревьюер запускает раунды.
+* В `next_goal` агенту передаются текущие значения `geometry`, `roof`,
+  `openings`, чтобы он видел, какой статус надо исправить.
+* `max_rounds` по-прежнему ограничивает число раундов; при исчерпании
+  `reached_target` остаётся false, лучший результат сохраняется.
+* Если в judge нет поля `structure_score`, используется `score` как
+  раньше.
+
+== Приёмка
+
+* `HouseAiAgentTest.reviewerStopsAtTargetScore` — 80 и все статусы ok:
+  один раунд, `reached_target=true`.
+* Новый тест: структура 80, `roof=off` → ревьюер идёт во второй раунд;
+  после `geometry/roof/openings=ok` — `reached_target=true`.
+* `reviewerKeepsSeededInitial` и остальные тесты зелёные.
+* CTest и Antora зелёные.

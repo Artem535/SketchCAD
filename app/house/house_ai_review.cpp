@@ -14,11 +14,24 @@
 namespace sketchcad::house_ai {
 namespace {
 
+bool judge_statuses_ok(const QJsonObject& judge) {
+  return judge.value(QStringLiteral("geometry")).toString() ==
+             QStringLiteral("ok") &&
+         judge.value(QStringLiteral("roof")).toString() ==
+             QStringLiteral("ok") &&
+         judge.value(QStringLiteral("openings")).toString() ==
+             QStringLiteral("ok");
+}
+
 std::string next_goal(double score, const QJsonObject& judge) {
   QString text = QStringLiteral(
       "Continue improving the loaded house; preserve what is "
       "correct. Previous judge score: %1/100.\nDefects:\n")
       .arg(score, 0, 'f', 1);
+  text += QStringLiteral("Status: geometry=%1 roof=%2 openings=%3.\n")
+              .arg(judge.value(QStringLiteral("geometry")).toString(),
+                   judge.value(QStringLiteral("roof")).toString(),
+                   judge.value(QStringLiteral("openings")).toString());
   const QJsonArray structural_issues =
       judge.value(QStringLiteral("structure_issues")).toArray();
   const QJsonArray issues = structural_issues.isEmpty()
@@ -87,7 +100,7 @@ HouseAiReviewResult HouseAiReviewer::run() {
       best_score = initial.structure_score >= 0.0 ? initial.structure_score
                                                    : initial.score;
       best_text = "initial";
-      if (best_score >= target_score_) {
+      if (best_score >= target_score_ && judge_statuses_ok(initial.parsed)) {
         result.ok = true;
         result.reached_target = true;
         result.best_round = best_round;
@@ -169,7 +182,8 @@ HouseAiReviewResult HouseAiReviewer::run() {
       if (have_best) break;
       break;
     }
-    const bool reached = primary_score >= target_score_;
+    const bool reached =
+        primary_score >= target_score_ && judge_statuses_ok(judged.parsed);
     record.reached_target = reached;
     if (progress_)
       progress_("AI: оценка рендера " +

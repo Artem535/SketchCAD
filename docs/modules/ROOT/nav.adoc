@@ -108,6 +108,7 @@
 ** xref:house-decl-porch-steps.adoc[Дом: ступени крыльца]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]
+** xref:house-ai-reviewer-status-target.adoc[AI: цель ревьюера по статусам]
 ** xref:house-ai-reviewer-render.adoc[AI: ревьюер показывает агенту текущий рендер]
 ** xref:house-ai-porch-railing-guidance.adoc[AI: подсказка про ограждение крыльца]
 ** xref:house-decl-per-floor-footprint.adoc[Дом: этажный контур]

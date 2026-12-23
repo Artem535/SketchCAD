@@ -68,13 +68,14 @@ sketchcad::ProviderResponse declaration_response(const std::string& text,
 // Mirrors the application's validation: the plan JSON must parse and every
 // plan object must be valid; a declaration must compile.
 
-sketchcad::ProviderResponse judge_response(int score, const std::string& geometry,
-                                           const std::string& materials) {
+sketchcad::ProviderResponse judge_response(
+    int score, const std::string& geometry, const std::string& materials,
+    const char* roof = "off", const char* openings = "off") {
   const QJsonObject parsed{
       {QStringLiteral("score"), score},
       {QStringLiteral("geometry"), QString::fromStdString(geometry)},
-      {QStringLiteral("roof"), QStringLiteral("off")},
-      {QStringLiteral("openings"), QStringLiteral("off")},
+      {QStringLiteral("roof"), QString::fromUtf8(roof)},
+      {QStringLiteral("openings"), QString::fromUtf8(openings)},
       {QStringLiteral("materials"), QString::fromStdString(materials)},
       {QStringLiteral("scene"), QStringLiteral("off")},
       {QStringLiteral("issues"), QJsonArray{QStringLiteral("test issue")}},
@@ -85,13 +86,15 @@ sketchcad::ProviderResponse judge_response(int score, const std::string& geometr
   return response;
 }
 sketchcad::ProviderResponse structural_judge_response(
-    int score, int structure_score, const char* structure_issue) {
+    int score, int structure_score, const char* structure_issue,
+    const char* geometry = "ok", const char* roof = "off",
+    const char* openings = "off") {
   const QJsonObject parsed{
       {QStringLiteral("score"), score},
       {QStringLiteral("structure_score"), structure_score},
-      {QStringLiteral("geometry"), QStringLiteral("ok")},
-      {QStringLiteral("roof"), QStringLiteral("off")},
-      {QStringLiteral("openings"), QStringLiteral("off")},
+      {QStringLiteral("geometry"), QString::fromUtf8(geometry)},
+      {QStringLiteral("roof"), QString::fromUtf8(roof)},
+      {QStringLiteral("openings"), QString::fromUtf8(openings)},
       {QStringLiteral("materials"), QStringLiteral("off")},
       {QStringLiteral("scene"), QStringLiteral("off")},
       {QStringLiteral("issues"),
@@ -448,9 +451,12 @@ class HouseAiAgentTest : public QObject {
         "review_call")));
     provider.responses.push_back(done_response());
     provider.responses.push_back(done_response());
-    provider.responses.push_back(structural_judge_response(50, 80, "roof form"));
-    provider.responses.push_back(structural_judge_response(50, 80, "roof form"));
-    provider.responses.push_back(structural_judge_response(50, 80, "roof form"));
+    provider.responses.push_back(
+        structural_judge_response(50, 80, "roof form", "ok", "ok", "ok"));
+    provider.responses.push_back(
+        structural_judge_response(50, 80, "roof form", "ok", "ok", "ok"));
+    provider.responses.push_back(
+        structural_judge_response(50, 80, "roof form", "ok", "ok", "ok"));
     sketchcad::house_ai::HouseAiReviewer reviewer(
         provider, "review house", {"data:image/png;base64,AAAA"},
         validate_state, 70, 1, 3);
@@ -481,9 +487,9 @@ class HouseAiAgentTest : public QObject {
         "review_call")));
     provider.responses.push_back(done_response());
     provider.responses.push_back(done_response());
-    provider.responses.push_back(judge_response(80, "ok", "ok"));
-    provider.responses.push_back(judge_response(80, "ok", "ok"));
-    provider.responses.push_back(judge_response(80, "ok", "ok"));
+    provider.responses.push_back(judge_response(80, "ok", "ok", "ok", "ok"));
+    provider.responses.push_back(judge_response(80, "ok", "ok", "ok", "ok"));
+    provider.responses.push_back(judge_response(80, "ok", "ok", "ok", "ok"));
     sketchcad::house_ai::HouseAiReviewer reviewer(
         provider, "review house", {"data:image/png;base64,AAAA"},
         validate_state, 70, 1, 3);
@@ -493,6 +499,47 @@ class HouseAiAgentTest : public QObject {
     QCOMPARE(result.best_round, 1);
     QVERIFY(result.reached_target);
     QCOMPARE(result.rounds.size(), 1u);
+  }
+
+  void reviewerContinuesWhileStatusIsOff() {
+    FakeHouseProvider provider;
+    const QJsonObject model{
+        {QStringLiteral("house"), QStringLiteral("review")},
+        {QStringLiteral("footprint"),
+         QJsonObject{{QStringLiteral("width"), 9000},
+                     {QStringLiteral("depth"), 8000}}},
+        {QStringLiteral("walls"),
+         QJsonObject{{QStringLiteral("height"), 3000},
+                     {QStringLiteral("thickness"), 250},
+                     {QStringLiteral("finish"), QStringLiteral("plaster")}}},
+        {QStringLiteral("roof"),
+         QJsonObject{{QStringLiteral("ridge"), QStringLiteral("y")},
+                     {QStringLiteral("rise"), 1500},
+                     {QStringLiteral("overhang"), 500}}}};
+    const auto model_response = response_with_call(make_call(
+        "set_house_model", QJsonObject{{QStringLiteral("model"), model}},
+        "review_call"));
+    provider.responses.push_back(model_response);
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    for (int i = 0; i < 3; ++i)
+      provider.responses.push_back(
+          structural_judge_response(50, 80, "roof form", "ok", "off", "ok"));
+    provider.responses.push_back(model_response);
+    provider.responses.push_back(done_response());
+    provider.responses.push_back(done_response());
+    for (int i = 0; i < 3; ++i)
+      provider.responses.push_back(
+          structural_judge_response(50, 80, "roof form", "ok", "ok", "ok"));
+    sketchcad::house_ai::HouseAiReviewer reviewer(
+        provider, "review house", {"data:image/png;base64,AAAA"},
+        validate_state, 70, 2, 3);
+    const auto result = reviewer.run();
+    QVERIFY(result.ok);
+    QCOMPARE(result.best_score, 80.0);
+    QCOMPARE(result.best_round, 1);
+    QCOMPARE(result.rounds.size(), 2u);
+    QVERIFY(result.reached_target);
   }
 
   void reviewerKeepsBestRound() {
