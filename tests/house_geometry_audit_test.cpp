@@ -143,5 +143,61 @@ TEST(HouseGeometryAuditTest, DetectsFloatingDeck) {
   EXPECT_TRUE(has_issue(audit, "deck_wall_anchor")) << issue_text(audit);
 }
 
+TEST(HouseGeometryAuditTest, LShapedPlanWithRoofSegmentsAuditsClean) {
+  const auto compiled = compile_house_declaration(R"(house "l"
+units mm
+footprint polygon 0 0 10000 0 10000 6000 4000 6000 4000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment hip x 5000 y 3000 width 10000 depth 6000 rise 1500 overhang 500
+roof_segment hip x 2000 y 7000 width 4000 depth 2000 rise 1000 overhang 500
+porch front offset 4000 width 2000 depth 1200 top 400 thickness 150 column_height 2100 steps 2
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const HouseGeometryAudit audit = audit_house_geometry(compiled.house);
+  EXPECT_TRUE(audit.ok()) << issue_text(audit);
+}
+
+TEST(HouseGeometryAuditTest, LShapedPlanDetectsUncoveredWing) {
+  const auto compiled = compile_house_declaration(R"(house "l-uncovered"
+units mm
+footprint polygon 0 0 10000 0 10000 6000 4000 6000 4000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment hip x 5000 y 3000 width 10000 depth 6000 rise 1500 overhang 500
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const HouseGeometryAudit audit = audit_house_geometry(compiled.house);
+  EXPECT_TRUE(has_issue(audit, "roof_coverage")) << issue_text(audit);
+}
+
+TEST(HouseGeometryAuditTest, UShapedPlanWithBoundingRoofAuditsClean) {
+  const auto compiled = compile_house_declaration(R"(house "u"
+units mm
+footprint polygon 0 0 4000 0 4000 3000 7000 3000 7000 0 11000 0 11000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 1500 overhang 500
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  const HouseGeometryAudit audit = audit_house_geometry(compiled.house);
+  EXPECT_TRUE(audit.ok()) << issue_text(audit);
+}
+
+TEST(HouseGeometryAuditTest, PolygonDeckDetectsFloatingDeck) {
+  const auto compiled = compile_house_declaration(R"(house "l-deck"
+units mm
+footprint polygon 0 0 10000 0 10000 6000 4000 6000 4000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment hip x 5000 y 3000 width 10000 depth 6000 rise 1500 overhang 500
+roof_segment hip x 2000 y 7000 width 4000 depth 2000 rise 1000 overhang 500
+porch front offset 4000 width 2000 depth 1200 top 400 thickness 150 column_height 2100 steps 2
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  HouseProject house = compiled.house;
+  HousePlanObject* deck = find_object(house, "porch_deck");
+  ASSERT_NE(deck, nullptr);
+  deck->y += 1000.0;
+  const HouseGeometryAudit audit = audit_house_geometry(house);
+  EXPECT_TRUE(has_issue(audit, "deck_wall_anchor")) << issue_text(audit);
+}
+
 }  // namespace
 }  // namespace sketchcad
