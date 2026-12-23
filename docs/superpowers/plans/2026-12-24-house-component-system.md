@@ -247,6 +247,8 @@ QML-подобное поведение:
 
 ### Task 7 (M6): Библиотека крыш
 
+> M6b2/M7b (PR #480, issue #479): 7 новых деталей (fascia, bargeboard, soffit, ridge_cap, dormer, shutter, awning), всего 53 компонента. Осталось: параметрические якоря и сложные формы.
+
 > M6a (PR #458, issue #457): 13/14 базовых кровельных компонентов. M6b1 (PR #466, issue #465): статические якоря и `anchor` в house-decl, формат v63. Осталось M6b2: параметрические якоря и новые формы (cross-gable, dormer, fascia/soffit, водостоки).
 
 **Files:**
