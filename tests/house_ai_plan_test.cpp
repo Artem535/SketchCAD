@@ -83,6 +83,16 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(!schema.contains(QStringLiteral("set_facade_parameters")));
   }
 
+  void referenceListsComponentCatalog() {
+    QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section(
+        "components"));
+    const QString catalog = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("components"));
+    QVERIFY(catalog.contains(QStringLiteral("roof.gable_y")));
+    QVERIFY(catalog.contains(QStringLiteral("roof.hip")));
+    QVERIFY(catalog.contains(QStringLiteral("width")));
+  }
+
   void referenceDocumentsContinuousGableCarport() {
     QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section("carport"));
     QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section(

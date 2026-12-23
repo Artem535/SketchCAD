@@ -833,6 +833,7 @@ walls height 3000 thickness 250 finish plaster
     QVERIFY(prompt.contains(QStringLiteral("render snapshot")));
     QVERIFY(prompt.contains(QStringLiteral("columns 2..8")));
     QVERIFY(prompt.contains(QStringLiteral("param NAME = EXPRESSION")));
+    QVERIFY(prompt.contains(QStringLiteral("components section")));
     QVERIFY(prompt.contains(QStringLiteral("Preserve every already-correct")));
     QVERIFY(prompt.contains(QStringLiteral("footprint polygon")));
     QVERIFY(prompt.contains(QStringLiteral("wall N")));
