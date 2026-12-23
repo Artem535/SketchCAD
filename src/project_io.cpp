@@ -11,9 +11,9 @@
 #include <rfl.hpp>
 #include <rfl/json.hpp>
 
+#include "house_project_io.h"
 #include "json_strict.h"
 #include "part_project_io.h"
-#include "house_project_io.h"
 #include "sketchcad/part_feature.h"
 #include "sketchcad/sketch_profile.h"
 #include "sketchcad/solver.h"
@@ -295,24 +295,28 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
           format_version != 54 && format_version != 55 &&
           format_version != 56 && format_version != 57 &&
           format_version != 58 && format_version != 59 &&
-          format_version != 60 && format_version != 61)
+          format_version != 60 && format_version != 61 && format_version != 62)
         return ProjectError::kUnsupportedVersion;
       return decode_house_project(root);
     }
     if (format_version < 1 || format_version > 4)
       return ProjectError::kUnsupportedVersion;
     const bool root_shape = format_version == 3
-        ? shape(root, {{"format", T::kString}, {"version", T::kInteger},
-                       {"units", T::kString}, {"revision", T::kString},
-                       {"next_id", T::kString}, {"entities", T::kArray},
-                       {"constraints", T::kArray}, {"extrusion", T::kObject}})
-        : shape(root, {{"format", T::kString},
-                       {"version", T::kInteger},
-                       {"units", T::kString},
-                       {"revision", T::kString},
-                       {"next_id", T::kString},
-                       {"entities", T::kArray},
-                       {"constraints", T::kArray}});
+                                ? shape(root, {{"format", T::kString},
+                                               {"version", T::kInteger},
+                                               {"units", T::kString},
+                                               {"revision", T::kString},
+                                               {"next_id", T::kString},
+                                               {"entities", T::kArray},
+                                               {"constraints", T::kArray},
+                                               {"extrusion", T::kObject}})
+                                : shape(root, {{"format", T::kString},
+                                               {"version", T::kInteger},
+                                               {"units", T::kString},
+                                               {"revision", T::kString},
+                                               {"next_id", T::kString},
+                                               {"entities", T::kArray},
+                                               {"constraints", T::kArray}});
     if (!root_shape) return invalid;
     if (text(yyjson_obj_get(root, "units")) != "mm") return invalid;
     auto* entities = yyjson_obj_get(root, "entities");
@@ -333,17 +337,20 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
     std::optional<double> extrusion_height;
     if (format_version == 3) {
       if (!shape(yyjson_obj_get(root, "extrusion"),
-                 {{"kind", T::kString}, {"height", T::kNumber}})) return invalid;
+                 {{"kind", T::kString}, {"height", T::kNumber}}))
+        return invalid;
       auto parsed = rfl::json::read<WireProjectV3, rfl::NoExtraFields>(
           rfl::json::InputVarType(root));
       if (!parsed) return invalid;
       auto v3 = std::move(parsed.value());
       if (v3.extrusion.kind != "extrusion" ||
-          !valid_extrusion_height(v3.extrusion.height)) return invalid;
+          !valid_extrusion_height(v3.extrusion.height))
+        return invalid;
       extrusion_height = v3.extrusion.height;
-      wire = {std::move(v3.format), v3.version, std::move(v3.units),
-              std::move(v3.revision), std::move(v3.next_id),
-              std::move(v3.entities), std::move(v3.constraints)};
+      wire = {std::move(v3.format),     v3.version,
+              std::move(v3.units),      std::move(v3.revision),
+              std::move(v3.next_id),    std::move(v3.entities),
+              std::move(v3.constraints)};
     } else if (format_version == 4) {
       auto parsed = rfl::json::read<WireProjectV4, rfl::NoExtraFields>(
           rfl::json::InputVarType(root));
@@ -351,9 +358,13 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
       auto v4 = std::move(parsed.value());
       expressions.reserve(v4.constraints.size());
       for (const auto& c : v4.constraints) expressions.push_back(c.expression);
-      wire = {std::move(v4.format), v4.version, std::move(v4.units),
-              std::move(v4.revision), std::move(v4.next_id),
-              std::move(v4.entities), {}};
+      wire = {std::move(v4.format),
+              v4.version,
+              std::move(v4.units),
+              std::move(v4.revision),
+              std::move(v4.next_id),
+              std::move(v4.entities),
+              {}};
       for (auto& c : v4.constraints) {
         wire.constraints.push_back(
             {std::move(c.id), std::move(c.kind), std::move(c.first),
@@ -404,7 +415,8 @@ ProjectDecodeResult decode_project(std::string_view bytes) {
       if (kind == kKinds.end()) return invalid;
       if (format_version == 1 &&
           (kind->first == ConstraintKind::kTangentStart ||
-           kind->first == ConstraintKind::kTangentEnd)) return invalid;
+           kind->first == ConstraintKind::kTangentEnd))
+        return invalid;
       Constraint c{};
       c.id = id(v.id);
       c.kind = kind->first;
@@ -450,8 +462,9 @@ std::optional<std::string> encode_project(const ProjectData& project) {
     // IDs. Persist that watermark without changing the in-memory history.
     if (project.next_feature_id != 3) {
       ProjectData promoted = project;
-      promoted.part = PartDefinition{{
-          {1, PartSketch{project.sketch, SketchSupport::plane(SketchPlane::kXy)}}}};
+      promoted.part = PartDefinition{
+          {{1, PartSketch{project.sketch,
+                          SketchSupport::plane(SketchPlane::kXy)}}}};
       if (project.extrusion_height)
         promoted.part->features.push_back(
             {2, PartExtrusion{1, *project.extrusion_height}});
@@ -470,21 +483,21 @@ std::optional<std::string> encode_project(const ProjectData& project) {
         !valid_bound_arc_endpoints(project.sketch) ||
         check_constraints(project.sketch).status != SolveStatus::kSolved)
       return std::nullopt;
-    const bool has_expression = std::any_of(
-        snapshot.constraints.begin(), snapshot.constraints.end(),
-        [](const Constraint& c) { return !c.expression.empty(); });
+    const bool has_expression =
+        std::any_of(snapshot.constraints.begin(), snapshot.constraints.end(),
+                    [](const Constraint& c) { return !c.expression.empty(); });
     if (has_expression && project.extrusion_height) return std::nullopt;
-    const bool has_bindings = std::any_of(
-        snapshot.constraints.begin(), snapshot.constraints.end(),
-        [](const Constraint& c) {
-          return c.kind == ConstraintKind::kTangentStart ||
-                 c.kind == ConstraintKind::kTangentEnd;
-        });
+    const bool has_bindings =
+        std::any_of(snapshot.constraints.begin(), snapshot.constraints.end(),
+                    [](const Constraint& c) {
+                      return c.kind == ConstraintKind::kTangentStart ||
+                             c.kind == ConstraintKind::kTangentEnd;
+                    });
     WireProject wire{"SketchCAD",
                      project.extrusion_height ? 3u
-                     : has_expression        ? 4u
-                     : has_bindings          ? 2u
-                                             : 1u,
+                     : has_expression         ? 4u
+                     : has_bindings           ? 2u
+                                              : 1u,
                      "mm",
                      std::to_string(project.revision),
                      std::to_string(snapshot.next_id),
@@ -541,15 +554,16 @@ std::optional<std::string> encode_project(const ProjectData& project) {
       constraints.reserve(wire.constraints.size());
       for (std::size_t index = 0; index < wire.constraints.size(); ++index) {
         auto& v = wire.constraints[index];
-        constraints.push_back(
-            {std::move(v.id), std::move(v.kind), std::move(v.first),
-             std::move(v.second), v.target, v.internal, v.value, v.side,
-             std::move(v.placement), v.reference,
-             snapshot.constraints[index].expression});
+        constraints.push_back({std::move(v.id), std::move(v.kind),
+                               std::move(v.first), std::move(v.second),
+                               v.target, v.internal, v.value, v.side,
+                               std::move(v.placement), v.reference,
+                               snapshot.constraints[index].expression});
       }
-      WireProjectV4 out{std::move(wire.format), 4u, std::move(wire.units),
-                        std::move(wire.revision), std::move(wire.next_id),
-                        std::move(wire.entities), std::move(constraints)};
+      WireProjectV4 out{std::move(wire.format),  4u,
+                        std::move(wire.units),   std::move(wire.revision),
+                        std::move(wire.next_id), std::move(wire.entities),
+                        std::move(constraints)};
       const auto bytes = rfl::json::write<rfl::NoOptionals>(out);
       if (bytes.size() > kProjectMaxBytes) return std::nullopt;
       return bytes;
@@ -563,7 +577,8 @@ std::optional<std::string> encode_project(const ProjectData& project) {
       std::unique_ptr<yyjson_mut_doc, decltype(&yyjson_mut_doc_free)> doc(
           yyjson_mut_doc_new(nullptr), yyjson_mut_doc_free);
       if (!doc) return std::nullopt;
-      auto* root = yyjson_val_mut_copy(doc.get(), yyjson_doc_get_root(parsed_doc.get()));
+      auto* root =
+          yyjson_val_mut_copy(doc.get(), yyjson_doc_get_root(parsed_doc.get()));
       if (!root || !yyjson_mut_is_obj(root)) return std::nullopt;
       yyjson_mut_doc_set_root(doc.get(), root);
       auto* extrusion = yyjson_mut_obj(doc.get());

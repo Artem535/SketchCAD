@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 
+#include "sketchcad/house_component.h"
 #include "sketchcad/house_declarative.h"
 #include "sketchcad/house_levels.h"
 #include "sketchcad/project_io.h"
@@ -13,17 +15,18 @@
 
 namespace {
 
-using sketchcad::HouseLevel;
-using sketchcad::HousePlanObject;
 using sketchcad::compile_house_declaration;
-using sketchcad::valid_house_plan_object;
-using sketchcad::HouseProject;
 using sketchcad::decode_project;
 using sketchcad::encode_project;
+using sketchcad::HouseComponentInstance;
+using sketchcad::HouseLevel;
+using sketchcad::HousePlanObject;
+using sketchcad::HouseProject;
 using sketchcad::Position;
 using sketchcad::ProjectData;
 using sketchcad::ProjectError;
 using sketchcad::Sketch;
+using sketchcad::valid_house_plan_object;
 
 Sketch plan_with_line() {
   Sketch plan;
@@ -52,8 +55,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(result.house.settings.view_preset, "photo_left");
   EXPECT_EQ(result.house.settings.material_assignments.at("wall"),
             "plaster_beige");
-  EXPECT_EQ(result.house.settings.material_assignments.at("roof"),
-            "roof_gray");
+  EXPECT_EQ(result.house.settings.material_assignments.at("roof"), "roof_gray");
   EXPECT_EQ(result.house.settings.material_assignments.at("window_frame"),
             "white_paint");
   EXPECT_EQ(result.house.settings.plinth_color, "#b09f86");
@@ -70,9 +72,8 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   };
   EXPECT_EQ(count("window"), 2);
   const auto first_window = std::find_if(
-      objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "window";
-      });
+      objects.begin(), objects.end(),
+      [](const HousePlanObject& object) { return object.type_id == "window"; });
   ASSERT_NE(first_window, objects.end());
   EXPECT_DOUBLE_EQ(first_window->offset, 650.0);
   EXPECT_DOUBLE_EQ(first_window->width, 1400.0);
@@ -99,9 +100,8 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_DOUBLE_EQ(result.house.levels.front().height, 3500.0);
   EXPECT_EQ(count("plinth"), 1);
   const auto plinth = std::find_if(
-      objects.begin(), objects.end(), [](const HousePlanObject& object) {
-        return object.type_id == "plinth";
-      });
+      objects.begin(), objects.end(),
+      [](const HousePlanObject& object) { return object.type_id == "plinth"; });
   ASSERT_NE(plinth, objects.end());
   EXPECT_DOUBLE_EQ(plinth->width, 5890.0);
   EXPECT_DOUBLE_EQ(plinth->depth, 10250.0);
@@ -392,7 +392,6 @@ photo environment garden
   EXPECT_EQ(reloaded.house->settings.photo_brief->sky, "clear");
 }
 
-
 TEST(HouseProjectIo, CompilesSceneObjectsAndRoundTripsV61) {
   const auto result = compile_house_declaration(R"(
 house "scene-brief"
@@ -420,8 +419,7 @@ scene fence x 0 y 5000 width 10000 rotation 90
   const auto& reloaded = std::get<ProjectData>(decoded);
   ASSERT_TRUE(reloaded.house.has_value());
   ASSERT_TRUE(reloaded.house->settings.photo_brief.has_value());
-  const auto& reloaded_objects =
-      reloaded.house->settings.photo_brief->objects;
+  const auto& reloaded_objects = reloaded.house->settings.photo_brief->objects;
   ASSERT_EQ(reloaded_objects.size(), 3u);
   EXPECT_EQ(reloaded_objects[0].kind, "tree");
   EXPECT_DOUBLE_EQ(reloaded_objects[0].scale, 1.2);
@@ -468,7 +466,7 @@ gable front
 
 TEST(HouseProjectIo, CommittedTwoStoryHouseProjectHasAllParts) {
   std::ifstream file(std::string(SKETCHCAD_SOURCE_DIR) +
-                     "/examples/photo-house-two-story.sketchcad",
+                         "/examples/photo-house-two-story.sketchcad",
                      std::ios::binary);
   ASSERT_TRUE(file);
   const std::string bytes((std::istreambuf_iterator<char>(file)),
@@ -569,8 +567,7 @@ TEST(HouseProjectIo, RoundTripsLevelsAndActivePlan) {
   EXPECT_EQ(result.house->levels[0].objects[0].label, "Окно");
   // The decoded base sketch is the active level's plan.
   EXPECT_EQ(result.sketch.snapshot().entities.size(), 3u);
-  const auto result_walls =
-      sketchcad::build_house_walls(result.house->levels);
+  const auto result_walls = sketchcad::build_house_walls(result.house->levels);
   ASSERT_TRUE(result_walls.ok()) << result_walls.error;
   EXPECT_EQ(result_walls.walls.size(), 2u);
 }
@@ -787,8 +784,9 @@ TEST(HouseProjectIo, RejectsInvalidActiveOrLevel) {
 }
 
 TEST(HouseProjectIo, DecodesApproximateS86ConceptSample) {
-  const auto path = std::filesystem::path(__FILE__).parent_path().parent_path() /
-                    "examples" / "s86-concept.sketchcad";
+  const auto path =
+      std::filesystem::path(__FILE__).parent_path().parent_path() / "examples" /
+      "s86-concept.sketchcad";
   std::ifstream input(path, std::ios::binary);
   ASSERT_TRUE(input.good()) << path;
   std::ostringstream buffer;
@@ -798,8 +796,7 @@ TEST(HouseProjectIo, DecodesApproximateS86ConceptSample) {
   const auto& result = std::get<ProjectData>(decoded);
   ASSERT_TRUE(result.house.has_value());
   EXPECT_EQ(result.house->levels.size(), 1u);
-  const auto walls =
-      sketchcad::build_house_walls(result.house->levels);
+  const auto walls = sketchcad::build_house_walls(result.house->levels);
   ASSERT_TRUE(walls.ok()) << walls.error;
   EXPECT_GT(walls.walls.size(), 15u);
   EXPECT_TRUE(result.house->settings.roof_enabled);
@@ -810,3 +807,136 @@ TEST(HouseProjectIo, DecodesApproximateS86ConceptSample) {
 }
 
 }  // namespace
+
+TEST(HouseProjectIo, RoundTripsComponentTreeV62) {
+  const auto result = compile_house_declaration(R"(
+house "component-project"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  HouseProject house = result.house;
+  HouseComponentInstance root;
+  root.id = "root";
+  root.component_id = "house.example";
+  root.version = "1.0.0";
+  root.parameters["width"] = "6000";
+  root.materials["wall"] = "brick_red";
+  root.translation = {100.0, 200.0, 300.0};
+  root.rotation = {0.0, 0.0, 45.0};
+  HouseComponentInstance child;
+  child.id = "roof";
+  child.use = "main_roof";
+  child.component_id = "roof.gable";
+  child.version = "1.2.0";
+  child.parameters["rise"] = "1500";
+  child.materials["roof"] = "roof_brown";
+  root.children.push_back(child);
+  house.component_root = root;
+  house.project_parameters = {{"base_width", 6000.0}};
+
+  ProjectData project;
+  project.sketch = house.levels.front().plan;
+  project.house = house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":62"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  ASSERT_TRUE(reloaded.house->component_root.has_value());
+  EXPECT_EQ(*reloaded.house->component_root, root);
+  EXPECT_DOUBLE_EQ(reloaded.house->project_parameters.at("base_width"), 6000.0);
+}
+
+TEST(HouseProjectIo, RoundTripsProjectScope) {
+  const auto result = compile_house_declaration(R"(
+house "component-scope"
+units mm
+footprint 5000 6000
+walls height 3000 thickness 250 finish plaster
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  HouseProject house = result.house;
+  house.project_parameters = {{"base_width", 5000.0}, {"wall", 3000.0}};
+  ProjectData project;
+  project.sketch = house.levels.front().plan;
+  project.house = house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":62"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  EXPECT_FALSE(reloaded.house->component_root.has_value());
+  EXPECT_DOUBLE_EQ(reloaded.house->project_parameters.at("base_width"), 5000.0);
+  EXPECT_DOUBLE_EQ(reloaded.house->project_parameters.at("wall"), 3000.0);
+}
+
+TEST(HouseProjectIo, RejectsInvalidComponentTree) {
+  auto make_project = [] {
+    const auto result = compile_house_declaration(R"(
+house "invalid-component"
+units mm
+footprint 5000 6000
+walls height 3000 thickness 250 finish plaster
+)");
+    ProjectData project;
+    project.sketch = result.house.levels.front().plan;
+    project.house = result.house;
+    return project;
+  };
+
+  ProjectData duplicate_id = make_project();
+  HouseComponentInstance root;
+  root.id = "root";
+  root.component_id = "house.example";
+  root.version = "1.0.0";
+  HouseComponentInstance first;
+  first.id = "same";
+  first.use = "a";
+  first.component_id = "roof.a";
+  first.version = "1.0.0";
+  HouseComponentInstance second = first;
+  second.use = "b";
+  second.component_id = "roof.b";
+  root.children = {first, second};
+  duplicate_id.house->component_root = root;
+  EXPECT_FALSE(encode_project(duplicate_id).has_value());
+
+  ProjectData non_finite = make_project();
+  HouseComponentInstance bad = root;
+  bad.children.clear();
+  bad.translation = {0.0, std::numeric_limits<double>::quiet_NaN(), 0.0};
+  non_finite.house->component_root = bad;
+  EXPECT_FALSE(encode_project(non_finite).has_value());
+
+  ProjectData bad_scope = make_project();
+  bad_scope.house->project_parameters["bad name"] = 1.0;
+  EXPECT_FALSE(encode_project(bad_scope).has_value());
+}
+
+TEST(HouseProjectIo, KeepsLegacyVersionWithoutComponents) {
+  const auto result = compile_house_declaration(R"(
+house "legacy-component"
+units mm
+footprint 5000 6000
+walls height 3000 thickness 250 finish plaster
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_EQ(encoded->find("\"version\":62"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  EXPECT_FALSE(reloaded.house->component_root.has_value());
+  EXPECT_TRUE(reloaded.house->project_parameters.empty());
+}
