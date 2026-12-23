@@ -1,0 +1,76 @@
+= Дом: runtime-каталог компонентов и AI/UI-доступ (M5a)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-system.adoc[],
+xref:house-component-model.adoc[] и
+xref:house-component-roof-library.adoc[].
+
+== Назначение
+
+M5a даёт приложению и AI доступ к файловой библиотеке компонентов:
+загрузка `house-components`, текстовый каталог для `house_decl_reference`
+и список компонентов в Qt-слое. Это ещё не синтаксис `use` и не замена
+старых команд: M5b добавит компиляцию экземпляров и рендер.
+
+== Runtime API
+
+`app/house/house_component_catalog.h`:
+
+```cpp
+namespace sketchcad::house_components {
+
+std::filesystem::path root();
+std::optional<HouseComponentLibrary> load(std::string* error = nullptr);
+std::string catalog_text();
+
+}
+```
+
+* `root()` — `SKETCHCAD_SOURCE_DIR/house-components`, иначе
+  `cwd/house-components` (как у существующих object roots).
+* `load()` вызывает `load_house_component_library` и возвращает ошибку
+  строкой, не падая на отсутствующей/битой библиотеке.
+* `catalog_text()` — детерминированный текст для AI:
+  - заголовок и предупреждение о том, что это библиотека;
+  - для каждого компонента: id, version, title, category;
+  - параметры: имя, тип, default, min/max, role;
+  - material slots; anchors; uses.
+  - При ошибке загрузки возвращается строка с описанием ошибки.
+
+== AI
+
+* `house_decl_reference` получает секцию `components`, возвращающую
+  `catalog_text()`.
+* `house_ai_agent` упоминает `components` в списке секций.
+* Prompt/reference честно указывают, что каталог — библиотека компонентов;
+  текущий `house-decl` пока не имеет отдельной команды для их
+  инстанцирования. Чтобы AI не выдумывал несуществующий синтаксис, в
+  секции есть явное предупреждение.
+
+== UI
+
+`HouseController` получает `Q_PROPERTY(QVariantList component_library READ
+component_library)`. Список содержит id/version/title/category/parameters,
+material slots и anchors. Ошибка загрузки даёт пустой список; ошибку можно
+получить через будущий статус (в этом срезе не добавляется). QML-браузер
+компонентов — M5c.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.CatalogListsRoofComponents` — `catalog_text()`
+  содержит `roof.gable_y`, `roof.hip`, параметр `width` и слот `roof`.
+* `HouseAiPlanTest.referenceListsComponentCatalog` — секция `components`
+  валидна и содержит id компонентов из библиотеки.
+* `HouseControllerTest.component_library_lists_file_components` — свойство
+  `component_library` возвращает компоненты из `house-components`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения M5a
+
+* Нет `use`-команды и рендера компонентов в `HouseController` — M5b.
+* Нет QML-браузера/инспектора — M5c.
+* Каталог строится из файловой библиотеки; объекты `house_object_library`
+  остаются старым путём и не заменяются.
+* Android не проверялся.
