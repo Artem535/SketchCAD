@@ -107,6 +107,7 @@
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]
 ** xref:house-ai-reviewer-render.adoc[AI: ревьюер показывает агенту текущий рендер]
+** xref:house-ai-porch-railing-guidance.adoc[AI: подсказка про ограждение крыльца]
 ** xref:house-decl-per-floor-footprint.adoc[Дом: этажный контур]
 ** xref:house-decl-balcony-columns.adoc[Дом: опоры балкона]
 ** xref:house-decl-dormer.adoc[Дом: слуховое окно]
