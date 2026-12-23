@@ -438,8 +438,10 @@ bool valid_house_plan_object(const HousePlanObject& object) {
       return false;
   }
   if (type->placement == HouseObjectPlacement::kWall) {
-    if (object.wall < 0 || object.offset < 0.0 || object.sill < 0.0)
-      return false;
+    if (object.wall < 0 || object.sill < 0.0) return false;
+    // A gable infill spans the wall's outer face and may start half a wall
+    // thickness before the wall centreline; other wall objects stay inside.
+    if (type->id != "gable_infill" && object.offset < 0.0) return false;
     return true;
   }
   if (type->placement == HouseObjectPlacement::kFloorPlan ||

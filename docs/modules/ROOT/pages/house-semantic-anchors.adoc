@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/434[#434].
 Связано с xref:house-decl.adoc[], xref:house-decl-porch-steps.adoc[] и
 xref:house-decl-porch-polygon.adoc[].
 
@@ -55,7 +56,7 @@ xref:house-decl-porch-polygon.adoc[].
   `gable_infill` (но не для окон, дверей и других стеновых объектов).
 
 Явные `roof_segment`, объединённая кровля с навесом (`carport` без
-`separate`) и кровля верхнего этажа с собственным `floor ... footprint`
+`separate`) и кровля с собственным `floor ... footprint` верхнего этажа
 остаются вне первого среза; для них сохраняется прежняя геометрия.
 
 === Крыльцо и ступени
@@ -82,8 +83,9 @@ xref:house-decl-porch-polygon.adoc[].
 * Действие якорей относится к прямоугольным `footprint W D` и
   `stoop wall N`; произвольные polygon-стены с крышей/тримом по-прежнему не
   поддерживаются.
-* Объединённый навес, `roof_segment`, многоэтажные и этажные крыши остаются
-  с прежней семантикой; их перевод на наружный контур — следующий срез.
+* Объединённый навес, `roof_segment` и кровля с собственным `floor ...
+  footprint` остаются с прежней семантикой; их перевод на наружный контур —
+  следующий срез.
 * Новых команд `house-decl` срез не добавляет: меняются вычисляемые
   координаты и проверки существующих команд.
 
@@ -103,10 +105,15 @@ xref:house-decl-porch-polygon.adoc[].
   railing`. Площадка: высота `250`, `sill = 150`, `y = −675`; первая
   ступень: верх `150`, низ `−350`, задняя грань совпадает с передней гранью
   площадки. Разрыв `top − deck_bottom` равен нулю.
+* `HouseSemanticAnchorsTest.StoopDeckMeetsFirstStep`: прямоугольный стоп с
+  `top 500`, `steps 2`, `thickness 150`, `walls thickness 200`; высота
+  площадки `166.67`, её низ `333.33`, верх первой ступени `333.33`; `y`
+  площадки и ступени сдвинуты на `wall_thickness/2` относительно прежних
+  значений.
 * `HouseSemanticAnchorsTest.RoofAndGableEndsShareRidge`: у одноэтажного дома
   верх `gable_panel` и `gable_infill` равен `wall_height + roof_rise`,
   основание — `wall_height`; это тот же конёк, что у кровли.
 * Существующие тесты дома обновляются там, где они фиксировали старый
-  внутренний контур кровли (`CompilesPerFloorFootprint`,
-  `CompilesTwoStoryHouseFromReference`).
+  внутренний контур кровли (`CompilesTwoStoryHouseFromReference`) или старую
+  привязку `stoop wall N` к осевой линии (`StoopOnPolygonWallUsesWallNormal`).
 * Полный CTest зелёный; Antora собирается.
