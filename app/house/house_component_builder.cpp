@@ -182,6 +182,28 @@ TopoDS_Shape transformed_shape(const TopoDS_Shape& shape, const Basis& basis,
   return moved.Shape();
 }
 
+std::array<double, 3> add_translation(const std::array<double, 3>& left,
+                                      const std::array<double, 3>& right) {
+  return {left[0] + right[0], left[1] + right[1], left[2] + right[2]};
+}
+
+void flatten_node(const HouseComponentGeometry& node, const Basis& parent_basis,
+                  const std::array<double, 3>& parent_translation,
+                  std::vector<HouseComponentGeometry>* output) {
+  const Basis world_basis = multiply_basis(parent_basis, node.basis);
+  const std::array<double, 3> shifted =
+      apply_basis(parent_basis, node.translation);
+  const std::array<double, 3> world_translation =
+      add_translation(parent_translation, shifted);
+  HouseComponentGeometry flat = node;
+  flat.basis = world_basis;
+  flat.translation = world_translation;
+  flat.children.clear();
+  output->push_back(std::move(flat));
+  for (const HouseComponentGeometry& child : node.children)
+    flatten_node(child, world_basis, world_translation, output);
+}
+
 TopoDS_Shape compose_node(const HouseComponentGeometry& geometry) {
   BRep_Builder builder;
   TopoDS_Compound compound;
@@ -323,6 +345,13 @@ void HouseComponentBuilder::clear_cache() { local_shapes_.clear(); }
 TopoDS_Shape compose_house_component_shape(
     const HouseComponentGeometry& geometry) {
   return compose_node(geometry);
+}
+
+std::vector<HouseComponentGeometry> flatten_house_component_geometry(
+    const HouseComponentGeometry& geometry) {
+  std::vector<HouseComponentGeometry> result;
+  flatten_node(geometry, {1, 0, 0, 0, 1, 0, 0, 0, 1}, {0, 0, 0}, &result);
+  return result;
 }
 
 }  // namespace sketchcad

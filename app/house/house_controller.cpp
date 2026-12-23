@@ -58,6 +58,7 @@
 #include "house/house_ai_worker.h"
 #include "house/house_component_builder.h"
 #include "house/house_component_catalog.h"
+#include "house/house_component_style.h"
 #include "house/house_object_builder.h"
 #ifdef SKETCHCAD_WITH_FILAMENT
 #include "house/house_filament_abi.h"
@@ -3334,12 +3335,14 @@ void HouseController::build_plan_geometry() {
       return;
     }
     const auto& container = std::get<sketchcad::HouseComponentGeometry>(built);
-    for (const auto& child : container.children) {
+    for (const sketchcad::HouseComponentGeometry& node :
+         sketchcad::flatten_house_component_geometry(container)) {
+      if (node.shape.IsNull()) continue;
       const TopoDS_Shape shape =
-          sketchcad::compose_house_component_shape(child);
+          sketchcad::compose_house_component_shape(node);
       sketchcad::FacadeBoxKind kind = sketchcad::FacadeBoxKind::kWall;
       if (const auto* definition =
-              library->find(child.component_id, child.version)) {
+              library->find(node.component_id, node.version)) {
         const bool trim_slot =
             std::find(definition->material_slots.begin(),
                       definition->material_slots.end(), "trim") !=
@@ -3352,7 +3355,10 @@ void HouseController::build_plan_geometry() {
                  definition->category == "carport")
           kind = sketchcad::FacadeBoxKind::kRoof;
       }
-      impl_->components.push_back(CadColoredShape{shape, material_color(kind)});
+      const QColor fallback = material_color(kind);
+      const QColor color = sketchcad::house_component_color(
+          node, *library, plan_material_assignments_, fallback);
+      impl_->components.push_back(CadColoredShape{shape, color});
       impl_->component_kinds.push_back(kind);
       builder.Add(overall, shape);
       impl_->overall = overall;
