@@ -2,6 +2,7 @@
 
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
+#include <QColor>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -10,6 +11,7 @@
 
 #include "house/house_component_builder.h"
 #include "house/house_component_catalog.h"
+#include "house/house_component_style.h"
 #include "sketchcad/house_component.h"
 
 namespace sketchcad {
@@ -139,14 +141,17 @@ TEST(HouseComponentLibraryTest, LoadsFacadeLibrary) {
       << std::get<HouseComponentError>(loaded).message;
   const auto& library = std::get<HouseComponentLibrary>(loaded);
   const std::vector<std::string> ids{
-      "facade.plaster", "facade.wood", "facade.panels", "facade.brick",
-      "facade.stone", "window.standard", "window.trim", "window.sill",
-      "window.curtain", "glazing.panel", "door.standard", "door.entry",
-      "door.trim", "trim.gable_band", "trim.railing", "porch.column",
-      "porch.deck", "porch.railing", "porch.step", "porch.assembly",
-      "column.plain", "column.base", "site.plinth", "site.paving",
-      "site.chimney", "site.chimney_cap", "site.step", "gutter.horizontal",
-      "gutter.funnel", "gutter.y", "downspout.elbow", "downspout.vertical"};
+      "facade.plaster",    "facade.wood",       "facade.panels",
+      "facade.brick",      "facade.stone",      "window.standard",
+      "window.trim",       "window.sill",       "window.curtain",
+      "glazing.panel",     "door.standard",     "door.entry",
+      "door.trim",         "trim.gable_band",   "trim.railing",
+      "porch.column",      "porch.deck",        "porch.railing",
+      "porch.step",        "porch.assembly",    "column.plain",
+      "column.base",       "site.plinth",       "site.paving",
+      "site.chimney",      "site.chimney_cap",  "site.step",
+      "gutter.horizontal", "gutter.funnel",     "gutter.y",
+      "downspout.elbow",   "downspout.vertical"};
   for (const std::string& id : ids) {
     const HouseComponentDefinition* component = library.find(id, "1.0.0");
     ASSERT_NE(component, nullptr) << id;
@@ -163,26 +168,28 @@ TEST(HouseComponentLibraryTest, BuildsEveryFacadeComponent) {
       << std::get<HouseComponentError>(loaded).message;
   const auto& library = std::get<HouseComponentLibrary>(loaded);
   const std::vector<std::string> ids{
-      "facade.plaster", "facade.wood", "facade.panels", "facade.brick",
-      "facade.stone", "window.standard", "window.trim", "window.sill",
-      "window.curtain", "glazing.panel", "door.standard", "door.entry",
-      "door.trim", "trim.gable_band", "trim.railing", "porch.column",
-      "porch.deck", "porch.railing", "porch.step", "porch.assembly",
-      "column.plain", "column.base", "site.plinth", "site.paving",
-      "site.chimney", "site.chimney_cap", "site.step", "gutter.horizontal",
-      "gutter.funnel", "gutter.y", "downspout.elbow", "downspout.vertical"};
+      "facade.plaster",    "facade.wood",       "facade.panels",
+      "facade.brick",      "facade.stone",      "window.standard",
+      "window.trim",       "window.sill",       "window.curtain",
+      "glazing.panel",     "door.standard",     "door.entry",
+      "door.trim",         "trim.gable_band",   "trim.railing",
+      "porch.column",      "porch.deck",        "porch.railing",
+      "porch.step",        "porch.assembly",    "column.plain",
+      "column.base",       "site.plinth",       "site.paving",
+      "site.chimney",      "site.chimney_cap",  "site.step",
+      "gutter.horizontal", "gutter.funnel",     "gutter.y",
+      "downspout.elbow",   "downspout.vertical"};
   HouseComponentBuilder builder;
   for (const std::string& id : ids) {
-    const auto resolved =
-        resolve_house_component_instance(root_instance(id, "1.0.0"), library, {});
+    const auto resolved = resolve_house_component_instance(
+        root_instance(id, "1.0.0"), library, {});
     ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
         << id << ": " << std::get<HouseComponentError>(resolved).message;
     const auto built =
         builder.build(std::get<ResolvedHouseComponent>(resolved), library);
     ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
         << id << ": " << std::get<HouseComponentError>(built).message;
-    EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull())
-        << id;
+    EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull()) << id;
   }
 }
 
@@ -191,6 +198,43 @@ TEST(HouseComponentLibraryTest, CatalogListsFacadeComponents) {
   EXPECT_NE(catalog.find("facade.plaster"), std::string::npos) << catalog;
   EXPECT_NE(catalog.find("window.standard"), std::string::npos) << catalog;
   EXPECT_NE(catalog.find("door.entry"), std::string::npos) << catalog;
+}
+
+TEST(HouseComponentStyleTest, OverrideMaterialWins) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentGeometry geometry;
+  geometry.component_id = "roof.gable_y";
+  geometry.version = "1.0.0";
+  geometry.materials["roof"] = "roof_brown";
+  const QColor color =
+      house_component_color(geometry, library, {}, QColor("#123456"));
+  EXPECT_EQ(color.name(), QStringLiteral("#3f3833"));
+}
+
+TEST(HouseComponentStyleTest, HouseAssignmentUsedWithoutOverride) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentGeometry geometry;
+  geometry.component_id = "roof.gable_y";
+  geometry.version = "1.0.0";
+  const QColor color = house_component_color(
+      geometry, library, {{"roof", "roof_gray"}}, QColor("#123456"));
+  EXPECT_EQ(color.name(), QStringLiteral("#4d4f55"));
+}
+
+TEST(HouseComponentStyleTest, FallsBackToCategory) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentGeometry geometry;
+  geometry.component_id = "roof.gable_y";
+  geometry.version = "1.0.0";
+  const QColor color =
+      house_component_color(geometry, library, {}, QColor("#123456"));
+  EXPECT_EQ(color.name(), QStringLiteral("#123456"));
 }
 
 }  // namespace

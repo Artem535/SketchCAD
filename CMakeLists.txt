@@ -183,6 +183,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_object_builder.cpp app/house/house_object_builder.h
     app/house/house_component_builder.cpp app/house/house_component_builder.h
     app/house/house_component_catalog.cpp app/house/house_component_catalog.h
+    app/house/house_component_style.cpp app/house/house_component_style.h
     app/materials/materials_controller.cpp app/materials/materials_controller.h
     app/materials/materials_plugin.cpp app/materials/materials_plugin.h)
   target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)

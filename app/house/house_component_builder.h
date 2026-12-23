@@ -59,4 +59,10 @@ class HouseComponentBuilder {
 TopoDS_Shape compose_house_component_shape(
     const HouseComponentGeometry& geometry);
 
+// Flattens the tree into nodes with world-space basis/translation and no
+// children. Local shapes are unchanged, so callers can colour and compose
+// each node separately.
+std::vector<HouseComponentGeometry> flatten_house_component_geometry(
+    const HouseComponentGeometry& geometry);
+
 }  // namespace sketchcad
