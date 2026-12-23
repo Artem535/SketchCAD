@@ -11,6 +11,8 @@ namespace sketchcad::house_ai {
 struct HouseAiState {
   std::string arguments_json;
   std::string declaration;
+  // Validated set_house_measurements JSON, kept across model revisions.
+  std::string measurements_json;
 };
 
 // Result of validating and applying a working state in the application.

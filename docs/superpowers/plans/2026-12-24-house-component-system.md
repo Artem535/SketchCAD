@@ -289,6 +289,8 @@ QML-подобное поведение:
 
 ### Task 9 (M8): Фото → компоненты: измерения, выбор и оценка
 
+> M8a (PR #474, issue #473): structured measurement brief, `set_house_measurements`, fixtures photo-house-reference/brown-cottage. Live-фото eval и baseline ещё впереди.
+
 **Files:**
 - Modify: house AI plan/prompt/reference, `house_ai_judge`, `house_ai_review`
 - Create: structured photo brief/measurement schema and tests; eval fixtures.

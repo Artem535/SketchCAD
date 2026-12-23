@@ -1,0 +1,99 @@
+= Дом: фото → измерения и компоненты (M8a)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/473[#473].
+Связано с xref:house-component-catalog.adoc[],
+xref:house-component-use.adoc[] и
+xref:house-component-bindings.adoc[].
+
+== Назначение
+
+M8a вводит структурированный measurement brief и AI-tool
+`set_house_measurements`. Модель сначала фиксирует оценки размеров по фото,
+затем строит дом и предпочитает файловые компоненты для кровли/фасада.
+Оценка без масштаба честно помечается как assumption.
+
+== Measurement brief
+
+Tool `set_house_measurements` принимает JSON:
+
+```json
+{
+  "width": 5000,
+  "depth": 5800,
+  "storeys": 1,
+  "wall_height": 2700,
+  "wall_thickness": 250,
+  "roof": {"kind":"gable", "ridge":"y", "rise":1400, "overhang":350},
+  "facade": "siding",
+  "windows": {"count":2, "width":1300, "height":1200},
+  "doors": {"count":1, "width":950, "height":2050},
+  "assumptions": ["ширина оценена по окну 1300 мм"],
+  "confidence": 0.55
+}
+```
+
+Правила валидации:
+
+* `width`, `depth`, `wall_height` — конечные положительные мм;
+* `storeys` — целое 1..10; `wall_thickness` — положительный, если задан;
+* `roof.kind` ∈ gable|hip|shed|flat|unknown; `ridge` ∈ x|y;
+  `rise` ≥ 0; `overhang` ≥ 0;
+* `facade` ∈ plaster|wood|panels|brick|stone|siding|unknown;
+* `windows/doors.count` ≥ 0; размеры положительные, если заданы;
+* `confidence` ∈ [0,1]; `assumptions` — до 20 строк;
+* unknown fields are rejected (the tool schema has additionalProperties=false).
+
+Brief хранится в `HouseAiState::measurements_json` и попадает в
+`state_observation` следующих шагов. Он не является частью HouseProject в
+M8a; сохранение в проект — отдельный срез.
+
+== AI
+
+* `details_tool_schema_json()` и `house_plan_tool_schema_json()` включают
+  `set_house_measurements`.
+* Prompt требует сначала оценить измерения по фото, затем строить
+  `house-decl`; при наличии подходящих компонентов использовать
+  `component` lines (`roof.*`, `facade.*`, `window.*`, `door.*`), а не
+  только старые команды.
+* Prompt напоминает, что footprint и walls обязательны, а компоненты
+  добавляются как дополнительные объекты.
+* Ошибка измерения возвращается агенту как `house_measurements_invalid: ...`
+  и не заменяет текущую модель.
+
+== Fixtures и eval
+
+Добавлены эталонные briefs:
+
+* `examples/house-measurements/photo-house-reference.json` — существующий
+  photo-house-reference (18000×8000, hip, plaster);
+* `examples/house-measurements/brown-cottage.json` — коричневый коттедж
+  (оценочные размеры, assumption).
+
+Они проверяются парсером и служат входом для последующего live-eval.
+Live-прогон с реальной моделью в этом срезе не выполняется; ограничение
+зафиксировано в issue.
+
+== Приёмка
+
+* `HouseAiPlanTest.measurementToolSchema` — schema содержит
+  `set_house_measurements` и обязательные поля.
+* `HouseAiPlanTest.parsesMeasurementFixtures` — оба fixture читаются и
+  проходят валидацию.
+* `HouseAiPlanTest.rejectsInvalidMeasurements` — отрицательные/нулевые
+  размеры, storeys вне диапазона, неизвестный roof/facade, confidence вне
+  [0,1], лишнее поле отвергаются.
+* `HouseAiAgentTest.savesMeasurementsForNextStep` — tool сохраняет brief,
+  следующий запрос содержит `measurements` в observation, затем
+  `set_house_declaration` сохраняет измерения.
+* Prompt/schema содержат `set_house_measurements`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Нет live-фото eval и сравнения score/baseline в этом срезе.
+* Измерения не сохраняются в HouseProject и не используются в audit.
+* Компоненты по-прежнему дополнительные: footprint/walls обязательны.
+* Android не проверялся.

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "house/house_ai_plan.h"
+#include "house/house_measurement.h"
 #include "house/house_ai_reference.h"
 #include "house/house_model_writer.h"
 #include "sketchcad/house_declarative.h"
@@ -24,7 +25,7 @@ namespace sketchcad::house_ai {
 namespace {
 
 constexpr const char* kHouseDeclAuthoringPrompt = R"(
-House-decl is the only house authoring language and set_house_declaration is the only design tool. Call set_house_declaration with {"declaration":"<complete house-decl>"}. The app compiles the declaration; a successful declaration replaces the whole house. If compilation fails, fix the reported line and resend the complete declaration. house_decl_reference is read-only; call its overview, examples, roofs, openings, materials, limitations, scene, carport, gable_carport, compact_cottage or components section when syntax or proportions are uncertain. Use component ID VERSION as ALIAS [in PARENT use SLOT] [anchor ANCHOR] [at X Y Z] [rot RX RY RZ] [set NAME EXPR] [bind NAME EXPR] [material SLOT MATERIAL]... to add a library component to a house; footprint and walls remain required. Only the provided tools exist; do not invent tools or return a JSON house schema.
+House-decl is the only house authoring language and set_house_declaration is the only design tool. Call set_house_declaration with {"declaration":"<complete house-decl>"}. The app compiles the declaration; a successful declaration replaces the whole house. If compilation fails, fix the reported line and resend the complete declaration. house_decl_reference is read-only; call its overview, examples, roofs, openings, materials, limitations, scene, carport, gable_carport, compact_cottage or components section when syntax or proportions are uncertain. Use component ID VERSION as ALIAS [in PARENT use SLOT] [anchor ANCHOR] [at X Y Z] [rot RX RY RZ] [set NAME EXPR] [bind NAME EXPR] [material SLOT MATERIAL]... to add a library component to a house; footprint and walls remain required. Before authoring, call set_house_measurements with estimated plan width/depth, storeys, wall height, roof kind/rise/overhang, facade and opening counts; treat values without a trusted scale as assumptions. Prefer matching file components from the components reference for roof/facade details, and use their IDs/parameters in component lines; do not invent component IDs. Only the provided tools exist; do not invent tools or return a JSON house schema.
 
 House-decl is line-oriented:
 - house "name"; units mm; view iso|iso_left|photo_left. For a low three-quarter image use view photo_left; do not choose iso for a low image (it hides overhang and porch defects).
@@ -66,12 +67,20 @@ bool state_empty(const HouseAiState& state) {
 }
 
 std::string state_observation(const HouseAiState& state) {
-  if (!state.declaration.empty()) {
-    return "Current house-declaration (complete; preserve correct lines):\n" +
-           state.declaration;
+  std::string observation;
+  if (!state.measurements_json.empty()) {
+    observation += "Photo measurements (validated JSON estimates):\n" +
+                   state.measurements_json + "\n";
   }
-  return state.arguments_json.empty() ? std::string("{}")
-                                      : state.arguments_json;
+  if (!state.declaration.empty()) {
+    observation +=
+        "Current house-declaration (complete; preserve correct lines):\n" +
+        state.declaration;
+    return observation;
+  }
+  observation += state.arguments_json.empty() ? std::string("{}")
+                                              : state.arguments_json;
+  return observation;
 }
 
 bool validate_plan_json(const std::string& arguments_json,
@@ -413,6 +422,7 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
               error = "house_model_compile_failed: " + compiled.error;
             } else {
               candidate = HouseAiState{};
+              candidate.measurements_json = state.measurements_json;
               candidate.declaration = declaration;
               if (accept_state(candidate, &candidate_snapshot, &error,
                                &provider_attempted)) {
@@ -440,6 +450,29 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
           reference_text = house_decl_reference_text(section);
           ok = true;
         }
+      } else if (call.name == kHouseMeasurementsTool) {
+        QJsonParseError parse_error;
+        const QJsonDocument document = QJsonDocument::fromJson(
+            QByteArray::fromStdString(call.arguments_json), &parse_error);
+        if (parse_error.error != QJsonParseError::NoError ||
+            !document.isObject()) {
+          error = "house_measurements_invalid: expected JSON object";
+        } else {
+          HouseMeasurementBrief brief;
+          std::string measurement_error;
+          if (!parse_house_measurements(document.object(), &brief,
+                                        &measurement_error)) {
+            error = "house_measurements_invalid: " + measurement_error;
+          } else {
+            candidate = state;
+            candidate.measurements_json =
+                QJsonDocument(document.object())
+                    .toJson(QJsonDocument::Compact)
+                    .toStdString();
+            ok = true;
+            state_changed = true;
+          }
+        }
       } else if (call.name == kHouseDeclarationTool) {
         QJsonParseError parse_error;
         const QJsonDocument document = QJsonDocument::fromJson(
@@ -460,6 +493,7 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
             error = "house_declaration_compile_failed: " + compiled.error;
           } else {
             candidate = HouseAiState{};
+            candidate.measurements_json = state.measurements_json;
             candidate.declaration = declaration.toStdString();
             if (accept_state(candidate, &candidate_snapshot, &error,
                              &provider_attempted)) {
@@ -538,6 +572,7 @@ HouseAiAgentResult HouseAiAgent::run(int max_steps) {
   result.done = completed;
   result.ok = completed && !unresolved_failure && !state_empty(state);
   if (result.ok) {
+    result.measurements_json = state.measurements_json;
     if (!state.declaration.empty())
       result.declaration = state.declaration;
     else

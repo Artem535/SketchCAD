@@ -113,6 +113,69 @@ QJsonObject house_declaration_tool() {
       {QStringLiteral("parameters"), parameters}};
 }
 
+QJsonObject house_measurements_tool() {
+  const auto number = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}}; };
+  const auto integer = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}; };
+  const auto string = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}; };
+  QJsonObject roof;
+  roof.insert(QStringLiteral("type"), QStringLiteral("object"));
+  roof.insert(QStringLiteral("additionalProperties"), false);
+  roof.insert(QStringLiteral("properties"),
+              QJsonObject{{QStringLiteral("kind"),
+                           QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                       {QStringLiteral("enum"),
+                                        QJsonArray{QStringLiteral("gable"), QStringLiteral("hip"),
+                                                   QStringLiteral("shed"), QStringLiteral("flat"),
+                                                   QStringLiteral("unknown")}}}},
+                          {QStringLiteral("ridge"),
+                           QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                       {QStringLiteral("enum"),
+                                        QJsonArray{QStringLiteral("x"), QStringLiteral("y")}}}},
+                          {QStringLiteral("rise"), number()},
+                          {QStringLiteral("overhang"), number()}});
+  roof.insert(QStringLiteral("required"), QJsonArray{QStringLiteral("kind")});
+  QJsonObject windows;
+  windows.insert(QStringLiteral("type"), QStringLiteral("object"));
+  windows.insert(QStringLiteral("additionalProperties"), false);
+  windows.insert(QStringLiteral("properties"),
+                 QJsonObject{{QStringLiteral("count"), integer()},
+                             {QStringLiteral("width"), number()},
+                             {QStringLiteral("height"), number()}});
+  windows.insert(QStringLiteral("required"), QJsonArray{QStringLiteral("count")});
+  QJsonObject doors = windows;
+  QJsonObject properties;
+  properties.insert(QStringLiteral("width"), number());
+  properties.insert(QStringLiteral("depth"), number());
+  properties.insert(QStringLiteral("storeys"), integer());
+  properties.insert(QStringLiteral("wall_height"), number());
+  properties.insert(QStringLiteral("wall_thickness"), number());
+  properties.insert(QStringLiteral("roof"), roof);
+  properties.insert(QStringLiteral("facade"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                                {QStringLiteral("enum"),
+                                 QJsonArray{QStringLiteral("plaster"), QStringLiteral("wood"),
+                                            QStringLiteral("panels"), QStringLiteral("brick"),
+                                            QStringLiteral("stone"), QStringLiteral("siding"),
+                                            QStringLiteral("unknown")}}});
+  properties.insert(QStringLiteral("windows"), windows);
+  properties.insert(QStringLiteral("doors"), doors);
+  properties.insert(QStringLiteral("assumptions"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                                {QStringLiteral("items"), string()}});
+  properties.insert(QStringLiteral("confidence"), number());
+  QJsonObject parameters;
+  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
+  parameters.insert(QStringLiteral("properties"), properties);
+  parameters.insert(QStringLiteral("required"),
+                    QJsonArray{QStringLiteral("width"), QStringLiteral("depth"),
+                               QStringLiteral("storeys"), QStringLiteral("wall_height"),
+                               QStringLiteral("roof")});
+  parameters.insert(QStringLiteral("additionalProperties"), false);
+  return QJsonObject{
+      {QStringLiteral("name"), QString::fromLatin1(kHouseMeasurementsTool)},
+      {QStringLiteral("parameters"), parameters}};
+}
+
 QJsonObject house_model_tool() {
   const auto number = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}}; };
   const auto integer = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}; };
@@ -316,6 +379,7 @@ QJsonObject base_plan_schema_like_details() {
 std::string details_tool_schema_json() {
   QJsonObject root;
   QJsonArray tools;
+  tools.append(house_measurements_tool());
   tools.append(house_declaration_tool());
   tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
@@ -325,6 +389,7 @@ std::string details_tool_schema_json() {
 std::string house_plan_tool_schema_json() {
   QJsonObject root;
   QJsonArray tools;
+  tools.append(house_measurements_tool());
   tools.append(house_declaration_tool());
   tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
