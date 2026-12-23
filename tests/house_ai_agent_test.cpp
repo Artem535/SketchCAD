@@ -428,6 +428,8 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(result.ok);
     QCOMPARE(result.score, 60.0);
     QCOMPARE(result.structure_score, 55.0);
+    QVERIFY(provider.requests.front().system_prompt.find("Carport roof form:") !=
+            std::string::npos);
     const QJsonArray issues =
         result.parsed.value(QStringLiteral("structure_issues")).toArray();
     QCOMPARE(issues.size(), 1);

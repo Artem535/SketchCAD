@@ -113,6 +113,7 @@
 ** xref:house-ai-stage-streaming.adoc[AI: стриминг этапов дома]
 ** xref:house-ai-carport-footprint.adoc[AI: carport и footprint]
 ** xref:house-ai-carport-continuation.adoc[AI: навес и главная кровля]
+** xref:house-ai-judge-carport-consistency.adoc[AI: судья и форма навеса]
 ** xref:house-ai-reviewer-render.adoc[AI: ревьюер показывает агенту текущий рендер]
 ** xref:house-ai-porch-railing-guidance.adoc[AI: подсказка про ограждение крыльца]
 ** xref:house-decl-per-floor-footprint.adoc[Дом: этажный контур]
