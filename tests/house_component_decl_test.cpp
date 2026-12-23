@@ -70,6 +70,61 @@ component roof.gable_y 1.0.0 as main_roof set width (base - 200)
   EXPECT_DOUBLE_EQ(result.house.project_parameters.at("base"), 6000.0);
 }
 
+TEST(HouseComponentDeclTest, ParsesNestedComponentChildren) {
+  const auto result = compile_with_component(
+      "component roof.gable_trimmed 1.0.0 as main_roof at 0 0 3000\n"
+      "component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim "
+      "at 0 0 0 set width 6400");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const HouseComponentInstance& root = *result.house.component_root;
+  ASSERT_EQ(root.children.size(), 1u);
+  const HouseComponentInstance& roof = root.children.front();
+  EXPECT_EQ(roof.id, "main_roof");
+  EXPECT_EQ(roof.use, "main_roof");
+  ASSERT_EQ(roof.children.size(), 1u);
+  const HouseComponentInstance& trim = roof.children.front();
+  EXPECT_EQ(trim.id, "main_trim");
+  EXPECT_EQ(trim.use, "trim");
+  EXPECT_EQ(trim.component_id, "roof.trim_gable_y");
+  EXPECT_EQ(trim.parameters.at("width"), "6400");
+}
+
+TEST(HouseComponentDeclTest, NestedParentMayFollowChild) {
+  const auto result = compile_with_component(
+      "component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim\n"
+      "component roof.gable_trimmed 1.0.0 as main_roof");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ASSERT_EQ(result.house.component_root->children.size(), 1u);
+  EXPECT_EQ(result.house.component_root->children.front().children.size(), 1u);
+  EXPECT_EQ(result.house.component_root->children.front().children.front().use,
+            "trim");
+}
+
+TEST(HouseComponentDeclTest, RejectsInvalidNesting) {
+  EXPECT_FALSE(compile_with_component(
+                   "component roof.trim_gable_y 1.0.0 as trim in missing "
+                   "use trim")
+                   .ok);
+  EXPECT_FALSE(compile_with_component(
+                   "component roof.gable_trimmed 1.0.0 as a in b use trim\n"
+                   "component roof.gable_trimmed 1.0.0 as b in a use trim")
+                   .ok);
+  EXPECT_FALSE(
+      compile_with_component(
+          "component roof.gable_trimmed 1.0.0 as roof\n"
+          "component roof.trim_gable_y 1.0.0 as trim in roof use trim\n"
+          "component roof.trim_gable_y 1.0.0 as trim2 in roof use trim")
+          .ok);
+  EXPECT_FALSE(compile_with_component(
+                   "component roof.trim_gable_y 1.0.0 as trim use trim")
+                   .ok);
+  EXPECT_FALSE(compile_with_component(
+                   "component roof.trim_gable_y 1.0.0 as trim in roof")
+                   .ok);
+}
+
 TEST(HouseComponentDeclTest, RejectsMalformedComponentLine) {
   EXPECT_FALSE(
       compile_with_component("component roof.gable_y 1.0.0 main_roof").ok);

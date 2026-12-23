@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <iomanip>
+#include <functional>
 #include <limits>
 #include <map>
 #include <optional>
@@ -27,6 +28,13 @@ std::string parameter_text(double value) {
   out << std::setprecision(15) << value;
   return out.str();
 }
+
+struct PendingComponentInstance {
+  HouseComponentInstance instance;
+  std::string parent;
+  std::string use_slot;
+  int line = 0;
+};
 
 struct WindowSpec {
   std::string side;
@@ -345,7 +353,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   std::map<std::string, std::string> material_assignments;
   std::optional<HousePhotoBrief> photo_brief;
   std::vector<HouseSceneObject> scene_objects;
-  std::vector<HouseComponentInstance> component_instances;
+  std::vector<PendingComponentInstance> component_specs;
   std::set<std::string> component_aliases;
 
   std::vector<PartParameter> parameters;
@@ -432,7 +440,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             line_number, "component needs ID VERSION as ALIAS");
         return result;
       }
-      HouseComponentInstance instance;
+      PendingComponentInstance pending;
+      pending.line = line_number;
+      HouseComponentInstance& instance = pending.instance;
       instance.id = words[4];
       instance.use = words[4];
       instance.component_id = words[1];
@@ -444,6 +454,18 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
       std::size_t index = 5;
       while (index < words.size()) {
+        if (words[index] == "in") {
+          if (!pending.parent.empty() || index + 3 >= words.size() ||
+              words[index + 2] != "use") {
+            result.error = error_at(
+                line_number, "component in needs PARENT use SLOT");
+            return result;
+          }
+          pending.parent = words[index + 1];
+          pending.use_slot = words[index + 3];
+          index += 4;
+          continue;
+        }
         if (words[index] == "at" || words[index] == "rot") {
           const bool translation = words[index] == "at";
           if (index + 3 >= words.size()) {
@@ -499,7 +521,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             "unknown component property '" + words[index] + "'");
         return result;
       }
-      component_instances.push_back(std::move(instance));
+      component_specs.push_back(std::move(pending));
       continue;
     }
     if (command == "storeys") {
@@ -2761,10 +2783,59 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     result.house.levels.push_back(std::move(level));
   }
   result.house.active_level = 0;
-  if (!component_instances.empty()) {
+  if (!component_specs.empty()) {
+    std::map<std::string, std::size_t> index_by_alias;
+    for (std::size_t index = 0; index < component_specs.size(); ++index)
+      index_by_alias[component_specs[index].instance.id] = index;
+    std::map<std::string, std::set<std::string>> sibling_uses;
+    for (std::size_t index = 0; index < component_specs.size(); ++index) {
+      const PendingComponentInstance& spec = component_specs[index];
+      if (spec.parent.empty()) continue;
+      if (spec.parent == spec.instance.id ||
+          !index_by_alias.contains(spec.parent)) {
+        result.error = error_at(
+            spec.line, "component parent '" + spec.parent + "' is unknown");
+        return result;
+      }
+      if (!sibling_uses[spec.parent].insert(spec.use_slot).second) {
+        result.error = error_at(
+            spec.line, "duplicate use '" + spec.use_slot + "' under '" +
+                           spec.parent + "'");
+        return result;
+      }
+    }
+    for (std::size_t index = 0; index < component_specs.size(); ++index) {
+      std::set<std::string> seen;
+      std::string parent = component_specs[index].parent;
+      while (!parent.empty()) {
+        if (!seen.insert(parent).second) {
+          result.error = error_at(component_specs[index].line,
+                                  "component parent cycle");
+          return result;
+        }
+        const auto found = index_by_alias.find(parent);
+        if (found == index_by_alias.end()) break;
+        parent = component_specs[found->second].parent;
+      }
+    }
+    std::function<HouseComponentInstance(std::size_t)> build_node =
+        [&](std::size_t index) {
+          HouseComponentInstance node = component_specs[index].instance;
+          node.use = component_specs[index].parent.empty()
+                         ? node.id
+                         : component_specs[index].use_slot;
+          for (std::size_t child = 0; child < component_specs.size(); ++child) {
+            if (component_specs[child].parent == node.id)
+              node.children.push_back(build_node(child));
+          }
+          return node;
+        };
     HouseComponentInstance root;
     root.id = "house";
-    root.children = std::move(component_instances);
+    for (std::size_t index = 0; index < component_specs.size(); ++index) {
+      if (component_specs[index].parent.empty())
+        root.children.push_back(build_node(index));
+    }
     result.house.component_root = std::move(root);
     result.house.project_parameters = parameter_values;
   }

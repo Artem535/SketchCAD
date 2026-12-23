@@ -835,6 +835,7 @@ walls height 3000 thickness 250 finish plaster
     QVERIFY(prompt.contains(QStringLiteral("param NAME = EXPRESSION")));
     QVERIFY(prompt.contains(QStringLiteral("components section")));
     QVERIFY(prompt.contains(QStringLiteral("component ID VERSION as ALIAS")));
+    QVERIFY(prompt.contains(QStringLiteral("in PARENT use SLOT")));
     QVERIFY(prompt.contains(QStringLiteral("Preserve every already-correct")));
     QVERIFY(prompt.contains(QStringLiteral("footprint polygon")));
     QVERIFY(prompt.contains(QStringLiteral("wall N")));

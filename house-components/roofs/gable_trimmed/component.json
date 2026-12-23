@@ -1,0 +1,17 @@
+{
+  "id": "roof.gable_trimmed",
+  "version": "1.0.0",
+  "title": "Двускатная кровля с тримом",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "roof"
+  ],
+  "uses": [
+    {
+      "id": "trim",
+      "component": "roof.trim_gable_y",
+      "version": "1.0.0"
+    }
+  ]
+}
