@@ -122,6 +122,10 @@ class HouseAiPlanTest : public QObject {
         sketchcad::house_ai::house_decl_reference_text("overview"));
     QVERIFY(overview.contains(
         QStringLiteral("Repeat porch, stoop and balcony")));
+    QVERIFY(overview.contains(
+        QStringLiteral("treat the house as attic even if the title says two-storey")));
+    QVERIFY(overview.contains(
+        QStringLiteral("A hip attic keeps storeys 1")));
   }
 
   void referenceShowsTwoStoreyHouse() {

@@ -117,6 +117,7 @@
 ** xref:house-ai-live-review.adoc[AI-прогон: reviewer/repair-цикл]
 ** xref:house-ai-review-consistent-feedback.adoc[AI-судья: согласованные замечания]
 ** xref:house-decl-attic.adoc[Дом: мансарда]
+** xref:house-decl-hip-attic.adoc[Дом: hip-мансарда]
 ** xref:house-plan-wings.adoc[Дом: plan/wing, U/L и крыши]
 ** xref:house-ai-live-harness.adoc[AI: live-harness дома]
 ** xref:house-ai-eval-domvario.adoc[AI дома: eval по DomVario]

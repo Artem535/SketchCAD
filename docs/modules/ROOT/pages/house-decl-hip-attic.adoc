@@ -1,0 +1,46 @@
+= Дом: hip-мансарда и признак attic
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/424[#424].
+Связано с xref:house-decl-attic.adoc[], xref:house-decl-dormer.adoc[] и
+xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+Из 45 домов DomVario у 20 метаданные `attic`, причём часть из них имеет
+hip-крышу. Текущий prompt советует для мансарды высокую двускатную крышу,
+а eval-классификатор этажности узнаёт `attic` только по `gable`. В
+результате hip-мансарда либо строится как `storeys 2`, либо определяется
+как `one`; детерминированная метрика этажности и метрика крыши
+противоречат друг другу.
+
+== Поведение
+
+* Prompt и `house_decl_reference` явно говорят:
+  - если катaложный brief содержит «1 storey plus attic», это мансарда,
+    даже если название проекта говорит «двухэтажный»; не использовать
+    `storeys 2`;
+  - hip-мансарда: `storeys 1`, высокий `roof_segment hip` (rise ≥ 2000)
+    плюс `dormer front ...` и/или окна с `sill` выше кармана; без этих
+    признаков дом читается как одноэтажный.
+* Гистерезис с кровлей: `roof_segment hip` остаётся hip-крышей, а
+  `dormer`/верхние окна дают основание считать объём мансардным.
+* Eval-классификатор `declared_floor_class` относит к `attic` дом с одним
+  этажом, если есть `dormer` или окно с `sill` ≥ `walls height` (для любой
+  формы крыши), либо высокая gable-крыша (rise ≥ 2000) с gable-панелями,
+  как и раньше. `storeys 2` — всегда `two`.
+
+== Приёмка
+
+* `HouseAiAgentTest` проверяет в prompt правило про brief/title и
+  hip-мансарду.
+* `HouseAiPlanTest` проверяет hip-мансарду в reference.
+* `house_decl_compile` компилирует hip-мансарду МИН: один этаж,
+  `roof_segment hip` с raise ≥ 2000, `dormer front` и окно с `sill` выше
+  кармана (проверено в `HousePlanWingsTest.CompilesDormer` и локальном
+  прогоне).
+* Eval-классификатор на синтетической hip-мансарде даёт `attic`, а на
+  одноэтажном hip без dormer/верхних окон — `one`.
+* CTest и Antora зелёные.
