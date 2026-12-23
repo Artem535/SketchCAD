@@ -27,7 +27,7 @@ QJsonObject parse_json_object(const std::string& text) {
 HouseAiJudgeResult judge_house_render(
     sketchcad::AiProvider& provider, const std::string& reference_data_url,
     const std::string& render_data_url, const std::string& declaration,
-    int samples) {
+    int samples, HouseAiJudgeProgress progress, HouseAiJudgeToken token) {
   HouseAiJudgeResult result;
   if (samples <= 0) samples = 3;
   if (reference_data_url.empty() || render_data_url.empty()) {
@@ -65,11 +65,20 @@ HouseAiJudgeResult judge_house_render(
       "contain only structural defects and fixes; material/colour notes belong "
       "in issues/next_changes. Do not invent details; return valid JSON only.";
 
+  if (token) {
+    request.stream_callback = [&token](const sketchcad::ProviderStreamEvent& event) {
+      token(event.content, event.reasoning);
+    };
+  }
   QJsonArray sample_results;
   std::vector<QJsonObject> parsed_samples;
   std::vector<double> scores;
   std::vector<double> structure_scores;
   for (int sample = 0; sample < samples; ++sample) {
+    if (progress) {
+      progress("Судья: сэмпл " + std::to_string(sample + 1) + "/" +
+               std::to_string(samples));
+    }
     const sketchcad::ProviderResponse response = provider.complete(request);
     QJsonObject item;
     if (!response.error.empty()) {
@@ -88,6 +97,20 @@ HouseAiJudgeResult judge_house_render(
       }
     }
     sample_results.append(item);
+    if (progress) {
+      const QJsonObject parsed =
+          item.value(QStringLiteral("parsed")).toObject();
+      std::string detail = "Судья: сэмпл " + std::to_string(sample + 1) + " —";
+      if (parsed.value(QStringLiteral("structure_score")).isDouble())
+        detail += " structure " +
+                  std::to_string(static_cast<int>(
+                      parsed.value(QStringLiteral("structure_score")).toDouble()));
+      if (parsed.value(QStringLiteral("score")).isDouble())
+        detail += " score " +
+                  std::to_string(static_cast<int>(
+                      parsed.value(QStringLiteral("score")).toDouble()));
+      progress(detail);
+    }
   }
   result.samples.insert(QStringLiteral("samples"), sample_results);
   if (parsed_samples.empty()) {

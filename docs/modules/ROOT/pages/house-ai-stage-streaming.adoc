@@ -1,0 +1,43 @@
+= AI дома: стриминг на всех этапах
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/427[#427].
+Связано с xref:house-ai-app-loop.adoc[] и xref:house-ai-reviewer-status-target.adoc[].
+
+== Назначение
+
+В приложении AI-чат показывает поток токенов агента и строку прогресса, но
+во время судейства и применения дома новых данных нет: `judge_house_render`
+вызывает провайдера без `stream_callback` и не сообщает о сэмплах, ревьюер
+молчит между раундами, а `HouseAiWorker` не сообщает о рендере. В
+coordinator-пути теряется `reasoning` (он отбрасывается в `worker_token`).
+Нужно, чтобы каждый этап давал живой поток в UI.
+
+== Поведение
+
+* `HouseAiWorker` перед apply/рендером и после него отправляет строку
+  прогресса (`применяю/рендерю`, `кадр готов` / `ошибка рендера`).
+* `judge_house_render` получает опциональные `progress` и `token`:
+  - перед каждым сэмплом — `Судья: сэмпл i/N`;
+  - поток `content`/`reasoning` провайдера передаётся в `token`;
+  - после сэмпла — короткая строка с его score/structure_score.
+* `HouseAiReviewer` передаёт свои `progress`/`token` в judge, сообщает о
+  раунде, статусах judge (`geometry=... roof=... openings=...`), достижении
+  цели и возврате лучшего дома. Перед судейством в поток токенов
+  добавляется маркер `[Судья]`, чтобы отделить JSON судьи от текста агента.
+* В coordinator-пути `worker_token` сохраняет `reasoning` так же, как в
+  `HouseController`/`AiController` (`[reasoning]\n`).
+* Новых QML-свойств не нужно: используются существующие `ai_text` /
+  `ai_status` (`HouseController`) и `streaming_text` / `status`
+  (`CoordinatorController`).
+
+== Приёмка
+
+* `HouseAiAgentTest::judgeStreamsSamplesAndTokenDeltas`: 3 сэмпла →
+  3 строки прогресса `Судья: сэмпл i/3`, потоковые события доходят до
+  `token`.
+* `HouseAiAgentTest::reviewerStopsAtTargetScore` дополнительно проверяет
+  `AI: раунд 1/1`, `Судья: сэмпл 1/3` и наличие стрима в `token`.
+* Полный CTest и Antora зелёные.

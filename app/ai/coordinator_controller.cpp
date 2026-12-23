@@ -15,6 +15,7 @@
 #include "house/house_controller.h"
 #include "materials/materials_controller.h"
 #include "sketchcad/ai_provider.h"
+#include "stream_text.h"
 #include "part_controller.h"
 
 CoordinatorController::CoordinatorController(HouseController& house,
@@ -198,9 +199,8 @@ void CoordinatorController::worker_workspace(const QString& workspace) {
 void CoordinatorController::worker_token(quint64 generation,
                                          const QString& content,
                                          const QString& reasoning) {
-  Q_UNUSED(reasoning);
   if (generation != generation_ || !running_) return;
-  streaming_text_ += content;
+  append_ai_stream_delta(&streaming_text_, content, reasoning);
   emit changed();
 }
 

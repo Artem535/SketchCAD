@@ -88,9 +88,10 @@ HouseAiReviewResult HouseAiReviewer::run() {
   std::string current_goal = goal_;
   if (initial_state_ && !initial_state_->declaration.empty() &&
       !initial_snapshot_.empty() && !images_.empty()) {
+    if (token_) token_("\n[Судья]\n", "");
     const HouseAiJudgeResult initial = judge_house_render(
         provider_, images_.front(), initial_snapshot_,
-        initial_state_->declaration, judge_samples_);
+        initial_state_->declaration, judge_samples_, progress_, token_);
     if (initial.ok) {
       have_best = true;
       best_round = 0;
@@ -103,6 +104,7 @@ HouseAiReviewResult HouseAiReviewer::run() {
       if (best_score >= target_score_ && judge_statuses_ok(initial.parsed)) {
         result.ok = true;
         result.reached_target = true;
+        if (progress_) progress_("AI: цель достигнута");
         result.best_round = best_round;
         result.best_score = best_score;
         result.best_state = best_state;
@@ -118,6 +120,10 @@ HouseAiReviewResult HouseAiReviewer::run() {
   }
 
   for (int round = 1; round <= max_rounds_; ++round) {
+    if (progress_) {
+      progress_("AI: раунд " + std::to_string(round) + "/" +
+                std::to_string(max_rounds_) + " — агент");
+    }
     std::string last_snapshot;
     HouseAiReviewRound record;
     record.round = round;
@@ -168,9 +174,10 @@ HouseAiReviewResult HouseAiReviewer::run() {
       if (have_best) break;
       break;
     }
+    if (token_) token_("\n[Судья]\n", "");
     const HouseAiJudgeResult judged = judge_house_render(
         provider_, images_.front(), last_snapshot, agent_result.declaration,
-        judge_samples_);
+        judge_samples_, progress_, token_);
     record.judge = judged.parsed;
     const double primary_score = judged.structure_score >= 0.0
                                      ? judged.structure_score
@@ -185,10 +192,16 @@ HouseAiReviewResult HouseAiReviewer::run() {
     const bool reached =
         primary_score >= target_score_ && judge_statuses_ok(judged.parsed);
     record.reached_target = reached;
-    if (progress_)
+    if (progress_) {
       progress_("AI: оценка рендера " +
                 std::to_string(static_cast<int>(primary_score)) + "/100, раунд " +
-                std::to_string(round));
+                std::to_string(round) + ", geometry=" +
+                judged.parsed.value(QStringLiteral("geometry")).toString().toStdString() +
+                " roof=" +
+                judged.parsed.value(QStringLiteral("roof")).toString().toStdString() +
+                " openings=" +
+                judged.parsed.value(QStringLiteral("openings")).toString().toStdString());
+    }
     if (!have_best || primary_score > best_score) {
       have_best = true;
       best_score = primary_score;
@@ -201,6 +214,7 @@ HouseAiReviewResult HouseAiReviewer::run() {
     result.rounds.push_back(record);
     if (reached) {
       result.reached_target = true;
+      if (progress_) progress_("AI: цель достигнута");
       break;
     }
     if (round == max_rounds_) break;
@@ -227,7 +241,9 @@ HouseAiReviewResult HouseAiReviewer::run() {
         "AI-оценка недоступна (нет референса), раундов " +
         std::to_string(result.rounds.size());
   }
-  if (!best_snapshot.empty()) apply_(best_state);
+  if (!best_snapshot.empty() && progress_)
+    progress_("AI: возвращаю лучший дом");
+  apply_(best_state);
   return result;
 }
 

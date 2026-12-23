@@ -149,8 +149,18 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
     pending_reasoning.clear();
     token_timer.restart();
   };
+  const auto apply_with_progress =
+      [this, generation](const sketchcad::house_ai::HouseAiState& state) {
+        emit progress(generation,
+                      QStringLiteral("Дом: применяю декларацию и рендерю кадр"));
+        auto applied = apply_provider_(state);
+        emit progress(generation,
+                      applied.ok ? QStringLiteral("Дом: кадр готов")
+                                 : QStringLiteral("Дом: рендер не удался"));
+        return applied;
+      };
   sketchcad::house_ai::HouseAiReviewer reviewer(
-      provider, goal.toStdString(), images, apply_provider_, 70, 5, 3,
+      provider, goal.toStdString(), images, apply_with_progress, 70, 5, 3,
       [this, generation](const std::string& line) {
         emit progress(generation, QString::fromStdString(line));
       },
@@ -161,8 +171,10 @@ void HouseAiWorker::run(const QString& goal, const QString& image_path,
             pending_content.size() + pending_reasoning.size() >= 4096)
           flush_tokens();
       });
+  emit progress(generation, QStringLiteral("Дом: судейство и доработка"));
   const auto result = reviewer.run();
   flush_tokens();
+  emit progress(generation, QStringLiteral("Дом: сохраняю отчёт"));
   QString report_path;
   if (result.ok) report_path = save_review_report(result, images, model);
   if (!result.ok) {

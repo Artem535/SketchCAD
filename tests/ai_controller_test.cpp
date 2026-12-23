@@ -12,6 +12,7 @@
 
 #include "ai_settings.h"
 #include "keychain_secret_store.h"
+#include "stream_text.h"
 #include "sketchcad/model_builder.h"
 
 namespace {
@@ -35,6 +36,16 @@ sketchcad::ModelSession plate() {
 class AiControllerTest : public QObject {
   Q_OBJECT
  private slots:
+  void streaming_delta_keeps_reasoning() {
+    QString text;
+    append_ai_stream_delta(&text, QStringLiteral("answer"),
+                           QStringLiteral("thinking"));
+    QCOMPARE(text, QStringLiteral("[reasoning]\nthinkinganswer"));
+    QString plain;
+    append_ai_stream_delta(&plain, QStringLiteral("content"), QString());
+    QCOMPARE(plain, QStringLiteral("content"));
+  }
+
   void ai_preview_applies_one_undo_and_cancels() {
     SketchController sketch;
     PartController part(sketch);

@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 
+#include <functional>
 #include <string>
 
 #include "sketchcad/ai_provider.h"
@@ -26,9 +27,13 @@ struct HouseAiJudgeResult {
 // Runs the vision judge `samples` times, keeps the median score and conservative
 // ok/off statuses (off wins a tie), and takes issues/next_changes from the
 // sample nearest the median score (no cross-sample union).
+using HouseAiJudgeProgress = std::function<void(const std::string&)>;
+using HouseAiJudgeToken = std::function<void(std::string, std::string)>;
+
 HouseAiJudgeResult judge_house_render(
     sketchcad::AiProvider& provider, const std::string& reference_data_url,
     const std::string& render_data_url, const std::string& declaration,
-    int samples = 3);
+    int samples = 3, HouseAiJudgeProgress progress = {},
+    HouseAiJudgeToken token = {});
 
 }  // namespace sketchcad::house_ai

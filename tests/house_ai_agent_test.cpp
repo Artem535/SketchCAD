@@ -432,6 +432,44 @@ class HouseAiAgentTest : public QObject {
     QCOMPARE(issues.at(0).toString(), QStringLiteral("structure fifty-five"));
   }
 
+  void judgeStreamsSamplesAndTokenDeltas() {
+    FakeHouseProvider provider;
+    for (int score : {80, 50, 60}) {
+      const QJsonObject parsed{
+          {QStringLiteral("score"), score},
+          {QStringLiteral("geometry"), QStringLiteral("ok")},
+          {QStringLiteral("roof"), QStringLiteral("ok")},
+          {QStringLiteral("openings"), QStringLiteral("ok")}};
+      sketchcad::ProviderResponse response;
+      response.text =
+          QJsonDocument(parsed).toJson(QJsonDocument::Compact).toStdString();
+      response.done = true;
+      provider.responses.push_back(response);
+    }
+    std::vector<std::string> progress;
+    std::vector<std::string> tokens;
+    const auto result = sketchcad::house_ai::judge_house_render(
+        provider, "data:image/png;base64,AAAA", "data:image/png;base64,BBBB",
+        "house \"x\"", 3,
+        [&](const std::string& line) { progress.push_back(line); },
+        [&](std::string content, std::string reasoning) {
+          tokens.push_back(content + reasoning);
+        });
+    QVERIFY(result.ok);
+    QCOMPARE(result.score, 60.0);
+    auto has = [&](const std::string& prefix) {
+      for (const auto& line : progress)
+        if (line.rfind(prefix, 0) == 0) return true;
+      return false;
+    };
+    QVERIFY(has("Судья: сэмпл 1/3"));
+    QVERIFY(has("Судья: сэмпл 2/3"));
+    QVERIFY(has("Судья: сэмпл 3/3"));
+    QCOMPARE(tokens.size(), std::size_t(3));
+    for (const auto& token : tokens)
+      QCOMPARE(token, std::string("thinking"));
+  }
+
   void reviewerReachesTargetByStructureScore() {
     FakeHouseProvider provider;
     const QJsonObject model{
@@ -491,15 +529,29 @@ class HouseAiAgentTest : public QObject {
     provider.responses.push_back(judge_response(80, "ok", "ok", "ok", "ok"));
     provider.responses.push_back(judge_response(80, "ok", "ok", "ok", "ok"));
     provider.responses.push_back(judge_response(80, "ok", "ok", "ok", "ok"));
+    std::vector<std::string> progress;
+    std::vector<std::string> tokens;
     sketchcad::house_ai::HouseAiReviewer reviewer(
         provider, "review house", {"data:image/png;base64,AAAA"},
-        validate_state, 70, 1, 3);
+        validate_state, 70, 1, 3,
+        [&](const std::string& line) { progress.push_back(line); },
+        [&](std::string content, std::string reasoning) {
+          tokens.push_back(content + reasoning);
+        });
     const auto result = reviewer.run();
     QVERIFY(result.ok);
     QCOMPARE(result.best_score, 80.0);
     QCOMPARE(result.best_round, 1);
     QVERIFY(result.reached_target);
     QCOMPARE(result.rounds.size(), 1u);
+    auto has = [&](const std::string& prefix) {
+      for (const auto& line : progress)
+        if (line.rfind(prefix, 0) == 0) return true;
+      return false;
+    };
+    QVERIFY(has("AI: раунд 1/1"));
+    QVERIFY(has("Судья: сэмпл 1/3"));
+    QVERIFY(!tokens.empty());
   }
 
   void reviewerContinuesWhileStatusIsOff() {
