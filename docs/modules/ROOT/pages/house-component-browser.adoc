@@ -1,0 +1,61 @@
+= Дом: QML-браузер компонентов (M5f)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-catalog.adoc[],
+xref:house-component-use.adoc[] и xref:house-component-anchors.adoc[].
+
+== Назначение
+
+M5f даёт пользователю доступ к файловой библиотеке из HousePane:
+просмотр каталога, добавление компонента в текущий дом и удаление
+верхнеуровневого экземпляра. Это UI-срез; сложный инспектор параметров и
+вложенных экземпляров остаётся на следующий срез.
+
+== HouseController API
+
+* `Q_PROPERTY(QVariantList component_instances READ component_instances)` —
+  плоский список экземпляров (path, id, component_id, version, anchor,
+  parameters, materials, translation, rotation, topLevel).
+* `Q_INVOKABLE bool add_component(id, version, alias, x, y, z,
+  parameters, materials)`:
+  - требует активный план (`plan_mode`), иначе ошибка
+    `component_requires_plan`;
+  - alias уникален среди верхнеуровневых детей;
+  - библиотека загружается из `house-components`; M2/M3 проверяют
+    компонент, параметры, материалы, якоря и вложенность;
+  - при ошибке существующее дерево не меняется;
+  - при успехе дерево заменяется, геометрия пересобирается, view
+    обновляется через `publish()`.
+* `Q_INVOKABLE bool remove_component(alias)` — удаляет верхнеуровневый
+  экземпляр; пустой контейнер удаляется. Вложенные экземпляры видны в
+  списке, но не удаляются через этот API.
+
+== QML
+
+В HousePane добавляется секция «Компоненты»:
+
+* список `house.component_library` (id + кнопка `+`);
+* `+` вызывает `add_component` с transform `0,0,3000` и пустыми
+  parameters/materials; пользователь/инспектор далее меняет параметры;
+* список установленных экземпляров с path и кнопкой `×` для
+  верхнеуровневых;
+* секция использует только Q_PROPERTY, без ручного C++-каталога.
+
+== Приёмка
+
+* `HouseControllerTest.component_browser_adds_and_removes_component` —
+  добавление `roof.gable_y` поднимает `component_count`, экземпляр виден в
+  `component_instances`; удаление возвращает исходное состояние.
+* QML-секция существует (objectName `houseComponentLibrary`,
+  `houseComponentInstances`) и не ломает `house_qml_test`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Редактирование параметров/материалов выбранного экземпляра и вложенных
+  компонентов в UI пока не сделано.
+* Добавление доступно только при активном плане дома.
+* Нет live-перетаскивания/якорей в UI; transform задаётся `(0,0,3000)`.
+* Android не проверялся.
