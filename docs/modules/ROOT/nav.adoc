@@ -111,6 +111,7 @@
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]
 ** xref:house-ai-reviewer-status-target.adoc[AI: цель ревьюера по статусам]
 ** xref:house-ai-stage-streaming.adoc[AI: стриминг этапов дома]
+** xref:house-ai-carport-footprint.adoc[AI: carport и footprint]
 ** xref:house-ai-reviewer-render.adoc[AI: ревьюер показывает агенту текущий рендер]
 ** xref:house-ai-porch-railing-guidance.adoc[AI: подсказка про ограждение крыльца]
 ** xref:house-decl-per-floor-footprint.adoc[Дом: этажный контур]

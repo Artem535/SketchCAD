@@ -98,6 +98,10 @@ TEST(AgentCoordinatorTest, DelegatesHouseRequestAndReportsResult) {
   ASSERT_GE(provider.requests.size(), 2u);
   EXPECT_NE(provider.requests[0].system_prompt.find("coordinator"),
             std::string::npos);
+  EXPECT_NE(provider.requests[0].system_prompt.find(
+                "An attached open carport, porch or terrace is not a polygon "
+                "plan"),
+            std::string::npos);
   bool found_result = false;
   for (const auto& message : provider.requests[1].history) {
     if (message.role == "tool" &&

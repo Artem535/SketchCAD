@@ -1,0 +1,43 @@
+= AI дома: carport не превращает план в L-образный
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/428[#428].
+Связано с xref:house-ai-stage-streaming.adoc[], xref:house-decl.adoc[] и
+xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+На референсе дома с навесом для машины
+(`examples/photo-house-gable-carport-photo.png`) приложение построило
+L-образный дом: `footprint polygon` с вырезом под carport и отдельной
+`roof_segment lean-to`, которая висит над пустым местом. Причина —
+системный prompt координатора: «For a U/L/composite/reference plan, tell the
+house delegate to use house-decl with footprint polygon/roof_segment».
+Координатор счёл carport частью плана и передал делегату требование
+полигона, хотя открытый carport — это не стена дома.
+
+== Поведение
+
+* Координатор велит использовать `footprint polygon`/`roof_segment` только
+  когда **стены самого дома** образуют U/L/composite-план. Открытый
+  carport/porch/терраса — не полигон: это прямоугольный `footprint W D` плюс
+  команды `carport`/`porch`.
+* Prompt и `house_decl_reference` дома говорят то же самое: навес для машины
+  не вырезается из `footprint polygon`; при продолжающейся главной крыше
+  используется `carport left ...` без отдельной `roof_segment lean-to`.
+* Команда `carport` остаётся недоступной на polygon-плане; если в
+  референсе нет L/U-стен, полигон не нужен.
+
+== Приёмка
+
+* `AgentCoordinatorTest`: системный prompt содержит правило «attached open
+  carport … is not a polygon plan».
+* `HouseAiAgentTest`: prompt содержит правило про carport и polygon.
+* `HouseAiPlanTest`: reference содержит то же правило.
+* Live-прогон `house_ai_live` на `examples/photo-house-gable-carport-photo.png`
+  даёт `footprint 5640 10000` и `carport left 3600 10000 5000 4`, без
+  `footprint polygon` и без `roof_segment lean-to` (подтверждено для
+  house-делегата; smoke координатора — отдельная проверка).
+* CTest и Antora зелёные.
