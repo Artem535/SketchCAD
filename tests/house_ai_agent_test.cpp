@@ -1151,6 +1151,39 @@ walls height 3000 thickness 250 finish plaster
              1);
   }
 
+  void savesMeasurementsForNextStep() {
+    FakeHouseProvider provider;
+    QJsonObject roof;
+    roof[QStringLiteral("kind")] = QStringLiteral("gable");
+    QJsonObject measurements;
+    measurements[QStringLiteral("width")] = 5000.0;
+    measurements[QStringLiteral("depth")] = 6000.0;
+    measurements[QStringLiteral("storeys")] = 1.0;
+    measurements[QStringLiteral("wall_height")] = 3000.0;
+    measurements[QStringLiteral("roof")] = roof;
+    provider.responses.push_back(response_with_call(
+        make_call("set_house_measurements", measurements, "m1")));
+    provider.responses.push_back(declaration_response(
+        "house \"measured\"\nunits mm\nfootprint 5000 6000\n"
+        "walls height 3000 thickness 250 finish plaster\n",
+        "d1"));
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(provider, "measure photo", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(10);
+    QVERIFY2(result.ok, qPrintable(QString::fromStdString(
+                           result.errors.empty() ? "" : result.errors.front())));
+    QCOMPARE(result.measurements_json,
+             QJsonDocument(measurements)
+                 .toJson(QJsonDocument::Compact)
+                 .toStdString());
+    QVERIFY(provider.requests.size() >= 3u);
+    QVERIFY(provider.requests[1].observation_json.find("5000") !=
+            std::string::npos);
+    QVERIFY(provider.requests[0].tool_schema_json.find(
+                "set_house_measurements") != std::string::npos);
+  }
+
   void usesHouseDeclarationTool() {
     FakeHouseProvider provider;
     const std::string declaration =

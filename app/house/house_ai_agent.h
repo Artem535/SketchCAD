@@ -18,6 +18,8 @@ struct HouseAiAgentResult {
   std::string arguments_json;
   // Complete house-decl text when the model chose set_house_declaration.
   std::string declaration;
+  // Last validated measurement brief used for the generated house.
+  std::string measurements_json;
   std::vector<std::string> errors;
   int steps = 0;
 };

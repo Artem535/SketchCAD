@@ -1,0 +1,13 @@
+{
+  "width": 18000,
+  "depth": 8000,
+  "storeys": 1,
+  "wall_height": 3000,
+  "wall_thickness": 250,
+  "roof": {"kind": "hip", "ridge": "y", "rise": 2800, "overhang": 700},
+  "facade": "plaster",
+  "windows": {"count": 3, "width": 1500, "height": 1200},
+  "doors": {"count": 0},
+  "assumptions": ["ширина и глубина взяты из эталонного photo-house-reference"],
+  "confidence": 1.0
+}

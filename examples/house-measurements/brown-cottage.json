@@ -1,0 +1,13 @@
+{
+  "width": 5000,
+  "depth": 5800,
+  "storeys": 1,
+  "wall_height": 2700,
+  "wall_thickness": 250,
+  "roof": {"kind": "gable", "ridge": "y", "rise": 1400, "overhang": 350},
+  "facade": "siding",
+  "windows": {"count": 2, "width": 1300, "height": 1200},
+  "doors": {"count": 1, "width": 950, "height": 2050},
+  "assumptions": ["размеры оценены по окну 1300 мм", "крыша двускатная"],
+  "confidence": 0.55
+}

@@ -2,10 +2,12 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QFile>
 #include <QJsonObject>
 #include <QtTest>
 
 #include "house/house_ai_reference.h"
+#include "house/house_measurement.h"
 #include "sketchcad/house_declarative.h"
 
 class HouseAiPlanTest : public QObject {
@@ -230,6 +232,97 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(limitations.contains(QStringLiteral("porch front")));
     QVERIFY(
         !limitations.contains(QStringLiteral("covered front porch is only")));
+  }
+
+  void measurementToolSchema() {
+    for (const std::string& schema_text :
+         {sketchcad::house_ai::details_tool_schema_json(),
+          sketchcad::house_ai::house_plan_tool_schema_json()}) {
+      const QJsonObject root =
+          QJsonDocument::fromJson(
+              QByteArray::fromStdString(schema_text))
+              .object();
+      const QJsonArray tools = root.value(QStringLiteral("tools")).toArray();
+      bool found = false;
+      for (const QJsonValue& tool : tools) {
+        const QJsonObject tool_object = tool.toObject();
+        if (tool_object.value(QStringLiteral("name")).toString() !=
+            QStringLiteral("set_house_measurements"))
+          continue;
+        found = true;
+        const QJsonObject parameters =
+            tool_object.value(QStringLiteral("parameters")).toObject();
+        const QJsonArray required =
+            parameters.value(QStringLiteral("required")).toArray();
+        for (const QString& field :
+             {QStringLiteral("width"), QStringLiteral("depth"),
+              QStringLiteral("storeys"), QStringLiteral("wall_height")}) {
+          QVERIFY(required.contains(field));
+        }
+      }
+      QVERIFY(found);
+    }
+  }
+
+  void parsesMeasurementFixtures() {
+    for (const char* name : {"photo-house-reference.json", "brown-cottage.json"}) {
+      QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+                 QStringLiteral("/examples/house-measurements/") +
+                 QString::fromLatin1(name));
+      QVERIFY2(file.open(QIODevice::ReadOnly), name);
+      const QJsonObject object =
+          QJsonDocument::fromJson(file.readAll()).object();
+      sketchcad::house_ai::HouseMeasurementBrief brief;
+      std::string error;
+      QVERIFY2(sketchcad::house_ai::parse_house_measurements(
+                   object, &brief, &error),
+               qPrintable(QString::fromStdString(error)));
+      QVERIFY(brief.width > 0.0);
+      QVERIFY(brief.depth > 0.0);
+      QVERIFY(brief.wall_height > 0.0);
+      QVERIFY(brief.storeys >= 1);
+      QVERIFY(!brief.roof_kind.empty());
+    }
+  }
+
+  void rejectsInvalidMeasurements() {
+    auto valid = [] {
+      QJsonObject roof;
+      roof[QStringLiteral("kind")] = QStringLiteral("gable");
+      QJsonObject object;
+      object[QStringLiteral("width")] = 5000.0;
+      object[QStringLiteral("depth")] = 6000.0;
+      object[QStringLiteral("storeys")] = 1.0;
+      object[QStringLiteral("wall_height")] = 3000.0;
+      object[QStringLiteral("roof")] = roof;
+      return object;
+    };
+    auto rejects = [&](const QJsonObject& object) {
+      sketchcad::house_ai::HouseMeasurementBrief brief;
+      std::string error;
+      return !sketchcad::house_ai::parse_house_measurements(object, &brief,
+                                                             &error);
+    };
+    QJsonObject negative = valid();
+    negative[QStringLiteral("width")] = -1.0;
+    QVERIFY(rejects(negative));
+    QJsonObject bad_storeys = valid();
+    bad_storeys[QStringLiteral("storeys")] = 0.0;
+    QVERIFY(rejects(bad_storeys));
+    QJsonObject bad_roof = valid();
+    QJsonObject roof = bad_roof.value(QStringLiteral("roof")).toObject();
+    roof[QStringLiteral("kind")] = QStringLiteral("dome");
+    bad_roof[QStringLiteral("roof")] = roof;
+    QVERIFY(rejects(bad_roof));
+    QJsonObject bad_facade = valid();
+    bad_facade[QStringLiteral("facade")] = QStringLiteral("glass");
+    QVERIFY(rejects(bad_facade));
+    QJsonObject bad_confidence = valid();
+    bad_confidence[QStringLiteral("confidence")] = 2.0;
+    QVERIFY(rejects(bad_confidence));
+    QJsonObject extra = valid();
+    extra[QStringLiteral("unknown")] = 1.0;
+    QVERIFY(rejects(extra));
   }
 
   void rendersTopDownPlanWithWalls() {

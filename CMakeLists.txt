@@ -182,6 +182,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_ai_types.h
     app/house/house_object_builder.cpp app/house/house_object_builder.h
     app/house/house_component_builder.cpp app/house/house_component_builder.h
+    app/house/house_measurement.cpp app/house/house_measurement.h
     app/house/house_component_catalog.cpp app/house/house_component_catalog.h
     app/house/house_component_style.cpp app/house/house_component_style.h
     app/materials/materials_controller.cpp app/materials/materials_controller.h
@@ -199,6 +200,8 @@ if(SKETCHCAD_BUILD_APP)
     "QT_QPA_PLATFORM=offscreen")
   add_executable(house_ai_plan_test tests/house_ai_plan_test.cpp)
   target_link_libraries(house_ai_plan_test PRIVATE sketchcad_house Qt6::Test)
+  target_compile_definitions(house_ai_plan_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_ai_plan_test COMMAND house_ai_plan_test)
   set_tests_properties(house_ai_plan_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
