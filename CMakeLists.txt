@@ -223,6 +223,11 @@ if(SKETCHCAD_BUILD_APP)
   target_compile_definitions(house_component_builder_test PRIVATE
    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_component_builder_test COMMAND house_component_builder_test)
+  add_executable(house_component_library_test tests/house_component_library_test.cpp)
+  target_link_libraries(house_component_library_test PRIVATE sketchcad_house GTest::gtest_main)
+  target_compile_definitions(house_component_library_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME house_component_library_test COMMAND house_component_library_test)
   set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
   add_executable(materials_qml_test tests/materials_qml_test.cpp)

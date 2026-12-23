@@ -1,0 +1,11 @@
+{
+  "id": "gable.panel",
+  "version": "1.0.0",
+  "title": "Фронтон-панель",
+  "category": "gable",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "panel",
+    "trim"
+  ]
+}

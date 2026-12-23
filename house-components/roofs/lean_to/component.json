@@ -1,0 +1,10 @@
+{
+  "id": "roof.lean_to",
+  "version": "1.0.0",
+  "title": "Односкатная кровля навеса",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "roof"
+  ]
+}

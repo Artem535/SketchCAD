@@ -1,0 +1,10 @@
+{
+  "id": "roof.hip",
+  "version": "1.0.0",
+  "title": "Вальмовая кровля",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "roof"
+  ]
+}
