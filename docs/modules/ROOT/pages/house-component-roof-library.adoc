@@ -1,0 +1,74 @@
+= Дом: библиотека компонентов кровли (M6a)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-system.adoc[],
+xref:house-component-model.adoc[] и
+xref:house-component-builder.adoc[].
+
+== Назначение
+
+Первый набор файловой библиотеки компонентов: существующие кровельные
+`.sketchcad`-модели переносятся в `house-components/` и получают манифесты.
+Это доказывает, что компонент — самостоятельная модель, а не C++-тип, и
+готовит M5-интеграцию с `house-decl`, AI и UI.
+
+M5-интеграция (использование этих компонентов из `house-decl`, AI и UI)
+остаётся следующим этапом; этот срез сознательно не меняет компилятор
+дома и не подменяет старые команды.
+
+== Библиотека
+
+Каталог `house-components/roofs/<id>/`:
+
+* `component.json` — id/version/title/category/source/material_slots/uses;
+* `model.sketchcad` — копия существующей модели.
+
+Первые компоненты:
+
+* `roof.hip` — `roof.sketchcad`;
+* `roof.gable` — `roof_gable.sketchcad`;
+* `roof.gable_x` — `roof_gable_x.sketchcad`;
+* `roof.gable_y` — `roof_gable_y.sketchcad`;
+* `roof.lean_to` — `roof_lean_to.sketchcad`;
+* `roof.gable_carport` — `roof_gable_carport.sketchcad`;
+* `roof.trim_gable_y`, `roof.trim_gable_carport`,
+  `roof.trim_lean_to` — соответствующие trim-модели;
+* `carport.roof` — `carport_roof.sketchcad`;
+* `gable.panel`, `gable.infill`, `gable.band` — модели фронтонов.
+
+Для каждого компонента:
+
+* `version` = `1.0.0`;
+* параметры берутся из `parameter_specs` модели; манифест их не дублирует;
+* `material_slots`: `roof` у кровель, `trim`/`panel` у отделки;
+* `anchors` пока пуст: статические якоря не описывают параметрический конёк,
+  их введение — отдельный срез M6b.
+
+== Загрузка и проверка
+
+* Загрузчик M1 читает `house-components` и возвращает все компоненты;
+* M2 разрешает default-параметры каждого компонента;
+* M3 строит локальную форму каждого компонента;
+* ошибки в источнике/манифесте делают загрузку/сборку ошибкой.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsRoofLibrary` — все перечисленные id
+  загружены, параметры непусты, дубликатов нет.
+* `HouseComponentLibraryTest.BuildsEveryRoofComponent` — для каждого
+  компонента строится непустая форма (через `HouseComponentBuilder`).
+* `HouseComponentLibraryTest.RoofOverrideChangesShape` — override `width`
+  у `roof.gable_y` меняет габарит.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Это M6a: библиотека ещё не используется `house-decl`, AI и UI; их
+  интеграция — M5/M6b.
+* Нет статических/параметрических якорей и вложенных компонентов в
+  библиотеке; `uses` пуст.
+* Нет новых форм (cross-gable, dormer, arbitrary roof plane, fascia/soffit,
+  водостоки) — они добавляются в M6b/M7.
+* Android не проверялся.
