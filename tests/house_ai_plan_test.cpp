@@ -126,6 +126,8 @@ class HouseAiPlanTest : public QObject {
         QStringLiteral("treat the house as attic even if the title says two-storey")));
     QVERIFY(overview.contains(
         QStringLiteral("A hip attic keeps storeys 1")));
+    QVERIFY(overview.contains(
+        QStringLiteral("roof_rise + 200..500")));
   }
 
   void referenceShowsTwoStoreyHouse() {

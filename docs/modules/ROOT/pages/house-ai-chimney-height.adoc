@@ -1,0 +1,36 @@
+= AI: высота дымохода в house-decl
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/426[#426].
+Связано с xref:house-decl.adoc[] и xref:house-ai-structural-proportions.adoc[].
+
+== Назначение
+
+`chimney x y width depth height cap thickness` в house-decl задаёт высоту
+трубы **от уровня кармана (стен)**, а не от земли. Prompt при этом говорит
+«обычно 800-1600» и одновременно «чуть выше конька
+(wall_height + roof_rise + 200..500)» — противоречие. Для дома
+`01a11abf` при `roof rise 3600` модель поставила `height 1200`, труба не
+поднялась над скатом, и судья написал «Chimney is declared but not visible
+above the ridge». У `01a1aa0a` height 2100 при rise 2300 — тоже ниже конька.
+
+== Поведение
+
+* Prompt и `house_decl_reference` объясняют: `height` — это высота от
+  кармана до верха трубы; если труба должна проходить через конёк,
+  `height = roof_rise + 200..500`, а не `wall_height + roof_rise`.
+* Если на референсе труба заканчивается ниже конька (на скате), height
+  можно меньше; но для «трубы над коньком» не использовать 800-1600
+  вслепую.
+* `cap` — высота колпака/грибка; он добавляется сверху, его не включать в
+  `height`.
+
+== Приёмка
+
+* `HouseAiAgentTest` проверяет в prompt формулировку `roof_rise + 200..500`.
+* `HouseAiPlanTest` проверяет её в reference.
+* `house_decl_compile` для `01a11abf` с height, равным `roof_rise + 300`,
+  компилируется; до исправления промпта модель давала 1200 при rise 3600.
+* CTest и Antora зелёные.

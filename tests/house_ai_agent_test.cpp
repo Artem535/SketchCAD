@@ -241,6 +241,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(prompt.contains(QStringLiteral("eave-to-ridge")));
     QVERIFY(prompt.contains(QStringLiteral("porch railing")));
     QVERIFY(prompt.contains(QStringLiteral("stack above the eave")));
+    QVERIFY(prompt.contains(QStringLiteral("roof_rise + 200..500")));
     QVERIFY(prompt.contains(QStringLiteral("narrow tall slits")));
     QVERIFY(prompt.contains(QStringLiteral("roof_brown")));
     QVERIFY(!prompt.contains(QStringLiteral("set_house_model")));
