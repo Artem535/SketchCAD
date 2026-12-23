@@ -1,0 +1,168 @@
+= Дом: модель компонента и загрузчик библиотеки (M1)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-system.adoc[] и
+xref:house-decl.adoc[].
+
+== Назначение
+
+Первый инкремент компонентной системы: ядро описания компонента и
+файловый загрузчик библиотеки. Компонент ещё не собирает геометрию и не
+разрешает override — это задачи M2/M3. Здесь фиксируется, что такое
+определение компонента, откуда берутся его параметры и как библиотека
+загружает и проверяет манифесты.
+
+== Определение компонента
+
+Каталог библиотеки:
+
+```text
+house-components/<category>/<id>/
+  component.json
+  model.sketchcad
+```
+
+`model.sketchcad` — обычный SketchCAD-проект с `PartDefinition` (features,
+parameters, parameter_specs) или extrusion-моделью. Публичный интерфейс
+параметров — `parameter_specs` этой модели. Значения по умолчанию
+вычисляются из её `parameters`; манифест параметры не дублирует.
+
+Манифест `component.json`:
+
+```json
+{
+  "id": "roof.gable",
+  "version": "1.0.0",
+  "title": "Двускатная крыша",
+  "category": "roof",
+  "source": "model.sketchcad",
+  "anchors": [
+    {
+      "id": "support",
+      "origin": [0, 0, 0],
+      "x": [1, 0, 0],
+      "y": [0, 1, 0],
+      "z": [0, 0, 1]
+    }
+  ],
+  "material_slots": ["roof", "fascia"],
+  "uses": [
+    {"id": "fascia", "component": "trim.fascia", "version": "1.0.0"}
+  ]
+}
+```
+
+Поля:
+
+* `id` — идентификатор компонента: `[a-z][a-z0-9_]*`, сегменты через `.`;
+  уникален для пары `(id, version)`.
+* `version` — `major.minor.patch`, например `1.0.0`. В M1 `uses.version`
+  задаёт точную версию; диапазоны — следующий инкремент.
+* `title`, `category` — непустые строки; `category` из
+  `[a-z][a-z0-9_-]*`.
+* `source` — относительный путь к `.sketchcad` внутри каталога манифеста.
+  Абсолютные пути, `..` и выход за корень библиотеки запрещены.
+* `anchors` — необязательный список локальных фреймов. `id` уникален;
+  `origin`, `x`, `y`, `z` — конечные векторы; оси ортогональны,
+  единичные и правая тройка.
+* `material_slots` — необязательный список уникальных непустых имён слотов.
+* `uses` — необязательный список зависимостей: уникальный локальный alias
+  `id`, `component` и точная `version`. Зависимость должна существовать в
+  библиотеке; циклы `uses` запрещены.
+
+Неизвестные поля манифеста и неверные типы отклоняются.
+
+== Ядро API
+
+Заголовок `include/sketchcad/house_component.h` (без Qt и OCCT):
+
+```cpp
+struct HouseComponentAnchor {
+  std::string id;
+  std::array<double, 3> origin{0, 0, 0};
+  std::array<double, 3> x_axis{1, 0, 0};
+  std::array<double, 3> y_axis{0, 1, 0};
+  std::array<double, 3> z_axis{0, 0, 1};
+  bool operator==(const HouseComponentAnchor&) const = default;
+};
+
+struct HouseComponentUse {
+  std::string id;
+  std::string component;
+  std::string version;
+  bool operator==(const HouseComponentUse&) const = default;
+};
+
+struct HouseComponentDefinition {
+  std::string id;
+  std::string version;
+  std::string title;
+  std::string category;
+  std::string source;
+  std::filesystem::path source_path;
+  std::vector<PartParameterSpec> parameters;
+  std::map<std::string, double> parameter_defaults;
+  std::vector<HouseComponentAnchor> anchors;
+  std::vector<std::string> material_slots;
+  std::vector<HouseComponentUse> uses;
+};
+
+struct HouseComponentError { std::string message; };
+
+class HouseComponentLibrary {
+ public:
+  const std::vector<HouseComponentDefinition>& components() const;
+  const HouseComponentDefinition* find(std::string_view id,
+                                       std::string_view version) const;
+};
+
+std::variant<HouseComponentLibrary, HouseComponentError>
+load_house_component_library(const std::filesystem::path& root);
+```
+
+* Загрузчик рекурсивно находит `component.json`, разбирает манифест,
+  проверяет `source`, читает `.sketchcad` через `decode_project`, берёт
+  `parameter_specs` и вычисляет значения по умолчанию через
+  `evaluate_parameters`.
+* Модель должна содержать 3D-источник (`PartDefinition` или
+  `extrusion_height`); иначе компонент невалиден.
+* Список `components()` детерминирован: сортировка по `id`, затем `version`.
+* Несколько версий одного `id` разрешены; `find` ищет точную пару.
+* Ошибка загрузки содержит имя компонента (если известно) и путь/описание.
+
+== Ошибки M1
+
+* дубликат `(id, version)`;
+* отсутствующий/невалидный манифест или неизвестное поле;
+* небезопасный/отсутствующий source;
+* source не декодируется или не содержит геометрии;
+* невалидные/дублирующиеся параметры, anchors, material slots, use aliases;
+* неизвестная зависимость или её версия;
+* цикл `uses`;
+* ошибка вычисления значений параметров по умолчанию.
+
+== Приёмка
+
+* `HouseComponentTest.LoadsParametersFromModelSource` — параметры и
+  значения по умолчанию взяты из `.sketchcad`, а не из C++/манифеста.
+* `HouseComponentTest.AllowsMultipleVersionsAndFindsExact` — точный поиск
+  по `(id, version)`.
+* `HouseComponentTest.RejectsDuplicateIdVersion`, `RejectsMissingSource`,
+  `RejectsUnknownDependency`, `RejectsDependencyCycle`,
+  `RejectsInvalidAnchor`, `RejectsDuplicateAlias`,
+  `RejectsSourceEscapingRoot`, `RejectsInvalidManifest` — соответствующие
+  ошибки.
+* `HouseComponentTest.LoadsExistingHouseObject` — реальный
+  `examples/house-objects/*.sketchcad` читается как компонент.
+* Полный CTest зелёный; Antora собирается.
+
+== Ограничения M1
+
+* Геометрия не строится, override и scope не разрешаются — M2/M3.
+* Типизированные значения, material override и вычисление bindings —
+  M2.
+* Точная версия в `uses`; semver-диапазоны и выбор лучшей версии —
+  следующий инкремент.
+* Android не проверялся.
