@@ -96,6 +96,8 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(catalog.contains(QStringLiteral("component ID VERSION as ALIAS")));
     QVERIFY(catalog.contains(QStringLiteral("in PARENT use SLOT")));
     QVERIFY(catalog.contains(QStringLiteral("anchor ANCHOR")));
+    QVERIFY(catalog.contains(QStringLiteral("bind NAME EXPR")));
+    QVERIFY(catalog.contains(QStringLiteral("material SLOT MATERIAL")));
   }
 
   void referenceDocumentsContinuousGableCarport() {
