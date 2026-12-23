@@ -1,0 +1,58 @@
+= Дом: material overrides в геометрии (M5e)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-bindings.adoc[],
+xref:house-component-builder.adoc[] и
+xref:materials-plugin.adoc[] (материалы дома).
+
+== Назначение
+
+M5e применяет material overrides компонентов к цвету OCCT-форм и
+разбивает составное дерево на отдельные окрашиваемые узлы. До этого
+`material` разрешался в дереве, но `HouseController` красил форму только
+по категории.
+
+== Алгоритм
+
+1. `HouseComponentBuilder` даёт
+   `flatten_house_component_geometry(root)`: обходит дерево, накапливает
+   `basis`/`translation` в мировые координаты и возвращает плоский список
+   узлов без детей; локальная форма узла не меняется.
+2. `house_component_color(node, library, assignments, fallback)`:
+   - material override узла (`node.materials[slot]`) имеет приоритет;
+     значение ищется в `house_materials()`;
+   - иначе слот компонента отображается в слот дома
+     (`roof→roof`, `wall→wall`, `panel→panel`, `plinth→plinth`,
+     `slab→slab`, `trim→trim`, `glass→glass`, `frame→window_frame`,
+     `door→wood_frame`, `gutter→trim`, `column→window_frame`,
+     `railing→trim`, `porch→wood_frame`, `masonry→wall`, `cap→trim`);
+   - если для слота дома есть assignment в
+     `HouseProject.settings.material_assignments`, берётся цвет материала;
+   - иначе возвращается fallback-цвет по категории (прежнее поведение).
+3. `HouseController` добавляет каждый непустой узел плоского списка
+   отдельным `CadColoredShape`; поэтому вложенный trim может иметь свой
+   цвет, отличный от кровли.
+
+== Приёмка
+
+* `HouseComponentStyleTest.OverrideMaterialWins` — override `roof_brown`
+  даёт цвет `#3f3833` даже без assignment.
+* `HouseComponentStyleTest.HouseAssignmentUsedWithoutOverride` —
+  assignment `roof=roof_gray` даёт `#4d4f55`.
+* `HouseComponentStyleTest.FallsBackToCategory` — без override/assignment
+  возвращается fallback.
+* `HouseComponentBuilderTest.FlattensAnchoredTree` — якорь дочернего узла
+  попадает в мировой transform плоского списка.
+* `HouseControllerTest.renders_nested_component_children` продолжает
+  проходить; вложенный trim добавляется отдельным узлом.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Текстуры/альбедо не применяются: только base color материала.
+* `material` override действует на весь узел; несколько material slots
+  одного источника всё ещё не разделяются на разные цвета.
+* Новые формы/якоря wall/eave и QML-браузер — следующие срезы.
+* Android не проверялся.
