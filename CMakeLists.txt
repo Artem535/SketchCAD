@@ -181,6 +181,7 @@ if(SKETCHCAD_BUILD_APP)
     app/photo/photo_render_controller.cpp app/photo/photo_render_controller.h
     app/house/house_ai_types.h
     app/house/house_object_builder.cpp app/house/house_object_builder.h
+    app/house/house_component_builder.cpp app/house/house_component_builder.h
     app/materials/materials_controller.cpp app/materials/materials_controller.h
     app/materials/materials_plugin.cpp app/materials/materials_plugin.h)
   target_include_directories(sketchcad_house PUBLIC app PRIVATE app/ai)
@@ -217,6 +218,11 @@ if(SKETCHCAD_BUILD_APP)
   target_compile_definitions(house_object_builder_test PRIVATE
    SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME house_object_builder_test COMMAND house_object_builder_test)
+  add_executable(house_component_builder_test tests/house_component_builder_test.cpp)
+  target_link_libraries(house_component_builder_test PRIVATE sketchcad_house GTest::gtest_main)
+  target_compile_definitions(house_component_builder_test PRIVATE
+   SKETCHCAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME house_component_builder_test COMMAND house_component_builder_test)
   set_tests_properties(house_controller_test PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen")
   add_executable(materials_qml_test tests/materials_qml_test.cpp)

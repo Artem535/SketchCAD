@@ -1,0 +1,123 @@
+= Дом: общий OCCT-билдер компонентов (M3)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/453[#453].
+Связано с xref:house-component-system.adoc[],
+xref:house-component-model.adoc[] и xref:house-component-evaluation.adoc[].
+
+== Назначение
+
+M3 добавляет общий OCCT-билдер: разрешённый экземпляр компонента
+превращается в локальную геометрию, дочерние экземпляры — в
+преобразованные части дерева. Билдер не знает про `roof gable`,
+`window` или `porch`: он работает с id/version, параметрами и источником
+`.sketchcad`.
+
+== API
+
+`app/house/house_component_builder.h`:
+
+```cpp
+struct HouseComponentGeometry {
+  std::string instance_id;
+  std::string use;
+  std::string component_id;
+  std::string version;
+  TopoDS_Shape shape;  // локальная геометрия компонента, без детей
+  std::map<std::string, std::string> materials;
+  std::array<double, 3> translation{0, 0, 0};
+  std::array<double, 3> rotation{0, 0, 0};
+  std::vector<HouseComponentGeometry> children;
+};
+
+using HouseComponentBuildResult =
+    std::variant<HouseComponentGeometry, HouseComponentError>;
+
+class HouseComponentBuilder {
+ public:
+  HouseComponentBuildResult build(const ResolvedHouseComponent& instance,
+                                  const HouseComponentLibrary& library);
+  std::size_t cache_size() const;
+  void clear_cache();
+};
+
+TopoDS_Shape compose_house_component_shape(
+    const HouseComponentGeometry& geometry);
+```
+
+`build` строит дерево локальных форм. `compose_house_component_shape`
+рекурсивно применяет transform каждого узла и собирает compound для
+отрисовки/проверки. Само `HouseComponentGeometry` хранит локальную форму,
+поэтому материалы и вложенные узлы не смешиваются в один безымянный solid.
+
+== Построение локальной формы
+
+1. Взять `component_id`/`version` из разрешённого экземпляра и найти
+   определение в библиотеке.
+2. Прочитать `definition.source_path` через `decode_project`.
+3. Для `PartDefinition` заменить выражения всех `parameters` итоговыми
+   значениями из `ResolvedHouseComponent.parameters`, затем вызвать
+   `rebuild_part`. Для `extrusion_height`-модели выполнить `extrude`.
+4. Ошибка чтения, декодирования, отсутствия геометрии или rebuild — ошибка
+   с путём instance и id компонента.
+5. Геометрия локальная: transform дочерних экземпляров не входит в
+   `shape` узла.
+
+== Transform
+
+`HouseComponentInstance` и `ResolvedHouseComponent` получают:
+
+```cpp
+std::array<double, 3> translation{0, 0, 0};  // мм
+std::array<double, 3> rotation{0, 0, 0};     // градусы XYZ
+```
+
+Порядок: поворот вокруг локального начала координат `Z * Y * X`, затем
+перенос. Transform родителя применяется ко всему поддереву (родитель →
+дети), поэтому дочерняя форма не обязана знать transform родителя.
+
+== Кэш
+
+* Ключ локальной формы: `(component_id, version, source_path, resolved
+  parameters)`.
+* Кэшируются только локальные формы; transform/дети применяются при сборке
+  дерева.
+* `cache_size()` и `clear_cache()` доступны для проверки/управления;
+  изменение параметров даёт новый ключ.
+
+== Material slots
+
+`HouseComponentGeometry.materials` содержит material overrides из
+`ResolvedHouseComponent.materials`; слоты уже провалидированы в M2.
+Билдер не применяет материал к OCCT-цвету — это делает интеграция M5.
+
+== Приёмка
+
+* `HouseComponentBuilderTest.BuildsParameterizedComponentShape` — модель с
+  `PartParameterBinding` меняет габарит при override ширины.
+* `HouseComponentBuilderTest.BuildsExistingRoofComponent` — реальный
+  `examples/house-objects/roof_gable_y.sketchcad` строится как компонент и
+  меняется при override `width`.
+* `HouseComponentBuilderTest.BuildsNestedComponentWithTransform` — дочерний
+  компонент с translation попадает в составленную форму со сдвигом.
+* `HouseComponentBuilderTest.AppliesRotation` — поворот дочернего
+  компонента меняет габарит согласно XYZ-порядку.
+* `HouseComponentBuilderTest.CachesResolvedShapes` — одинаковые параметры
+  не увеличивают кэш; другие параметры увеличивают.
+* `HouseComponentBuilderTest.KeepsMaterialOverrides` — material overrides
+  присутствуют в узле.
+* `HouseComponentBuilderTest.RejectsMissingSource` — удалённый source даёт
+  ошибку.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения M3
+
+* Якоря и привязка к стенам/кровле ещё не используются; placement —
+  явные translation/rotation. Anchor-связывание и размещение в `HouseProject`
+  — M4/M5.
+* `PartAssembly`/`AssemblyModel` остаются механизмом внутренних сборок
+  `.sketchcad`; семантическое дерево компонентов M2/M3 строится отдельно.
+* Enum/string typed values по-прежнему metadata-only.
+* Android не проверялся.
