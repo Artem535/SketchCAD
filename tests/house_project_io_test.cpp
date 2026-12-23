@@ -121,19 +121,20 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
       });
   ASSERT_NE(main_roof, objects.end());
   EXPECT_EQ(main_roof->parameter_overrides.at("width"), "5640");
-  EXPECT_EQ(main_roof->parameter_overrides.at("depth"), "10000");
+  EXPECT_EQ(main_roof->parameter_overrides.at("depth"), "10250");
   EXPECT_EQ(main_roof->parameter_overrides.at("height"), "1500");
   EXPECT_EQ(main_roof->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_roof->parameter_overrides.at("thickness"), "140");
   EXPECT_EQ(main_roof->parameter_overrides.at("center"), "0");
   EXPECT_EQ(main_roof->parameter_overrides.at("carport_width"), "3600");
+  EXPECT_EQ(main_roof->parameter_overrides.at("wall_thickness"), "250");
   const auto main_trim = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "roof_trim_gable_carport";
       });
   ASSERT_NE(main_trim, objects.end());
   EXPECT_EQ(main_trim->parameter_overrides.at("width"), "5640");
-  EXPECT_EQ(main_trim->parameter_overrides.at("depth"), "10000");
+  EXPECT_EQ(main_trim->parameter_overrides.at("depth"), "10250");
   EXPECT_EQ(main_trim->parameter_overrides.at("height"), "1500");
   EXPECT_EQ(main_trim->parameter_overrides.at("overhang"), "500");
   EXPECT_EQ(main_trim->parameter_overrides.at("thickness"), "140");
@@ -142,6 +143,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   EXPECT_EQ(main_trim->parameter_overrides.at("board"), "60");
   EXPECT_EQ(main_trim->parameter_overrides.at("protrusion"), "20");
   EXPECT_EQ(main_trim->parameter_overrides.at("soffit"), "30");
+  EXPECT_EQ(main_trim->parameter_overrides.at("wall_thickness"), "250");
   const auto carport_floor = std::find_if(
       objects.begin(), objects.end(), [](const HousePlanObject& object) {
         return object.type_id == "porch" && object.depth == 10000.0;
@@ -149,7 +151,7 @@ TEST(HouseProjectIo, CompilesDeclarativeGableCarportHouse) {
   ASSERT_NE(carport_floor, objects.end());
   EXPECT_DOUBLE_EQ(carport_floor->width, 3600.0);
   EXPECT_DOUBLE_EQ(carport_floor->depth, 10000.0);
-  EXPECT_DOUBLE_EQ(carport_floor->x, -1800.0);
+  EXPECT_DOUBLE_EQ(carport_floor->x, -1925.0);
   EXPECT_DOUBLE_EQ(carport_floor->y, 5000.0);
   EXPECT_DOUBLE_EQ(carport_floor->height, 80.0);
   EXPECT_DOUBLE_EQ(carport_floor->sill, -500.0);

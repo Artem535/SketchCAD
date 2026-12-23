@@ -1,0 +1,137 @@
+= Дом: семантические якоря кровли и крыльца, второй срез
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/436[#436].
+Связано с xref:house-semantic-anchors.adoc[], xref:house-decl.adoc[] и
+xref:house-decl-porch-polygon.adoc[].
+
+== Назначение
+
+Первый срез перевёл на наружный контур стен основную двускатную кровлю,
+`roof_trim`, крыльцо и ступени. Остальные пути всё ещё используют оси
+`footprint`: объединённая кровля с навесом, явные `roof_segment`, кровля
+верхнего этажа с собственным `floor ... footprint`, балконы и трим этих
+кровель. Из-за этого при изменении толщины стены или размеров верхнего этажа
+элементы снова расходятся.
+
+Общие правила те же: `W`, `D` — размеры `footprint`; `t` — толщина стены;
+наружный контур стен — `[−t/2, W+t/2] × [−t/2, D+t/2]`; свес измеряется от
+наружной грани; конёк остаётся на оси (`W/2 + center` для двускатной кровли с
+навесом, `W/2` / `D/2` для симметричной).
+
+== Поведение
+
+=== Объединённая кровля с навесом
+
+Для `carport ...` без `separate`:
+
+* в скрипты `roof_gable_carport` и `roof_trim_gable_carport` добавляется
+  параметр `wall_thickness`; библиотека и сгенерированные объекты его
+  экспортируют;
+* `ridge_half = W/2 + center`, `drop = roof_rise · carport_width /
+  (ridge_half + t/2)`. Левый скат проходит через наружную левую грань дома
+  на высоте `wall_height` и продолжается над навесом; правый карниз —
+  `W + t/2 + overhang`;
+* объект `roof_gable_carport`: `x = (W + overhang − carport_width)/2`,
+  `y = D/2`, ширина `carport_width + W + t + overhang`,
+  глубина `D + t + 2·overhang`, высота `drop + roof_rise + roof_thickness`,
+  `sill = wall_height − drop`. В overrides: `width = W`,
+  `depth = D + t`, `height = roof_rise`, `overhang`, `center`, `thickness`,
+  `carport_width`, `wall_thickness = t`;
+* трим повторяет асимметричную кровлю: ширина
+  `carport_width + W + t + overhang + 2·protrusion`, глубина
+  `D + t + 2·overhang + 2·protrusion`, те же `x/y`, `wall_thickness` и
+  `width/depth` в overrides; `trim_height` и `trim_sill` считаются от нового
+  `drop`;
+* площадка навеса (`porch`) примыкает к наружной левой грани:
+  `x = −t/2 − carport_width/2`, ширина `carport_width`;
+* колонны и тумбы навеса сдвигаются на `−t/2`: левая грань тумбы остаётся на
+  `kCarportColumnInset` от левого края площадки; высота колонн считается от
+  нового `wall_height − drop`.
+
+Для `carport ... separate` площадка, колонны и отдельная односкатная кровля
+также привязываются к наружной левой грани: правый край отдельной кровли
+совпадает с `x = −t/2`, левый — с `x = −t/2 − (carport_width + overhang)`.
+
+=== Явные roof_segment
+
+`roof_segment` задаёт размеры по осям стен своего объёма, а не готовый
+наружный контур. Для всех видов:
+
+* `ew = segment.width + t`, `ed = segment.depth + t`; центр `x/y`
+  сохраняется;
+* `hip`: объект `roof` получает `ew + 2·overhang` и `ed + 2·overhang`;
+  overrides `width/depth` равны этим полным размерам, как и раньше;
+* `gable`: объект `roof_gable_x|y` получает `ew + 2·overhang` и
+  `ed + 2·overhang`; overrides `width = ew`, `depth = ed`, `overhang` и
+  `thickness` сохраняются;
+* `lean-to`: объект `roof_lean_to` получает `width = ew`,
+  `depth = ed + 2·overhang`; overrides `width = ew`, `depth = ed`,
+  `rise`, `overhang`, `thickness` сохраняются. Свес lean-to по-прежнему
+  добавляется только по глубине.
+
+=== Верхний этаж с собственным footprint
+
+Для `storeys > 1` и `floor N footprint topW topD` (верхний этаж
+центрирован в основном):
+
+* `roof_gable_x|y` и `roof_trim_gable_y` получают наружный контур верхнего
+  этажа: `topW + t`, `topD + t`; `x = W/2`, `y = D/2`; свес/трим
+  добавляются снаружи;
+* `gable_panel` и `gable_band` получают ширину `topW + t` и ставятся к
+  наружной грани верхнего этажа:
+  `y = (D − topD)/2 − t/2 − 50` и `y = (D − topD)/2 − t/2 − 60`;
+* `gable_infill` переднего/заднего фронтона получает ширину `topW + t`,
+  бокового — `topD + t`, и `offset = −t/2`; wall-индекс остаётся от верхнего
+  плана.
+
+=== Балконы
+
+* площадка балкона примыкает к наружной передней грани:
+  `y = −t/2 − depth/2`; колонны — `y = −t/2 − depth + inset + size/2`;
+  перила — `y = −t/2 − depth/2 + inset`;
+* если балкон относится к верхнему этажу с собственным footprint, его
+  объекты дополнительно сдвигаются на `(W − topW)/2` по X и
+  `(D − topD)/2` по Y.
+
+== Ограничения
+
+* `roof_segment` для открытых навесов и террас не привязывается к стене
+  автоматически: его размеры должны быть размерами объёма; для навеса
+  используй `carport`/`porch`.
+* Водостоки и `roof_segment` trim-объекты в этот срез не входят.
+* Новых команд `house-decl` нет; добавляется только параметр файлового
+  объекта `wall_thickness` для объединённой кровли/трима с навесом.
+* Android не проверялся.
+
+== Приёмка
+
+* `HouseSemanticAnchorsTest.CarportRoofUsesOuterWallEnvelope`: дом
+  `footprint 5640 10000`, `walls height 3500 thickness 250`,
+  `roof gable ridge y rise 1500 overhang 500 thickness 140`, `roof_trim`,
+  `carport left 3600 10000 5000 4`. Кровля: ширина `9990`, глубина `11250`,
+  `x = 1270`, `y = 5000`, overrides `width = "5640"`, `depth = "10250"`,
+  `wall_thickness = "250"`; трим: ширина `10030`, глубина `11290`. Площадка
+  навеса: `x = −1925`, ширина `3600`; тумба колонны: `x = −3465`.
+* `HouseSemanticAnchorsTest.RoofSegmentUsesWallOuterEnvelope`: три вида
+  `roof_segment` на `u_house` (`t = 250`); hip/gable/lean-to размеры
+  увеличиваются на толщину стены, overrides `width/depth` соответствуют
+  наружному контуру.
+* `HouseSemanticAnchorsTest.UpperFloorRoofUsesTopOuterEnvelope`: `storeys 2`,
+  `footprint 9000 8000`, `floor 2 footprint 6000 5000`, `roof gable ridge y
+  rise 2000 overhang 600`; кровля верхнего этажа `width = 7450`,
+  `depth = 6450`, overrides `width = "6250"`, `depth = "5250"`,
+  `gable_panel` шириной `6250` и `y = 1325`.
+* `HouseSemanticAnchorsTest.BalconyDeckMeetsOuterWallFace`: `footprint 9000
+  8000`, `walls thickness 250`, `balcony front offset 1000 width 3000 depth
+  1200 top 3000 thickness 150 railing`; площадка `y = −725`, колонна
+  `y = −1115`, перила `y = −625` для соответствующего этажа.
+* `HouseObjectLibrary`: `roof_gable_carport` и
+  `roof_trim_gable_carport` экспортируют `wall_thickness`; новые
+  `.sketchcad` собираются.
+* Обновлены существующие ожидания: `CompilesDeclarativeGableCarportHouse`,
+  `RoofSegmentsPlaceHipOverPolygon`, `RoofSegmentsPlaceGableWithRidge`,
+  `RoofSegmentsSupportLeanTo`, `CompilesPerFloorFootprint`.
+* Полный CTest зелёный; Antora собирается.

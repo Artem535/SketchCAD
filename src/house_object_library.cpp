@@ -191,7 +191,8 @@ std::vector<HouseObjectType> make_library() {
       parameter("width", "mm", 5640.0), parameter("depth", "mm", 10000.0),
       parameter("height", "mm", 1500.0), parameter("overhang", "mm", 500.0),
       parameter("center", "mm", 0.0), parameter("thickness", "mm", 140.0),
-      parameter("carport_width", "mm", 2300.0), parameter("drop", "mm", 60.0),
+      parameter("carport_width", "mm", 2300.0),
+      parameter("wall_thickness", "mm", 250.0), parameter("drop", "mm", 60.0),
       parameter("board", "mm", 60.0), parameter("protrusion", "mm", 20.0),
       parameter("soffit", "mm", 30.0)};
   library.push_back(roof_trim_gable_carport);
@@ -230,7 +231,8 @@ std::vector<HouseObjectType> make_library() {
       parameter("width", "mm", 5640.0), parameter("depth", "mm", 10000.0),
       parameter("height", "mm", 840.0), parameter("overhang", "mm", 350.0),
       parameter("center", "mm", 300.0), parameter("thickness", "mm", 180.0),
-      parameter("carport_width", "mm", 3000.0)};
+      parameter("carport_width", "mm", 3000.0),
+      parameter("wall_thickness", "mm", 250.0)};
   library.push_back(roof_gable_carport);
 
   HouseObjectType carport_roof =

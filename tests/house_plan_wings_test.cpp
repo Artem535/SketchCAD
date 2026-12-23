@@ -327,8 +327,8 @@ roof gable ridge y rise 2000 overhang 600
   for (const auto& object : compiled.house.levels[1].objects) {
     if (object.type_id != "roof_gable_y") continue;
     roof_found = true;
-    EXPECT_NEAR(object.width, 7200.0, 1.0);
-    EXPECT_NEAR(object.depth, 6200.0, 1.0);
+    EXPECT_NEAR(object.width, 7450.0, 1.0);
+    EXPECT_NEAR(object.depth, 6450.0, 1.0);
   }
   EXPECT_TRUE(roof_found);
 }
@@ -472,8 +472,8 @@ TEST(HousePlanWingsTest, RoofSegmentsPlaceHipOverPolygon) {
   EXPECT_EQ(it->wall, -1);
   EXPECT_DOUBLE_EQ(it->x, 5500.0);
   EXPECT_DOUBLE_EQ(it->y, 4000.0);
-  EXPECT_DOUBLE_EQ(it->width, 11900.0);
-  EXPECT_DOUBLE_EQ(it->depth, 8900.0);
+  EXPECT_DOUBLE_EQ(it->width, 12150.0);
+  EXPECT_DOUBLE_EQ(it->depth, 9150.0);
   EXPECT_DOUBLE_EQ(it->height, 1500.0);
   EXPECT_DOUBLE_EQ(it->sill, 3000.0);
 }
@@ -489,10 +489,11 @@ TEST(HousePlanWingsTest, RoofSegmentsPlaceGableWithRidge) {
     return o.type_id == "roof_gable_y";
   });
   ASSERT_NE(it, objects.end());
-  EXPECT_DOUBLE_EQ(it->width, 11800.0);
-  EXPECT_DOUBLE_EQ(it->depth, 8800.0);
+  EXPECT_DOUBLE_EQ(it->width, 12050.0);
+  EXPECT_DOUBLE_EQ(it->depth, 9050.0);
   EXPECT_DOUBLE_EQ(it->height, 1500.0);
-  EXPECT_EQ(it->parameter_overrides.at("width"), "11000");
+  EXPECT_EQ(it->parameter_overrides.at("width"), "11250");
+  EXPECT_EQ(it->parameter_overrides.at("depth"), "8250");
   EXPECT_EQ(it->parameter_overrides.at("overhang"), "400");
 }
 
@@ -508,9 +509,11 @@ TEST(HousePlanWingsTest, RoofSegmentsSupportLeanTo) {
     return o.type_id == "roof_lean_to";
   });
   ASSERT_NE(it, objects.end());
-  EXPECT_DOUBLE_EQ(it->width, 11000.0);
-  EXPECT_DOUBLE_EQ(it->depth, 8800.0);
+  EXPECT_DOUBLE_EQ(it->width, 11250.0);
+  EXPECT_DOUBLE_EQ(it->depth, 9050.0);
   EXPECT_DOUBLE_EQ(it->height, 1200.0);
+  EXPECT_EQ(it->parameter_overrides.at("width"), "11250");
+  EXPECT_EQ(it->parameter_overrides.at("depth"), "8250");
   EXPECT_EQ(it->parameter_overrides.at("rise"), "1200");
 }
 TEST(HousePlanWingsTest, StoopBuildsDeckAndStepsWithoutCanopy) {

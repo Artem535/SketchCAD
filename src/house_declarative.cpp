@@ -1592,7 +1592,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = "roof center leaves no left slope";
         return result;
       }
-      roof_drop = roof_rise * carport->width / ridge_half;
+      roof_drop = roof_rise * carport->width / (ridge_half + wall_half);
       if (roof_drop >= wall_height) {
         result.error = "roof drop exceeds wall height";
         return result;
@@ -1600,17 +1600,18 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       if (!add_floor_object(
               "roof_gable_carport",
               (width + roof_overhang - carport->width) / 2.0, depth / 2.0,
-              carport->width + width + roof_overhang,
-              depth + 2.0 * roof_overhang,
+              carport->width + outer_width + roof_overhang,
+              outer_depth + 2.0 * roof_overhang,
               roof_drop + roof_rise + roof_thickness,
               wall_height - roof_drop, "Кровля с навесом",
               {{"width", parameter_text(width)},
-               {"depth", parameter_text(depth)},
+               {"depth", parameter_text(outer_depth)},
                {"height", parameter_text(roof_rise)},
                {"overhang", parameter_text(roof_overhang)},
                {"center", parameter_text(roof_center)},
                {"thickness", parameter_text(roof_thickness)},
-               {"carport_width", parameter_text(carport->width)}})) {
+               {"carport_width", parameter_text(carport->width)},
+               {"wall_thickness", parameter_text(wall_thickness)}})) {
         result.error = "cannot place combined roof object";
         return result;
       }
@@ -1629,8 +1630,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
   }
   for (const RoofSegmentSpec& segment : roof_segments) {
-    const double full_width = segment.width + 2.0 * segment.overhang;
-    const double full_depth = segment.depth + 2.0 * segment.overhang;
+    const double segment_width = segment.width + wall_thickness;
+    const double segment_depth = segment.depth + wall_thickness;
+    const double full_width = segment_width + 2.0 * segment.overhang;
+    const double full_depth = segment_depth + 2.0 * segment.overhang;
     if (segment.kind == "hip") {
       if (!add_floor_object(
               "roof", segment.x, segment.y, full_width, full_depth,
@@ -1647,8 +1650,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       if (!add_floor_object(
               type, segment.x, segment.y, full_width, full_depth,
               segment.rise, wall_height, "Кровля",
-              {{"width", parameter_text(segment.width)},
-               {"depth", parameter_text(segment.depth)},
+              {{"width", parameter_text(segment_width)},
+               {"depth", parameter_text(segment_depth)},
                {"height", parameter_text(segment.rise)},
                {"overhang", parameter_text(segment.overhang)},
                {"thickness", parameter_text(segment.thickness)}})) {
@@ -1657,11 +1660,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     } else {
       if (!add_floor_object(
-              "roof_lean_to", segment.x, segment.y, segment.width,
-              segment.depth + 2.0 * segment.overhang, segment.rise,
+              "roof_lean_to", segment.x, segment.y, segment_width,
+              segment_depth + 2.0 * segment.overhang, segment.rise,
               wall_height, "Кровля",
-              {{"width", parameter_text(segment.width)},
-               {"depth", parameter_text(segment.depth)},
+              {{"width", parameter_text(segment_width)},
+               {"depth", parameter_text(segment_depth)},
                {"rise", parameter_text(segment.rise)},
                {"overhang", parameter_text(segment.overhang)},
                {"thickness", parameter_text(segment.thickness)}})) {
@@ -1683,10 +1686,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       // The trim follows the asymmetric combined roof: the left eave is the
       // carport eave, the ridge is offset by center, and the band is lowered
       // by the carport drop plus its own drop.
-      const double trim_width = carport->width + width + roof_overhang +
-                                2.0 * kRoofTrimProtrusion;
+      const double trim_width =
+          carport->width + outer_width + roof_overhang +
+          2.0 * kRoofTrimProtrusion;
       const double trim_depth =
-          depth + 2.0 * roof_overhang + 2.0 * kRoofTrimProtrusion;
+          outer_depth + 2.0 * roof_overhang + 2.0 * kRoofTrimProtrusion;
       const double trim_height =
           roof_drop + roof_rise + roof_thickness + kCombinedRoofTrimDrop;
       const double trim_sill =
@@ -1696,12 +1700,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
               (width + roof_overhang - carport->width) / 2.0, depth / 2.0,
               trim_width, trim_depth, trim_height, trim_sill, "Трим кровли",
               {{"width", parameter_text(width)},
-               {"depth", parameter_text(depth)},
+               {"depth", parameter_text(outer_depth)},
                {"height", parameter_text(roof_rise)},
                {"overhang", parameter_text(roof_overhang)},
                {"center", parameter_text(roof_center)},
                {"thickness", parameter_text(roof_thickness)},
                {"carport_width", parameter_text(carport->width)},
+               {"wall_thickness", parameter_text(wall_thickness)},
                {"drop", parameter_text(kCombinedRoofTrimDrop)},
                {"board", parameter_text(kRoofTrimBoard)},
                {"protrusion", parameter_text(kRoofTrimProtrusion)},
@@ -2143,8 +2148,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
     if (!add_floor_object(
             "porch_deck", value.offset + value.width / 2.0,
-            -value.depth / 2.0, value.width, value.depth, value.thickness,
-            value.top - value.thickness, "Балкон",
+            -wall_half - value.depth / 2.0, value.width, value.depth,
+            value.thickness, value.top - value.thickness, "Балкон",
             {{"width", parameter_text(value.width)},
              {"depth", parameter_text(value.depth)},
              {"height", parameter_text(value.thickness)}})) {
@@ -2155,8 +2160,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       const double column_xs[2] = {
           value.offset + kPorchInset + kPorchColumnSize / 2.0,
           value.offset + value.width - kPorchInset - kPorchColumnSize / 2.0};
-      const double column_y =
-          -value.depth + kPorchInset + kPorchColumnSize / 2.0;
+      const double column_y = -wall_half - value.depth + kPorchInset +
+                              kPorchColumnSize / 2.0;
       const double column_height = value.top - value.thickness;
       for (int index = 0; index < value.columns; ++index) {
         if (!add_floor_object(
@@ -2178,7 +2183,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
       const double rail_xs[2] = {value.offset + kPorchInset,
                                  value.offset + value.width - kPorchInset};
-      const double rail_y = -value.depth / 2.0 + kPorchInset;
+      const double rail_y =
+          -wall_half - value.depth / 2.0 + kPorchInset;
       for (const double rail_x : rail_xs) {
         if (!add_floor_object(
                 "porch_railing", rail_x, rail_y, kPorchRailingThickness,
@@ -2237,7 +2243,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
     if (carport->separate) {
-      if (!add_floor_object("porch", -carport->width / 2.0,
+      if (!add_floor_object("porch", -wall_half - carport->width / 2.0,
                             carport->center_y, carport->width,
                             carport->depth, 200.0, -200.0,
                             "Площадка навеса")) {
@@ -2253,7 +2259,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       const double roof_sill =
           wall_height - carport->rise - carport->thickness;
       if (!add_floor_object(
-              "roof_lean_to", -roof_width / 2.0, carport->center_y, roof_width,
+              "roof_lean_to", -wall_half - roof_width / 2.0,
+              carport->center_y, roof_width,
               roof_depth, carport->rise + carport->thickness, roof_sill,
               "Кровля навеса",
               {{"width", parameter_text(roof_width)},
@@ -2269,7 +2276,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           carport->rise + carport->thickness + kCarportTrimDrop;
       if (!add_floor_object(
               "roof_trim_lean_to",
-              -roof_width / 2.0 - kCarportTrimProtrusion / 2.0,
+              -wall_half - roof_width / 2.0 -
+                  kCarportTrimProtrusion / 2.0,
               carport->center_y, trim_width,
               roof_depth + 2.0 * kCarportTrimProtrusion, trim_height,
               roof_sill - kCarportTrimDrop, "Трим навеса",
@@ -2285,7 +2293,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = "cannot place lean-to roof trim";
         return result;
       }
-      const double post_x = -carport->width + kCarportColumnInset;
+      const double post_x =
+          -wall_half - carport->width + kCarportColumnInset;
       const double roof_local_x =
           roof_width - (carport->width - kCarportColumnInset);
       const double column_height =
@@ -2306,7 +2315,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     } else {
       const double floor_top = ground + kCarportFloorThickness;
-      if (!add_floor_object("porch", -carport->width / 2.0,
+      if (!add_floor_object("porch", -wall_half - carport->width / 2.0,
                             carport->center_y, carport->width,
                             carport->depth, kCarportFloorThickness, ground,
                             "Площадка навеса")) {
@@ -2314,8 +2323,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         return result;
       }
       const double eave_height = wall_height - roof_drop;
-      const double column_x = -carport->width + kCarportColumnInset +
-                              kCarportColumnBase / 2.0;
+      const double column_x = -wall_half - carport->width +
+                              kCarportColumnInset + kCarportColumnBase / 2.0;
       const double base_top = floor_top + kCarportColumnBaseHeight;
       const double column_height = eave_height - base_top;
       if (!positive(column_height)) {
@@ -2408,15 +2417,30 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     if (top_floor != floor_footprints.end()) {
       const double top_width = top_floor->second.first;
       const double top_depth = top_floor->second.second;
+      const double top_outer_width = top_width + wall_thickness;
+      const double top_outer_depth = top_depth + wall_thickness;
+      const double top_x0 = (width - top_width) / 2.0;
+      const double top_y0 = (depth - top_depth) / 2.0;
       for (HousePlanObject& object : level.objects) {
+        if (object.label.find("крыльца") != std::string::npos ||
+            object.label.find("навеса") != std::string::npos)
+          continue;
+        if (object.label.find("алкон") != std::string::npos &&
+            object.wall < 0) {
+          object.x += top_x0;
+          object.y += top_y0;
+          continue;
+        }
         if (object.type_id == "roof_gable_y" ||
             object.type_id == "roof_gable_x") {
           object.x = width / 2.0;
           object.y = depth / 2.0;
-          object.width = top_width + 2.0 * roof_overhang;
-          object.depth = top_depth + 2.0 * roof_overhang;
-          object.parameter_overrides["width"] = parameter_text(top_width);
-          object.parameter_overrides["depth"] = parameter_text(top_depth);
+          object.width = top_outer_width + 2.0 * roof_overhang;
+          object.depth = top_outer_depth + 2.0 * roof_overhang;
+          object.parameter_overrides["width"] =
+              parameter_text(top_outer_width);
+          object.parameter_overrides["depth"] =
+              parameter_text(top_outer_depth);
         } else if (object.type_id == "roof_trim_gable_y") {
           const auto protrusion = object.parameter_overrides.find("protrusion");
           const double trim_protrusion =
@@ -2425,17 +2449,28 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                   : std::stod(protrusion->second);
           object.x = width / 2.0;
           object.y = depth / 2.0;
-          object.width = top_width + 2.0 * roof_overhang +
+          object.width = top_outer_width + 2.0 * roof_overhang +
                          2.0 * trim_protrusion;
-          object.depth = top_depth + 2.0 * roof_overhang +
+          object.depth = top_outer_depth + 2.0 * roof_overhang +
                          2.0 * trim_protrusion;
-          object.parameter_overrides["width"] = parameter_text(top_width);
-          object.parameter_overrides["depth"] = parameter_text(top_depth);
+          object.parameter_overrides["width"] =
+              parameter_text(top_outer_width);
+          object.parameter_overrides["depth"] =
+              parameter_text(top_outer_depth);
         } else if (object.type_id == "gable_panel") {
           object.x = width / 2.0;
-          object.width = top_width + 2.0 * roof_overhang;
+          object.y = top_y0 - wall_half - 50.0;
+          object.width = top_outer_width;
           object.parameter_overrides["width"] =
-              parameter_text(top_width + 2.0 * roof_overhang);
+              parameter_text(top_outer_width);
+        } else if (object.type_id == "gable_band") {
+          object.x = width / 2.0;
+          object.y = top_y0 - wall_half - 60.0;
+          object.width = top_outer_width;
+        } else if (object.type_id == "gable_infill") {
+          const bool side_wall = object.wall == 1 || object.wall == 3;
+          object.width = side_wall ? top_outer_depth : top_outer_width;
+          object.offset = -wall_half;
         }
       }
     }

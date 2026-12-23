@@ -166,8 +166,21 @@ TEST(HouseObjectLibrary, RoofTrimGableCarportObject) {
   EXPECT_EQ(trim->placement, sketchcad::HouseObjectPlacement::kRoof);
   for (const char* id :
        {"width", "depth", "height", "overhang", "center", "thickness",
-        "carport_width", "drop", "board", "protrusion", "soffit"}) {
+        "carport_width", "wall_thickness", "drop", "board", "protrusion",
+        "soffit"}) {
     EXPECT_NE(parameter(*trim, id), nullptr) << id;
+  }
+}
+
+TEST(HouseObjectLibrary, RoofGableCarportObject) {
+  const auto* roof = find("roof_gable_carport");
+  ASSERT_NE(roof, nullptr);
+  EXPECT_EQ(roof->family, sketchcad::HouseObjectFamily::kRoof);
+  EXPECT_EQ(roof->placement, sketchcad::HouseObjectPlacement::kRoof);
+  for (const char* id :
+       {"width", "depth", "height", "overhang", "center", "thickness",
+        "carport_width", "wall_thickness"}) {
+    EXPECT_NE(parameter(*roof, id), nullptr) << id;
   }
 }
 
