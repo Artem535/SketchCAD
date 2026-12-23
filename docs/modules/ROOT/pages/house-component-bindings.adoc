@@ -1,0 +1,74 @@
+= Дом: bindings и material overrides компонентов (M5d)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-use.adoc[],
+xref:house-component-nesting.adoc[] и
+xref:house-component-evaluation.adoc[].
+
+== Назначение
+
+M5d закрывает два пробела авторского синтаксиса:
+`bind` сохраняет выражение параметра для отложенного разрешения в
+области родителя/project, а `material` задаёт override material slot.
+Прежний `set` остаётся compile-time числом в области `param` дома.
+
+== Синтаксис
+
+```text
+component <id> <version> as <alias>
+  [in <parent> use <slot>] [anchor <anchor-id>]
+  [at X Y Z] [rot RX RY RZ]
+  [set NAME EXPR] [bind NAME EXPR] [material SLOT MATERIAL]...
+```
+
+* `set` — выражение вычисляется компилятором в области `param` дома;
+  результат сохраняется числом. Как и раньше, только числовые параметры.
+* `bind` — выражение сохраняется строкой и вычисляется M2:
+  - у вложенного компонента — в области **exposed-параметров родителя**
+    плюс `project.<name>`;
+  - у верхнеуровневого компонента — в области `project.<name>`.
+  - Пример: `bind width (width - 200)` у дочернего trim использует
+    параметр `width` родителя.
+* `material SLOT MATERIAL` — material override для слота; допустимость
+  слота проверяет M2 по манифесту, пустой material-id запрещён.
+* `set` и `bind` для одного и того же параметра — ошибка; повторный
+  `material` для слота — ошибка.
+* Значения с пробелами группируются круглыми скобками (существующий
+  токенизатор house-decl).
+
+== Разрешение
+
+M2 уже поддерживает parent scope и project scope:
+`resolve_house_component_instance` передаёт exposed-параметры родителя
+детям; `project.<name>` строится из `HouseProject.project_parameters`.
+M5d не меняет M2/M3, только сохраняет отложенные выражения в дереве.
+
+`material` сохраняется в `HouseComponentInstance::materials`; M2
+проверяет слот и непустое значение; M3 сохраняет override в
+`HouseComponentGeometry::materials`. Применение material override к
+цвету OCCT-формы остаётся отдельным срезом.
+
+== Приёмка
+
+* `HouseComponentDeclTest.ParsesBindAndMaterial` — дерево содержит сырое
+  выражение `bind` и material override.
+* `HouseComponentDeclTest.RejectsBindAndSetDuplicates` — дублирующийся
+  параметр/слот отвергается компилятором.
+* `HouseComponentUseTest.ResolvesParentScopeBind` —
+  `bind width (width - 200)` у дочернего trim даёт 5800 при ширине
+  родителя 6000; форма собирается.
+* `HouseComponentUseTest.ResolvesTopLevelProjectBind` — верхнеуровневый
+  `bind width (project.base - 200)` использует project scope.
+* AI reference/prompt упоминают `bind` и `material`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* `bind` не поддерживает enum/string типы: M2 по-прежнему отклоняет
+  typed-параметры в bindings.
+* Material override пока не влияет на цвет/рендер; только дерево и
+  разрешённые материалы.
+* Якоря и вложенность — M5c/M6b1; QML-браузер — отдельно.
+* Android не проверялся.
