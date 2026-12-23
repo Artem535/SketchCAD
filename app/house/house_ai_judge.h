@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "sketchcad/ai_provider.h"
 
@@ -22,6 +23,9 @@ struct HouseAiJudgeResult {
   QJsonObject parsed;
   QJsonObject samples;
   std::string raw;
+  // Programmatic invariants that the vision judge did not see. A non-empty
+  // list forces geometry=off in parsed, see house-geometry-audit.adoc.
+  std::vector<std::string> geometry_issues;
 };
 
 // Runs the vision judge `samples` times, keeps the median score and conservative

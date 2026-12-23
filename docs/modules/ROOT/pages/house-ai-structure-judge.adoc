@@ -26,6 +26,12 @@ xref:house-ai-window-materials.adoc[].
 * Judge возвращает `structure_issues`/`structure_next_changes` — только
   структурные дефекты/исправления; `issues`/`next_changes` могут
   упоминать материалы.
+* После VLM-оценки judge прогоняет программный
+  `audit_house_declaration` (xref:house-geometry-audit.adoc[]): если
+  геометрические инварианты нарушены, `geometry` принудительно становится
+  `off`, а замечания добавляются в `structure_issues` и `geometry_issues`.
+  Поэтому цель ревьюера не достигается при разрыве ступеней, оторванной
+  площадке, несовпадении фронтона или трима.
 * Reviewer берёт `structure_score` как primary score для target/best и
   использует `structure_issues`/`structure_next_changes` для следующего
   раунда. Если `structure_score` отсутствует — fallback на `score`.

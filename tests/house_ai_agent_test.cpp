@@ -446,6 +446,31 @@ class HouseAiAgentTest : public QObject {
     QCOMPARE(issues.at(0).toString(), QStringLiteral("structure fifty-five"));
   }
 
+  void JudgeForcesGeometryOffForAuditIssues() {
+    FakeHouseProvider provider;
+    provider.responses.push_back(
+        structural_judge_response(90, 90, "visual issue", "ok", "ok", "ok"));
+    const std::string declaration = R"(house "audit-bad"
+units mm
+footprint 9000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment hip x 4500 y 4000 width 1000 depth 1000 rise 1500 overhang 500
+)";
+    const auto result = sketchcad::house_ai::judge_house_render(
+        provider, "data:image/png;base64,AAAA", "data:image/png;base64,BBBB",
+        declaration, 1);
+    QVERIFY(result.ok);
+    QCOMPARE(result.parsed.value(QStringLiteral("geometry")).toString(),
+             QStringLiteral("off"));
+    QVERIFY(!result.geometry_issues.empty());
+    const QJsonArray geometry_issues =
+        result.parsed.value(QStringLiteral("geometry_issues")).toArray();
+    QVERIFY(!geometry_issues.isEmpty());
+    const QJsonArray structure_issues =
+        result.parsed.value(QStringLiteral("structure_issues")).toArray();
+    QVERIFY(structure_issues.size() >= 2);
+  }
+
   void judgeStreamsSamplesAndTokenDeltas() {
     FakeHouseProvider provider;
     for (int score : {80, 50, 60}) {
