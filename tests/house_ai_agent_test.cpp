@@ -584,6 +584,12 @@ walls height 3000 thickness 250 finish plaster
     QCOMPARE(result.rounds.size(), 1u);
     QVERIFY(!result.reached_target);
     QVERIFY(result.best_state.declaration == initial.declaration);
+    QVERIFY(provider.requests.size() > 1);
+    bool agent_saw_current_render = false;
+    for (const auto& image : provider.requests[1].images) {
+      if (image == "data:image/png;base64,CCCC") agent_saw_current_render = true;
+    }
+    QVERIFY(agent_saw_current_render);
   }
 
   void houseDeclarationReferenceToolReturnsExamples() {

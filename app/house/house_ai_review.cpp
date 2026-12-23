@@ -115,7 +115,11 @@ HouseAiReviewResult HouseAiReviewer::run() {
           if (!step.ok && !step.error.empty()) line += " — " + step.error;
           progress_(line);
         };
-    HouseAiAgent agent(provider_, current_goal, images_, step_progress, token_);
+    std::vector<std::string> agent_images = images_;
+    if (have_best && !best_snapshot.empty())
+      agent_images.push_back(best_snapshot);
+    HouseAiAgent agent(provider_, current_goal, agent_images, step_progress,
+                       token_);
     agent.set_apply_provider(
         [this, &last_snapshot](const HouseAiState& state) {
           HouseAiApplyResult applied = apply_(state);
