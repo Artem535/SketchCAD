@@ -94,6 +94,7 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(catalog.contains(QStringLiteral("roof.gable_y")));
     QVERIFY(catalog.contains(QStringLiteral("roof.hip")));
     QVERIFY(catalog.contains(QStringLiteral("window.standard")));
+    QVERIFY(catalog.contains(QStringLiteral("trim.fascia")));
     QVERIFY(catalog.contains(QStringLiteral("width")));
     QVERIFY(catalog.contains(QStringLiteral("component ID VERSION as ALIAS")));
     QVERIFY(catalog.contains(QStringLiteral("in PARENT use SLOT")));
