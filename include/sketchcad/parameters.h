@@ -93,6 +93,13 @@ bool valid_parameter_name(std::string_view name);
 std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
     const std::vector<PartParameter>& parameters);
 
+// Evaluates the table with already-resolved values for selected input
+// parameters. Fixed names must exist in the table; their expressions are not
+// evaluated. Used by component bindings.
+std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
+    const std::vector<PartParameter>& parameters,
+    const ParameterValues& fixed_values);
+
 std::variant<double, ParameterFailure> evaluate_expression(
     std::string_view expression, const ParameterValues& values);
 
@@ -100,8 +107,7 @@ std::variant<double, ParameterFailure> evaluate_expression(
 // Absent metadata and enum/string types (until typed values exist) are
 // accepted as-is.
 std::optional<ParameterFailure> validate_parameter_values(
-    const std::vector<PartParameterSpec>& specs,
-    const ParameterValues& values);
+    const std::vector<PartParameterSpec>& specs, const ParameterValues& values);
 
 // A feature length: either a literal millimetre value or a formula resolved
 // against the part parameter table. Literal values stay literals so projects

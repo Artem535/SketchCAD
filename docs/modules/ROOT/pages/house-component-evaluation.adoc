@@ -1,0 +1,146 @@
+= Дом: scope, bindings и вложенные компоненты (M2)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/451[#451].
+Связано с xref:house-component-system.adoc[] и
+xref:house-component-model.adoc[].
+
+== Назначение
+
+M2 вводит дерево экземпляров и вычисление их параметров. Компонент M1 уже
+умеет читать параметры из `.sketchcad`, но пока это только описание. Здесь
+экземпляр может переопределить входные параметры, передать значения
+вложенному компоненту и получить вычисленную модель без Qt и OCCT.
+
+Геометрия и размещение по якорям в M2 не строятся: это M3/M4/M5.
+
+== Экземпляр
+
+```cpp
+struct HouseComponentInstance {
+  std::string id;                 // уникален среди соседей
+  std::string use;                // alias родительского use; у корня пустой
+  std::string component_id;
+  std::string version;
+  std::map<std::string, std::string> parameters;  // override-выражения
+  std::map<std::string, std::string> materials;   // slot -> material id
+  std::vector<HouseComponentInstance> children;
+};
+```
+
+Корневой экземпляр передаётся в:
+
+```cpp
+struct ResolvedHouseComponent {
+  std::string instance_id;
+  std::string use;
+  std::string component_id;
+  std::string version;
+  std::map<std::string, double> parameters;
+  std::map<std::string, std::string> materials;
+  std::vector<ResolvedHouseComponent> children;
+};
+
+using HouseComponentResolveResult =
+    std::variant<ResolvedHouseComponent, HouseComponentError>;
+
+HouseComponentResolveResult resolve_house_component_instance(
+    const HouseComponentInstance& instance,
+    const HouseComponentLibrary& library,
+    const ParameterValues& project_parameters = {});
+```
+
+`parameters` экземпляра — override-выражения, а не готовые значения;
+`materials` — переопределения material slots. `ResolvedHouseComponent`
+содержит итоговые числовые значения всех параметров компонента и
+итоговые material overrides.
+
+== Области видимости
+
+* **Компонент.** Выражения параметров из его `.sketchcad` вычисляются только
+  по его собственным параметрам. Input-параметр может быть заменён
+  override-значением; derived-параметр пересчитывается.
+* **Родитель.** Override-выражение экземпляра вычисляется в области
+  родителя: доступны параметры из `parameter_specs` родителя (включая
+  derived), но не его внутренние параметры без spec.
+* **Проект.** Проектные параметры передаются в resolver и доступны только
+  явно как `project.<name>`. Без префикса они не видны; один общий словарь
+  имён не вводится.
+* **Корень.** У корня нет родителя; его overrides видят только
+  `project.<name>`.
+* **Типы.** В M2 вычисляются числовые скаляры: length/number/integer/boolean.
+  `integer` проверяется на целостность, `boolean` — на 0/1, min/max
+  проверяются. Enum/string-параметры остаются метаданными до отдельного
+  typed-value инкремента.
+* **Ошибки.** Неизвестный параметр, override derived-параметра, ошибка
+  выражения, тип/диапазон, неизвестный material slot, неизвестный/дублирующийся
+  use, несовпадение component/version, дублирующийся id экземпляра — ошибка с
+  путём instance.
+
+Для явного `project.<name>` парсер выражений допускает точки в имени
+идентификатора (начиная с буквы/`_`). Это не меняет правила имён параметров.
+
+== Вложенность и uses
+
+`uses` компонента задаёт допустимые дочерние слоты: alias -> component +
+version (M1). Для каждого дочернего экземпляра:
+
+* `use` должен совпадать с одним из `uses` родителя;
+* `component_id`/`version` должны совпадать с этим `use`;
+* одинаковый `use` дважды и повторяющийся `id` среди соседей запрещены;
+* отсутствие экземпляра для объявленного `use` допустимо в M2: фактическую
+  вложенность определит модель/сборка в M3; лишние дети запрещены.
+
+== Параметры и defaults
+
+В `HouseComponentDefinition` добавляется сохранённый список
+`PartParameter` из источника (`parameter_expressions`): он нужен для
+пересчёта derived-параметров после override. `parameter_specs` остаются
+интерфейсом; `parameter_defaults` — вычисленный снимок defaults.
+
+Для вычисления экземпляра:
+
+1. Проверить override-имена по specs (input, не derived) и вычислить их
+   выражения в области родителя + project.
+2. Подставить полученные числа как fixed-значения входных параметров и
+   вычислить всю таблицу `parameter_expressions`, включая derived.
+3. Проверить `validate_parameter_values` (integer/boolean/min/max).
+4. Сформировать область для детей только из параметров, объявленных в
+   `parameter_specs`.
+
+Для fixed-значений добавляется перегрузка:
+
+```cpp
+std::variant<ParameterValues, ParameterFailure> evaluate_parameters(
+    const std::vector<PartParameter>& parameters,
+    const ParameterValues& fixed_values);
+```
+
+== Приёмка
+
+* `HouseComponentEvalTest.ResolvesDefaultsAndDerived` — default expression
+  `depth = width * 2` пересчитывается в 200.
+* `HouseComponentEvalTest.ProjectScopeIsExplicit` — override
+  `project.base_width` даёт width=300, derived depth=600; без `project.`
+  это unknown name.
+* `HouseComponentEvalTest.ParentScopePassesToChild` — дочерний override
+  `width + 50` видит разрешённый width родителя, но не его внутренние
+  параметры.
+* `HouseComponentEvalTest.RejectsUnknownOverride`,
+  `RejectsDerivedOverride`, `RejectsInvalidRange`,
+  `RejectsUnknownMaterialSlot`, `RejectsUnknownChildUse`,
+  `RejectsDuplicateChildUse`, `RejectsMismatchedChild`, `RejectsDuplicateChildId`
+  — соответствующие ошибки.
+* `HouseComponentEvalTest.MaterialOverrideIsResolved` — valid slot
+  сохраняется в результате.
+* `house_component_test` и полный CTest зелёные; Antora собирается.
+
+== Ограничения M2
+
+* Геометрия, якоря, размещение и material defaults — M3/M4/M5.
+* Enum/string typed values — отдельный инкремент; сейчас они метаданные.
+* `uses` является списком допустимых дочерних слотов; полнота вложенности
+  появится при сборке модели в M3.
+* Android не проверялся.
