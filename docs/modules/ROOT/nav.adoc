@@ -109,6 +109,7 @@
 ** xref:house-semantic-anchors.adoc[Дом: семантические якоря кровли и крыльца]
 ** xref:house-semantic-anchors-2.adoc[Дом: семантические якоря кровли и крыльца, второй срез]
 ** xref:house-geometry-audit.adoc[Дом: геометрический аудит сборки]
+** xref:house-geometry-audit-polygon.adoc[Дом: геометрический аудит L/U/polygon-планов]
 ** xref:house-decl-expressions.adoc[Дом: переменные и вычисления в house-decl]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
