@@ -794,4 +794,35 @@ porch wall 5 offset 500 width 1500 depth 1200 top 300 thickness 150 column_heigh
             std::string::npos);
 }
 
+TEST(HousePlanWingsTest, CompilesArchedDoors) {
+  const auto compiled = compile_house_declaration(R"(house "door-arch"
+units mm
+footprint 6000 5000
+walls height 3000 thickness 250 finish plaster
+door front offset 1000 width 1000 height 2100 sill 0 arch
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int doors = 0, plates = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "entry_door") ++doors;
+    if (object.type_id == "window_arch") ++plates;
+    EXPECT_NE(object.type_id, "window_trim_arch");
+    EXPECT_NE(object.type_id, "glazing_arch");
+  }
+  EXPECT_EQ(doors, 1);
+  EXPECT_EQ(plates, 1);
+}
+
+TEST(HousePlanWingsTest, RejectsTooShortArchedDoor) {
+  const auto compiled = compile_house_declaration(R"(house "door-arch-short"
+units mm
+footprint 6000 5000
+walls height 3000 thickness 250 finish plaster
+door front offset 1000 width 1400 height 600 sill 0 arch
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("arched door is too short"),
+            std::string::npos);
+}
+
 }  // namespace sketchcad

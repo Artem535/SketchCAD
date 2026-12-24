@@ -1,0 +1,52 @@
+= Дом: арочные двери в house-decl
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/561[#561].
+Связано с xref:house-decl-arched-window.adoc[] и xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+Judge указывает на круглую/арочную верхнюю часть входной двери
+(например, `01a18170`: «front entrance door is a plain rectangle; the
+reference door has a round-headed (arched) top»). Добавляем флаг `arch`
+для `door`.
+
+== Синтаксис
+
+`door SIDE offset O width W height H sill S [arch]` и
+`door wall N offset ... [arch]`. Для арки:
+
+* `entry_door` остаётся прямоугольным полотном;
+* сверху/вокруг добавляется `window_arch`-пластина с арочным проёмом;
+  она закрывает верхние углы прямоугольного проёма стены и формирует
+  видимую круглую голову двери;
+* требуется `H >= W/2 + 50` (ошибка `arched door is too short`);
+* цвет/материал полотна остаётся door/wood, пластина — window_frame.
+
+== Приёмка
+
+* `HousePlanWingsTest.CompilesArchedDoor` и `RejectsTooShortArchedDoor`.
+* `HousePlanWingsTest` проверяет, что добавлены `entry_door` и
+  `window_arch` и нет `window_trim_arch`/`glazing_arch`.
+* Prompt/reference сообщают `door ... arch`.
+* Live-прогон на `01a18170`; CTest/license/Antora/PR.
+
+== Результат
+
+* RED: оба теста падали до реализации (door arch игнорировался).
+* GREEN: parser/geometry-тесты, Filament-рендер показывает круглую
+  голову двери; полный CTest ветки — см. PR.
+* Live AI `01a18170`: было 76/ok/ok/off, стало **74/ok/ok/ok** с
+  `door ... arch`; дом принят, `both` 15→16.
+* Текущий final-pass после серии прогонов: median 70, >=70 23/45,
+  both 16/45, floor 45, roof 43, footprint 44, terrace 33, attic 24,
+  all4 31.
+
+== Ограничения
+
+* Только полукруглая голова; двери с остроконечной/овальной аркой нет.
+* Используется существующая пластина `window_arch` с центральной стойкой
+  и импостом; отдельной двери-ассета нет.
+* Android не проверялся.
