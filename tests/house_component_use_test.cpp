@@ -368,5 +368,50 @@ component window.vitrine 1.0.0 as vitrine at 1000 0 1000 set width 1600 set heig
                    .IsNull());
 }
 
+TEST(HouseComponentUseTest, RejectsTooManyInstances) {
+  HouseComponentInstance container;
+  container.id = "house";
+  for (int index = 0; index < 4097; ++index) {
+    HouseComponentInstance child;
+    child.id = "roof_" + std::to_string(index);
+    child.use = child.id;
+    child.component_id = "roof.gable_y";
+    child.version = "1.0.0";
+    container.children.push_back(std::move(child));
+  }
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto resolved = resolve_house_component_children(
+      container, std::get<HouseComponentLibrary>(loaded));
+  ASSERT_TRUE(std::holds_alternative<HouseComponentError>(resolved));
+  EXPECT_NE(std::get<HouseComponentError>(resolved).message.find("limit"),
+            std::string::npos);
+}
+
+TEST(HouseComponentUseTest, AllowsHundredInstances) {
+  HouseComponentInstance container;
+  container.id = "house";
+  for (int index = 0; index < 100; ++index) {
+    HouseComponentInstance child;
+    child.id = "roof_" + std::to_string(index);
+    child.use = child.id;
+    child.component_id = "roof.gable_y";
+    child.version = "1.0.0";
+    container.children.push_back(std::move(child));
+  }
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto resolved = resolve_house_component_children(
+      container, std::get<HouseComponentLibrary>(loaded));
+  ASSERT_TRUE(std::holds_alternative<std::vector<ResolvedHouseComponent>>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  EXPECT_EQ(std::get<std::vector<ResolvedHouseComponent>>(resolved).size(),
+            100u);
+}
+
 }  // namespace
 }  // namespace sketchcad

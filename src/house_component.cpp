@@ -20,6 +20,9 @@
 namespace sketchcad {
 namespace {
 
+constexpr int kMaxComponentDepth = 64;
+constexpr int kMaxComponentInstances = 4096;
+
 struct AnchorWire {
   rfl::Field<"id", std::string> id;
   rfl::Field<"origin", std::optional<std::array<double, 3>>> origin;
@@ -419,13 +422,18 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
     const HouseComponentLibrary& library,
     const ParameterValues& project_parameters,
     const ParameterValues& parent_scope, std::string parent_path,
-    bool is_root) {
+    bool is_root, int depth, int* instance_count) {
   if (!valid_instance_id(instance.id)) {
     return resolve_error(parent_path.empty() ? "?" : parent_path,
                          "invalid instance id");
   }
   const std::string instance_path =
       parent_path.empty() ? instance.id : parent_path + "/" + instance.id;
+  if (depth > kMaxComponentDepth)
+    return resolve_error(instance_path, "component depth limit exceeded");
+  if (instance_count != nullptr &&
+      ++*instance_count > kMaxComponentInstances)
+    return resolve_error(instance_path, "component instance limit exceeded");
   if (is_root && !instance.use.empty())
     return resolve_error(instance_path, "root instance must not have use");
   if (is_root && !instance.anchor.empty())
@@ -601,7 +609,7 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
     }
     auto resolved =
         resolve_internal(child_instance, library, project_parameters, exposed,
-                         instance_path, false);
+                         instance_path, false, depth + 1, instance_count);
     if (const auto* error = std::get_if<HouseComponentError>(&resolved)) {
       return *error;
     }
@@ -650,7 +658,9 @@ HouseComponentResolveResult resolve_house_component_instance(
     const HouseComponentInstance& instance,
     const HouseComponentLibrary& library,
     const ParameterValues& project_parameters) {
-  return resolve_internal(instance, library, project_parameters, {}, {}, true);
+  int instance_count = 0;
+  return resolve_internal(instance, library, project_parameters, {}, {}, true,
+                          0, &instance_count);
 }
 
 HouseComponentChildrenResolveResult resolve_house_component_children(
@@ -667,6 +677,7 @@ HouseComponentChildrenResolveResult resolve_house_component_children(
   std::set<std::string> ids;
   std::set<std::string> uses;
   std::vector<ResolvedHouseComponent> children;
+  int instance_count = 1;
   for (const HouseComponentInstance& child : container.children) {
     const std::string path = container.id + "/" + child.id;
     if (!ids.insert(child.id).second)
@@ -688,7 +699,7 @@ HouseComponentChildrenResolveResult resolve_house_component_children(
     if (!uses.insert(child.use).second)
       return HouseComponentError{"duplicate use '" + child.use + "'", path, {}};
     auto resolved = resolve_internal(child, library, project_parameters, {},
-                                     container.id, false);
+                                     container.id, false, 1, &instance_count);
     if (const auto* failure = std::get_if<HouseComponentError>(&resolved))
       return *failure;
     children.push_back(std::get<ResolvedHouseComponent>(std::move(resolved)));

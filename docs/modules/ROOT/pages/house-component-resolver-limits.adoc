@@ -1,0 +1,32 @@
+= Дом: лимиты глубины и числа компонентов (M9g)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/529[#529].
+Связано с xref:house-component-evaluation.adoc[] и
+xref:house-component-audit.adoc[].
+
+== Назначение
+
+M9g вводит явные ограничения M2-резолвера, чтобы патологические
+инстанс-деревья не приводили к неограниченной рекурсии/памяти:
+
+* максимум глубины вложенности — 64;
+* максимум разрешённых инстансов (включая контейнер) — 4096.
+
+При превышении M2 возвращает `HouseComponentError` до сборки/рендера;
+существующие деревья (100 инстансов в performance-тесте) не затронуты.
+
+== Приёмка
+
+* `HouseComponentResolverLimits.RejectsTooManyInstances` — контейнер с
+  4097 детьми отклоняется с сообщением limit.
+* `HouseComponentResolverLimits.AllowsHundredInstances` — 100 проходит.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Лимит действует в M2; запись дерева в HouseProject и UI-инспектор
+  отдельно не ограничены, но сборка использует M2.
+* Android не проверялся.
