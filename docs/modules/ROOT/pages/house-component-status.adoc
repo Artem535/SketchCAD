@@ -17,8 +17,8 @@ https://github.com/Artem535/SketchCAD/issues/497[#497].
 | M2 | Разрешение параметров/override/project scope/material slots; вложенность; параметрические anchors.
 | M3 | Общий OCCT-билдер, кэш, композиция, flatten, material colors.
 | M4 | Хранение дерева/overrides в `HouseProject`; форматы v38–v64; обратная совместимость.
-| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls; M5j — root anchors из house.shell и AI-пример component_only. |
-| M6 | 59 файловых компонентов: кровли, trim, детали, сложные формы, `house.shell`; статические и параметрические anchors. |
+| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls; M5j — root anchors из house.shell и AI-пример component_only; M5k — `house.shell_open` с проёмами и Filament-проверка house-only. |
+| M6 | 60 файловых компонентов: кровли, trim, детали, сложные формы, `house.shell`, `house.shell_open`; статические и параметрические anchors. |
 | M7 | Фасадные/оконные/дверные/крыльцовые/участковые/водосточные компоненты; часть новых форм.
 | M8 | `set_house_measurements`, measurement baseline, offline eval; live-фото eval не запускался.
 | M9 | Аудит, performance 100 экземпляров, component-backed legacy object builder, документация.
@@ -41,9 +41,9 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
 
 == Границы и ограничения
 
-* House-only режим есть (M5i/M5j): без footprint/walls; root anchors
-  строятся из `house.shell`, но окна/двери не вырезаны; shell — коробка
-  стен.
+* House-only режим есть (M5i/M5j/M5k): без footprint/walls; root anchors
+  строятся из `house.shell`, `house.shell_open` содержит дверь и окна
+  (фиксированная раскладка).
 * Live AI/фото eval с реальной моделью и judge не запускался. Есть
   детерминированный measurement baseline и offline-метрика
   `HouseComponentEval`.
@@ -55,8 +55,8 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
   `roof_center`); wall/eave/floor anchors не сделаны.
 * Material override влияет на base color узла, не на подслои/текстуры.
 * Android не проверялся.
-* Визуальные регрессии для компонентного дома не зафиксированы отдельным
-  эталонным изображением.
+* Filament smoke-тесты есть для `component_house` и house-only; сравнения
+  с эталонным изображением по пикселям нет.
 
 == Проверки
 

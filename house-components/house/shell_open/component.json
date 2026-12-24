@@ -1,0 +1,35 @@
+{
+  "id": "house.shell_open",
+  "version": "1.0.0",
+  "title": "Корпус дома с проёмами",
+  "category": "house",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "wall"
+  ],
+  "anchors": [
+    {
+      "id": "support",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "x": [
+        1,
+        0,
+        0
+      ],
+      "y": [
+        0,
+        1,
+        0
+      ],
+      "z": [
+        0,
+        0,
+        1
+      ]
+    }
+  ]
+}

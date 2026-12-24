@@ -1,0 +1,50 @@
+= Дом: компонент корпуса с проёмами и house-only визуал (M5k)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/505[#505].
+Связано с xref:house-component-only.adoc[] и
+xref:house-component-only-anchors.adoc[].
+
+== Назначение
+
+M5k добавляет 60-й компонент `house.shell_open` — файловый корпус дома
+с вырезанными дверью и окнами (front/back). House-only пример
+переходит на него, а Filament smoke-тест проверяет рендер дома без
+legacy-плана.
+
+== Компонент `house.shell_open`
+
+* Параметры: `width`,`depth`,`height`,`wall_thickness`,
+  `door_width`,`door_height`,`window_width`,`window_height`,
+  `window_sill`.
+* Проёмы: центральная дверь front, два окна front и два окна back.
+* Слот `wall`, anchor `support`.
+* Геометрия — `difference()` коробки с кубами-проёмами; C++ под тип не
+  добавляется.
+
+== AI / визуал
+
+* Reference `component_only` использует `house.shell_open` и
+  `roof.gable_y@1.0.0` с `anchor roof_support`.
+* `HouseFilamentTest.component_only_house_renders` компилирует
+  reference, применяет в `HouseController` (component_mode) и рендерит
+  `component-only-house.png`.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsOpenHouseShell` — компонент
+  загружается и строится; общий count 60.
+* `HouseAiPlanTest.componentOnlyReferenceCompiles` — пример с
+  `house.shell_open` компилируется.
+* `HouseFilamentTest.component_only_house_renders` — Filament-рендер
+  непустой.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Проёмы фиксированной формы/раскладки; окна/двери не вставляются как
+  отдельные компоненты с рамами и стеклом.
+* Root anchors только из width/depth/height; wall/eave anchors позже.
+* Android не проверялся.

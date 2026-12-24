@@ -275,7 +275,7 @@ units mm
 view photo_left
 param width = 5640
 param depth = 10000
-component house.shell 1.0.0 as shell set width width set depth depth set height 3500 set wall_thickness 250 material wall plaster_beige
+component house.shell_open 1.0.0 as shell set width width set depth depth set height 3500 set wall_thickness 250 material wall plaster_beige
 component roof.gable_y 1.0.0 as main_roof anchor roof_support set width width set depth depth set height 1600 set overhang 500 set thickness 140 material roof roof_brown
 )";
 
