@@ -127,6 +127,7 @@
 ** xref:house-component-material-style.adoc[Дом: material overrides в геометрии (M5e)]
 ** xref:house-photo-measurements.adoc[Дом: фото → измерения и компоненты (M8a)]
 ** xref:house-component-browser.adoc[Дом: QML-браузер компонентов (M5f)]
+** xref:house-component-inspector.adoc[Дом: инспектор параметров компонента (M5h)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]
