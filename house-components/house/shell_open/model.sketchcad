@@ -1,0 +1,193 @@
+{
+  "format": "SketchCAD",
+  "version": 38,
+  "units": "mm",
+  "revision": "0",
+  "next_feature_id": "2",
+  "clearance": 0,
+  "layers": [],
+  "feature_layers": {},
+  "parameters": [
+    {
+      "name": "width",
+      "expression": "6000.000000"
+    },
+    {
+      "name": "depth",
+      "expression": "8000.000000"
+    },
+    {
+      "name": "height",
+      "expression": "3000.000000"
+    },
+    {
+      "name": "wall_thickness",
+      "expression": "250.000000"
+    },
+    {
+      "name": "door_width",
+      "expression": "1000.000000"
+    },
+    {
+      "name": "door_height",
+      "expression": "2100.000000"
+    },
+    {
+      "name": "window_width",
+      "expression": "1400.000000"
+    },
+    {
+      "name": "window_height",
+      "expression": "1200.000000"
+    },
+    {
+      "name": "window_sill",
+      "expression": "900.000000"
+    }
+  ],
+  "parameter_specs": [
+    {
+      "name": "width",
+      "label": "width",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 0,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "depth",
+      "label": "depth",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 1,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "height",
+      "label": "height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 2,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "wall_thickness",
+      "label": "wall_thickness",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 3,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "door_width",
+      "label": "door_width",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 4,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "door_height",
+      "label": "door_height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 5,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "window_width",
+      "label": "window_width",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 6,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "window_height",
+      "label": "window_height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 7,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "window_sill",
+      "label": "window_sill",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 8,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    }
+  ],
+  "assembly": {
+    "bodies": [],
+    "meshes": [],
+    "next_mesh_id": "1",
+    "models": [],
+    "next_model_id": "1",
+    "constraints": [],
+    "next_constraint_id": "1"
+  },
+  "features": [
+    {
+      "id": "1",
+      "kind": "script_body",
+      "solid": 0,
+      "script": "difference() {\n  cube([width,depth,height]);\n  translate([wall_thickness,wall_thickness,0])\n    cube([width-2*wall_thickness,depth-2*wall_thickness,height+1]);\n  translate([(width-door_width)/2,-1,0])\n    cube([door_width,wall_thickness+2,door_height]);\n  translate([width*0.12,-1,window_sill])\n    cube([window_width,wall_thickness+2,window_height]);\n  translate([width*0.88-window_width,-1,window_sill])\n    cube([window_width,wall_thickness+2,window_height]);\n  translate([width*0.2,depth-wall_thickness-1,window_sill])\n    cube([window_width,wall_thickness+2,window_height]);\n  translate([width*0.8-window_width,depth-wall_thickness-1,window_sill])\n    cube([window_width,wall_thickness+2,window_height]);\n}"
+    }
+  ]
+}

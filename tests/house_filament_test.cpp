@@ -842,6 +842,30 @@ class HouseFilamentTest : public QObject {
     QVERIFY(image.save(output_dir() + QStringLiteral("/component-house.png")));
   }
 
+  void component_only_house_renders() {
+    const std::string declaration =
+        sketchcad::house_ai::house_decl_reference_text("component_only");
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    QVERIFY(compiled.house.levels.empty());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(1280, 720));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.component_mode());
+    QVERIFY(house.set_view_preset(QStringLiteral("photo_left")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    const PixelCounts counts = count_pixels(image);
+    QVERIFY2(counts.non_black > 1000,
+             qPrintable(QStringLiteral("non_black=%1").arg(counts.non_black)));
+    QVERIFY(image.save(output_dir() + QStringLiteral("/component-only-house.png")));
+  }
+
   void reference_photo_house_fixture_renders() {
     QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
                QStringLiteral("/examples/photo-house-reference.json"));
