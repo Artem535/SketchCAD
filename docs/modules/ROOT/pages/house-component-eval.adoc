@@ -1,0 +1,82 @@
+= Дом: offline eval компонентного пайплайна (M8c)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/487[#487].
+Связано с xref:house-photo-measurements.adoc[],
+xref:house-measurement-model.adoc[] и xref:house-component-audit.adoc[].
+
+== Назначение
+
+M8c добавляет offline eval метрику компонентного пайплайна: сравнивает
+legacy-дом и дом, собранный из measurement brief через компонентную
+кровлю. Это фиксирует измеримый сдвиг от захардкоженных команд к
+компонентам без live-вызова модели.
+
+== Метрика
+
+`app/house/house_component_eval.h`:
+
+```cpp
+struct HouseComponentEval {
+  bool compiles = false;
+  std::string error;
+  int component_instances = 0;
+  int component_roofs = 0;
+  int legacy_roof_objects = 0;
+  int windows = 0;
+  int doors = 0;
+  bool dimensions_checked = false;
+  bool dimensions_match = false;
+  double component_score = 0.0;
+  std::vector<std::string> issues;
+};
+
+HouseComponentEval evaluate_component_declaration(
+    const std::string& declaration,
+    const std::optional<HouseMeasurementBrief>& expected = std::nullopt);
+```
+
+* `compiles` — `compile_house_declaration` успешен;
+* `component_instances` — число непустых узлов component_root;
+* `component_roofs` — id компонента начинается с `roof.`;
+* `legacy_roof_objects` — объекты плана с type_id, начинающимся с `roof`;
+* `dimensions_checked/match` — при expected сверяются ширина/глубина
+  прямоугольного плана и высота этажа;
+* `component_score`:
+  - 0.2 — компилируется;
+  - +0.2 — есть component instance;
+  - +0.3 — есть component roof;
+  - +0.3 — размеры совпали с measurement brief (если expected задан).
+  - Итого 1.0 для baseline с измерениями; legacy-дом без компонентов
+    остаётся на 0.2.
+
+== Fixtures и baseline
+
+* `brown-cottage.json` → `house_declaration_from_measurements` →
+  component roof `roof.gable_y`;
+* `photo-house-reference.json` → component roof `roof.hip`;
+* legacy `house_decl_reference_text("gable_carport")` — 0 компонентов.
+
+Live-вызов AI и judge-score в M8c не выполняются; это offline-срез.
+Ограничение фиксируется в issue и документации.
+
+== Приёмка
+
+* `HouseAiPlanTest.componentBaselineBeatsLegacy` — brown-cottage baseline:
+  `component_instances > 0`, `component_roofs > 0`, `dimensions_match`,
+  score > legacy gable-carport score.
+* `HouseAiPlanTest.componentEvalCountsLegacyRoof` — legacy-пример:
+  component_instances == 0, component_roofs == 0, legacy_roof_objects > 0,
+  score == 0.2.
+* `HouseAiPlanTest.componentEvalDimensions` — baseline совпадает с
+  measurement brief по ширине/глубине/высоте.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* score — эвристика компонентного пайплайна, не визуальное качество.
+* Нет live AI/judge и сравнения реальных фото.
+* Нет проверки сложных крыш/фасадов и пересечений.
+* Android не проверялся.
