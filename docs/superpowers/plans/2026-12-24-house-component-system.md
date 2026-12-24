@@ -295,6 +295,8 @@ QML-подобное поведение:
 
 ### Task 9 (M8): Фото → компоненты: измерения, выбор и оценка
 
+> M8b (PR #486, issue #485): `house_declaration_from_measurements` и tool `build_house_from_measurements` — детерминированный компонентный baseline из measurement brief. Осталось live eval/сравнение score.
+
 > M8a (PR #474, issue #473): structured measurement brief, `set_house_measurements`, fixtures photo-house-reference/brown-cottage. Live-фото eval и baseline ещё впереди.
 
 **Files:**
