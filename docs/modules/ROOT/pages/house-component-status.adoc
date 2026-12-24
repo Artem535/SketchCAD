@@ -1,0 +1,75 @@
+= Дом: статус компонентной системы и передача (M9c)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/497[#497].
+Этот документ фиксирует фактическое состояние программы M0–M9 и честные
+ограничения. Он дополняет xref:house-component-system.adoc[].
+
+== Что уже работает
+
+[cols="1,4",options="header"]
+|===
+| Срез | Состояние
+| M0 | ADR/план/инвентаризация; tracking #446.
+| M1 | Файловая библиотека `.sketchcad` + `component.json`; параметры из `parameter_specs`; anchors/uses.
+| M2 | Разрешение параметров/override/project scope/material slots; вложенность; параметрические anchors.
+| M3 | Общий OCCT-билдер, кэш, композиция, flatten, material colors.
+| M4 | Хранение дерева/overrides в `HouseProject`; форматы v38–v64; обратная совместимость.
+| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор.
+| M6 | 58 файловых компонентов: кровли, trim, детали, сложные формы; статические и параметрические anchors.
+| M7 | Фасадные/оконные/дверные/крыльцовые/участковые/водосточные компоненты; часть новых форм.
+| M8 | `set_house_measurements`, measurement baseline, offline eval; live-фото eval не запускался.
+| M9 | Аудит, performance 100 экземпляров, component-backed legacy object builder, документация.
+|===
+
+== Миграция legacy-объектов
+
+`HouseObjectBuilder` строит мигрированные типы через `house-components`
+и M2/M3 (`component_backed=true`):
+
+* `roof`, `roof_gable*`, `roof_lean_to`, `roof_trim_*`, `carport_roof`;
+* `window*`, `glazing`, `door*`, `entry_door`;
+* `gable_*`, `column*`, `porch*`, `railing`, `step`, `paving`, `plinth`;
+* `gutter*`, `downspout*`, `chimney*`.
+
+`script_object`/`script_wall_object` и неизвестные типы остаются на
+legacy-пути. Placement/центрирование/масштаб legacy-объектов пока
+выполняется в `house_object_builder.cpp`; реестры
+`house_object_library` ещё содержат метаданные.
+
+== Границы и ограничения
+
+* Компоненты по-прежнему **дополнительные**: footprint/walls обязательны;
+  house-only режим не сделан.
+* Live AI/фото eval с реальной моделью и judge не запускался. Есть
+  детерминированный measurement baseline и offline-метрика
+  `HouseComponentEval`.
+* Нет полного удаления legacy-реестров/placement; fallback скрывает
+  причину недоступности компонента.
+* Enum/string параметры компонентов metadata-only; bindings работают для
+  числовых параметров.
+* Root anchors только статические (`ground`, `roof_support`,
+  `roof_center`); wall/eave/floor anchors не сделаны.
+* Material override влияет на base color узла, не на подслои/текстуры.
+* Android не проверялся.
+* Визуальные регрессии для компонентного дома не зафиксированы отдельным
+  эталонным изображением.
+
+== Проверки
+
+* Полный CTest: **979/979**.
+* `house_object_builder_test` — 30/30.
+* `HouseComponentLibraryTest` — 17/17.
+* `npm run check:license` — PASS.
+* Antora — успешно; остаются прежние предупреждения в
+  `filament-render.adoc` и `parametric-audit.adoc`.
+
+== Следующие шаги
+
+1. Live фото-eval и фиксация baseline/score.
+2. Удаление legacy-реестров/placement для мигрированных типов (M9c+).
+3. Wall/eave/floor anchors и house-only режим.
+4. Визуальная регрессия компонентного дома и Android-проверка только
+   после реальной сборки.
