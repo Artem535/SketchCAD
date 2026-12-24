@@ -152,6 +152,7 @@
 ** xref:house-component-acceptance-report.adoc[Дом: отчёт о приёмке компонентной системы (M9h)]
 ** xref:house-component-render-fidelity.adoc[Дом: сохранение сцены и material mapping в component-only рендере (M8f)]
 ** xref:house-component-live-eval.adoc[Дом: live AI/vision-judge eval компонентной системы]
+** xref:house-component-scene-carport.adoc[Дом: scene-компоненты и carport reference (M8g)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]

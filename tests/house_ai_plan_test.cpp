@@ -534,6 +534,22 @@ class HouseAiPlanTest : public QObject {
   }
 
 
+  void componentCarportReferenceCompiles() {
+    const std::string declaration =
+        sketchcad::house_ai::house_decl_reference_text("component_carport");
+    QVERIFY(declaration.find("component roof.gable_carport") !=
+            std::string::npos);
+    QVERIFY(declaration.find("component scene.tree") != std::string::npos);
+    QVERIFY(declaration.find("footprint") == std::string::npos);
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    QVERIFY(compiled.house.levels.empty());
+    bool carport = false;
+    for (const auto& child : compiled.house.component_root->children)
+      carport = carport || child.component_id == "roof.gable_carport";
+    QVERIFY(carport);
+  }
+
   void componentOnlyReferenceCompiles() {
     const std::string declaration =
         sketchcad::house_ai::house_decl_reference_text("component_only");
@@ -552,6 +568,7 @@ class HouseAiPlanTest : public QObject {
         sketchcad::house_ai::house_plan_tool_schema_json());
     QVERIFY(schema.contains(QStringLiteral("component_only")));
     QVERIFY(schema.contains(QStringLiteral("component_house")));
+    QVERIFY(schema.contains(QStringLiteral("component_carport")));
     QVERIFY(schema.contains(QStringLiteral("components")));
   }
 };

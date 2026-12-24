@@ -1,0 +1,48 @@
+= Дом: scene-компоненты и carport reference (M8g)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/537[#537].
+Связано с xref:house-component-live-eval.adoc[].
+
+== Назначение
+
+M8g закрывает визуальные пробелы, выявленные live component-only eval:
+нет scene-компонентов и carport support/ориентации. Добавляются
+`scene.tree`, `scene.shrub`, `scene.fence` и reference-пример
+`component_carport`, показывающий корректную ориентацию `gable.panel`,
+`roof.gable_carport`, посты каркаса и scene-объекты.
+
+== Компоненты
+
+* `scene.tree` — ствол-цилиндр + кубическая крона; параметры
+  `trunk_height/diameter`, `canopy_width/height`; слоты `trunk`,`leaves`.
+* `scene.shrub` — куст-коробка; параметры `width`,`depth`,`height`;
+  слот `leaves`.
+* `scene.fence` — секция забора; параметры `length`,`height`,`thickness`;
+  слот `fence`.
+* `component_carport` reference: house.shell, roof.gable_carport,
+  roof.trim_gable_carport, gable.panel без лишнего поворота,
+  porch.column как carport support-посты, window/door, scene-компоненты.
+
+Всего 70 компонентов.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsSceneComponents`,
+  `BuildsEverySceneComponent`, `CatalogListsSceneComponents`.
+* `HouseAiPlanTest.componentCarportReferenceCompiles` — example
+  компилируется, есть component lines.
+* `HouseAiPlanTest.referenceSchemaListsComponentSections` — enum включает
+  `component_carport`.
+* Render/judge примерa: **24 / 40** (выше прежнего component-only 22/18
+  по score и structure; паритет с legacy 58/62 не достигнут).
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Scene-компоненты — стилизованные примитивы, не детальная
+  растительность.
+* Carport support — отдельные колонны, не автоматическая рама.
+* Android не проверялся.

@@ -1,0 +1,121 @@
+{
+  "format": "SketchCAD",
+  "version": 38,
+  "units": "mm",
+  "revision": "0",
+  "next_feature_id": "2",
+  "clearance": 0,
+  "layers": [],
+  "feature_layers": {},
+  "parameters": [
+    {
+      "name": "width",
+      "expression": "2500.000000"
+    },
+    {
+      "name": "depth",
+      "expression": "2500.000000"
+    },
+    {
+      "name": "height",
+      "expression": "3000.000000"
+    },
+    {
+      "name": "trunk_height",
+      "expression": "2500.000000"
+    },
+    {
+      "name": "trunk_diameter",
+      "expression": "300.000000"
+    }
+  ],
+  "parameter_specs": [
+    {
+      "name": "width",
+      "label": "width",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 0,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "depth",
+      "label": "depth",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 1,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "height",
+      "label": "height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 2,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "trunk_height",
+      "label": "trunk_height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 3,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "trunk_diameter",
+      "label": "trunk_diameter",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 4,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    }
+  ],
+  "assembly": {
+    "bodies": [],
+    "meshes": [],
+    "next_mesh_id": "1",
+    "models": [],
+    "next_model_id": "1",
+    "constraints": [],
+    "next_constraint_id": "1"
+  },
+  "features": [
+    {
+      "id": "1",
+      "kind": "script_body",
+      "solid": 0,
+      "script": "union() { cylinder(h=trunk_height, d=trunk_diameter); translate([-width/2,-depth/2,trunk_height]) cube([width,depth,height]); }"
+    }
+  ]
+}

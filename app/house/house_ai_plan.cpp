@@ -369,7 +369,8 @@ QJsonObject house_reference_tool() {
                               QStringLiteral("compact_cottage"),
                               QStringLiteral("component_house"),
                               QStringLiteral("components"),
-                              QStringLiteral("component_only")}},
+                              QStringLiteral("component_only"),
+                              QStringLiteral("component_carport")}},
                   {QStringLiteral("description"),
                    QStringLiteral("Reference section to read. Default overview.")}});
   QJsonObject parameters;

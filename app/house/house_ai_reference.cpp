@@ -270,6 +270,46 @@ window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
 door left 4500 1000 2100 0
 )";
 
+constexpr const char* kComponentCarportExample = R"(house "component-carport"
+units mm
+view photo_left
+param width = 5640
+param depth = 10000
+param wall_height = 3500
+param wall_thickness = 250
+param roof_rise = 1500
+param roof_overhang = 500
+param carport_width = 3600
+param roof_drop = (roof_rise * carport_width / (width / 2 + wall_thickness / 2))
+param post_height = (wall_height - roof_drop)
+param post_x = (-carport_width - wall_thickness / 2)
+param post_y = 500
+param post_back_y = (depth - 500)
+param chimney_x = 2100
+param chimney_y = 5600
+param chimney_z = wall_height
+param chimney_h = 2450
+colors wall #f1ece2 roof #6b625a trim #f8f4ec panel #b9763c plinth #8b7d6d
+component house.shell 1.0.0 as shell set width width set depth depth set height wall_height set wall_thickness wall_thickness material wall plaster_beige
+component roof.gable_carport 1.0.0 as main_roof anchor roof_support set width width set depth depth set height roof_rise set overhang roof_overhang set center 0 set thickness 140 set carport_width carport_width set wall_thickness wall_thickness
+component roof.trim_gable_carport 1.0.0 as roof_trim anchor roof_support set width width set depth depth set height roof_rise set overhang roof_overhang set center 0 set thickness 140 set carport_width carport_width set wall_thickness wall_thickness material trim white_paint
+component gable.panel 1.0.0 as front_gable at (width / 2) 0 wall_height set width width set height roof_rise set thickness 100 set center 0 material panel wood_honey material trim wood_honey
+component gable.panel 1.0.0 as back_gable at (width / 2) depth wall_height set width width set height roof_rise set thickness 100 set center 0 material panel wood_honey material trim wood_honey
+component porch.column 1.0.0 as front_post at post_x post_y 0 set width 220 set depth 220 set height post_height material porch white_paint material trim white_paint
+component porch.column 1.0.0 as back_post at post_x post_back_y 0 set width 220 set depth 220 set height post_height material porch white_paint material trim white_paint
+component window.standard 1.0.0 as window_0 at 1350 0 1500 rot 90 0 0 set width 1400 set height 1600 set depth 100 set frame_width 110 set bar_width 70 set columns 2 set rows 1 material frame wood_honey material glass glass_clear material trim wood_honey
+component window.standard 1.0.0 as window_1 at (width - 1350) 0 1500 rot 90 0 0 set width 1400 set height 1600 set depth 100 set frame_width 110 set bar_width 70 set columns 2 set rows 1 material frame wood_honey material glass glass_clear material trim wood_honey
+component door.standard 1.0.0 as door_0 at 0 (depth / 2) 1050 rot 90 0 -90 set width 1000 set height 2100 set thickness 80 material door wood_honey material frame wood_honey
+component site.chimney 1.0.0 as chimney at chimney_x chimney_y chimney_z set width 600 set depth 600 set height chimney_h material masonry white_paint
+component site.chimney_cap 1.0.0 as chimney_cap at chimney_x chimney_y (chimney_z + chimney_h) set width 900 set depth 900 set height 240 material cap roof_gray
+component site.plinth 1.0.0 as plinth at (width / 2) (depth / 2) 0 set width (width + 100) set depth (depth + 100) set height 500 material plinth stone_beige
+component site.paving 1.0.0 as driveway at -1700 -700 0 set width 4200 set depth 9000 set height 80 material slab paving_gray
+component scene.tree 1.0.0 as tree_left at -6200 7800 0 set width 2800 set depth 2800 set height 3600 set trunk_height 2600 set trunk_diameter 320 material trunk wood_honey material leaves grass_green
+component scene.tree 1.0.0 as tree_right at 8200 8500 0 set width 2400 set depth 2400 set height 3200 set trunk_height 2400 set trunk_diameter 260 material trunk wood_honey material leaves grass_green
+component scene.shrub 1.0.0 as shrub_0 at 4600 -1600 0 set width 1400 set depth 1000 set height 900 material leaves grass_green
+component scene.fence 1.0.0 as fence_0 at -3000 -4200 0 set width 8000 set depth 60 set height 1400 material fence wood_honey
+)";
+
 constexpr const char* kComponentOnlyExample = R"(house "component-only-cottage"
 units mm
 view photo_left
@@ -286,7 +326,7 @@ bool valid_house_decl_reference_section(std::string_view section) {
        {"overview", "examples", "roofs", "openings", "materials",
         "limitations", "scene", "carport", "gable_carport",
         "compact_cottage", "component_house", "components",
-        "component_only"}) {
+        "component_only", "component_carport"}) {
     if (section == name) return true;
   }
   return false;
@@ -306,6 +346,7 @@ std::string house_decl_reference_text(std::string_view section) {
   if (section == "compact_cottage") return kCompactCottageExample;
   if (section == "component_house") return kComponentHouseExample;
   if (section == "component_only") return kComponentOnlyExample;
+  if (section == "component_carport") return kComponentCarportExample;
   if (section == "components") return house_components::catalog_text();
   return {};
 }
