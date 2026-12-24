@@ -137,6 +137,7 @@
 ** xref:house-component-only-anchors.adoc[Дом: root anchors и AI-пример для house-only (M5j)]
 ** xref:house-component-open-shell.adoc[Дом: компонент корпуса с проёмами и house-only визуал (M5k)]
 ** xref:house-component-ui.adoc[Дом: UI и персистентность component-only (M5l)]
+** xref:house-component-legacy-mapping.adoc[Дом: mapping legacy-объектов в манифестах компонентов (M9e)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]
