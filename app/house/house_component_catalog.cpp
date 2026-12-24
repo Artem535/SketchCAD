@@ -69,8 +69,9 @@ std::string catalog_text() {
             "glazing.panel at the same placement/rotation/size for every window. "
             "scene.* are schematic box placeholders: do not use them in a "
             "full-house photo reproduction. site.*/porch.* local origins are centered; "
-            "place them by X/Y center. Do not add site.paving/driveway/paths by default; "
-            "only add paving when the user explicitly requests it.\n";
+            "place them by X/Y center. site.paving only where the photo visibly shows a "
+            "driveway or walkway; component_carport has one driveway under the carport; "
+            "do not invent extra paths.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {

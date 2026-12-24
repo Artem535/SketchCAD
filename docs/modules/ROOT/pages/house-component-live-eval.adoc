@@ -46,6 +46,9 @@ xref:house-component-render-fidelity.adoc[].
   исправлено (M8i/M8j, prompts/reference).
 * Score одного judge-сэмпла нестабилен; это smoke/qualitative signal, не метрика
   точности.
+* Следующий дом `photo-house-reference-photo.png` (вальмовая крыша): component-only
+  AI — 43/63, geometry/roof ok; openings/materials/scene off. См.
+  xref:house-component-camera-fit.adoc[].
 
 == Ограничения
 

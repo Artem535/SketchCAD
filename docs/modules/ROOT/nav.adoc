@@ -157,6 +157,7 @@
 ** xref:house-component-roof-backfaces.adoc[Дом: двусторонний материал для крыш компонентов (M8i)]
 ** xref:house-component-origins.adoc[Дом: центрированные origin компонентов и инструкции AI (M8j)]
 ** xref:house-component-site-origins.adoc[Дом: центрированные origin site/porch и чистый site (M8k)]
+** xref:house-component-camera-fit.adoc[Дом: component-only camera fit и следующий дом (M8l)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]

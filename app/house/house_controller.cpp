@@ -6915,10 +6915,15 @@ QVariantMap HouseController::viewer_bounds() const {
     bounds.insert(QStringLiteral("max_z"), max_z);
     return bounds;
   }
-  if (layout_.boxes.empty()) return bounds;
+  const sketchcad::FacadeLayout component_layout =
+      impl_->component_mode ? plan_render_layout() : sketchcad::FacadeLayout{};
+  const sketchcad::FacadeLayout& bounds_layout =
+      impl_->component_mode ? component_layout : layout_;
+  if (bounds_layout.boxes.empty() && bounds_layout.triangles.empty())
+    return bounds;
   double min_x = 1e300, min_y = 1e300, min_z = 1e300;
   double max_x = -1e300, max_y = -1e300, max_z = -1e300;
-  for (const sketchcad::FacadeBox& box : layout_.boxes) {
+  for (const sketchcad::FacadeBox& box : bounds_layout.boxes) {
     const DisplayBox display = to_z_up(box);
     min_x = std::min(min_x, display.x0);
     max_x = std::max(max_x, display.x1);
@@ -6926,6 +6931,27 @@ QVariantMap HouseController::viewer_bounds() const {
     max_y = std::max(max_y, display.y1);
     min_z = std::min(min_z, display.z0);
     max_z = std::max(max_z, display.z1);
+  }
+  for (const sketchcad::FacadeTriangle& triangle :
+       bounds_layout.triangles) {
+    // House framing must not be dominated by paving slabs or schematic scene
+    // placeholders; they remain visible in the render, but may fall outside.
+    if (triangle.kind == sketchcad::FacadeBoxKind::kSlab ||
+        triangle.kind == sketchcad::FacadeBoxKind::kAccent)
+      continue;
+    for (int i = 0; i < 3; ++i) {
+      // Component triangles are Y-up like the renderer. The viewer bounds
+      // are Z-up; map (x, y_up, z_out) -> (x, -z_out, y_up).
+      const double x = triangle.v[i][0];
+      const double y = -triangle.v[i][2];
+      const double z = triangle.v[i][1];
+      min_x = std::min(min_x, x);
+      max_x = std::max(max_x, x);
+      min_y = std::min(min_y, y);
+      max_y = std::max(max_y, y);
+      min_z = std::min(min_z, z);
+      max_z = std::max(max_z, z);
+    }
   }
   bounds.insert(QStringLiteral("min_x"), min_x);
   bounds.insert(QStringLiteral("max_x"), max_x);
