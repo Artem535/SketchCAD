@@ -555,6 +555,17 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(carport);
   }
 
+  void componentLReferenceCompiles() {
+    const std::string declaration =
+        sketchcad::house_ai::house_decl_reference_text("component_l");
+    QVERIFY(declaration.find("component house.shell_l") != std::string::npos);
+    QVERIFY(declaration.find("notch_width") != std::string::npos);
+    QVERIFY(declaration.find("footprint") == std::string::npos);
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    QVERIFY(compiled.house.levels.empty());
+  }
+
   void componentOnlyReferenceCompiles() {
     const std::string declaration =
         sketchcad::house_ai::house_decl_reference_text("component_only");
@@ -574,6 +585,7 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(schema.contains(QStringLiteral("component_only")));
     QVERIFY(schema.contains(QStringLiteral("component_house")));
     QVERIFY(schema.contains(QStringLiteral("component_carport")));
+    QVERIFY(schema.contains(QStringLiteral("component_l")));
     QVERIFY(schema.contains(QStringLiteral("components")));
   }
 };

@@ -1,0 +1,36 @@
+= Дом: L-образный shell и component_l (M8m)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/549[#549].
+Связано с xref:house-component-camera-fit.adoc[].
+
+== Проблема
+
+Reference-фото `photo-house-reference-photo.png` — L-образный дом с
+врезанным углом/крыльцом. AI строил прямоугольный `house.shell`, потому что
+в библиотеке не было L-корпуса и reference-примера.
+
+== Исправление
+
+* Новый `house.shell_l`: параметры width/depth/height/wall_thickness/
+  notch_width/notch_depth; 6 стен, вырез `[0,notch_width] x [0,notch_depth]`.
+* Новый reference `component_l`: L-корпус, hip-крыша, крыльцо/колонны в
+  вырезе, окна/дверь с glazing.
+* Prompt/каталог: при L-плане использовать `house.shell_l` и `component_l`,
+  не аппроксимировать прямоугольником.
+* Tool enum/reference schema: `component_l`.
+
+== Приёмка
+
+* `BuildsShellLWithNotch` (bbox + классификатор точки в вырезе/стене).
+* `componentLReferenceCompiles`.
+* Live AI с явным L-hint: `house.shell_l` 16000×9500, notch 5600×3400,
+  крыльцо в вырезе, hip; **42/58**, `openings: ok` (структура L распознана).
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Автоопределение L по фото всё ещё ошибочно без подсказки; нужен HITL для
+  подтверждения структуры. Android не проверялся.
