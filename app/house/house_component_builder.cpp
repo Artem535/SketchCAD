@@ -1,8 +1,11 @@
 #include "house/house_component_builder.h"
 
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <gp_Ax1.hxx>
@@ -60,9 +63,87 @@ std::string cache_key(const HouseComponentDefinition& definition,
   return key.str();
 }
 
+std::optional<TopoDS_Shape> build_polygon_shell(
+    const std::map<std::string, double>& parameters, std::string* error) {
+  const auto value = [&](const std::string& name) {
+    const auto found = parameters.find(name);
+    return found == parameters.end() ? 0.0 : found->second;
+  };
+  const int count = static_cast<int>(std::llround(value("n")));
+  if (count < 3 || count > 16) {
+    *error = "house.shell_polygon needs n in [3,16]";
+    return std::nullopt;
+  }
+  const double height = value("height");
+  const double thickness = value("wall_thickness");
+  if (!(height > 0.0) || !(thickness > 0.0)) {
+    *error = "house.shell_polygon needs positive height/wall_thickness";
+    return std::nullopt;
+  }
+  std::vector<gp_Pnt> points;
+  points.reserve(static_cast<std::size_t>(count));
+  for (int index = 0; index < count; ++index) {
+    const double x = value("x" + std::to_string(index));
+    const double y = value("y" + std::to_string(index));
+    if (!std::isfinite(x) || !std::isfinite(y)) {
+      *error = "house.shell_polygon has a non-finite vertex";
+      return std::nullopt;
+    }
+    points.emplace_back(x, y, 0.0);
+  }
+  double signed_area = 0.0;
+  for (int index = 0; index < count; ++index) {
+    const gp_Pnt& a = points[static_cast<std::size_t>(index)];
+    const gp_Pnt& b = points[static_cast<std::size_t>((index + 1) % count)];
+    signed_area += a.X() * b.Y() - b.X() * a.Y();
+  }
+  if (std::fabs(signed_area) < 1e-6) {
+    *error = "house.shell_polygon is degenerate";
+    return std::nullopt;
+  }
+  if (signed_area < 0.0) std::reverse(points.begin(), points.end());
+  TopoDS_Shape shell;
+  for (int index = 0; index < count; ++index) {
+    const gp_Pnt& a = points[static_cast<std::size_t>(index)];
+    const gp_Pnt& b = points[static_cast<std::size_t>((index + 1) % count)];
+    const double dx = b.X() - a.X();
+    const double dy = b.Y() - a.Y();
+    const double length = std::sqrt(dx * dx + dy * dy);
+    if (!(length > 1e-6)) {
+      *error = "house.shell_polygon has a zero-length edge";
+      return std::nullopt;
+    }
+    BRepPrimAPI_MakeBox box(gp_Pnt(0, 0, 0), length, thickness, height);
+    gp_Trsf placement;
+    placement.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)),
+                          std::atan2(dy, dx));
+    placement.SetTranslationPart(gp_Vec(a.X(), a.Y(), 0.0));
+    BRepBuilderAPI_Transform placed(box.Shape(), placement, true);
+    if (shell.IsNull()) {
+      shell = placed.Shape();
+    } else {
+      BRepAlgoAPI_Fuse fuse(shell, placed.Shape());
+      fuse.Build();
+      if (!fuse.IsDone()) {
+        *error = "house.shell_polygon fuse failed";
+        return std::nullopt;
+      }
+      shell = fuse.Shape();
+    }
+  }
+  if (shell.IsNull()) {
+    *error = "house.shell_polygon produced empty geometry";
+    return std::nullopt;
+  }
+  return shell;
+}
+
 std::optional<TopoDS_Shape> build_local_shape(
     const HouseComponentDefinition& definition,
     const std::map<std::string, double>& parameters, std::string* error) {
+  if (definition.id == "house.shell_polygon") {
+    return build_polygon_shell(parameters, error);
+  }
   std::ifstream file(definition.source_path, std::ios::binary);
   if (!file) {
     *error = "cannot read source '" + definition.source_path.string() + "'";

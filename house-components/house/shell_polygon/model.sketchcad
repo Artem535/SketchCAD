@@ -1,0 +1,697 @@
+{
+  "format": "SketchCAD",
+  "version": 38,
+  "units": "mm",
+  "revision": "0",
+  "next_feature_id": "2",
+  "clearance": 0,
+  "layers": [],
+  "feature_layers": {},
+  "parameters": [
+    {
+      "name": "n",
+      "expression": "4"
+    },
+    {
+      "name": "x0",
+      "expression": "0"
+    },
+    {
+      "name": "y0",
+      "expression": "0"
+    },
+    {
+      "name": "x1",
+      "expression": "6000"
+    },
+    {
+      "name": "y1",
+      "expression": "0"
+    },
+    {
+      "name": "x2",
+      "expression": "6000"
+    },
+    {
+      "name": "y2",
+      "expression": "8000"
+    },
+    {
+      "name": "x3",
+      "expression": "0"
+    },
+    {
+      "name": "y3",
+      "expression": "8000"
+    },
+    {
+      "name": "x4",
+      "expression": "0"
+    },
+    {
+      "name": "y4",
+      "expression": "0"
+    },
+    {
+      "name": "x5",
+      "expression": "0"
+    },
+    {
+      "name": "y5",
+      "expression": "0"
+    },
+    {
+      "name": "x6",
+      "expression": "0"
+    },
+    {
+      "name": "y6",
+      "expression": "0"
+    },
+    {
+      "name": "x7",
+      "expression": "0"
+    },
+    {
+      "name": "y7",
+      "expression": "0"
+    },
+    {
+      "name": "x8",
+      "expression": "0"
+    },
+    {
+      "name": "y8",
+      "expression": "0"
+    },
+    {
+      "name": "x9",
+      "expression": "0"
+    },
+    {
+      "name": "y9",
+      "expression": "0"
+    },
+    {
+      "name": "x10",
+      "expression": "0"
+    },
+    {
+      "name": "y10",
+      "expression": "0"
+    },
+    {
+      "name": "x11",
+      "expression": "0"
+    },
+    {
+      "name": "y11",
+      "expression": "0"
+    },
+    {
+      "name": "x12",
+      "expression": "0"
+    },
+    {
+      "name": "y12",
+      "expression": "0"
+    },
+    {
+      "name": "x13",
+      "expression": "0"
+    },
+    {
+      "name": "y13",
+      "expression": "0"
+    },
+    {
+      "name": "x14",
+      "expression": "0"
+    },
+    {
+      "name": "y14",
+      "expression": "0"
+    },
+    {
+      "name": "x15",
+      "expression": "0"
+    },
+    {
+      "name": "y15",
+      "expression": "0"
+    },
+    {
+      "name": "width",
+      "expression": "6000"
+    },
+    {
+      "name": "depth",
+      "expression": "8000"
+    },
+    {
+      "name": "height",
+      "expression": "3000"
+    },
+    {
+      "name": "wall_thickness",
+      "expression": "200"
+    }
+  ],
+  "parameter_specs": [
+    {
+      "name": "n",
+      "label": "n",
+      "type": "integer",
+      "role": "input",
+      "unit": "",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 0,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x0",
+      "label": "x0",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 1,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y0",
+      "label": "y0",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 2,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x1",
+      "label": "x1",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 3,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y1",
+      "label": "y1",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 4,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x2",
+      "label": "x2",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 5,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y2",
+      "label": "y2",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 6,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x3",
+      "label": "x3",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 7,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y3",
+      "label": "y3",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 8,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x4",
+      "label": "x4",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 9,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y4",
+      "label": "y4",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 10,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x5",
+      "label": "x5",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 11,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y5",
+      "label": "y5",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 12,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x6",
+      "label": "x6",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 13,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y6",
+      "label": "y6",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 14,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x7",
+      "label": "x7",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 15,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y7",
+      "label": "y7",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 16,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x8",
+      "label": "x8",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 17,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y8",
+      "label": "y8",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 18,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x9",
+      "label": "x9",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 19,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y9",
+      "label": "y9",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 20,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x10",
+      "label": "x10",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 21,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y10",
+      "label": "y10",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 22,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x11",
+      "label": "x11",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 23,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y11",
+      "label": "y11",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 24,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x12",
+      "label": "x12",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 25,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y12",
+      "label": "y12",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 26,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x13",
+      "label": "x13",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 27,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y13",
+      "label": "y13",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 28,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x14",
+      "label": "x14",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 29,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y14",
+      "label": "y14",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 30,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "x15",
+      "label": "x15",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 31,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "y15",
+      "label": "y15",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 32,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "width",
+      "label": "width",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 33,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "depth",
+      "label": "depth",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 34,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "height",
+      "label": "height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 35,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "wall_thickness",
+      "label": "wall_thickness",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": false,
+      "group": "Polygon",
+      "order": 36,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    }
+  ],
+  "assembly": {
+    "bodies": [],
+    "meshes": [],
+    "next_mesh_id": "1",
+    "models": [],
+    "next_model_id": "1",
+    "constraints": [],
+    "next_constraint_id": "1"
+  },
+  "features": [
+    {
+      "id": "1",
+      "kind": "script_body",
+      "solid": 0,
+      "script": "cube([width,depth,height]);"
+    }
+  ]
+}
