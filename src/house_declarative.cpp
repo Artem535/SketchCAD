@@ -88,6 +88,7 @@ struct DoorSpec {
   double width = 0.0;
   double height = 0.0;
   double sill = 0.0;
+  bool arched = false;
 };
 
 struct PorchSpec {
@@ -756,6 +757,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           result.error = error_at(line_number, "invalid door");
           return result;
         }
+      }
+      if (!words.empty() && words.back() == "arch") door.arched = true;
+      if (door.arched && door.height < door.width / 2.0 + 50.0) {
+        result.error = error_at(line_number, "arched door is too short");
+        return result;
       }
       doors.push_back(std::move(door));
       continue;
@@ -1586,6 +1592,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     if (!add_wall_object("entry_door", door.side, door.offset, door.width,
                          door.height, door.sill, "Дверь", {}, door.wall)) {
       result.error = "cannot place door object";
+      return result;
+    }
+    if (door.arched &&
+        !add_wall_object("window_arch", door.side, door.offset, door.width,
+                         door.height, door.sill, "Арочная голова двери", {},
+                         door.wall)) {
+      result.error = "cannot place arched door head";
       return result;
     }
   }
