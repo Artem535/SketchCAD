@@ -1,0 +1,39 @@
+= Дом: UI и персистентность component-only (M5l)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-only.adoc[] и
+xref:house-component-inspector.adoc[].
+
+== Назначение
+
+M5l проверяет два ранее непокрытых среза:
+* QML-браузер компонентов и добавление экземпляра в component-only
+  режиме (без плана);
+* roundtrip `HouseController::house_project()` для component-only через
+  `HouseProjectIo`.
+
+== Проверка
+
+* `HouseQmlTest.house_mode_opens_page_and_edits_parameters` дополнительно:
+  - переключает `HouseController` на component-only declaration;
+  - проверяет `component_mode`, видимость `houseComponentLibrary`,
+    `houseComponentAdd_house.shell`;
+  - добавляет `house.shell` и проверяет инспектор.
+* `HouseControllerTest.component_only_house_project_roundtrips`:
+  - compile component-only;
+  - `house_project()` → encode → decode;
+  - levels пуст, component_root сохранён.
+
+== Приёмка
+
+* QML-тест проходит (включая component-only секцию).
+* `component_only_house_project_roundtrips` PASS.
+* Полный CTest, license, Antora зелёные.
+
+== Ограничения
+
+* QML-тест покрывает только добавление/инспектор; transform/anchor UI
+  не тестируются.
+* Android не проверялся.
