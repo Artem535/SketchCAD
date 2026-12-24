@@ -246,6 +246,11 @@ std::string house_declaration_from_measurements(
   const double rise = brief.roof_rise > 0.0 ? brief.roof_rise : 1400.0;
   const double overhang = brief.roof_overhang > 0.0 ? brief.roof_overhang : 500.0;
   const double roof_z = brief.wall_height * brief.storeys;
+  const std::string wall_material =
+      finish == "plaster" ? "plaster_beige"
+      : finish == "brick" ? "brick_red"
+      : finish == "stone" ? "stone_beige"
+                          : "wood_honey";
   auto number = [](double value) {
     std::ostringstream out;
     out << std::setprecision(15) << value;
@@ -262,11 +267,10 @@ std::string house_declaration_from_measurements(
               << "param width = " << number(brief.width) << "\n"
               << "param depth = " << number(brief.depth) << "\n"
               << "param wall_height = " << number(brief.wall_height) << "\n"
-              << "footprint width depth\n"
-              << "walls height wall_height thickness " << number(thickness)
-              << " finish " << finish << "\n";
-  if (brief.storeys > 1)
-    declaration << "storeys " << brief.storeys << "\n";
+              << "component house.shell 1.0.0 as shell"
+              << " set width width set depth depth set height "
+              << number(roof_z) << " set wall_thickness " << number(thickness)
+              << " material wall " << wall_material << "\n";
   declaration << "component " << roof_component
               << " 1.0.0 as main_roof anchor roof_support"
               << " set width width set depth depth";
@@ -291,10 +295,14 @@ std::string house_declaration_from_measurements(
     if (spacing >= 0.0) {
       for (int index = 0; index < brief.window_count; ++index) {
         const double offset = spacing + index * (window_width + spacing);
-        declaration << "window front " << number(offset) << " "
-                    << number(sill) << " " << number(window_width) << " "
-                    << number(window_height)
-                    << " frame 110 columns 2 rows 1 layers 2\n";
+        declaration << "component window.standard 1.0.0 as window_"
+                    << index << " at " << number(offset + window_width / 2.0)
+                    << " 0 " << number(sill + window_height / 2.0)
+                    << " rot 90 0 0 set width " << number(window_width)
+                    << " set height " << number(window_height)
+                    << " set depth 80 set frame_width 110"
+                    << " set columns 2 set rows 1"
+                    << " material frame white_paint material glass glass_clear\n";
       }
     }
   }
@@ -307,13 +315,15 @@ std::string house_declaration_from_measurements(
     if (spacing >= 0.0) {
       for (int index = 0; index < brief.door_count; ++index) {
         const double offset = spacing + index * (door_width + spacing);
-        declaration << "door front " << number(offset) << " "
-                    << number(door_width) << " " << number(door_height)
-                    << " 0\n";
+        declaration << "component door.standard 1.0.0 as door_" << index
+                    << " at " << number(offset) << " 0 0 rot 90 0 0"
+                    << " set width " << number(door_width)
+                    << " set height " << number(door_height)
+                    << " set thickness 80"
+                    << " material door wood_honey material frame white_paint\n";
       }
     }
   }
   return declaration.str();
 }
-
 }  // namespace sketchcad::house_ai

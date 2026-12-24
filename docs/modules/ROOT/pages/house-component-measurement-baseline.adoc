@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/513[#513].
 Связано с xref:house-photo-measurements.adoc[] и
 xref:house-component-evaluation.adoc[].
 
@@ -49,6 +50,10 @@ M8d переводит детерминированный measurement baseline �
 * `HouseControllerTest.renders_measurement_generated_house` — компонентный
   дом строится, roof.gable_y присутствует.
 * `HouseAiAgentTest.buildsFromMeasurements` — tool baseline применяется.
+* `HouseFilamentTest.measurement_baseline_house_renders` — рендер
+  `measurement-baseline.png`.
+* Component-only preview использует component triangles, а не flat
+  facade (`component_only_house_renders` проверяет отличие от facade).
 * Полный CTest, license, Antora.
 
 == Ограничения

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
+#include <string_view>
 
 #include "sketchcad/house_declarative.h"
 #include "sketchcad/house_levels.h"
@@ -25,6 +27,32 @@ bool starts_with(const std::string& text, const char* prefix) {
 }
 
 }  // namespace
+
+const HouseComponentInstance* find_house_shell(
+    const HouseComponentInstance& instance) {
+  if (instance.component_id.rfind("house.", 0) == 0) return &instance;
+  for (const HouseComponentInstance& child : instance.children) {
+    if (const HouseComponentInstance* found = find_house_shell(child))
+      return found;
+  }
+  return nullptr;
+}
+
+bool shell_parameter(const HouseComponentInstance& shell, const char* name,
+                     double* value) {
+  const auto found = shell.parameters.find(name);
+  if (found == shell.parameters.end()) return false;
+  try {
+    std::size_t consumed = 0;
+    const double parsed = std::stod(found->second, &consumed);
+    if (consumed != found->second.size() || !std::isfinite(parsed))
+      return false;
+    *value = parsed;
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
 
 HouseComponentEval evaluate_component_declaration(
     const std::string& declaration,
@@ -51,28 +79,46 @@ HouseComponentEval evaluate_component_declaration(
   }
   if (expected) {
     eval.dimensions_checked = true;
-    const HouseWalls walls = build_house_walls(compiled.house.levels);
-    if (!walls.ok()) {
-      eval.issues.push_back("wall_bounds_unavailable");
-    } else {
-      double min_x = std::numeric_limits<double>::infinity();
-      double min_y = std::numeric_limits<double>::infinity();
-      double max_x = -std::numeric_limits<double>::infinity();
-      double max_y = -std::numeric_limits<double>::infinity();
-      for (const PlanWall& wall : walls.walls) {
-        min_x = std::min({min_x, wall.start.x, wall.end.x});
-        min_y = std::min({min_y, wall.start.y, wall.end.y});
-        max_x = std::max({max_x, wall.start.x, wall.end.x});
-        max_y = std::max({max_y, wall.start.y, wall.end.y});
+    if (compiled.house.levels.empty() && compiled.house.component_root) {
+      const HouseComponentInstance* shell =
+          find_house_shell(*compiled.house.component_root);
+      double width = 0.0;
+      double depth = 0.0;
+      double height = 0.0;
+      if (shell != nullptr && shell_parameter(*shell, "width", &width) &&
+          shell_parameter(*shell, "depth", &depth) &&
+          shell_parameter(*shell, "height", &height)) {
+        eval.dimensions_match =
+            std::abs(width - expected->width) < 1e-6 &&
+            std::abs(depth - expected->depth) < 1e-6 &&
+            std::abs(height - expected->wall_height * expected->storeys) <
+                1e-6;
       }
-      const double width = max_x - min_x;
-      const double depth = max_y - min_y;
-      const double wall_height =
-          compiled.house.levels.empty() ? 0.0 : compiled.house.levels.front().height;
-      eval.dimensions_match =
-          std::abs(width - expected->width) < 1e-6 &&
-          std::abs(depth - expected->depth) < 1e-6 &&
-          std::abs(wall_height - expected->wall_height) < 1e-6;
+    } else {
+      const HouseWalls walls = build_house_walls(compiled.house.levels);
+      if (!walls.ok()) {
+        eval.issues.push_back("wall_bounds_unavailable");
+      } else {
+        double min_x = std::numeric_limits<double>::infinity();
+        double min_y = std::numeric_limits<double>::infinity();
+        double max_x = -std::numeric_limits<double>::infinity();
+        double max_y = -std::numeric_limits<double>::infinity();
+        for (const PlanWall& wall : walls.walls) {
+          min_x = std::min({min_x, wall.start.x, wall.end.x});
+          min_y = std::min({min_y, wall.start.y, wall.end.y});
+          max_x = std::max({max_x, wall.start.x, wall.end.x});
+          max_y = std::max({max_y, wall.start.y, wall.end.y});
+        }
+        const double width = max_x - min_x;
+        const double depth = max_y - min_y;
+        const double wall_height =
+            compiled.house.levels.empty() ? 0.0
+                                          : compiled.house.levels.front().height;
+        eval.dimensions_match =
+            std::abs(width - expected->width) < 1e-6 &&
+            std::abs(depth - expected->depth) < 1e-6 &&
+            std::abs(wall_height - expected->wall_height) < 1e-6;
+      }
     }
   }
   eval.component_score = 0.2;
