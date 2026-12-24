@@ -129,6 +129,7 @@
 ** xref:house-component-browser.adoc[Дом: QML-браузер компонентов (M5f)]
 ** xref:house-component-inspector.adoc[Дом: инспектор параметров компонента (M5h)]
 ** xref:house-root-anchors.adoc[Дом: якоря корневого контейнера (M6b4)]
+** xref:house-component-migration.adoc[Дом: миграция legacy-объектов на компонентный билдер (M9b)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]

@@ -1,0 +1,66 @@
+= Дом: миграция legacy-объектов на компонентный билдер (M9b)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-object-library.adoc[] (объекты дома),
+xref:house-component-builder.adoc[] и xref:house-component-facade-library.adoc[].
+
+== Назначение
+
+M9b переводит построение мигрированных legacy-объектов (крыши,
+окна/двери, трим, крыльцо, участок, водостоки) на общий компонентный
+билдер. House-decl и HousePlanObject API остаются прежними, но локальная
+форма объекта теперь строится из `house-components` через M2/M3, а не
+через отдельный C++-загрузчик `.sketchcad`.
+
+== Mapping
+
+`house_object_builder.cpp` сопоставляет `HouseObjectType::id` с
+компонентом:
+
+* `roof`, `roof_gable*`, `roof_lean_to` → `roof.hip`, `roof.gable*`,
+  `roof.lean_to`;
+* `roof_trim_*` → `roof.trim_*`;
+* `window*`, `glazing`, `door*`, `entry_door` → `window.*`, `glazing.panel`,
+  `door.*`;
+* `gable_*`, `column*`, `porch*`, `railing`, `step`, `paving`, `plinth`,
+  `gutter*`, `downspout*`, `chimney*`, `carport_roof` → одноимённые
+  компоненты из M6/M7.
+
+Для сопоставленных типов:
+
+1. библиотека загружается из `house-components` через
+   `house_components::load`;
+2. `HouseComponentInstance` получает `parameter_overrides` как
+   parameters;
+3. `resolve_house_component_instance` + `HouseComponentBuilder::build`
+   строят локальную форму;
+4. прежний placement (scale/recenter/sill) применяется без изменений.
+
+Флаг `HouseObjectBuildResult::component_backed` сообщает, что форма
+построена компонентным путём. Если библиотека недоступна или компонент не
+может быть построен, используется legacy-загрузчик как совместимый
+fallback; это фиксируется тестом.
+
+== Приёмка
+
+* `HouseObjectBuilder.MigratedRoofUsesComponentLibrary` — `roof_gable_y`
+  строится с `component_backed=true`.
+* `HouseObjectBuilder.MigratedWindowUsesComponentLibrary` — `window`
+  строится с `component_backed=true`.
+* `HouseObjectBuilder.ScriptObjectStaysLegacy` — script object не
+  component_backed.
+* `HouseObjectBuilder.EverySourceBuildsGeometry` — все legacy-типы
+  по-прежнему строятся (fallback допустим).
+* `HouseControllerTest.reference_photo_house_fixture_applies` и
+  `house_filament_test` проходят без визуальных изменений.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Метаданные/параметры/размещение legacy-объектов всё ещё в C++; удаление
+  реестров — следующий срез M9c.
+* Fallback на legacy сохраняет совместимость, но скрывает причину
+  недоступности компонента; audit может добавить диагностику позже.
+* Android не проверялся.
