@@ -14,6 +14,8 @@ struct HouseObjectBuildResult {
   bool ok = false;
   TopoDS_Shape shape;
   std::string error;
+  // True when the local shape was built through the component library (M9b).
+  bool component_backed = false;
 };
 
 // Loads type.source (a .sketchcad file under root) and builds its OCCT
