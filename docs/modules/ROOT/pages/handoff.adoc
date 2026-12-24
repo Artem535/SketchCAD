@@ -4,15 +4,15 @@
 Компонентная система реализована серией PR #448–#496: файловая
 библиотека `.sketchcad` + `component.json`, M1 loader, M2 resolve,
 M3 OCCT-билдер, M4 persistence v38–v64, house-decl/AI/UI-интеграция,
-58 компонентов, anchors (включая параметрические и root), measurement
+59 компонентов, anchors (включая параметрические и root), measurement
 brief, детерминированный baseline и offline eval, аудит/performance,
 component-backed legacy object builder.
 
 Актуальный статус и честные ограничения:
 xref:house-component-status.adoc[house-component-status]. Ключевые
 границы: live AI/фото eval не запускался; legacy-реестры/placement ещё
-не удалены; house-only режим и wall/eave anchors не сделаны; Android не
-проверялся. Полный CTest на момент среза — 979/979.
+не удалены; house-only есть, но без вырезанных проёмов/root anchors;
+wall/eave anchors не сделаны; Android не проверялся. Полный CTest на момент среза — 979/979.
 
 Срез *16 декабря 2026*. Checkout `/home/a.durynin/Projects/C++/SketchCAD`,
 ветка `feat/user-feedback-six-improvements`; HEAD — текущий локальный коммит

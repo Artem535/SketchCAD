@@ -1026,3 +1026,27 @@ component roof.gable_y 1.0.0 as main_roof anchor roof_support
   EXPECT_EQ(reloaded.house->component_root->children.front().anchor,
             "roof_support");
 }
+
+
+TEST(HouseProjectIo, RoundTripsComponentOnlyHouse) {
+  const auto result = compile_house_declaration(R"(
+house "component-only-project"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 set height 1400
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_TRUE(result.house.levels.empty());
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ProjectData project;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  EXPECT_TRUE(reloaded.house->levels.empty());
+  ASSERT_TRUE(reloaded.house->component_root.has_value());
+  EXPECT_EQ(reloaded.house->component_root->children.size(), 2u);
+}

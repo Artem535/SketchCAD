@@ -1137,7 +1137,7 @@ Rectangle {
                         theme: pane.theme
                     }
                     ColumnLayout {
-                        visible: house.plan_mode
+                        visible: house.plan_mode || house.component_mode
                         Layout.fillWidth: true
                         Layout.leftMargin: 12
                         Layout.rightMargin: 12

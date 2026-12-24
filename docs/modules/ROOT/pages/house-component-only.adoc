@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/501[#501].
 Связано с xref:house-component-use.adoc[],
 xref:house-component-project.adoc[] и xref:house-component-migration.adoc[].
 

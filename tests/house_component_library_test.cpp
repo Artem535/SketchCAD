@@ -65,7 +65,7 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
         "carport.roof", "gable.panel", "gable.infill", "gable.band"}) {
     EXPECT_EQ(ids.count(id), 1u) << id;
   }
-  EXPECT_EQ(library.components().size(), 58u);
+  EXPECT_EQ(library.components().size(), 59u);
   const HouseComponentDefinition* composite =
       library.find("roof.gable_trimmed", "1.0.0");
   ASSERT_NE(composite, nullptr);
@@ -345,6 +345,26 @@ TEST(HouseComponentLibraryTest, CatalogListsComplexForms) {
   EXPECT_NE(catalog.find("window.arch"), std::string::npos) << catalog;
   EXPECT_NE(catalog.find("window.bay"), std::string::npos) << catalog;
   EXPECT_NE(catalog.find("door.double"), std::string::npos) << catalog;
+}
+
+TEST(HouseComponentLibraryTest, LoadsHouseShell) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const HouseComponentDefinition* shell = library.find("house.shell", "1.0.0");
+  ASSERT_NE(shell, nullptr);
+  ASSERT_FALSE(shell->parameters.empty());
+  ASSERT_FALSE(shell->material_slots.empty());
+  HouseComponentBuilder builder;
+  const auto resolved = resolve_house_component_instance(
+      root_instance("house.shell", "1.0.0"), library, {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  const auto built =
+      builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull());
 }
 
 }  // namespace

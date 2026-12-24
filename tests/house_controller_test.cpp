@@ -2452,6 +2452,23 @@ class HouseControllerTest : public QObject {
     QVERIFY(found);
   }
 
+  void renders_component_only_house() {
+    const auto result = sketchcad::compile_house_declaration(R"(
+house "component-only-render"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 set height 1400
+)");
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.component_mode());
+    QVERIFY(!house.plan_mode());
+    QVERIFY(house.component_count() > 0);
+  }
+
   void renders_component_house_example() {
     const std::string declaration =
         sketchcad::house_ai::house_decl_reference_text("component_house");
