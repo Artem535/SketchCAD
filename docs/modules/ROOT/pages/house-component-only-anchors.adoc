@@ -1,0 +1,50 @@
+= Дом: root anchors и AI-пример для house-only (M5j)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-only.adoc[] и
+xref:house-root-anchors.adoc[].
+
+== Назначение
+
+M5j снимает ограничение «root anchors только с footprint» для
+house-only: если верхнеуровневый `house.shell` задаёт числовые `width`,
+`depth`, `height` через `set`, компилятор строит `ground`,
+`roof_support`, `roof_center`. Кровля может ставиться
+`anchor roof_support`.
+
+== Поведение
+
+* В component-only режиме ищется верхнеуровневый компонент с
+  `component_id`, начинающимся на `house.` (сейчас `house.shell`).
+* His `width/depth/height` должны быть вычислены в числа; иначе root
+  anchors не строятся и `anchor` даст ошибку M2.
+* Root anchors те же, что у footprint-дома:
+  `ground` (0,0,0), `roof_support` (0,0,height), `roof_center`
+  (width/2,depth/2,height).
+* `house.shell.wall_thickness` не влияет на anchors.
+* AI reference получает секцию `component_only` с примером дома из
+  `house.shell` + `roof.gable_y@1.0.0` и `anchor roof_support`.
+* `house_decl_reference` tool enum дополнен `component_house`,
+  `components`, `component_only` (синхронизация с prompt).
+
+== Приёмка
+
+* `HouseComponentDeclTest.ComponentOnlyRootAnchors` — root anchors и
+  `roof_support` z=3000.
+* `HouseComponentUseTest.BuildsComponentOnlyAnchoredHouse` — roof
+  ставится на z=height.
+* `HouseAiPlanTest.componentOnlyReferenceCompiles` — пример компилируется
+  без footprint, levels пуст, roof привязан к root anchor.
+* `HouseAiPlanTest.referenceSchemaListsComponentSections` — enum
+  содержит component_only/component_house/components.
+* Agent prompt упоминает house-only.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Anchors строятся только из `house.*` с числовыми
+  width/depth/height; bind/выражения не разворачиваются.
+* Проёмы не вырезаются; wall/eave/floor anchors не сделаны.
+* Android не проверялся.
