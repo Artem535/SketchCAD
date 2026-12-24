@@ -322,6 +322,8 @@ QML-подобное поведение:
 
 ### Task 10 (M9): Валидация, аудит, производительность, миграция и очистка
 
+> M9b (PR #494, issue #493): legacy roof/facade objects строятся через `house-components` + M2/M3, с `component_backed` и fallback. Осталось M9c: удалить legacy-реестры/placement и обновить examples/handoff.
+
 > M9a (PR #478, issue #477): `audit_house_components` — counts/anchors/bbox/errors, детерминизм и 100 повторных экземпляров. Осталось M9b: миграция реестров/примеров, документация/handoff, визуальные регрессии.
 
 **Files:**
