@@ -65,7 +65,7 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
         "carport.roof", "gable.panel", "gable.infill", "gable.band"}) {
     EXPECT_EQ(ids.count(id), 1u) << id;
   }
-  EXPECT_EQ(library.components().size(), 65u);
+  EXPECT_EQ(library.components().size(), 66u);
   const HouseComponentDefinition* composite =
       library.find("roof.gable_trimmed", "1.0.0");
   ASSERT_NE(composite, nullptr);
@@ -475,6 +475,37 @@ TEST(HouseComponentLibraryTest, CatalogListsBalconyAndPlane) {
   const std::string catalog = house_components::catalog_text();
   EXPECT_NE(catalog.find("roof.plane"), std::string::npos) << catalog;
   EXPECT_NE(catalog.find("porch.balcony"), std::string::npos) << catalog;
+}
+
+TEST(HouseComponentLibraryTest, LoadsRoofValley) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const HouseComponentDefinition* valley = library.find("roof.valley", "1.0.0");
+  ASSERT_NE(valley, nullptr);
+  EXPECT_FALSE(valley->parameters.empty());
+  EXPECT_FALSE(valley->material_slots.empty());
+}
+
+TEST(HouseComponentLibraryTest, BuildsRoofValley) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const auto resolved = resolve_house_component_instance(
+      root_instance("roof.valley", "1.0.0"), library, {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  HouseComponentBuilder builder;
+  const auto built =
+      builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull());
+}
+
+TEST(HouseComponentLibraryTest, CatalogListsRoofValley) {
+  EXPECT_NE(house_components::catalog_text().find("roof.valley"),
+            std::string::npos);
 }
 
 }  // namespace

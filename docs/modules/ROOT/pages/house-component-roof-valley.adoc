@@ -1,0 +1,33 @@
+= Дом: valley-компонент кровли (M6e)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/521[#521].
+Связано с xref:house-component-roof-library.adoc[].
+
+== Назначение
+
+M6e закрывает пункт ridge/valley: добавляет `roof.valley` — V-образный
+кровельный желоб (valley flashing), экструдированный по depth.
+
+== Компонент
+
+* id `roof.valley`; параметры `width`,`depth`,`height`,`thickness`;
+* слот `roof`; anchor `support`;
+* геометрия — concave V-профиль в XZ, extruded по Y; C++ под тип не
+  добавляется.
+
+Всего в библиотеке 66 компонентов.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsRoofValley`,
+  `BuildsRoofValley`, `CatalogListsRoofValley`.
+* `LoadsRoofLibrary` — count 66.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Это отдельный V-желоб, не автоматическое пересечение двух скатов.
+* Android не проверялся.
