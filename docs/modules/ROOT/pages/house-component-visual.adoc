@@ -2,9 +2,10 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/499[#499].
 Связано с xref:house-component-example.adoc[] и
-xref:house-filament-render.adoc[] (Filament).
+xref:filament-render.adoc[] (Filament).
 
 == Назначение
 
