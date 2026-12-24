@@ -318,6 +318,8 @@ QML-подобное поведение:
 > M8g (issue #537): scene.tree/shrub/fence и component_carport reference; reference render 24/40, паритет не достигнут.
 > M8h (issue #539): scene colors, grass_green, geometry-тест посадки carport reference; reference 35/48, паритет не достигнут.
 > M8i (issue #541): doubleSided Filament material; live component AI 54/66, roof ok; legacy 58/62, паритет почти достигнут.
+> M8j (issue #543): центрированные origin gable/door, glazing, запрет scene в reference/prompt; clean AI 55/70 (legacy 58/62), geometry/roof ok.
+
 
 
 

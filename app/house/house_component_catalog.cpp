@@ -63,7 +63,12 @@ std::string catalog_text() {
          << "Orientation: gable.panel is already vertical; use rot 0 for it. "
             "window.*/glazing.* and door.* are XY models; rotate 90 around X "
             "to stand them up. roof.gable_carport height is the main roof rise; "
-            "its carport slope drop is computed from width/carport_width.\n";
+            "its carport slope drop is computed from width/carport_width. "
+            "gable.panel's local origin is the base center: place it at the wall "
+            "center and wall height, rot 0. window.* is frame-only: add "
+            "glazing.panel at the same placement/rotation/size for every window. "
+            "scene.* are schematic box placeholders: do not use them in a "
+            "full-house photo reproduction.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {

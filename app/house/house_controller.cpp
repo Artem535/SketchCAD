@@ -108,8 +108,8 @@ sketchcad::FacadeBoxKind component_render_kind(
   if (id.rfind("roof.", 0) == 0) return sketchcad::FacadeBoxKind::kRoof;
   if (id.rfind("gable.", 0) == 0 || definition.category == "gable")
     return sketchcad::FacadeBoxKind::kPanel;
-  if (id.rfind("window.", 0) == 0 || id.rfind("glazing.", 0) == 0)
-    return sketchcad::FacadeBoxKind::kWindowFrame;
+  if (id.rfind("glazing.", 0) == 0) return sketchcad::FacadeBoxKind::kGlass;
+  if (id.rfind("window.", 0) == 0) return sketchcad::FacadeBoxKind::kWindowFrame;
   if (id.rfind("door.", 0) == 0) return sketchcad::FacadeBoxKind::kDoor;
   if (id.rfind("gutter.", 0) == 0 || id.rfind("downspout.", 0) == 0 ||
       id.rfind("trim.", 0) == 0)

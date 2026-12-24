@@ -1,0 +1,43 @@
+= Дом: центрированные origin компонентов и инструкции AI (M8j)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/543[#543].
+Связано с xref:house-component-live-eval.adoc[].
+
+== Проблема
+
+`gable.panel` и `door.standard` импортированы из legacy-объектов с
+локальным origin в левом нижнем углу, а AI/reference размещали их по
+центру (`at width/2`, `at z=height/2`). В результате фронтон уезжал вбок,
+а дверь поднималась выше стены/крыши. `window.standard` — только рама,
+без стекла; `scene.*` — схематичные зелёные коробки, которые AI ставил
+перед домом.
+
+== Исправление
+
+* `gable.panel`: origin в центр основания (x/y), z остаётся 0.
+* `gable.band`: origin в центр основания.
+* `door.standard/entry/trim`: origin в центр по x/y/z; legacy-placement
+  центрирует bbox, поэтому legacy-совместимость сохраняется.
+* `glazing.panel` рендерится как `kGlass`; AI-reference добавляет
+  `glazing.panel` к каждому окну.
+* Из `component_carport` reference удалены `scene.*`; prompt и каталог
+  запрещают scene-заглушки в фото-доме.
+* Prompt/каталог: origin/центрирование gable, glazing, запрет scene.
+
+== Приёмка
+
+* `ComponentCarportReferenceGeometryIsSeated`: gable x 0..width,
+  door z 0..2100, roof/posts seating.
+* `componentCarportReferenceCompiles`: glazing есть, scene нет.
+* Live AI clean house (`deepseek-flash`, 3 judge samples): score **55**,
+  structure **70**, geometry/roof ok в большинстве samples; legacy 58/62.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Score одного/трёх samples нестабилен (37/66, 55/70, 55/70);
+  materials/scene ещё off.
+* Android не проверялся.

@@ -450,10 +450,12 @@ TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   ASSERT_TRUE(bounds.contains("main_roof"));
   ASSERT_TRUE(bounds.contains("front_gable"));
   ASSERT_TRUE(bounds.contains("front_post"));
+  ASSERT_TRUE(bounds.contains("door_0"));
   const auto& shell = bounds.at("shell");
   const auto& roof = bounds.at("main_roof");
   const auto& gable = bounds.at("front_gable");
   const auto& post = bounds.at("front_post");
+  const auto& door = bounds.at("door_0");
   EXPECT_NEAR(shell[0], 0.0, 1.0);
   EXPECT_NEAR(shell[3], 5640.0, 1.0);
   EXPECT_NEAR(shell[2], 0.0, 1.0);
@@ -464,11 +466,15 @@ TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   EXPECT_GT(roof[4], shell[4]);
   EXPECT_GT(roof[2], 1.0);
   EXPECT_GT(roof[5], shell[5]);
+  EXPECT_NEAR(gable[0], 0.0, 2.0);
+  EXPECT_NEAR(gable[3], 5640.0, 2.0);
   EXPECT_NEAR(gable[2], 3500.0, 2.0);
   EXPECT_NEAR(gable[5], 5000.0, 2.0);
   EXPECT_LT(gable[3] - gable[0], 5640.0 + 1.0);
   EXPECT_GE(gable[3] - gable[0], 5639.0);
   EXPECT_NEAR(post[5], roof[2], 5.0);
+  EXPECT_NEAR(door[2], 0.0, 2.0);
+  EXPECT_NEAR(door[5], 2100.0, 2.0);
 }
 
 }  // namespace
