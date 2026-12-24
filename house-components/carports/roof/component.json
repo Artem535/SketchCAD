@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "roof"
-  ]
+  ],
+  "legacy_object_id": "carport_roof"
 }

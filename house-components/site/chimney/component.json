@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "masonry"
-  ]
+  ],
+  "legacy_object_id": "chimney"
 }

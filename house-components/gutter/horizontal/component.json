@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "gutter"
-  ]
+  ],
+  "legacy_object_id": "gutter"
 }

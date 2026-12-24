@@ -8,5 +8,6 @@
     "frame",
     "glass",
     "trim"
-  ]
+  ],
+  "legacy_object_id": "window"
 }

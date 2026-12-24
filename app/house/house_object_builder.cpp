@@ -29,36 +29,6 @@ namespace sketchcad {
 
 namespace {
 
-const char* component_id_for_object(const std::string& type_id) {
-  static const std::map<std::string, const char*> mapping = {
-      {"window", "window.standard"}, {"glazing", "glazing.panel"},
-      {"window_curtain", "window.curtain"}, {"window_trim", "window.trim"},
-      {"door_trim", "door.trim"}, {"window_sill", "window.sill"},
-      {"door", "door.standard"}, {"entry_door", "door.entry"},
-      {"column", "column.plain"}, {"column_base", "column.base"},
-      {"roof", "roof.hip"}, {"roof_gable", "roof.gable"},
-      {"gable_panel", "gable.panel"}, {"gable_band", "trim.gable_band"},
-      {"gable_infill", "gable.infill"}, {"roof_gable_x", "roof.gable_x"},
-      {"roof_gable_y", "roof.gable_y"},
-      {"roof_trim_gable_y", "roof.trim_gable_y"},
-      {"roof_trim_gable_carport", "roof.trim_gable_carport"},
-      {"roof_lean_to", "roof.lean_to"},
-      {"roof_trim_lean_to", "roof.trim_lean_to"},
-      {"roof_gable_carport", "roof.gable_carport"},
-      {"carport_roof", "carport.roof"}, {"porch", "porch.assembly"},
-      {"porch_deck", "porch.deck"}, {"step", "site.step"},
-      {"porch_step", "porch.step"}, {"railing", "trim.railing"},
-      {"porch_railing", "porch.railing"},
-      {"porch_column", "porch.column"}, {"paving", "site.paving"},
-      {"plinth", "site.plinth"}, {"gutter", "gutter.horizontal"},
-      {"downspout", "downspout.vertical"}, {"gutter_y", "gutter.y"},
-      {"gutter_funnel", "gutter.funnel"},
-      {"downspout_elbow", "downspout.elbow"},
-      {"chimney", "site.chimney"}, {"chimney_cap", "site.chimney_cap"}};
-  const auto found = mapping.find(type_id);
-  return found == mapping.end() ? nullptr : found->second;
-}
-
 bool is_canonical_object_root(const std::string& root) {
 #ifdef SKETCHCAD_SOURCE_DIR
   std::error_code error;
@@ -78,15 +48,16 @@ bool build_component_object(const HouseObjectType& type,
                             HouseObjectBuildResult* result) {
   const HouseObjectType* canonical = find_house_object_type(type.id);
   if (canonical == nullptr || canonical->source != type.source) return false;
-  const char* component_id = component_id_for_object(type.id);
-  if (component_id == nullptr) return false;
   std::string library_error;
   const auto library = house_components::load(&library_error);
   if (!library) return false;
+  const HouseComponentDefinition* definition =
+      library->find_legacy_object_id(type.id);
+  if (definition == nullptr) return false;
   HouseComponentInstance instance;
   instance.id = "root";
-  instance.component_id = component_id;
-  instance.version = "1.0.0";
+  instance.component_id = definition->id;
+  instance.version = definition->version;
   instance.parameters = overrides;
   const auto resolved =
       resolve_house_component_instance(instance, *library, {});

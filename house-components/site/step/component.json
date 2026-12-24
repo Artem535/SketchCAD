@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "slab"
-  ]
+  ],
+  "legacy_object_id": "step"
 }

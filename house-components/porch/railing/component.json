@@ -7,5 +7,6 @@
   "material_slots": [
     "porch",
     "railing"
-  ]
+  ],
+  "legacy_object_id": "porch_railing"
 }
