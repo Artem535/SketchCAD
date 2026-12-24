@@ -17,7 +17,7 @@ https://github.com/Artem535/SketchCAD/issues/497[#497].
 | M2 | Разрешение параметров/override/project scope/material slots; вложенность; параметрические anchors.
 | M3 | Общий OCCT-билдер, кэш, композиция, flatten, material colors.
 | M4 | Хранение дерева/overrides в `HouseProject`; форматы v38–v64; обратная совместимость.
-| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls; M5j — root anchors из house.shell и AI-пример component_only; M5k — `house.shell_open` с проёмами и Filament-проверка house-only; M5l — QML-тест component-only и roundtrip HouseController. |
+| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls; M5j — root anchors из house.shell и AI-пример component_only; M5k — `house.shell_open` с проёмами и Filament-проверка house-only; M5l — QML-тест component-only и roundtrip HouseController. M6b6 — wall/eave anchors. |
 | M6 | 60 файловых компонентов: кровли, trim, детали, сложные формы, `house.shell`, `house.shell_open`; статические и параметрические anchors. |
 | M7 | Фасадные/оконные/дверные/крыльцовые/участковые/водосточные компоненты; часть новых форм.
 | M8 | `set_house_measurements`, measurement baseline, offline eval; live-фото eval не запускался.
@@ -51,8 +51,8 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
   реестры метаданных/placement и fallback остаются.
 * Enum/string параметры компонентов metadata-only; bindings работают для
   числовых параметров.
-* Root anchors только статические (`ground`, `roof_support`,
-  `roof_center`); wall/eave/floor anchors не сделаны.
+* Root anchors статические: `ground`/`roof_support`/`roof_center`,
+  `wall_*` и `eave_*` (identity-кадры); floor/custom anchors не сделаны.
 * Material override влияет на base color узла, не на подслои/текстуры.
 * Android не проверялся.
 * Filament smoke-тесты есть для `component_house` и house-only; сравнения
