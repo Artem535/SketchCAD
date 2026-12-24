@@ -1,0 +1,72 @@
+= Дом: measurement brief → компонентная модель (M8b)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-photo-measurements.adoc[],
+xref:house-component-example.adoc[] и xref:house-ai-house-decl.adoc[].
+
+== Назначение
+
+M8b добавляет детерминированный baseline: measurement brief превращается
+в компилируемый `house-decl` с компонентной кровлей вместо legacy-команды
+`roof`. Это не заменяет AI-выбор деталей, но даёт проверяемую отправную
+точку для фото-пайплайна и eval.
+
+== Генератор
+
+`house_declaration_from_measurements(const HouseMeasurementBrief&)`:
+
+* `width`, `depth`, `wall_height`, `storeys` → параметры/`footprint`/`walls`;
+* `facade` → `finish` (`panels` → `panel`, `unknown` → `plaster`);
+* `roof.kind`:
+  - `gable`/`unknown` → `component roof.gable_y`;
+  - `hip` → `component roof.hip`;
+  - `shed` → `component roof.lean_to`;
+  - `flat` пока использует gable-компонент (ограничение);
+* `roof.rise`/`overhang` → параметры компонента; толщина 180 мм;
+* `roof` компонент ставится `at 0 0 wall_height` (локальное начало
+  gable_y/hip/lean_to);
+* `windows`/`doors` → legacy-проёмы на фасаде `front` с равномерной
+  раскладкой; `unknown` высота окна — 1200, двери — 2100; sill окна 900
+  (или 0, если стена ниже);
+* генерируемый дом содержит `param width/depth/wall_height`, поэтому
+  `set width width` и т.п. остаются явными bindings.
+
+Генератор не добавляет материал кровли/фасада: это решение AI/пользователя.
+Он не пытается угадать крышу сложной формы и не создаёт эркеры/вальмы.
+
+== AI tool
+
+`build_house_from_measurements` (без параметров) берёт последний
+`HouseAiState::measurements_json`, генерирует декларацию, компилирует её
+и устанавливает как текущую модель. Без измерений возвращает
+`house_measurements_missing`. Измерения сохраняются.
+
+Prompt: после `set_house_measurements` агент может вызвать
+`build_house_from_measurements` как baseline, затем уточнять декларацию
+через `set_house_declaration`.
+
+== Приёмка
+
+* `HouseAiPlanTest.generatesComponentHouseFromMeasurements` — для fixture
+  `brown-cottage` декларация компилируется, содержит `component
+  roof.gable_y` и параметры из brief.
+* `HouseAiPlanTest.generatesHipHouseFromMeasurements` — `photo-house-reference`
+  даёт `component roof.hip`.
+* `HouseAiPlanTest.rejectsUnsupportedMeasurement` — пустые/невалидные
+  brief не генерируются.
+* `HouseAiAgentTest.buildsFromMeasurements` — tool строит модель, следующий
+  запрос видит declaration; измерения сохраняются.
+* `HouseControllerTest.renders_measurement_generated_house` — дом из
+  fixture применяется и содержит компонентную кровлю.
+* Prompt/schema содержат `build_house_from_measurements`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Это baseline, а не фото-оценка качества; live eval/сравнение score
+  остаётся отдельным срезом.
+* Проёмы расставляются эвристически; сложные фасады и крыши требуют AI.
+* Flat-крыша использует gable-компонент; dedicated flat roof — позже.
+* Android не проверялся.
