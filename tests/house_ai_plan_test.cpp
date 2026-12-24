@@ -308,6 +308,42 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(eval.legacy_roof_objects == 0);
   }
 
+  void componentOnlyBaselineFromMeasurements() {
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    brief.width = 6000.0;
+    brief.depth = 8000.0;
+    brief.wall_height = 3000.0;
+    brief.storeys = 1;
+    brief.roof_kind = "gable";
+    brief.roof_rise = 1400.0;
+    brief.roof_overhang = 400.0;
+    brief.facade = "siding";
+    brief.window_count = 2;
+    brief.window_width = 1300.0;
+    brief.window_height = 1200.0;
+    brief.door_count = 1;
+    brief.door_width = 950.0;
+    brief.door_height = 2050.0;
+    const std::string declaration =
+        sketchcad::house_ai::house_declaration_from_measurements(brief);
+    QVERIFY(declaration.find("footprint") == std::string::npos);
+    QVERIFY(declaration.find("walls height") == std::string::npos);
+    QVERIFY(declaration.find("window front") == std::string::npos);
+    QVERIFY(declaration.find("component house.shell") != std::string::npos);
+    QVERIFY(declaration.find("component window.standard") != std::string::npos);
+    QVERIFY(declaration.find("component door.standard") != std::string::npos);
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    QVERIFY(compiled.house.levels.empty());
+    const auto eval = sketchcad::house_ai::evaluate_component_declaration(
+        declaration, brief);
+    QVERIFY2(eval.compiles, eval.error.c_str());
+    QVERIFY(eval.dimensions_checked);
+    QVERIFY(eval.dimensions_match);
+    QVERIFY(eval.component_roofs > 0);
+    QVERIFY(eval.legacy_roof_objects == 0);
+  }
+
   void generatesComponentHouseFromMeasurements() {
     QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
                QStringLiteral("/examples/house-measurements/brown-cottage.json"));
@@ -321,7 +357,8 @@ class HouseAiPlanTest : public QObject {
     const std::string declaration =
         sketchcad::house_ai::house_declaration_from_measurements(brief);
     QVERIFY(declaration.find("component roof.gable_y") != std::string::npos);
-    QVERIFY(declaration.find("finish siding") != std::string::npos);
+    QVERIFY(declaration.find("component house.shell") != std::string::npos);
+    QVERIFY(declaration.find("material wall wood_honey") != std::string::npos);
     const auto compiled = sketchcad::compile_house_declaration(declaration);
     QVERIFY2(compiled.ok, compiled.error.c_str());
     QVERIFY(compiled.house.component_root.has_value());

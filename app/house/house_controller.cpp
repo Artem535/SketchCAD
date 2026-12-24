@@ -4361,16 +4361,22 @@ std::vector<sketchcad::FacadeBox> HouseController::plan_opening_boxes() const {
 
 sketchcad::FacadeLayout HouseController::plan_render_layout() const {
   sketchcad::FacadeLayout layout;
-  if (!impl_->plan_mode || impl_->plan_walls.empty()) {
+  if (!impl_->plan_mode && !impl_->component_mode) {
+    layout.error = "plan_empty";
+    return layout;
+  }
+  if (impl_->plan_mode && impl_->plan_walls.empty()) {
     layout.error = "plan_empty";
     return layout;
   }
   if (!impl_->components.empty()) {
-    for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
-      if (std::fabs(wall.end.x - wall.start.x) > 1e-6 &&
-          std::fabs(wall.end.y - wall.start.y) > 1e-6) {
-        layout.error = "plan_render_requires_orthogonal_walls";
-        return layout;
+    if (impl_->plan_mode) {
+      for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+        if (std::fabs(wall.end.x - wall.start.x) > 1e-6 &&
+            std::fabs(wall.end.y - wall.start.y) > 1e-6) {
+          layout.error = "plan_render_requires_orthogonal_walls";
+          return layout;
+        }
       }
     }
     for (std::size_t i = 0; i < impl_->components.size(); ++i) {
@@ -4393,6 +4399,10 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
                              &layout.triangles);
     }
     if (!layout.triangles.empty()) return layout;
+  }
+  if (!impl_->plan_mode) {
+    layout.error = "component_empty";
+    return layout;
   }
   constexpr double kEpsilon = 1e-6;
   std::vector<std::optional<PlanRectangle>> level_envelopes(
@@ -6426,8 +6436,9 @@ bool HouseController::export_render_scene(const QString& path,
                                            QString* error) {
   if (error) error->clear();
   const sketchcad::FacadeLayout layout =
-      impl_->plan_mode ? plan_render_layout()
-                       : presentation_layout(visible_layout());
+      (impl_->plan_mode || impl_->component_mode)
+          ? plan_render_layout()
+          : presentation_layout(visible_layout());
   if (!layout.error.empty()) {
     if (error) *error = QString::fromStdString(layout.error);
     return false;
@@ -6883,9 +6894,10 @@ bool HouseController::render_preview(const QString& kind) {
     if (!filament_available()) {
       preview_error_ = QStringLiteral("filament is not built");
     } else {
-      const sketchcad::FacadeLayout layout = impl_->plan_mode
-          ? plan_render_layout()
-          : presentation_layout(visible_layout());
+      const sketchcad::FacadeLayout layout =
+          (impl_->plan_mode || impl_->component_mode)
+              ? plan_render_layout()
+              : presentation_layout(visible_layout());
       if (!layout.error.empty()) {
         preview_error_ = QString::fromStdString(layout.error);
       } else if (layout.boxes.empty() && layout.triangles.empty()) {

@@ -14,6 +14,7 @@
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
 #include "house/house_ai_reference.h"
+#include "house/house_measurement.h"
 #include "sketchcad/facade_layout.h"
 #include "sketchcad/house_declarative.h"
 #include "sketchcad/project_io.h"
@@ -842,6 +843,43 @@ class HouseFilamentTest : public QObject {
     QVERIFY(image.save(output_dir() + QStringLiteral("/component-house.png")));
   }
 
+  void measurement_baseline_house_renders() {
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    brief.width = 6000.0;
+    brief.depth = 8000.0;
+    brief.wall_height = 3000.0;
+    brief.storeys = 1;
+    brief.roof_kind = "gable";
+    brief.roof_rise = 1400.0;
+    brief.roof_overhang = 400.0;
+    brief.facade = "siding";
+    brief.window_count = 2;
+    brief.window_width = 1300.0;
+    brief.window_height = 1200.0;
+    brief.door_count = 1;
+    brief.door_width = 950.0;
+    brief.door_height = 2050.0;
+    const std::string declaration =
+        sketchcad::house_ai::house_declaration_from_measurements(brief);
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(1280, 720));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.set_view_preset(QStringLiteral("photo_left")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    const PixelCounts counts = count_pixels(image);
+    QVERIFY2(counts.non_black > 1000,
+             qPrintable(QStringLiteral("non_black=%1").arg(counts.non_black)));
+    QVERIFY(image.save(output_dir() + QStringLiteral("/measurement-baseline.png")));
+  }
+
   void component_only_house_renders() {
     const std::string declaration =
         sketchcad::house_ai::house_decl_reference_text("component_only");
@@ -863,6 +901,16 @@ class HouseFilamentTest : public QObject {
     const PixelCounts counts = count_pixels(image);
     QVERIFY2(counts.non_black > 1000,
              qPrintable(QStringLiteral("non_black=%1").arg(counts.non_black)));
+    HouseController facade;
+    QVERIFY(facade.filament_available());
+    QVERIFY(facade.set_render_size(1280, 720));
+    QVERIFY(facade.set_render_quality(1));
+    QVERIFY2(facade.render_preview(QStringLiteral("filament")),
+             qPrintable(facade.preview_error()));
+    const QImage facade_image(QUrl(facade.preview_url()).toLocalFile());
+    QVERIFY(!facade_image.isNull());
+    QVERIFY2(image != facade_image,
+             "component-only render fell back to the flat facade");
     QVERIFY(image.save(output_dir() + QStringLiteral("/component-only-house.png")));
   }
 
