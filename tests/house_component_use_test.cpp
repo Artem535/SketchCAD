@@ -319,5 +319,30 @@ component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 s
                    .IsNull());
 }
 
+TEST(HouseComponentUseTest, BuildsComponentOnlyAnchoredHouse) {
+  const auto result = compile_house_declaration(R"(
+house "component-only-anchored"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof anchor roof_support set width 6000 set depth 8000 set height 1400
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded));
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  const auto& geometry = std::get<HouseComponentGeometry>(built);
+  ASSERT_EQ(geometry.children.size(), 2u);
+  EXPECT_EQ(geometry.children[1].translation,
+            (std::array<double, 3>{0.0, 0.0, 3000.0}));
+  EXPECT_FALSE(compose_house_component_shape(geometry).IsNull());
+}
+
 }  // namespace
 }  // namespace sketchcad

@@ -219,6 +219,27 @@ component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 s
             (std::array<double, 3>{0, 0, 3000}));
 }
 
+TEST(HouseComponentDeclTest, ComponentOnlyRootAnchors) {
+  const auto result = compile_house_declaration(R"(
+house "component-only-anchors"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof anchor roof_support set width 6000 set depth 8000 set height 1400
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ASSERT_EQ(result.house.component_root->anchors.size(), 3u);
+  bool support = false;
+  for (const HouseComponentAnchor& anchor : result.house.component_root->anchors) {
+    if (anchor.id == "roof_support") {
+      support = true;
+      EXPECT_EQ(anchor.origin, (std::array<double, 3>{0, 0, 3000}));
+    }
+  }
+  EXPECT_TRUE(support);
+  EXPECT_EQ(result.house.component_root->children[1].anchor, "roof_support");
+}
+
 TEST(HouseComponentDeclTest, RejectsMalformedComponentLine) {
   EXPECT_FALSE(
       compile_with_component("component roof.gable_y 1.0.0 main_roof").ok);

@@ -1651,9 +1651,30 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
   }
   if (!has_footprint && !component_specs.empty()) {
+    double anchor_width = 0.0;
+    double anchor_depth = 0.0;
+    double anchor_height = 0.0;
+    bool anchor_ready = false;
+    for (const PendingComponentInstance& spec : component_specs) {
+      if (!spec.parent.empty() ||
+          spec.instance.component_id.rfind("house.", 0) != 0)
+        continue;
+      const auto parameter = [&](const char* name, double& value) {
+        const auto found = spec.instance.parameters.find(name);
+        return found != spec.instance.parameters.end() &&
+               parse_number(found->second, value) && positive(value);
+      };
+      if (parameter("width", anchor_width) &&
+          parameter("depth", anchor_depth) &&
+          parameter("height", anchor_height)) {
+        anchor_ready = true;
+        break;
+      }
+    }
     HouseComponentInstance root;
-    if (!build_component_root(&component_specs, false, 0.0, 0.0, 0.0, 1,
-                              &root, &result.error))
+    if (!build_component_root(&component_specs, anchor_ready, anchor_width,
+                              anchor_depth, anchor_height, 1, &root,
+                              &result.error))
       return result;
     result.house.component_root = std::move(root);
     result.house.project_parameters = parameter_values;
