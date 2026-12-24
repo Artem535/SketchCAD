@@ -62,6 +62,18 @@ TEST(HouseObjectBuilder, ScriptObjectStaysLegacy) {
   EXPECT_FALSE(result.component_backed);
 }
 
+TEST(HouseObjectBuilder, EveryMigratedObjectIsComponentBacked) {
+  for (const auto& type : sketchcad::house_object_library()) {
+    const auto result = sketchcad::build_house_object_shape(type, kRoot);
+    ASSERT_TRUE(result.ok) << type.id << ": " << result.error;
+    if (type.id == "script_object" || type.id == "script_wall_object") {
+      EXPECT_FALSE(result.component_backed) << type.id;
+    } else {
+      EXPECT_TRUE(result.component_backed) << type.id;
+    }
+  }
+}
+
 TEST(HouseObjectBuilder, EverySourceBuildsGeometry) {
   for (const auto& type : sketchcad::house_object_library()) {
     const auto result =

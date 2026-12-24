@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "wall"
-  ]
+  ],
+  "legacy_object_id": "facade_stone"
 }

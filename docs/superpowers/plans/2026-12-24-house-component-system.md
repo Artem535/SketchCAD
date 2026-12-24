@@ -340,6 +340,8 @@ QML-подобное поведение:
 
 > M9c (PR #498, issue #497): `house-component-status.adoc` — фактический статус M0–M9c, migration matrix и ограничения; handoff/README обновлены. Runtime-код не менялся.
 > M9e (PR #510, issue #509): legacy→component mapping перенесён в `component.json` (`legacy_object_id`), C++ таблица удалена. Осталось: реестры метаданных/placement, live eval.
+> M9f (PR #526, issue #525): тест `EveryMigratedObjectIsComponentBacked` по всем типам house_object_library; добавлены facade_* mappings.
+
 
 
 > M9b (PR #494, issue #493): legacy roof/facade objects строятся через `house-components` + M2/M3, с `component_backed` и fallback. Осталось M9c: удалить legacy-реестры/placement и обновить examples/handoff.
