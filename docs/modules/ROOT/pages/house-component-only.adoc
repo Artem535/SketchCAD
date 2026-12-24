@@ -77,7 +77,7 @@ component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 s
 
 * house-only пример использует компонентную коробку без вырезанных
   окон/дверей; фасадные элементы — отдельные компоненты/позже.
-* Root anchors в house-only не строятся (нужен footprint); используйте
-  явный transform.
+* Root anchors в house-only строятся при числовых `width`/`depth`/`height`
+  у `house.shell` (M5j); иначе используйте явный transform.
 * Legacy-команды `roof`/`walls` по-прежнему не смешиваются с house-only.
 * Android не проверялся.

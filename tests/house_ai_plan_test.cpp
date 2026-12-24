@@ -493,6 +493,28 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(sketchcad::house_ai::plan_image_data_url(plan, 256).startsWith(
         QStringLiteral("data:image/png;base64,")));
   }
+
+
+  void componentOnlyReferenceCompiles() {
+    const std::string declaration =
+        sketchcad::house_ai::house_decl_reference_text("component_only");
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    QVERIFY(compiled.house.levels.empty());
+    QVERIFY(compiled.house.component_root.has_value());
+    bool anchored = false;
+    for (const auto& child : compiled.house.component_root->children)
+      anchored = anchored || child.anchor == "roof_support";
+    QVERIFY(anchored);
+  }
+
+  void referenceSchemaListsComponentSections() {
+    const QString schema = QString::fromStdString(
+        sketchcad::house_ai::house_plan_tool_schema_json());
+    QVERIFY(schema.contains(QStringLiteral("component_only")));
+    QVERIFY(schema.contains(QStringLiteral("component_house")));
+    QVERIFY(schema.contains(QStringLiteral("components")));
+  }
 };
 
 QTEST_MAIN(HouseAiPlanTest)

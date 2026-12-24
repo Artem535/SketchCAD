@@ -17,7 +17,7 @@ https://github.com/Artem535/SketchCAD/issues/497[#497].
 | M2 | Разрешение параметров/override/project scope/material slots; вложенность; параметрические anchors.
 | M3 | Общий OCCT-билдер, кэш, композиция, flatten, material colors.
 | M4 | Хранение дерева/overrides в `HouseProject`; форматы v38–v64; обратная совместимость.
-| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls. |
+| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls; M5j — root anchors из house.shell и AI-пример component_only. |
 | M6 | 59 файловых компонентов: кровли, trim, детали, сложные формы, `house.shell`; статические и параметрические anchors. |
 | M7 | Фасадные/оконные/дверные/крыльцовые/участковые/водосточные компоненты; часть новых форм.
 | M8 | `set_house_measurements`, measurement baseline, offline eval; live-фото eval не запускался.
@@ -41,8 +41,9 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
 
 == Границы и ограничения
 
-* House-only режим есть (M5i): без footprint/walls, но без root anchors и
-  вырезанных окон/дверей; shell-компонент — коробка стен.
+* House-only режим есть (M5i/M5j): без footprint/walls; root anchors
+  строятся из `house.shell`, но окна/двери не вырезаны; shell — коробка
+  стен.
 * Live AI/фото eval с реальной моделью и judge не запускался. Есть
   детерминированный measurement baseline и offline-метрика
   `HouseComponentEval`.
@@ -59,7 +60,7 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
 
 == Проверки
 
-* Полный CTest: **981/981**.
+* Полный CTest: **982/982**.
 * `house_object_builder_test` — 30/30.
 * `HouseComponentLibraryTest` — 17/17.
 * `npm run check:license` — PASS.
