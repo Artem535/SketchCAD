@@ -19,6 +19,8 @@
 #include "house/house_ai_reference.h"
 #include "house/house_measurement.h"
 #include "house/house_controller.h"
+
+#include "sketchcad/house_shell_polygon.h"
 #include "house/house_plugin.h"
 #include "materials/materials_controller.h"
 #include "materials/materials_plugin.h"
@@ -2550,6 +2552,49 @@ component roof.hip 1.0.0 as roof anchor roof_support set width 13650 set depth 9
     const double max_x = bounds.value(QStringLiteral("max_x")).toDouble();
     QVERIFY2(max_x - min_x >= 13649.0,
              qPrintable(QStringLiteral("bounds width=%1").arg(max_x - min_x)));
+  }
+
+  void sketch_contour_becomes_component_only_house() {
+    sketchcad::Sketch contour;
+    QVERIFY(contour.create_polyline(
+                {{{4500, 0}, {12000, 0}, {12000, 8000}, {0, 8000},
+                  {0, 2500}, {4500, 2500}}},
+                true).has_value());
+    HouseController house;
+    house.set_plan_provider([&contour] { return contour; });
+    QVERIFY(house.use_current_sketch_as_component_footprint());
+    QVERIFY(house.error().isEmpty());
+    QVERIFY(house.component_mode());
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    QVERIFY(project->levels.empty());
+    QVERIFY(project->component_root.has_value());
+    bool shell = false;
+    bool roof = false;
+    for (const auto& child : project->component_root->children) {
+      shell = shell || child.component_id == "house.shell_polygon";
+      roof = roof || child.component_id == "roof.hip";
+    }
+    QVERIFY(shell);
+    QVERIFY(roof);
+    QVERIFY(!house.viewer_bounds().isEmpty());
+  }
+
+  void ai_cannot_change_confirmed_contour() {
+    sketchcad::Sketch contour;
+    QVERIFY(contour.create_polyline(
+                {{{4500, 0}, {12000, 0}, {12000, 8000}, {0, 8000},
+                  {0, 2500}, {4500, 2500}}},
+                true).has_value());
+    HouseController house;
+    house.set_plan_provider([&contour] { return contour; });
+    QVERIFY(house.use_current_sketch_as_component_footprint());
+    QVERIFY(!house.apply_ai_declaration(QStringLiteral(
+        "house \"bad\"\nunits mm\n"
+        "component house.shell 1.0.0 as shell set width 12000 set depth 8000 "
+        "set height 3000 set wall_thickness 200\n")));
+    QVERIFY(house.ai_error().contains(
+        QStringLiteral("ai_locked_footprint_changed")));
   }
 
   void component_only_house_project_roundtrips() {
