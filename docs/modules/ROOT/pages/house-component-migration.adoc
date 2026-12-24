@@ -2,8 +2,9 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
-Связано с xref:house-object-library.adoc[] (объекты дома),
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/493[#493].
+Связано с xref:house-component-use.adoc[],
 xref:house-component-builder.adoc[] и xref:house-component-facade-library.adoc[].
 
 == Назначение

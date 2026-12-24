@@ -25,6 +25,43 @@ const std::string kRoot = std::string(SKETCHCAD_SOURCE_DIR) + "/examples";
 
 }  // namespace
 
+TEST(HouseObjectBuilder, MigratedRoofUsesComponentLibrary) {
+  const auto& types = sketchcad::house_object_library();
+  const auto found = std::find_if(
+      types.begin(), types.end(),
+      [](const sketchcad::HouseObjectType& type) {
+        return type.id == "roof_gable_y";
+      });
+  ASSERT_NE(found, types.end());
+  const auto result = sketchcad::build_house_object_shape(*found, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_TRUE(result.component_backed);
+}
+
+TEST(HouseObjectBuilder, MigratedWindowUsesComponentLibrary) {
+  const auto& types = sketchcad::house_object_library();
+  const auto found = std::find_if(
+      types.begin(), types.end(),
+      [](const sketchcad::HouseObjectType& type) { return type.id == "window"; });
+  ASSERT_NE(found, types.end());
+  const auto result = sketchcad::build_house_object_shape(*found, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_TRUE(result.component_backed);
+}
+
+TEST(HouseObjectBuilder, ScriptObjectStaysLegacy) {
+  const auto& types = sketchcad::house_object_library();
+  const auto found = std::find_if(
+      types.begin(), types.end(),
+      [](const sketchcad::HouseObjectType& type) {
+        return type.id == "script_object";
+      });
+  ASSERT_NE(found, types.end());
+  const auto result = sketchcad::build_house_object_shape(*found, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_FALSE(result.component_backed);
+}
+
 TEST(HouseObjectBuilder, EverySourceBuildsGeometry) {
   for (const auto& type : sketchcad::house_object_library()) {
     const auto result =
