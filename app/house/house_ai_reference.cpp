@@ -264,7 +264,7 @@ param width = 5640
 param depth = 10000
 footprint width depth
 walls height 3500 thickness 250 finish plaster
-component roof.gable_y 1.0.0 as main_roof at 0 0 3500 set width width set depth depth set height 1600 set overhang 500 set thickness 140 material roof roof_brown
+component roof.gable_y 1.0.0 as main_roof anchor roof_support set width width set depth depth set height 1600 set overhang 500 set thickness 140 material roof roof_brown
 window front 650 1400 1600 700 frame 110 columns 2 rows 1 layers 2
 window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
 door left 4500 1000 2100 0

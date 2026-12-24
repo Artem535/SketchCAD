@@ -2837,14 +2837,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     std::map<std::string, std::set<std::string>> sibling_uses;
     for (std::size_t index = 0; index < component_specs.size(); ++index) {
       const PendingComponentInstance& spec = component_specs[index];
-      if (spec.parent.empty()) {
-        if (!spec.instance.anchor.empty()) {
-          result.error = error_at(
-              spec.line, "top-level component cannot use an anchor");
-          return result;
-        }
-        continue;
-      }
+      if (spec.parent.empty()) continue;
       if (spec.parent == spec.instance.id ||
           !index_by_alias.contains(spec.parent)) {
         result.error = error_at(
@@ -2886,9 +2879,25 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         };
     HouseComponentInstance root;
     root.id = "house";
+    bool root_anchor_needed = false;
     for (std::size_t index = 0; index < component_specs.size(); ++index) {
-      if (component_specs[index].parent.empty())
-        root.children.push_back(build_node(index));
+      const PendingComponentInstance& spec = component_specs[index];
+      if (!spec.parent.empty()) continue;
+      if (!spec.instance.anchor.empty()) root_anchor_needed = true;
+      root.children.push_back(build_node(index));
+    }
+    if (root_anchor_needed) {
+      const auto anchor = [](const char* id, double x, double y, double z) {
+        HouseComponentAnchor value;
+        value.id = id;
+        value.origin = {x, y, z};
+        return value;
+      };
+      root.anchors.push_back(anchor("ground", 0.0, 0.0, 0.0));
+      root.anchors.push_back(anchor("roof_support", 0.0, 0.0,
+                                    wall_height * static_cast<double>(storeys)));
+      root.anchors.push_back(anchor("roof_center", width / 2.0, depth / 2.0,
+                                    wall_height * static_cast<double>(storeys)));
     }
     result.house.component_root = std::move(root);
     result.house.project_parameters = parameter_values;

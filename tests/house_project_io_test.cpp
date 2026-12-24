@@ -998,3 +998,31 @@ component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim anchor trim
       reloaded.house->component_root->children.front().children.front().anchor,
       "trim");
 }
+
+
+TEST(HouseProjectIo, RoundTripsRootAnchorsV64) {
+  const auto result = compile_house_declaration(R"(
+house "root-anchors"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof anchor roof_support
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  ASSERT_EQ(result.house.component_root->anchors.size(), 3u);
+  ProjectData project;
+  project.sketch = result.house.levels.front().plan;
+  project.house = result.house;
+  const auto encoded = encode_project(project);
+  ASSERT_TRUE(encoded.has_value());
+  EXPECT_NE(encoded->find("\"version\":64"), std::string::npos);
+  const auto decoded = decode_project(*encoded);
+  ASSERT_TRUE(std::holds_alternative<ProjectData>(decoded));
+  const auto& reloaded = std::get<ProjectData>(decoded);
+  ASSERT_TRUE(reloaded.house.has_value());
+  ASSERT_TRUE(reloaded.house->component_root.has_value());
+  EXPECT_EQ(reloaded.house->component_root->anchors.size(), 3u);
+  EXPECT_EQ(reloaded.house->component_root->children.front().anchor,
+            "roof_support");
+}

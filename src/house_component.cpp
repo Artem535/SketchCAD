@@ -656,9 +656,17 @@ HouseComponentChildrenResolveResult resolve_house_component_children(
                                  path, {}};
     if (child.use.empty())
       return HouseComponentError{"top-level child use is empty", path, {}};
-    if (!child.anchor.empty())
-      return HouseComponentError{
-          "top-level child cannot use an anchor", path, {}};
+    if (!child.anchor.empty()) {
+      const bool known =
+          std::any_of(container.anchors.begin(), container.anchors.end(),
+                      [&](const HouseComponentAnchor& anchor) {
+                        return anchor.id == child.anchor;
+                      });
+      if (!known)
+        return HouseComponentError{"unknown root anchor '" + child.anchor +
+                                       "'",
+                                   path, {}};
+    }
     if (!uses.insert(child.use).second)
       return HouseComponentError{"duplicate use '" + child.use + "'", path, {}};
     auto resolved = resolve_internal(child, library, project_parameters, {},
