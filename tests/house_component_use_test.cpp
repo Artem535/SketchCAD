@@ -1,6 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
+#include <map>
 #include <variant>
 
 #include "house/house_component_builder.h"
@@ -411,6 +417,58 @@ TEST(HouseComponentUseTest, AllowsHundredInstances) {
       << std::get<HouseComponentError>(resolved).message;
   EXPECT_EQ(std::get<std::vector<ResolvedHouseComponent>>(resolved).size(),
             100u);
+}
+
+TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
+  const std::string declaration =
+      house_ai::house_decl_reference_text("component_carport");
+  const auto result = compile_house_declaration(declaration);
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded));
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  std::map<std::string, std::array<double, 6>> bounds;
+  for (const HouseComponentGeometry& node :
+       flatten_house_component_geometry(
+           std::get<HouseComponentGeometry>(built))) {
+    if (node.shape.IsNull()) continue;
+    const TopoDS_Shape shape = compose_house_component_shape(node);
+    Bnd_Box box;
+    BRepBndLib::Add(shape, box);
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    bounds[node.instance_id] = {x0, y0, z0, x1, y1, z1};
+  }
+  ASSERT_TRUE(bounds.contains("shell"));
+  ASSERT_TRUE(bounds.contains("main_roof"));
+  ASSERT_TRUE(bounds.contains("front_gable"));
+  ASSERT_TRUE(bounds.contains("front_post"));
+  const auto& shell = bounds.at("shell");
+  const auto& roof = bounds.at("main_roof");
+  const auto& gable = bounds.at("front_gable");
+  const auto& post = bounds.at("front_post");
+  EXPECT_NEAR(shell[0], 0.0, 1.0);
+  EXPECT_NEAR(shell[3], 5640.0, 1.0);
+  EXPECT_NEAR(shell[2], 0.0, 1.0);
+  EXPECT_NEAR(shell[5], 3500.0, 1.0);
+  EXPECT_LT(roof[0], shell[0]);
+  EXPECT_GT(roof[3], shell[3]);
+  EXPECT_LT(roof[1], shell[1]);
+  EXPECT_GT(roof[4], shell[4]);
+  EXPECT_GT(roof[2], 1.0);
+  EXPECT_GT(roof[5], shell[5]);
+  EXPECT_NEAR(gable[2], 3500.0, 2.0);
+  EXPECT_NEAR(gable[5], 5000.0, 2.0);
+  EXPECT_LT(gable[3] - gable[0], 5640.0 + 1.0);
+  EXPECT_GE(gable[3] - gable[0], 5639.0);
+  EXPECT_NEAR(post[5], roof[2], 5.0);
 }
 
 }  // namespace

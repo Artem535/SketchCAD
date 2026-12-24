@@ -15,7 +15,7 @@ std::string source_root() { return SKETCHCAD_SOURCE_DIR; }
 TEST(HouseMaterials, CatalogHasUniqueMaterialsAndSlots) {
   const auto& materials = sketchcad::house_materials();
   const auto& slots = sketchcad::house_material_slots();
-  EXPECT_EQ(materials.size(), 10u);
+  EXPECT_EQ(materials.size(), 11u);
   EXPECT_EQ(slots.size(), 10u);
   std::set<std::string> ids;
   for (const auto& material : materials) {

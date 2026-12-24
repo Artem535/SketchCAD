@@ -213,7 +213,7 @@ Stoop on a polygon: stoop wall N offset 500 width 2000 depth 1200 top 300 thickn
 constexpr const char* kMaterials = R"(HOUSE-DECL REFERENCE — materials
 Add material <slot> <material_id> for every visible surface. colors are only fallback.
 Valid slots: wall, roof, panel, plinth, slab, trim, window_frame, glass, wood_frame, accent.
-Valid material ids: plaster_beige, brick_red, brick_brown, roof_gray, roof_brown, wood_honey, stone_beige, paving_gray, white_paint, glass_clear.
+Valid material ids: plaster_beige, brick_red, brick_brown, roof_gray, roof_brown, wood_honey, stone_beige, paving_gray, white_paint, glass_clear, grass_green.
 There is no door slot: the entry door uses wood_frame. Example:
 material wall plaster_beige
 material roof roof_gray
@@ -278,10 +278,11 @@ param depth = 10000
 param wall_height = 3500
 param wall_thickness = 250
 param roof_rise = 1500
+param roof_thickness = 140
 param roof_overhang = 500
 param carport_width = 3600
 param roof_drop = (roof_rise * carport_width / (width / 2 + wall_thickness / 2))
-param post_height = (wall_height - roof_drop)
+param post_height = (wall_height - roof_drop - roof_thickness)
 param post_x = (-carport_width - wall_thickness / 2)
 param post_y = 500
 param post_back_y = (depth - 500)
@@ -291,8 +292,8 @@ param chimney_z = wall_height
 param chimney_h = 2450
 colors wall #f1ece2 roof #6b625a trim #f8f4ec panel #b9763c plinth #8b7d6d
 component house.shell 1.0.0 as shell set width width set depth depth set height wall_height set wall_thickness wall_thickness material wall plaster_beige
-component roof.gable_carport 1.0.0 as main_roof anchor roof_support set width width set depth depth set height roof_rise set overhang roof_overhang set center 0 set thickness 140 set carport_width carport_width set wall_thickness wall_thickness
-component roof.trim_gable_carport 1.0.0 as roof_trim anchor roof_support set width width set depth depth set height roof_rise set overhang roof_overhang set center 0 set thickness 140 set carport_width carport_width set wall_thickness wall_thickness material trim white_paint
+component roof.gable_carport 1.0.0 as main_roof anchor roof_support set width width set depth depth set height roof_rise set overhang roof_overhang set center 0 set thickness roof_thickness set carport_width carport_width set wall_thickness wall_thickness
+component roof.trim_gable_carport 1.0.0 as roof_trim anchor roof_support set width width set depth depth set height roof_rise set overhang roof_overhang set center 0 set thickness roof_thickness set carport_width carport_width set wall_thickness wall_thickness material trim white_paint
 component gable.panel 1.0.0 as front_gable at (width / 2) 0 wall_height set width width set height roof_rise set thickness 100 set center 0 material panel wood_honey material trim wood_honey
 component gable.panel 1.0.0 as back_gable at (width / 2) depth wall_height set width width set height roof_rise set thickness 100 set center 0 material panel wood_honey material trim wood_honey
 component porch.column 1.0.0 as front_post at post_x post_y 0 set width 220 set depth 220 set height post_height material porch white_paint material trim white_paint
@@ -307,7 +308,7 @@ component site.paving 1.0.0 as driveway at -1700 -700 0 set width 4200 set depth
 component scene.tree 1.0.0 as tree_left at -6200 7800 0 set width 2800 set depth 2800 set height 3600 set trunk_height 2600 set trunk_diameter 320 material trunk wood_honey material leaves grass_green
 component scene.tree 1.0.0 as tree_right at 8200 8500 0 set width 2400 set depth 2400 set height 3200 set trunk_height 2400 set trunk_diameter 260 material trunk wood_honey material leaves grass_green
 component scene.shrub 1.0.0 as shrub_0 at 4600 -1600 0 set width 1400 set depth 1000 set height 900 material leaves grass_green
-component scene.fence 1.0.0 as fence_0 at -3000 -4200 0 set width 8000 set depth 60 set height 1400 material fence wood_honey
+component scene.fence 1.0.0 as fence_0 at -3000 11500 0 set width 8000 set depth 60 set height 1400 material fence wood_honey
 )";
 
 constexpr const char* kComponentOnlyExample = R"(house "component-only-cottage"

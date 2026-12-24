@@ -43,6 +43,8 @@ const std::vector<HouseMaterial>& catalog() {
        0.0, 1.0, {1.0, 1.0, 1.0}, "built-in", "built-in"},
       {"glass_clear", "Стекло", "Стекло", "#7d95a8", "", "", "", 0.08, 0.85,
        1.0, {1.0, 1.0, 1.0}, "built-in", "built-in"},
+      {"grass_green", "Трава и листва", "Растения", "#5d8a4a", "", "", "", 0.9,
+       0.0, 0.5, {1.0, 1.0, 1.0}, "built-in", "built-in"},
   };
   return materials;
 }

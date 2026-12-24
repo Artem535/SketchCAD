@@ -1,0 +1,36 @@
+= Дом: цвета scene-компонентов и carport reference (M8h)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/539[#539].
+Связано с xref:house-component-live-eval.adoc[].
+
+== Назначение
+
+M8h вводит материал `grass_green` и отображение scene-компонентов:
+деревья/кусты получают accent-цвет, забор — panel; reference
+`component_carport` переносит забор за дом, чтобы не закрывать фасад.
+
+== Изменения
+
+* `house_materials`: новый материал `grass_green` (зелёный, без текстур).
+* HouseController: render-kind и material assignments:
+  * `scene.tree`/`scene.shrub` → `kAccent`;
+  * `scene.fence` → `kPanel`;
+  * component slots `leaves` → `accent`, `fence` → `panel`.
+* AI materials reference перечисляет `grass_green`.
+* `component_carport` reference: забор перенесён за дом (y=11500).
+
+== Приёмка
+
+* Сцена reference рендерится цветной (деревья зелёные, забор wood).
+* `ComponentCarportReferenceGeometryIsSeated`: bbox/посадка крыши, фронтонов,
+  постов и shell проверены в OCCT.
+* Live judge reference: **35 / 48** (цель ≥ 24 / 40).
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Filament colors глобальные по kind; реальные текстуры растений отсутствуют.
+* Android не проверялся.
