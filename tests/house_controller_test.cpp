@@ -16,6 +16,7 @@
 #include <QVariantMap>
 
 #include "plugins/plugin_registry.h"
+#include "house/house_ai_reference.h"
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
 #include "materials/materials_controller.h"
@@ -2418,6 +2419,25 @@ class HouseControllerTest : public QObject {
              qPrintable(QStringLiteral("wall area below eave: %1 mm^2")
                             .arg(wall_area)));
   }
+  void renders_component_house_example() {
+    const std::string declaration =
+        sketchcad::house_ai::house_decl_reference_text("component_house");
+    const auto result = sketchcad::compile_house_declaration(declaration);
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.geometry_ready());
+    QVERIFY(house.component_count() > 0);
+    bool found = false;
+    for (const QVariant& value : house.component_instances()) {
+      if (value.toMap().value(QStringLiteral("component_id")).toString() ==
+          QStringLiteral("roof.gable_y"))
+        found = true;
+    }
+    QVERIFY(found);
+  }
+
   void renders_nested_component_children() {
     const auto with = sketchcad::compile_house_declaration(R"(
 house "component-nested-render"
