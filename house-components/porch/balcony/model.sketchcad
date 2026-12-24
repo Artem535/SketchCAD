@@ -97,7 +97,7 @@
       "id": "1",
       "kind": "script_body",
       "solid": 0,
-      "script": "union() { cube([width,depth,height]); translate([0,0,height]) cube([width,60,railing_height]); translate([0,depth-60,height]) cube([width,60,railing_height]); translate([0,0,height]) cube([60,depth,railing_height]); translate([width-60,0,height]) cube([60,depth,railing_height]); }"
+      "script": "translate([-width/2,-depth/2,0]) union() { cube([width,depth,height]); translate([0,0,height]) cube([width,60,railing_height]); translate([0,depth-60,height]) cube([width,60,railing_height]); translate([0,0,height]) cube([60,depth,railing_height]); translate([width-60,0,height]) cube([60,depth,railing_height]); }"
     }
   ]
 }

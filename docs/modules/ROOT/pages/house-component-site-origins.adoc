@@ -1,0 +1,39 @@
+= Дом: центрированные origin site/porch и чистый site (M8k)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/545[#545].
+Связано с xref:house-component-live-eval.adoc[].
+
+== Проблема
+
+`site.plinth`, `site.paving`, `site.chimney`, `site.step`, `porch.column` и
+другие импортированные site/porch-модели имели origin в углу, тогда как AI
+ставил их по центру. Большой бежевый блок «сзади дома» был уехавшим
+`site.plinth`; «дорожка» — лишним `site.paving front_path`, которого нет в
+reference. AI также добавлял две площадки вместо одной.
+
+== Исправление
+
+* Все `site.*` и `porch.*` (assembly, column/base/plain, deck, step, balcony,
+  railing, chimney/cap, paving, plinth) центрированы по X/Y; основание z=0.
+* Prompt/каталог: site/porch размещать по X/Y-центру; не добавлять
+  `site.paving`, driveway, front_path и дорожки по умолчанию. Покрытие
+  добавляется только по явному запросу пользователя; reference его не
+  содержит.
+* Geometry-тест проверяет центры/bbox plinth, chimney, постов, gable/door;
+  отдельный тест `SitePavingOriginIsCentered` — origin paving.
+
+== Приёмка
+
+* `ComponentCarportReferenceGeometryIsSeated`: все проверки.
+* Live component AI без scene и без paving: **58/70** (`score` равен legacy
+  58, structure 70 против 62; `materials: ok`, открытия ok). Предыдущий
+  прогон с одной driveway — 60/72.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Scene всё ещё отсутствует (legacy тоже scene off); roof-критерий judge
+  спорный при визуально корректной крыше; Android не проверялся.
