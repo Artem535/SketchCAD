@@ -1,0 +1,51 @@
+= Дом: сложные формы кровли и фасада (M6b5/M7c)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/495[#495].
+Связано с xref:house-component-roof-library.adoc[],
+xref:house-component-facade-library.adoc[] и
+xref:house-component-details.adoc[].
+
+== Назначение
+
+M6b5/M7c добавляет ещё пять файловых форм, которых не было в
+legacy-моделях: cross-gable, bay window, arched window и double door.
+Геометрия — `.sketchcad`-скрипты; C++-код под конкретный тип не
+добавляется, компоненты сразу попадают в AI-каталог и QML-браузер.
+
+== Компоненты
+
+* `roof.cross_gable` — union двух gable-призм (ridge x и ridge y);
+  параметры `width`,`depth`,`height`; слот `roof`; anchor `support`.
+* `window.arch` — окно с арочным верхом (полигон с приближённой дугой);
+  параметры `width`,`depth`,`height`; слоты `frame`,`glass`.
+* `window.bay` — эркер/выступающее окно (box-модель);
+  параметры `width`,`depth`,`height`; слоты `frame`,`glass`.
+* `door.double` — двустворчатая дверь (box-модель);
+  параметры `width`,`depth`,`height`; слоты `door`,`frame`.
+* `roof.gable_xl` — расширенный gable с параметром `overhang`;
+  параметры `width`,`depth`,`height`,`overhang`; слот `roof`.
+
+Всего в библиотеке 58 компонентов.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsComplexForms` — 5 id загружены.
+* `HouseComponentLibraryTest.BuildsEveryComplexForm` — каждая форма
+  строится в непустую геометрию.
+* `HouseComponentLibraryTest.CatalogListsComplexForms` — каталог содержит
+  `roof.cross_gable`, `window.arch`, `window.bay`, `door.double`.
+* `HouseComponentLibraryTest.LoadsRoofLibrary` — обновлён до 58.
+* `HouseComponentUseTest.BuildsContainerWithComplexForm` — арка/эркер
+  можно добавить через `house-decl`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Арка — приближённый полигон, не NURBS/arc.
+* Cross-gable — композиция двух призм, не параметрическая вальма.
+* Нет вложенных сложных узлов (dormer+window+trim) и material override
+  на уровне подслоёв.
+* Android не проверялся.

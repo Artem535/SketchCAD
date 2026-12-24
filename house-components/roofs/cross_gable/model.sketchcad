@@ -1,0 +1,85 @@
+{
+  "format": "SketchCAD",
+  "version": 38,
+  "units": "mm",
+  "revision": "0",
+  "next_feature_id": "2",
+  "clearance": 0,
+  "layers": [],
+  "feature_layers": {},
+  "parameters": [
+    {
+      "name": "width",
+      "expression": "9000.000000"
+    },
+    {
+      "name": "depth",
+      "expression": "10000.000000"
+    },
+    {
+      "name": "height",
+      "expression": "2200.000000"
+    }
+  ],
+  "parameter_specs": [
+    {
+      "name": "width",
+      "label": "width",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 0,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "depth",
+      "label": "depth",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 1,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "height",
+      "label": "height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 2,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    }
+  ],
+  "assembly": {
+    "bodies": [],
+    "meshes": [],
+    "next_mesh_id": "1",
+    "models": [],
+    "next_model_id": "1",
+    "constraints": [],
+    "next_constraint_id": "1"
+  },
+  "features": [
+    {
+      "id": "1",
+      "kind": "script_body",
+      "solid": 0,
+      "script": "union() {\n  rotate([-90,0,0]) linear_extrude(height=depth) polygon([[0,0],[width,0],[width/2,-height]]);\n  rotate([0,0,90]) rotate([-90,0,0]) linear_extrude(height=width) polygon([[0,0],[depth,0],[depth/2,-height]]);\n}"
+    }
+  ]
+}
