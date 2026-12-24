@@ -5,7 +5,9 @@
 #include <QString>
 
 #include <cmath>
+#include <iomanip>
 #include <set>
+#include <sstream>
 
 namespace sketchcad::house_ai {
 namespace {
@@ -215,6 +217,103 @@ bool parse_house_measurements(const QJsonObject& object,
   }
   *brief = std::move(parsed);
   return true;
+}
+
+std::string house_declaration_from_measurements(
+    const HouseMeasurementBrief& brief) {
+  if (!std::isfinite(brief.width) || !std::isfinite(brief.depth) ||
+      !std::isfinite(brief.wall_height) || brief.width <= 0.0 ||
+      brief.depth <= 0.0 || brief.wall_height <= 0.0 || brief.storeys < 1 ||
+      brief.storeys > 10 || brief.roof_rise < 0.0 || brief.roof_overhang < 0.0)
+    return {};
+  const std::string roof_kind = brief.roof_kind.empty() ? "unknown"
+                                                         : brief.roof_kind;
+  if (roof_kind != "gable" && roof_kind != "hip" && roof_kind != "shed" &&
+      roof_kind != "flat" && roof_kind != "unknown")
+    return {};
+  const std::string facade = brief.facade.empty() ? "plaster" : brief.facade;
+  std::string finish = "plaster";
+  if (facade == "plaster" || facade == "wood" || facade == "brick" ||
+      facade == "stone" || facade == "siding") {
+    finish = facade;
+  } else if (facade == "panels") {
+    finish = "panel";
+  } else if (facade != "unknown") {
+    return {};
+  }
+  const double thickness = brief.wall_thickness.value_or(250.0);
+  if (!(thickness > 0.0)) return {};
+  const double rise = brief.roof_rise > 0.0 ? brief.roof_rise : 1400.0;
+  const double overhang = brief.roof_overhang > 0.0 ? brief.roof_overhang : 500.0;
+  const double roof_z = brief.wall_height * brief.storeys;
+  auto number = [](double value) {
+    std::ostringstream out;
+    out << std::setprecision(15) << value;
+    return out.str();
+  };
+  const std::string roof_component =
+      roof_kind == "hip" ? "roof.hip"
+      : roof_kind == "shed" ? "roof.lean_to"
+                            : "roof.gable_y";
+  std::ostringstream declaration;
+  declaration << "house \"measured-house\"\n"
+              << "units mm\n"
+              << "view photo_left\n"
+              << "param width = " << number(brief.width) << "\n"
+              << "param depth = " << number(brief.depth) << "\n"
+              << "param wall_height = " << number(brief.wall_height) << "\n"
+              << "footprint width depth\n"
+              << "walls height wall_height thickness " << number(thickness)
+              << " finish " << finish << "\n";
+  if (brief.storeys > 1)
+    declaration << "storeys " << brief.storeys << "\n";
+  declaration << "component " << roof_component
+              << " 1.0.0 as main_roof at 0 0 " << number(roof_z)
+              << " set width width set depth depth";
+  if (roof_kind == "hip")
+    declaration << " set height " << number(rise);
+  else if (roof_kind == "shed")
+    declaration << " set rise " << number(rise) << " set overhang "
+                << number(overhang) << " set thickness 180";
+  else
+    declaration << " set height " << number(rise) << " set overhang "
+                << number(overhang) << " set thickness 180";
+  declaration << "\n";
+  const double window_width =
+      brief.window_width.value_or(1300.0);
+  const double window_height =
+      brief.window_height.value_or(1200.0);
+  if (brief.window_count > 0 && window_width > 0.0 && window_height > 0.0) {
+    const double sill = brief.wall_height >= window_height + 900.0 ? 900.0 : 0.0;
+    const double spacing =
+        (brief.width - brief.window_count * window_width) /
+        (brief.window_count + 1);
+    if (spacing >= 0.0) {
+      for (int index = 0; index < brief.window_count; ++index) {
+        const double offset = spacing + index * (window_width + spacing);
+        declaration << "window front " << number(offset) << " "
+                    << number(sill) << " " << number(window_width) << " "
+                    << number(window_height)
+                    << " frame 110 columns 2 rows 1 layers 2\n";
+      }
+    }
+  }
+  const double door_width = brief.door_width.value_or(950.0);
+  const double door_height = brief.door_height.value_or(2050.0);
+  if (brief.door_count > 0 && door_width > 0.0 && door_height > 0.0) {
+    const double spacing =
+        (brief.width - brief.door_count * door_width) /
+        (brief.door_count + 1);
+    if (spacing >= 0.0) {
+      for (int index = 0; index < brief.door_count; ++index) {
+        const double offset = spacing + index * (door_width + spacing);
+        declaration << "door front " << number(offset) << " "
+                    << number(door_width) << " " << number(door_height)
+                    << " 0\n";
+      }
+    }
+  }
+  return declaration.str();
 }
 
 }  // namespace sketchcad::house_ai

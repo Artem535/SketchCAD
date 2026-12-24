@@ -17,6 +17,7 @@
 
 #include "plugins/plugin_registry.h"
 #include "house/house_ai_reference.h"
+#include "house/house_measurement.h"
 #include "house/house_controller.h"
 #include "house/house_plugin.h"
 #include "materials/materials_controller.h"
@@ -2419,6 +2420,38 @@ class HouseControllerTest : public QObject {
              qPrintable(QStringLiteral("wall area below eave: %1 mm^2")
                             .arg(wall_area)));
   }
+  void renders_measurement_generated_house() {
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    brief.width = 5000.0;
+    brief.depth = 6000.0;
+    brief.wall_height = 3000.0;
+    brief.storeys = 1;
+    brief.roof_kind = "gable";
+    brief.roof_rise = 1400.0;
+    brief.roof_overhang = 350.0;
+    brief.facade = "siding";
+    brief.window_count = 2;
+    brief.window_width = 1300.0;
+    brief.window_height = 1200.0;
+    brief.door_count = 1;
+    brief.door_height = 2050.0;
+    const std::string declaration =
+        sketchcad::house_ai::house_declaration_from_measurements(brief);
+    const auto result = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(result.ok, result.error.c_str());
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.geometry_ready());
+    bool found = false;
+    for (const QVariant& value : house.component_instances()) {
+      if (value.toMap().value(QStringLiteral("component_id")).toString() ==
+          QStringLiteral("roof.gable_y"))
+        found = true;
+    }
+    QVERIFY(found);
+  }
+
   void renders_component_house_example() {
     const std::string declaration =
         sketchcad::house_ai::house_decl_reference_text("component_house");

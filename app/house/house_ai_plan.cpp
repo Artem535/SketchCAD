@@ -176,6 +176,17 @@ QJsonObject house_measurements_tool() {
       {QStringLiteral("parameters"), parameters}};
 }
 
+QJsonObject house_build_from_measurements_tool() {
+  QJsonObject parameters;
+  parameters.insert(QStringLiteral("type"), QStringLiteral("object"));
+  parameters.insert(QStringLiteral("properties"), QJsonObject{});
+  parameters.insert(QStringLiteral("additionalProperties"), false);
+  return QJsonObject{
+      {QStringLiteral("name"),
+       QString::fromLatin1(kHouseBuildFromMeasurementsTool)},
+      {QStringLiteral("parameters"), parameters}};
+}
+
 QJsonObject house_model_tool() {
   const auto number = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("number")}}; };
   const auto integer = [] { return QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}; };
@@ -380,6 +391,7 @@ std::string details_tool_schema_json() {
   QJsonObject root;
   QJsonArray tools;
   tools.append(house_measurements_tool());
+  tools.append(house_build_from_measurements_tool());
   tools.append(house_declaration_tool());
   tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);
@@ -390,6 +402,7 @@ std::string house_plan_tool_schema_json() {
   QJsonObject root;
   QJsonArray tools;
   tools.append(house_measurements_tool());
+  tools.append(house_build_from_measurements_tool());
   tools.append(house_declaration_tool());
   tools.append(house_reference_tool());
   root.insert(QStringLiteral("tools"), tools);

@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/485[#485].
 Связано с xref:house-photo-measurements.adoc[],
 xref:house-component-example.adoc[] и xref:house-ai-house-decl.adoc[].
 
