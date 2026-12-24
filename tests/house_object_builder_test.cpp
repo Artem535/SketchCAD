@@ -656,3 +656,11 @@ TEST(HouseObjectBuilder, RoofFileIsHipRoof) {
   EXPECT_GT(volume, 0.2 * 13650.0 * 9650.0 * 2800.0);
   EXPECT_LT(volume, 0.5 * 13650.0 * 9650.0 * 2800.0);
 }
+
+TEST(HouseObjectBuilder, ArchedWindowBuildsGeometry) {
+  const auto* type = sketchcad::find_house_object_type("window_arch");
+  ASSERT_NE(type, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*type, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_FALSE(result.shape.IsNull());
+}

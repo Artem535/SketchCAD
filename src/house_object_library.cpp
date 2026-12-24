@@ -37,6 +37,14 @@ std::vector<HouseObjectType> make_library() {
                        parameter("sill", "mm", 900.0)};
   library.push_back(window);
 
+  HouseObjectType window_arch =
+      type("window_arch", "Арочное окно", HouseObjectFamily::kOpening,
+           HouseObjectPlacement::kWall, "window", "window", true);
+  window_arch.parameters = {parameter("width", "mm", 1400.0),
+                            parameter("height", "mm", 1600.0),
+                            parameter("sill", "mm", 900.0)};
+  library.push_back(window_arch);
+
   HouseObjectType glazing =
       type("glazing", "Остекление", HouseObjectFamily::kOpening,
            HouseObjectPlacement::kWall, "window", "window_glass");
@@ -44,6 +52,14 @@ std::vector<HouseObjectType> make_library() {
                         parameter("height", "mm", 1200.0),
                         parameter("sill", "mm", 900.0)};
   library.push_back(glazing);
+
+  HouseObjectType glazing_arch =
+      type("glazing_arch", "Арочное остекление", HouseObjectFamily::kOpening,
+           HouseObjectPlacement::kWall, "window", "window_glass");
+  glazing_arch.parameters = {parameter("width", "mm", 1400.0),
+                             parameter("height", "mm", 1600.0),
+                             parameter("sill", "mm", 900.0)};
+  library.push_back(glazing_arch);
 
   HouseObjectType window_curtain =
       type("window_curtain", "Занавески окна", HouseObjectFamily::kFinish,
@@ -60,6 +76,14 @@ std::vector<HouseObjectType> make_library() {
                             parameter("height", "mm", 1300.0),
                             parameter("sill", "mm", 850.0)};
   library.push_back(window_trim);
+
+  HouseObjectType window_trim_arch =
+      type("window_trim_arch", "Арочный наличник", HouseObjectFamily::kFinish,
+           HouseObjectPlacement::kWall, "window", "window_trim");
+  window_trim_arch.parameters = {parameter("width", "mm", 1600.0),
+                                 parameter("height", "mm", 1800.0),
+                                 parameter("sill", "mm", 850.0)};
+  library.push_back(window_trim_arch);
 
   HouseObjectType door_trim =
       type("door_trim", "Наличник двери", HouseObjectFamily::kFinish,

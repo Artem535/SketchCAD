@@ -36,6 +36,7 @@ struct WindowSpec {
   int layers = 2;
   double frame = 50.0;
   bool curtain = false;
+  bool arched = false;
 };
 
 struct ChimneySpec {
@@ -636,6 +637,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         }
       }
       for (std::size_t index = first_property; index < words.size();) {
+        if (words[index] == "arch") {
+          window.arched = true;
+          ++index;
+          continue;
+        }
         if (words[index] == "curtain") {
           window.curtain = true;
           ++index;
@@ -674,6 +680,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
         index += 2;
+      }
+      if (window.arched &&
+          window.height < window.width / 2.0 + window.frame) {
+        result.error = error_at(line_number, "arched window is too short");
+        return result;
       }
       windows.push_back(std::move(window));
       continue;
@@ -1509,10 +1520,14 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         {"columns", parameter_text(window.columns)},
         {"rows", parameter_text(window.rows)},
         {"frame_width", parameter_text(window.frame)}};
-    if (!add_wall_object("window", window.side, window.offset, window.width,
-                         window.height, window.sill, "Окно", overrides,
-                         window.wall) ||
-        !add_wall_object("window_trim", window.side, window.offset - 50.0,
+    const char* window_type = window.arched ? "window_arch" : "window";
+    const char* trim_type =
+        window.arched ? "window_trim_arch" : "window_trim";
+    const char* glazing_type = window.arched ? "glazing_arch" : "glazing";
+    if (!add_wall_object(window_type, window.side, window.offset,
+                         window.width, window.height, window.sill, "Окно",
+                         overrides, window.wall) ||
+        !add_wall_object(trim_type, window.side, window.offset - 50.0,
                          window.width + 100.0, window.height + 100.0,
                          window.sill - 50.0, "Наличник", {}, window.wall) ||
         !add_wall_object("window_sill", window.side, window.offset - 50.0,
@@ -1522,7 +1537,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
     if (!add_wall_object(
-            "glazing", window.side, window.offset, window.width,
+            glazing_type, window.side, window.offset, window.width,
             window.height, window.sill, "Стеклопакет",
             {{"glazing_layers", parameter_text(window.layers)}}, window.wall)) {
       result.error = "cannot place window object";

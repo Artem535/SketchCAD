@@ -228,6 +228,7 @@ class HouseAiAgentTest : public QObject {
         QStringLiteral("hip roof alone does not require a polygon")));
     QVERIFY(prompt.contains(QStringLiteral("storeys N")));
     QVERIFY(prompt.contains(QStringLiteral("Do not fake storeys")));
+    QVERIFY(prompt.contains(QStringLiteral("semicircular arched head")));
     QVERIFY(prompt.contains(QStringLiteral("attic is not a storey")));
     QVERIFY(prompt.contains(QStringLiteral("treat the house as attic even if the title says two-storey")));
     QVERIFY(prompt.contains(QStringLiteral("hip attic keeps storeys 1")));

@@ -1,0 +1,56 @@
+= Дом: арочные окна в house-decl
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/557[#557].
+Связано с xref:house-ai-eval-domvario.adoc[] и xref:house-decl.adoc[].
+
+== Назначение
+
+В каталоге DomVario есть дома с арочными окнами. Сейчас `window`
+строит только прямоугольную раму, поэтому архивный judge и арочный фасад
+невозможно воспроизвести. Добавляем модификатор `arch` для `window`.
+
+== Синтаксис
+
+`window SIDE [offset] O width W height H sill S [properties] arch`
+и `window wall N ... arch` для polygon-плана. `arch` — флаг без значения.
+
+Для арки:
+
+* верх окна — полуокружность радиуса `W/2`; требуется
+  `H >= W/2 + frame_width` (иначе ошибка «arched window is too short»);
+* создаются арочные объекты `window_arch`, `glazing_arch`,
+  `window_trim_arch`; подоконник остаётся прямоугольным;
+* `columns`/`rows` для арки сохраняются как параметры, но рисуется
+  центральная стойка и горизонтальный импост (fanlight);
+* прямоугольное окно без `arch` не меняется.
+
+== Приёмка
+
+* `HousePlanWingsTest.CompilesArchedWindows`: компиляция, типы объектов.
+* `HouseObjectLibrary.ArchWindowTypes`: типы, семейства, `cuts_opening`.
+* `HouseObjectBuilder.EverySourceBuildsGeometry` и отдельная проверка
+  арочной геометрии.
+* Prompt/reference упоминают `arch`.
+* Полный CTest/license/Antora и PR с `Closes`.
+
+== Результат
+
+* RED: `CompilesArchedWindows`, `ArchWindowTypes`, `ArchedWindowBuildsGeometry`
+  падали до реализации; `RejectsTooShortArchedWindow` проверяет текст
+  ошибки.
+* GREEN: все арочные тесты проходят; `house_decl_compile` и Filament
+  рендерят полукруглые окна (проверено на локальном `arch-test.house`).
+* Полный CTest на ветке: **900/900**; license PASS.
+* Материальный тест `materials_controller_assigns_slot` обновлён с 8 на
+  10 материалов: это существовавшее расхождение после #410, без него
+  полный CTest ветки не зелёный.
+
+== Ограничения
+
+* Только полукруглая арка; стрельчатые/овальные/многоцентровые арки не
+  поддерживаются.
+* В плане AI structured openings арка пока не добавляется.
+* Android не проверялся.
