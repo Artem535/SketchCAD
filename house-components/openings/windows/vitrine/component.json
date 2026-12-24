@@ -1,0 +1,12 @@
+{
+  "id": "window.vitrine",
+  "version": "1.0.0",
+  "title": "Витринное окно",
+  "category": "opening",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "frame",
+    "glass",
+    "trim"
+  ]
+}

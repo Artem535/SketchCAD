@@ -58,8 +58,8 @@ std::string catalog_text() {
          << "Use a component in house-decl with: component ID VERSION as ALIAS "
             "[in PARENT use SLOT] [anchor ANCHOR] [at X Y Z] [rot RX RY RZ] "
             "[set NAME EXPR] [bind NAME EXPR] [material SLOT MATERIAL]...\n"
-         << "The house still needs footprint and walls; components are added "
-            "to the house component container.\n";
+         << "Legacy declarations need footprint and walls; a house-only "
+            "declaration can omit them and use house.shell for walls.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {

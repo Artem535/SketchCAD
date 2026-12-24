@@ -4,7 +4,7 @@
 Компонентная система реализована серией PR #448–#496: файловая
 библиотека `.sketchcad` + `component.json`, M1 loader, M2 resolve,
 M3 OCCT-билдер, M4 persistence v38–v64, house-decl/AI/UI-интеграция,
-60 компонентов, anchors (включая параметрические и root), measurement
+63 компонента, anchors (включая параметрические и root), measurement
 brief, детерминированный component-only baseline и offline eval, аудит/performance,
 component-backed legacy object builder.
 

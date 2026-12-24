@@ -1,0 +1,42 @@
+= Дом: L-кровля, витринное окно и corner board (M6c/M7d)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/515[#515].
+Связано с xref:house-component-roof-library.adoc[] и
+xref:house-component-facade-library.adoc[].
+
+== Назначение
+
+M6c/M7d закрывает ещё три пункта согласованного списка M6/M7:
+L-композиция кровли, витринное окно и угловая доска. C++ под типы не
+добавляется; геометрия — `.sketchcad`-файлы.
+
+== Компоненты
+
+* `roof.l_gable` — union main gable (ridge y) и wing gable (ridge x),
+  параметры `width`,`depth`,`height`,`wing_depth`; слот `roof`;
+  anchor `support`.
+* `window.vitrine` — витринное окно на основе window-модели с
+  параметрами `width`,`height`,`depth`; слоты `frame`,`glass`,`trim`.
+* `trim.corner_board` — угловая доска/наличник, параметры
+  `width`,`depth`,`height`; слот `trim`.
+
+Всего в библиотеке 63 компонента.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsAdditionalForms`, `BuildsEveryAdditionalForm`,
+  `CatalogListsAdditionalForms`.
+* `HouseComponentLibraryTest.LoadsRoofLibrary` — count 63.
+* `HouseComponentUseTest.BuildsContainerWithAdditionalForm` — пример с
+  `window.vitrine`.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* `roof.l_gable` — union двух gable-призм, не вальма/лофт.
+* `window.vitrine` не имеет NURBS-остекления; material slots — как у
+  window.standard.
+* Android не проверялся.

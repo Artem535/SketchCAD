@@ -65,7 +65,7 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
         "carport.roof", "gable.panel", "gable.infill", "gable.band"}) {
     EXPECT_EQ(ids.count(id), 1u) << id;
   }
-  EXPECT_EQ(library.components().size(), 60u);
+  EXPECT_EQ(library.components().size(), 63u);
   const HouseComponentDefinition* composite =
       library.find("roof.gable_trimmed", "1.0.0");
   ASSERT_NE(composite, nullptr);
@@ -400,6 +400,45 @@ TEST(HouseComponentLibraryTest, LoadsLegacyObjectMapping) {
             "downspout.vertical");
   EXPECT_EQ(library.find_legacy_object_id("house_full"), nullptr);
   EXPECT_EQ(library.find_legacy_object_id("house.shell"), nullptr);
+}
+
+TEST(HouseComponentLibraryTest, LoadsAdditionalForms) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  for (const char* id : {"roof.l_gable", "window.vitrine",
+                         "trim.corner_board"}) {
+    const HouseComponentDefinition* component = library.find(id, "1.0.0");
+    ASSERT_NE(component, nullptr) << id;
+    EXPECT_FALSE(component->parameters.empty()) << id;
+    EXPECT_FALSE(component->material_slots.empty()) << id;
+  }
+}
+
+TEST(HouseComponentLibraryTest, BuildsEveryAdditionalForm) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentBuilder builder;
+  for (const char* id : {"roof.l_gable", "window.vitrine",
+                         "trim.corner_board"}) {
+    const auto resolved =
+        resolve_house_component_instance(root_instance(id, "1.0.0"), library, {});
+    ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+        << id << ": " << std::get<HouseComponentError>(resolved).message;
+    const auto built =
+        builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+    ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+        << id << ": " << std::get<HouseComponentError>(built).message;
+    EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull()) << id;
+  }
+}
+
+TEST(HouseComponentLibraryTest, CatalogListsAdditionalForms) {
+  const std::string catalog = house_components::catalog_text();
+  EXPECT_NE(catalog.find("roof.l_gable"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("window.vitrine"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("trim.corner_board"), std::string::npos) << catalog;
 }
 
 }  // namespace
