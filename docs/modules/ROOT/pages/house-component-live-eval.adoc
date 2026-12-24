@@ -49,6 +49,9 @@ xref:house-component-render-fidelity.adoc[].
 * Следующий дом `photo-house-reference-photo.png` (вальмовая крыша): component-only
   AI — 43/63, geometry/roof ok; openings/materials/scene off. См.
   xref:house-component-camera-fit.adoc[].
+* С M8m (`component_l`/`house.shell_l`) AI с явным L-hint строит L-план
+  (16000×9500, notch 5600×3400): 42/58, openings ok; автоопределение без
+  подсказки всё ещё ненадёжно — нужен HITL. См. xref:house-component-l-shell.adoc[].
 
 == Ограничения
 

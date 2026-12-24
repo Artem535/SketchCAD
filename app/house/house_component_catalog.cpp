@@ -71,7 +71,8 @@ std::string catalog_text() {
             "full-house photo reproduction. site.*/porch.* local origins are centered; "
             "place them by X/Y center. site.paving only where the photo visibly shows a "
             "driveway or walkway; component_carport has one driveway under the carport; "
-            "do not invent extra paths.\n";
+            "do not invent extra paths. For an L-shaped house use house.shell_l with "
+            "notch_width/notch_depth; do not approximate it with a rectangle.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {

@@ -270,6 +270,41 @@ window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
 door left 4500 1000 2100 0
 )";
 
+constexpr const char* kComponentLExample = R"(house "component-l-house"
+units mm
+view iso_left
+param width = 12000
+param depth = 8000
+param wall_height = 3000
+param wall_thickness = 200
+param notch_width = 4500
+param notch_depth = 2500
+param roof_rise = 1800
+param roof_overhang = 700
+param win_h = 1200
+param win_sill = 900
+param win_z = (win_sill + win_h / 2)
+colors wall #efe2c9 roof #6b4b34 trim #f0ede6 panel #d9d0bd plinth #7a6b58
+component house.shell_l 1.0.0 as shell set width width set depth depth set height wall_height set wall_thickness wall_thickness set notch_width notch_width set notch_depth notch_depth material wall plaster_beige
+component roof.hip 1.0.0 as main_roof anchor roof_support set width (width + 2 * roof_overhang) set depth (depth + 2 * roof_overhang) set height roof_rise material roof roof_brown
+component porch.deck 1.0.0 as porch at (notch_width / 2) (notch_depth / 2) 0 set width notch_width set depth notch_depth set height 300 material porch stone_beige
+component porch.column 1.0.0 as post_a at 400 300 0 set width 250 set depth 250 set height wall_height material porch white_paint material trim white_paint
+component porch.column 1.0.0 as post_b at 1500 300 0 set width 250 set depth 250 set height wall_height material porch white_paint material trim white_paint
+component porch.column 1.0.0 as post_c at 2700 300 0 set width 250 set depth 250 set height wall_height material porch white_paint material trim white_paint
+component porch.column 1.0.0 as post_d at 4100 300 0 set width 250 set depth 250 set height wall_height material porch white_paint material trim white_paint
+component site.plinth 1.0.0 as plinth at (width / 2) (depth / 2) 0 set width (width + 100) set depth (depth + 100) set height 500 material plinth stone_beige
+component site.chimney 1.0.0 as chimney at (width / 2) (depth / 2) wall_height set width 500 set depth 500 set height 2200 material masonry plaster_beige
+component site.chimney_cap 1.0.0 as chimney_cap at (width / 2) (depth / 2) (wall_height + 2200) set width 700 set depth 700 set height 200 material cap roof_brown
+component window.standard 1.0.0 as window_front_0 at 6000 0 win_z rot 90 0 0 set width 1500 set height win_h set depth 100 set frame_width 110 set bar_width 70 set columns 2 set rows 1 material frame wood_honey material glass glass_clear material trim wood_honey
+component glazing.panel 1.0.0 as window_front_0_glass at 6000 0 win_z rot 90 0 0 set width 1500 set height win_h material glass glass_clear material frame wood_honey
+component window.standard 1.0.0 as window_front_1 at 9000 0 win_z rot 90 0 0 set width 1500 set height win_h set depth 100 set frame_width 110 set bar_width 70 set columns 2 set rows 1 material frame wood_honey material glass glass_clear material trim wood_honey
+component glazing.panel 1.0.0 as window_front_1_glass at 9000 0 win_z rot 90 0 0 set width 1500 set height win_h material glass glass_clear material frame wood_honey
+component window.standard 1.0.0 as window_wing at 2000 notch_depth win_z rot 90 0 0 set width 1500 set height win_h set depth 100 set frame_width 110 set bar_width 70 set columns 2 set rows 1 material frame wood_honey material glass glass_clear material trim wood_honey
+component glazing.panel 1.0.0 as window_wing_glass at 2000 notch_depth win_z rot 90 0 0 set width 1500 set height win_h material glass glass_clear material frame wood_honey
+component door.standard 1.0.0 as entry_door at 10500 0 1050 rot 90 0 0 set width 1000 set height 2200 set thickness 80 material door wood_honey material frame wood_honey
+component glazing.panel 1.0.0 as entry_door_glass at 10500 0 1050 rot 90 0 0 set width 1000 set height 2200 material glass glass_clear material frame wood_honey
+)";
+
 constexpr const char* kComponentCarportExample = R"(house "component-carport"
 units mm
 view photo_left
@@ -325,7 +360,7 @@ bool valid_house_decl_reference_section(std::string_view section) {
        {"overview", "examples", "roofs", "openings", "materials",
         "limitations", "scene", "carport", "gable_carport",
         "compact_cottage", "component_house", "components",
-        "component_only", "component_carport"}) {
+        "component_only", "component_carport", "component_l"}) {
     if (section == name) return true;
   }
   return false;
@@ -346,6 +381,7 @@ std::string house_decl_reference_text(std::string_view section) {
   if (section == "component_house") return kComponentHouseExample;
   if (section == "component_only") return kComponentOnlyExample;
   if (section == "component_carport") return kComponentCarportExample;
+  if (section == "component_l") return kComponentLExample;
   if (section == "components") return house_components::catalog_text();
   return {};
 }
