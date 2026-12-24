@@ -184,9 +184,11 @@ sketchcad::FacadeBoxKind house_object_kind(
     const sketchcad::HouseObjectType& type) {
   if (type.id == "door") return sketchcad::FacadeBoxKind::kDoor;
   if (type.id == "window" || type.id == "window_trim" ||
-      type.id == "window_sill" || type.id == "door_trim")
+      type.id == "window_sill" || type.id == "door_trim" ||
+      type.id == "window_arch" || type.id == "window_trim_arch")
     return sketchcad::FacadeBoxKind::kWindowFrame;
-  if (type.id == "glazing") return sketchcad::FacadeBoxKind::kGlass;
+  if (type.id == "glazing" || type.id == "glazing_arch")
+    return sketchcad::FacadeBoxKind::kGlass;
   if (type.id == "porch_deck" || type.id == "porch_step" ||
       type.id == "porch_railing")
     return sketchcad::FacadeBoxKind::kSlab;

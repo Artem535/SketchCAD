@@ -728,4 +728,37 @@ roof gable ridge y rise 1500 overhang 300 thickness 140
 }
 
 }  // namespace
+TEST(HousePlanWingsTest, CompilesArchedWindows) {
+  const auto compiled = compile_house_declaration(R"(house "arch"
+units mm
+footprint 6000 5000
+walls height 3000 thickness 250 finish plaster
+window front offset 1000 width 1400 height 1600 sill 900 arch
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int window_arch = 0, glazing_arch = 0, trim_arch = 0, sill = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "window_arch") ++window_arch;
+    if (object.type_id == "glazing_arch") ++glazing_arch;
+    if (object.type_id == "window_trim_arch") ++trim_arch;
+    if (object.type_id == "window_sill") ++sill;
+  }
+  EXPECT_EQ(window_arch, 1);
+  EXPECT_EQ(glazing_arch, 1);
+  EXPECT_EQ(trim_arch, 1);
+  EXPECT_EQ(sill, 1);
+}
+
+TEST(HousePlanWingsTest, RejectsTooShortArchedWindow) {
+  const auto compiled = compile_house_declaration(R"(house "arch-short"
+units mm
+footprint 6000 5000
+walls height 3000 thickness 250 finish plaster
+window front offset 1000 width 1400 height 600 sill 900 arch
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("arched window is too short"),
+            std::string::npos);
+}
+
 }  // namespace sketchcad

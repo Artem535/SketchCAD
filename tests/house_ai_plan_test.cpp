@@ -156,6 +156,7 @@ class HouseAiPlanTest : public QObject {
         QStringLiteral("A hip attic keeps storeys 1")));
     QVERIFY(overview.contains(
         QStringLiteral("roof_rise + 200..500")));
+    QVERIFY(overview.contains(QStringLiteral("`window ... arch`")));
     QVERIFY(overview.contains(
         QStringLiteral("An attached carport or porch is not part of the enclosed footprint")));
     QVERIFY(overview.contains(

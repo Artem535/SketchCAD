@@ -23,6 +23,23 @@ const sketchcad::HouseObjectParameter* parameter(
   return nullptr;
 }
 
+TEST(HouseObjectLibrary, ArchWindowTypes) {
+  for (const char* id : {"window_arch", "glazing_arch", "window_trim_arch"}) {
+    const auto* type = find(id);
+    ASSERT_NE(type, nullptr) << id;
+    EXPECT_EQ(type->family, id == std::string("window_trim_arch")
+                                ? sketchcad::HouseObjectFamily::kFinish
+                                : sketchcad::HouseObjectFamily::kOpening);
+    EXPECT_EQ(type->placement, sketchcad::HouseObjectPlacement::kWall);
+  }
+  const auto* window = find("window_arch");
+  ASSERT_NE(window, nullptr);
+  EXPECT_TRUE(window->cuts_opening);
+  const auto* glazing = find("glazing_arch");
+  ASSERT_NE(glazing, nullptr);
+  EXPECT_FALSE(glazing->cuts_opening);
+}
+
 }  // namespace
 
 TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
@@ -33,7 +50,7 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
     EXPECT_TRUE(ids.insert(type.id).second) << type.id;
     EXPECT_TRUE(sketchcad::valid_house_object_type(type)) << type.id;
   }
-  for (const char* id : {"window", "window_trim", "window_sill", "door",
+  for (const char* id : {"window", "window_arch", "glazing_arch", "window_trim_arch", "window_trim", "window_sill", "door",
                          "glazing", "window_curtain", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_panel", "porch", "step",
                          "roof_gable_y", "roof_trim_gable_y", "roof_gable_carport",

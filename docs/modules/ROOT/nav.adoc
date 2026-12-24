@@ -91,6 +91,7 @@
 ** xref:house-plan.adoc[Дом: план этажа и этажи]
 ** xref:house-plan-pipeline.adoc[Дом: plan-first pipeline]
 ** xref:house-decl.adoc[Дом: декларативная сборка]
+** xref:house-decl-arched-window.adoc[Дом: арочные окна в house-decl]
 ** xref:house-decl-plan-polygon.adoc[Дом: polygon-план с наклонными стенами]
 ** xref:house-decl-porch-polygon.adoc[Дом: porch на polygon]
 ** xref:house-decl-rectangular-hip.adoc[Дом: прямоугольный hip и porch]
