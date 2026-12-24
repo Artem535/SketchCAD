@@ -1,0 +1,36 @@
+{
+  "id": "porch.balcony",
+  "version": "1.0.0",
+  "title": "Балкон",
+  "category": "porch",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "deck",
+    "railing"
+  ],
+  "anchors": [
+    {
+      "id": "support",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "x": [
+        1,
+        0,
+        0
+      ],
+      "y": [
+        0,
+        1,
+        0
+      ],
+      "z": [
+        0,
+        0,
+        1
+      ]
+    }
+  ]
+}

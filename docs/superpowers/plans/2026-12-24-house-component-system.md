@@ -274,6 +274,8 @@ QML-подобное поведение:
 
 > M6b5/M7c (PR #496, issue #495): `roof.cross_gable`, `roof.gable_xl`, `window.arch`, `window.bay`, `door.double`; всего 58 компонентов.
 > M6c/M7d (PR #516, issue #515): `roof.l_gable`, `window.vitrine`, `trim.corner_board`; всего 63 компонента.
+> M6d/M7e (PR #520, issue #519): `roof.plane`, `porch.balcony`; всего 65 компонентов.
+
 
 
 > M6b4 (PR #492, issue #491): root anchors `ground`/`roof_support`/`roof_center`, верхнеуровневый `anchor`, формат v64. Generator/examples используют roof_support. Осталось: wall/eave/floor anchors, live eval, M9b.

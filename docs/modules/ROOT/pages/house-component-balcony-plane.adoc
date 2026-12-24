@@ -1,0 +1,36 @@
+= Дом: произвольная кровельная плоскость и балкон (M6d/M7e)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/519[#519].
+Связано с xref:house-component-additional-forms.adoc[].
+
+== Назначение
+
+M6d/M7e добавляет две последние формы из согласованного списка:
+`roof.plane` (плоская кровельная панель, которую можно вращать/наклонять
+через `rot`) и `porch.balcony` (плита с ограждением).
+
+== Компоненты
+
+* `roof.plane` — box-панель `width/depth/thickness`; слот `roof`;
+  anchor `support`. Произвольный наклон задаётся `rot`.
+* `porch.balcony` — плита + четыре ограждающих борта; параметры
+  `width/depth/height/railing_height`; слоты `deck`,`railing`;
+  anchor `support`.
+
+Всего в библиотеке 65 компонентов.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsBalconyAndPlane`,
+  `BuildsEveryBalconyAndPlane`, `CatalogListsBalconyAndPlane`.
+* `LoadsRoofLibrary` — count 65.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* `roof.plane` — плоская панель, не loft/криволинейная поверхность.
+* Балкон — сплошные борта без балясин.
+* Android не проверялся.
