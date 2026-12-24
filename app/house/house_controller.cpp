@@ -847,6 +847,7 @@ struct HouseController::Impl {
   bool geometry_ready = false;
   CadCameraState last_camera_state;
   bool plan_mode = false;
+  bool component_mode = false;
   bool suppress_plan_refresh = false;
   std::vector<sketchcad::HouseLevel> plan_levels;
   int active_plan_level = 0;
@@ -1200,7 +1201,7 @@ bool HouseController::add_component(const QString& component_id,
                                      const QString& alias, double x, double y,
                                      double z, const QVariantMap& parameters,
                                      const QVariantMap& materials) {
-  if (!impl_->plan_mode) {
+  if (!impl_->plan_mode && !impl_->component_mode) {
     error_ = QStringLiteral("component_requires_plan");
     emit changed();
     return false;
@@ -1298,7 +1299,7 @@ bool HouseController::remove_component(const QString& alias) {
 bool HouseController::set_component_parameter(const QString& alias,
                                                const QString& name,
                                                const QString& expression) {
-  if (!impl_->plan_mode || !impl_->component_root ||
+  if ((!impl_->plan_mode && !impl_->component_mode) || !impl_->component_root ||
       !impl_->component_root->component_id.empty()) {
     error_ = QStringLiteral("component_not_found");
     emit changed();
@@ -1353,7 +1354,7 @@ bool HouseController::set_component_parameter(const QString& alias,
 bool HouseController::set_component_material(const QString& alias,
                                              const QString& slot,
                                              const QString& material) {
-  if (!impl_->plan_mode || !impl_->component_root ||
+  if ((!impl_->plan_mode && !impl_->component_mode) || !impl_->component_root ||
       !impl_->component_root->component_id.empty()) {
     error_ = QStringLiteral("component_not_found");
     emit changed();
@@ -1450,6 +1451,10 @@ QString HouseController::summary() const {
 }
 
 bool HouseController::plan_mode() const { return impl_ && impl_->plan_mode; }
+
+bool HouseController::component_mode() const {
+  return impl_ && impl_->component_mode;
+}
 
 int HouseController::plan_wall_count() const {
   return impl_ ? static_cast<int>(impl_->plan_walls.size()) : 0;
@@ -2404,8 +2409,9 @@ bool HouseController::set_plan_facade_enabled(bool enabled) {
 }
 
 bool HouseController::clear_plan() {
-  if (!impl_->plan_mode) return true;
+  if (!impl_->plan_mode && !impl_->component_mode) return true;
   impl_->plan_mode = false;
+  impl_->component_mode = false;
   impl_->plan_levels.clear();
   impl_->active_plan_level = 0;
   impl_->plan_walls.clear();
@@ -2444,6 +2450,13 @@ void HouseController::refresh_plan() {
 }
 
 std::optional<sketchcad::HouseProject> HouseController::house_project() {
+  if (impl_->component_mode) {
+    sketchcad::HouseProject project;
+    project.component_root = impl_->component_root;
+    project.project_parameters = impl_->project_parameters;
+    project.settings.view_preset = view_preset_.toStdString();
+    return project;
+  }
   if (!impl_->plan_mode || impl_->plan_levels.empty()) return std::nullopt;
   if (plan_provider_ && impl_->active_plan_level >= 0 &&
       impl_->active_plan_level < static_cast<int>(impl_->plan_levels.size())) {
@@ -2519,10 +2532,33 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
 void HouseController::set_house_project(
     const std::optional<sketchcad::HouseProject>& project,
     bool use_plan_provider) {
-  if (!project || project->levels.empty() || project->active_level >= project->levels.size()) {
-    if (impl_->plan_mode) clear_plan();
+  if (!project) {
+    if (impl_->plan_mode || impl_->component_mode) clear_plan();
     return;
   }
+  if (project->levels.empty()) {
+    if (!project->component_root) {
+      if (impl_->plan_mode || impl_->component_mode) clear_plan();
+      return;
+    }
+    impl_->plan_mode = false;
+    impl_->component_mode = true;
+    impl_->plan_levels.clear();
+    impl_->active_plan_level = 0;
+    impl_->plan_walls.clear();
+    impl_->component_root = project->component_root;
+    impl_->project_parameters = project->project_parameters;
+    error_.clear();
+    rebuild_geometry();
+    publish();
+    emit changed();
+    return;
+  }
+  if (project->active_level >= project->levels.size()) {
+    if (impl_->plan_mode || impl_->component_mode) clear_plan();
+    return;
+  }
+  impl_->component_mode = false;
   sketchcad::HouseProject candidate = *project;
   if (use_plan_provider && plan_provider_ &&
       candidate.active_level < candidate.levels.size()) {
@@ -2814,6 +2850,10 @@ void HouseController::rebuild_geometry() {
     build_plan_geometry();
     return;
   }
+  if (impl_->component_mode) {
+    build_component_geometry();
+    return;
+  }
   impl_->overall = TopoDS_Shape();
   impl_->components.clear();
   impl_->component_kinds.clear();
@@ -2859,6 +2899,76 @@ void HouseController::rebuild_geometry() {
     impl_->overall = overall;
     impl_->geometry_ready = true;
   }
+}
+
+void HouseController::build_component_geometry() {
+  impl_->overall = TopoDS_Shape();
+  impl_->components.clear();
+  impl_->component_kinds.clear();
+  impl_->geometry_ready = false;
+  impl_->plan_walls.clear();
+  plan_opening_cut_count_ = 0;
+  error_.clear();
+  if (!impl_->component_root) return;
+  std::string library_error;
+  const auto library = sketchcad::house_components::load(&library_error);
+  if (!library) {
+    error_ = QString::fromStdString(library_error);
+    return;
+  }
+  sketchcad::HouseComponentBuilder component_builder;
+  sketchcad::HouseComponentBuildResult built;
+  if (impl_->component_root->component_id.empty()) {
+    built = component_builder.build_container(
+        *impl_->component_root, *library, impl_->project_parameters);
+  } else {
+    const auto resolved = sketchcad::resolve_house_component_instance(
+        *impl_->component_root, *library, impl_->project_parameters);
+    if (const auto* failure =
+            std::get_if<sketchcad::HouseComponentError>(&resolved)) {
+      error_ = QString::fromStdString(failure->message);
+      return;
+    }
+    built = component_builder.build(
+        std::get<sketchcad::ResolvedHouseComponent>(resolved), *library);
+  }
+  if (const auto* failure = std::get_if<sketchcad::HouseComponentError>(&built)) {
+    error_ = QString::fromStdString(failure->message);
+    return;
+  }
+  BRep_Builder builder;
+  TopoDS_Compound overall;
+  builder.MakeCompound(overall);
+  const auto& container = std::get<sketchcad::HouseComponentGeometry>(built);
+  for (const sketchcad::HouseComponentGeometry& node :
+       sketchcad::flatten_house_component_geometry(container)) {
+    if (node.shape.IsNull()) continue;
+    const TopoDS_Shape shape =
+        sketchcad::compose_house_component_shape(node);
+    sketchcad::FacadeBoxKind kind = sketchcad::FacadeBoxKind::kWall;
+    if (const auto* definition =
+            library->find(node.component_id, node.version)) {
+      const bool trim_slot =
+          std::find(definition->material_slots.begin(),
+                    definition->material_slots.end(), "trim") !=
+          definition->material_slots.end();
+      if (definition->category == "gable")
+        kind = sketchcad::FacadeBoxKind::kPanel;
+      else if (trim_slot)
+        kind = sketchcad::FacadeBoxKind::kGutter;
+      else if (definition->category == "roof" ||
+               definition->category == "carport")
+        kind = sketchcad::FacadeBoxKind::kRoof;
+    }
+    const QColor fallback = material_color(kind);
+    const QColor color = sketchcad::house_component_color(
+        node, *library, plan_material_assignments_, fallback);
+    impl_->components.push_back(CadColoredShape{shape, color});
+    impl_->component_kinds.push_back(kind);
+    builder.Add(overall, shape);
+  }
+  impl_->overall = overall;
+  impl_->geometry_ready = true;
 }
 
 void HouseController::build_plan_geometry() {
@@ -5148,7 +5258,7 @@ bool HouseController::apply_ai_declaration(const QString& declaration,
     emit changed();
     return false;
   }
-  if (plan_loader_) {
+  if (plan_loader_ && !compiled.house.levels.empty()) {
     impl_->suppress_plan_refresh = true;
     plan_loader_(compiled.house.levels.front().plan);
     impl_->suppress_plan_refresh = false;

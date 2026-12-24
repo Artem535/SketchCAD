@@ -314,7 +314,11 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       project.next_feature_id != 3)
     return std::nullopt;
   const HouseProject& house = *project.house;
-  if (house.levels.empty() || house.active_level >= house.levels.size())
+  const bool component_only =
+      house.levels.empty() && house.component_root.has_value();
+  if ((component_only && house.active_level != 0) ||
+      (!component_only &&
+       (house.levels.empty() || house.active_level >= house.levels.size())))
     return std::nullopt;
   WireHouseProject wire;
   wire.format = "SketchCAD";
@@ -604,9 +608,15 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 59 && wire.version != 60 && wire.version != 61 &&
        wire.version != 62 && wire.version != 63 && wire.version != 64))
     return invalid;
-  if (wire.house.levels.empty() || wire.house.active < 0 ||
-      static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
+  const bool component_only = wire.house.levels.empty() &&
+                              wire.version >= 62 && wire.house.component;
+  if (component_only) {
+    if (wire.house.active != 0) return invalid;
+  } else if (wire.house.active < 0 ||
+             static_cast<std::size_t>(wire.house.active) >=
+                 wire.house.levels.size()) {
     return invalid;
+  }
   std::uint64_t revision = 0;
   const char* begin = wire.revision.data();
   const char* end = begin + wire.revision.size();
@@ -930,7 +940,8 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
     house.project_parameters = *wire.house.project_parameters;
   }
   ProjectData project;
-  project.sketch = house.levels[house.active_level].plan;
+  if (!house.levels.empty())
+    project.sketch = house.levels[house.active_level].plan;
   project.revision = revision;
   project.house = std::move(house);
   return project;

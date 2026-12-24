@@ -133,6 +133,7 @@
 ** xref:house-complex-forms.adoc[Дом: сложные формы кровли и фасада (M6b5/M7c)]
 ** xref:house-component-status.adoc[Дом: статус компонентной системы и передача (M9c)]
 ** xref:house-component-visual.adoc[Дом: визуальная проверка компонентного дома (M9d)]
+** xref:house-component-only.adoc[Дом: house-only режим из компонентов (M5i)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]

@@ -76,6 +76,7 @@ class HouseController : public QObject {
   Q_PROPERTY(bool render_camera_ready READ render_camera_ready NOTIFY changed)
   Q_PROPERTY(QString batten_type READ batten_type NOTIFY changed)
   Q_PROPERTY(bool plan_mode READ plan_mode NOTIFY changed)
+  Q_PROPERTY(bool component_mode READ component_mode NOTIFY changed)
   Q_PROPERTY(int plan_wall_count READ plan_wall_count NOTIFY changed)
   Q_PROPERTY(bool plan_source_available READ plan_source_available NOTIFY changed)
   Q_PROPERTY(int plan_level_count READ plan_level_count NOTIFY changed)
@@ -178,6 +179,7 @@ class HouseController : public QObject {
   void set_plan_provider(PlanProvider provider);
   void set_plan_loader(PlanLoader loader);
   bool plan_mode() const;
+  bool component_mode() const;
   int plan_wall_count() const;
   int plan_opening_cut_count() const { return plan_opening_cut_count_; }
   int plan_level_count() const;
@@ -380,6 +382,7 @@ class HouseController : public QObject {
       int active_wall);
   void rebuild_geometry();
   void build_plan_geometry();
+  void build_component_geometry();
   sketchcad::FacadeLayout plan_render_layout() const;
   std::vector<sketchcad::FacadeBox> plan_opening_boxes() const;
   std::vector<sketchcad::FacadeBox> plan_plinth_boxes() const;

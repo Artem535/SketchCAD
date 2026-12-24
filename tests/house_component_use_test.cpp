@@ -296,5 +296,28 @@ component window.arch 1.0.0 as arch at 1000 0 1000 set width 1400 set height 160
                    .IsNull());
 }
 
+TEST(HouseComponentUseTest, BuildsComponentOnlyHouse) {
+  const auto result = compile_house_declaration(R"(
+house "component-only-build"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 set height 1400
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded));
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  EXPECT_FALSE(compose_house_component_shape(
+                   std::get<HouseComponentGeometry>(built))
+                   .IsNull());
+}
+
 }  // namespace
 }  // namespace sketchcad

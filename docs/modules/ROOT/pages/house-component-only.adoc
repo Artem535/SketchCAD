@@ -1,0 +1,83 @@
+= Дом: house-only режим из компонентов (M5i)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/501[#501].
+Связано с xref:house-component-use.adoc[],
+xref:house-component-project.adoc[] и xref:house-component-migration.adoc[].
+
+== Назначение
+
+M5i снимает последнее ограничение «footprint/walls обязательны»:
+house-decl может описать дом только компонентами. `HouseProject.levels`
+может быть пустым при наличии `component_root`; HouseController
+рендерит компонентный дом без legacy-плана и стен.
+
+== Библиотека
+
+Добавлен `house.shell` (`category=house`, слот `wall`, anchor `support`):
+полая коробка стен с параметрами `width`,`depth`,`height`,
+`wall_thickness`. Это базовый корпус для house-only примера.
+
+== house-decl
+
+Если нет `footprint` и `walls`, но есть строки `component`, компилятор
+возвращает компонентный проект:
+
+```text
+house "component-only"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 set height 1400 set overhang 450 set thickness 180
+```
+
+* `HouseProject.levels.empty()`, `active_level=0`,
+  `component_root` содержит контейнер с детьми;
+* `param` переносится в `project_parameters`;
+* legacy-команды в таком проекте не используются; `footprint`/`walls`
+  можно добавить только вместе с обычным планом.
+
+== HouseController
+
+* `HouseProject` с пустыми levels и `component_root` допустим:
+  `component_mode=true`, `plan_mode=false`;
+* геометрия строится только из компонентов; `geometry_ready` и
+  `component_count` работают;
+* `house_project()` сохраняет component_root/project_parameters;
+* `clear_plan()` очищает и component_mode;
+* `add_component`/инспектор разрешены и в component_mode;
+* QML-секция компонентов видна при `plan_mode || component_mode`.
+* DTO-состояние AI (`set_house_project`) и `apply_ai_declaration`
+  работают без `levels.front()`.
+
+== Персистентность
+
+`HouseProjectIo` допускает пустые levels при component_root:
+* encode не требует levels/active;
+* decode принимает active=0 и пустые levels при наличии component;
+* формат остаётся v62–v64; legacy-проекты с уровнями не меняются.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsHouseShell` — `house.shell`
+  загружается и строится; общий count 59.
+* `HouseComponentDeclTest.ComponentOnlyDeclaration` — levels пуст,
+  component_root с shell+roof, параметры/transforms сохранены.
+* `HouseComponentUseTest.BuildsComponentOnlyHouse` — контейнер строится
+  в непустую форму.
+* `HouseProjectIo.RoundTripsComponentOnlyHouse` — пустые levels
+  сохраняются/читаются.
+* `HouseControllerTest.renders_component_only_house` — дом применяется,
+  geometry_ready, component_count>0.
+* QML component browser остаётся доступным; полный CTest, license, Antora.
+* `house_decl_reference`/AI prompt могут получить пример позже.
+
+== Ограничения
+
+* house-only пример использует компонентную коробку без вырезанных
+  окон/дверей; фасадные элементы — отдельные компоненты/позже.
+* Root anchors в house-only не строятся (нужен footprint); используйте
+  явный transform.
+* Legacy-команды `roof`/`walls` по-прежнему не смешиваются с house-only.
+* Android не проверялся.
