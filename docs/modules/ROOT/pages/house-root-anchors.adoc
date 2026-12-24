@@ -1,0 +1,74 @@
+= Дом: якоря корневого контейнера (M6b4)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-anchors.adoc[],
+xref:house-parametric-anchors.adoc[] и xref:house-measurement-model.adoc[].
+
+== Назначение
+
+M6b4 разрешает верхнеуровневым компонентам ссылаться на якоря
+корневого контейнера дома. House-decl строит эти якоря из параметров
+дома, поэтому кровлю можно поставить `anchor roof_support` вместо ручного
+`at`.
+
+== Корневые якоря
+
+Если хотя бы один верхнеуровневый `component` использует `anchor`,
+контейнер `house` получает:
+
+* `ground` — origin `[0,0,0]`, identity;
+* `roof_support` — origin `[0,0,wall_height * storeys]`, identity;
+* `roof_center` — origin `[width/2,depth/2,wall_height * storeys]`,
+  identity.
+
+Для прямоугольного и полигонального footprint используется bounding
+box (`width`/`depth` — его размеры). Если ни один верхнеуровневый компонент
+не использует anchor, корневые якоря не добавляются и формат v62/v63 не
+меняется.
+
+== Поведение
+
+* Синтаксис `component ... anchor <id>` теперь допустим и на верхнем
+  уровне; `in ... use ...` остаётся для вложенных.
+* M2 `resolve_house_component_children` проверяет, что anchor существует
+  среди `container.anchors`; неизвестный anchor — ошибка пути.
+* M3 `build_container` применяет кадр корневого якоря к дочернему
+  экземпляру так же, как кадр родителя для вложенных.
+* `ground`, `roof_support`, `roof_center` — статические кадры; выражения
+  якорей контейнера не поддерживаются.
+* `house_declaration_from_measurements` использует `anchor roof_support`
+  для компонентной кровли вместо ручного `at 0 0 roof_z`.
+
+== Персистентность
+
+`HouseComponentInstance::anchors` (только у корня) сохраняется в формате
+v64; v62/v63 остаются совместимыми и не содержат корневых якорей. v64
+выбирается, только если у дерева есть корневые якоря.
+
+== Приёмка
+
+* `HouseComponentDeclTest.TopLevelAnchorUsesRootAnchors` — root anchors
+  ground/roof_support/roof_center с ожидаемыми origin; дочерний anchor
+  сохранён.
+* `HouseComponentUseTest.BuildsRootAnchoredComponent` — roof.gable_y с
+  `anchor roof_support` размещается на `[0,0,wall_height*storeys]` и
+  строится.
+* `HouseComponentUseTest.RejectsUnknownRootAnchor` — неизвестный root
+  anchor даёт ошибку M2.
+* `HouseProjectIo.RoundTripsRootAnchorsV64` — anchors сохраняются и
+  читаются; nested v63-тест остаётся на v63.
+* `HouseAiPlanTest.generatesComponentHouseFromMeasurements` — baseline
+  использует `anchor roof_support`.
+* `HouseControllerTest.renders_measurement_generated_house` — дом с
+  root-anchored кровлей применяется.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* root anchors только статические (ground/roof_support/roof_center);
+  wall/eave/floor anchors и произвольные выражения — позже.
+* `roof_center` не гарантирует совпадение локального origin у всех
+  будущих компонентов; это ответственность манифеста компонента.
+* Android не проверялся.
