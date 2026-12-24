@@ -451,11 +451,17 @@ TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   ASSERT_TRUE(bounds.contains("front_gable"));
   ASSERT_TRUE(bounds.contains("front_post"));
   ASSERT_TRUE(bounds.contains("door_0"));
+  ASSERT_TRUE(bounds.contains("plinth"));
+  ASSERT_TRUE(bounds.contains("chimney"));
+  ASSERT_TRUE(bounds.contains("driveway"));
   const auto& shell = bounds.at("shell");
   const auto& roof = bounds.at("main_roof");
   const auto& gable = bounds.at("front_gable");
   const auto& post = bounds.at("front_post");
   const auto& door = bounds.at("door_0");
+  const auto& plinth = bounds.at("plinth");
+  const auto& chimney = bounds.at("chimney");
+  const auto& driveway = bounds.at("driveway");
   EXPECT_NEAR(shell[0], 0.0, 1.0);
   EXPECT_NEAR(shell[3], 5640.0, 1.0);
   EXPECT_NEAR(shell[2], 0.0, 1.0);
@@ -475,6 +481,16 @@ TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   EXPECT_NEAR(post[5], roof[2], 5.0);
   EXPECT_NEAR(door[2], 0.0, 2.0);
   EXPECT_NEAR(door[5], 2100.0, 2.0);
+  EXPECT_NEAR((post[0] + post[3]) / 2.0, -3725.0, 2.0);
+  EXPECT_NEAR((post[1] + post[4]) / 2.0, 500.0, 2.0);
+  EXPECT_NEAR(plinth[0], -50.0, 2.0);
+  EXPECT_NEAR(plinth[3], 5690.0, 2.0);
+  EXPECT_NEAR(plinth[1], -50.0, 2.0);
+  EXPECT_NEAR(plinth[4], 10050.0, 2.0);
+  EXPECT_NEAR((chimney[0] + chimney[3]) / 2.0, 2100.0, 2.0);
+  EXPECT_NEAR((chimney[1] + chimney[4]) / 2.0, 5600.0, 2.0);
+  EXPECT_NEAR((driveway[0] + driveway[3]) / 2.0, -1700.0, 2.0);
+  EXPECT_NEAR((driveway[1] + driveway[4]) / 2.0, -700.0, 2.0);
 }
 
 }  // namespace

@@ -68,7 +68,8 @@ std::string catalog_text() {
             "center and wall height, rot 0. window.* is frame-only: add "
             "glazing.panel at the same placement/rotation/size for every window. "
             "scene.* are schematic box placeholders: do not use them in a "
-            "full-house photo reproduction.\n";
+            "full-house photo reproduction. site.*/porch.* local origins are centered; "
+            "place them by X/Y center and add paving only when the photo shows it.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {

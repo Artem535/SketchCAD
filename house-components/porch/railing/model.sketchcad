@@ -1,1 +1,121 @@
-{"format":"SketchCAD","version":38,"units":"mm","revision":"0","next_feature_id":"2","clearance":0,"layers":[],"feature_layers":{},"parameters":[{"name":"length","expression":"2200.000000"},{"name":"height","expression":"1000.000000"},{"name":"thickness","expression":"100.000000"},{"name":"post_width","expression":"100.000000"},{"name":"rail_height","expression":"120.000000"}],"parameter_specs":[{"name":"length","label":"length","type":"length","role":"input","unit":"mm","favorite":true,"group":"Script","order":0,"min":null,"max":null,"step":null,"values":[]},{"name":"height","label":"height","type":"length","role":"input","unit":"mm","favorite":true,"group":"Script","order":1,"min":null,"max":null,"step":null,"values":[]},{"name":"thickness","label":"thickness","type":"length","role":"input","unit":"mm","favorite":true,"group":"Script","order":2,"min":null,"max":null,"step":null,"values":[]},{"name":"post_width","label":"post_width","type":"length","role":"input","unit":"mm","favorite":true,"group":"Script","order":3,"min":null,"max":null,"step":null,"values":[]},{"name":"rail_height","label":"rail_height","type":"length","role":"input","unit":"mm","favorite":true,"group":"Script","order":4,"min":null,"max":null,"step":null,"values":[]}],"assembly":{"bodies":[],"meshes":[],"next_mesh_id":"1","models":[],"next_model_id":"1","constraints":[],"next_constraint_id":"1"},"features":[{"id":"1","kind":"script_body","solid":0,"script":"\nunion() {\n  translate([-thickness/2,0,height-rail_height])\n    cube([thickness,length,rail_height]);\n  translate([-thickness/2,0,height*0.45])\n    cube([thickness,length,rail_height*0.6]);\n  translate([-thickness/2,0,0])\n    cube([thickness,post_width,height]);\n  translate([-thickness/2,(length-post_width)/2,0])\n    cube([thickness,post_width,height]);\n  translate([-thickness/2,length-post_width,0])\n    cube([thickness,post_width,height]);\n}\n"}]}
+{
+  "format": "SketchCAD",
+  "version": 38,
+  "units": "mm",
+  "revision": "0",
+  "next_feature_id": "2",
+  "clearance": 0,
+  "layers": [],
+  "feature_layers": {},
+  "parameters": [
+    {
+      "name": "length",
+      "expression": "2200.000000"
+    },
+    {
+      "name": "height",
+      "expression": "1000.000000"
+    },
+    {
+      "name": "thickness",
+      "expression": "100.000000"
+    },
+    {
+      "name": "post_width",
+      "expression": "100.000000"
+    },
+    {
+      "name": "rail_height",
+      "expression": "120.000000"
+    }
+  ],
+  "parameter_specs": [
+    {
+      "name": "length",
+      "label": "length",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 0,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "height",
+      "label": "height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 1,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "thickness",
+      "label": "thickness",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 2,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "post_width",
+      "label": "post_width",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 3,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    },
+    {
+      "name": "rail_height",
+      "label": "rail_height",
+      "type": "length",
+      "role": "input",
+      "unit": "mm",
+      "favorite": true,
+      "group": "Script",
+      "order": 4,
+      "min": null,
+      "max": null,
+      "step": null,
+      "values": []
+    }
+  ],
+  "assembly": {
+    "bodies": [],
+    "meshes": [],
+    "next_mesh_id": "1",
+    "models": [],
+    "next_model_id": "1",
+    "constraints": [],
+    "next_constraint_id": "1"
+  },
+  "features": [
+    {
+      "id": "1",
+      "kind": "script_body",
+      "solid": 0,
+      "script": "translate([0,-length/2,0]) union() {\n  translate([-thickness/2,0,height-rail_height])\n    cube([thickness,length,rail_height]);\n  translate([-thickness/2,0,height*0.45])\n    cube([thickness,length,rail_height*0.6]);\n  translate([-thickness/2,0,0])\n    cube([thickness,post_width,height]);\n  translate([-thickness/2,(length-post_width)/2,0])\n    cube([thickness,post_width,height]);\n  translate([-thickness/2,length-post_width,0])\n    cube([thickness,post_width,height]);\n}"
+    }
+  ]
+}
