@@ -9,7 +9,8 @@ brief, детерминированный component-only baseline и offline eva
 component-backed legacy object builder.
 
 Актуальный статус и честные ограничения:
-xref:house-component-status.adoc[house-component-status]. Ключевые
+xref:house-component-status.adoc[house-component-status]; итоговая матрица —
+xref:house-component-acceptance-report.adoc[house-component-acceptance-report]. Ключевые
 границы: live AI/фото eval не запускался; legacy-реестры/placement ещё
 не удалены; house-only есть, root anchors из house.shell работают; house.shell_open
 содержит дверь/окна; QML component-only и roundtrip controller покрыты; wall/eave

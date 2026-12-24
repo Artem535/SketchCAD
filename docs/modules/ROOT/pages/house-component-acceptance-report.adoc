@@ -1,0 +1,62 @@
+= Дом: отчёт о приёмке компонентной системы (M9h)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/533[#533].
+Отчёт фиксирует проверяемое состояние программы M0–M9.
+
+== Итог
+
+Компонентная система реализована и проверена: 67 файловых компонентов,
+component-only дом, root/parametric anchors, material slots, AI/UI
+интеграция, measurement baseline, offline eval, аудит/лимиты и
+component-backed миграция legacy-объектов. Функциональные критерии
+приёмки 1–7 ниже подтверждены тестами.
+
+Остаются явно зафиксированные ограничения: live AI/vision-judge eval не
+запускался; legacy-адаптер метаданных/placement сохранён для
+совместимости; Android не проверялся; нет пиксельного visual baseline.
+
+== Критерии приёмки
+
+[cols="1,4",options="header"]
+|===
+| # | Статус и доказательство
+| 1 | Новый компонент добавляется файлом и виден house-decl/AI/UI: 67 компонентов, каталог, QML-браузер, AI reference `components`; тесты `Loads*`, `CatalogLists*`.
+| 2 | `parameter_specs` — интерфейс; override/nesting/project scope/material slots/errors покрыты `house_component_test`, `house_component_eval_test`, `house_component_use_test` и QML-инспектором.
+| 3 | Дерево/overrides хранятся в `HouseProject` (v38–v64), save/open и пересборка покрыты `house_project_io_test`, `component_only_house_project_roundtrips`.
+| 4 | Anchors/placement generic: 12 root anchors, параметрические anchors, M3-композиция; аудит не зависит от подписей.
+| 5 | Библиотека крыш/фасада: gable/hip/lean-to/cross/L/Loft/plane/valley, trim, окна (arch/vitrine/bay/curtain), двери, shutters/awning, corner board, колонны/рейлинги, porch/balcony, водостоки; docs + AI catalog.
+| 6 | Фото→компоненты: structured measurements, component-only baseline, offline eval CLI, Filament smoke-тесты; ограничения live-judge честно описаны.
+| 7 | Полный CTest **984/984**, license PASS, Antora; старые house-decl работают через адаптер; Android не заявляется.
+|===
+
+== Milestones
+
+* M0–M4: ADR/инвентаризация, loader, resolve, OCCT-билдер, persistence.
+* M5: house-decl/AI/UI, house-only, root anchors, инспектор параметров/материалов/размещения.
+* M6: библиотека крыш, 67 компонентов, 12 root anchors.
+* M7: фасадные компоненты, новые формы и material slots.
+* M8: измерения, component-only baseline, offline eval CLI, visual smoke.
+* M9: audit, performance, лимиты 64/4096, manifest mapping, полнота миграции, отчёт.
+
+== Воспроизведение
+
+----
+ctest --test-dir build/house --output-on-failure
+npm run check:license
+npm run docs
+build/house/house_component_eval --measurements examples/house-measurements/brown-cottage.json
+----
+
+== Ограничения
+
+* Live AI/фото eval с внешней моделью и vision-judge не запускался:
+  требуется ключ провайдера и разрешение на внешний вызов.
+* Legacy-реестры метаданных/placement остаются совместимым адаптером;
+  геометрический путь мигрированных типов компонентный.
+* `roof.loft` — один профиль, не произвольная NURBS-поверхность;
+  cross/L/valley — композиции призм.
+* Визуальные тесты smoke, без пиксельного эталона.
+* Android не проверялся.

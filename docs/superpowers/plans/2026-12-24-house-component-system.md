@@ -344,6 +344,8 @@ QML-подобное поведение:
 > M9e (PR #510, issue #509): legacy→component mapping перенесён в `component.json` (`legacy_object_id`), C++ таблица удалена. Осталось: реестры метаданных/placement, live eval.
 > M9f (PR #526, issue #525): тест `EveryMigratedObjectIsComponentBacked` по всем типам house_object_library; добавлены facade_* mappings.
 > M9g (PR #530, issue #529): M2 limits: depth 64, instances 4096; тесты reject/allow.
+> M9h (PR #534, issue #533): итоговый acceptance report M0–M9 с доказательствами и ограничениями.
+
 
 
 

@@ -5,7 +5,9 @@
 Статус: активная работа. Issue:
 https://github.com/Artem535/SketchCAD/issues/497[#497].
 Этот документ фиксирует фактическое состояние программы M0–M9 и честные
-ограничения. Он дополняет xref:house-component-system.adoc[].
+ограничения. Итоговая матрица приёмки —
+xref:house-component-acceptance-report.adoc[]. Он дополняет
+xref:house-component-system.adoc[].
 
 == Что уже работает
 
