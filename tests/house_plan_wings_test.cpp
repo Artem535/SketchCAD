@@ -761,4 +761,37 @@ window front offset 1000 width 1400 height 600 sill 900 arch
             std::string::npos);
 }
 
+TEST(HousePlanWingsTest, AcceptsPorchOnPartialHorizontalPolygonSegment) {
+  const auto compiled = compile_house_declaration(R"(house "partial-porch"
+units mm
+footprint polygon 0 0 4000 0 4000 2000 7000 2000 7000 0 10000 0 10000 6000 0 6000
+walls height 3000 thickness 250 finish plaster
+door wall 4 offset 1200 width 1000 height 2100 sill 0
+porch wall 4 offset 500 width 2000 depth 1500 top 300 thickness 150 column_height 2400 steps 2
+roof_segment hip x 5000 y 3000 width 10000 depth 6000 rise 2000 overhang 500
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int decks = 0, columns = 0, steps = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "porch_deck") ++decks;
+    if (object.type_id == "porch_column") ++columns;
+    if (object.type_id == "porch_step") ++steps;
+  }
+  EXPECT_EQ(decks, 1);
+  EXPECT_EQ(columns, 2);
+  EXPECT_EQ(steps, 2);
+}
+
+TEST(HousePlanWingsTest, RejectsPorchWallOnNonHorizontalSegment) {
+  const auto compiled = compile_house_declaration(R"(house "side-porch"
+units mm
+footprint polygon 0 0 4000 0 4000 2000 7000 2000 7000 0 10000 0 10000 6000 0 6000
+walls height 3000 thickness 250 finish plaster
+porch wall 5 offset 500 width 1500 depth 1200 top 300 thickness 150 column_height 2400 steps 1
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("porch wall must be horizontal at y=0"),
+            std::string::npos);
+}
+
 }  // namespace sketchcad
