@@ -350,6 +350,7 @@ bool build_component_root(std::vector<PendingComponentInstance>* specs,
     root->anchors.push_back(
         anchor("eave_back", width / 2.0, depth, height));
     root->anchors.push_back(anchor("eave_left", 0.0, depth / 2.0, height));
+    root->anchors.push_back(anchor("floor", width / 2.0, depth / 2.0, 0.0));
   }
   return true;
 }
