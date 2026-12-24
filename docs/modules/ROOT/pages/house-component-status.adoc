@@ -48,9 +48,9 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
   строятся из `house.shell`, `house.shell_open` содержит дверь и окна
   (фиксированная раскладка).
 * Live AI/фото eval запускался (`deepseek-flash`, один judge sample):
-  legacy 58/62, component-only 22/18→24/30. Визуальный паритет и scene
-  components ещё не достигнуты; offline eval CLI остаётся детерминированным
-  сигналом.
+  legacy 58/62, component-only 22/18→54/66. Structure компонентного выше,
+  score близко; materials/scene и часть geometry-нюансов ещё не паритет.
+  Offline eval CLI остаётся детерминированным сигналом.
 * Mapping legacy→component перенесён в манифесты (`legacy_object_id`), но
   реестры метаданных/placement и fallback остаются.
 * Enum/string параметры компонентов metadata-only; bindings работают для

@@ -42,6 +42,14 @@ TEST(HouseMaterials, CatalogHasUniqueMaterialsAndSlots) {
             "window_frame");
 }
 
+TEST(HouseMaterials, FilamentSurfaceMaterialIsDoubleSided) {
+  std::ifstream source(source_root() + "/assets/filament/house_surface.mat");
+  ASSERT_TRUE(source.good());
+  const std::string text((std::istreambuf_iterator<char>(source)),
+                         std::istreambuf_iterator<char>());
+  EXPECT_NE(text.find("doubleSided : true"), std::string::npos) << text;
+}
+
 TEST(HouseMaterials, TextureFilesExistForTexturedMaterials) {
   for (const auto& material : sketchcad::house_materials()) {
     if (material.albedo.empty()) continue;

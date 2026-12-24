@@ -24,6 +24,9 @@ xref:house-component-render-fidelity.adoc[].
 | тот же component house после M8f render fix (`--judge-only`) | без изменения geometry | **24 / 30** | добавлены settings/material mapping; roof всё ещё off
 | ручная проверка без ошибочного `rot 90` у `gable.panel` + нормализация `roof.gable_carport` | temporary declaration | **25 / 30** | фронтоны видны, но carport roof/posts и scene остаются
 | `component_carport` reference + scene-компоненты (M8h, без AI) | component-only example | **35 / 48** | геометрия посадки постов/крыши проверена; scene/material/roof ещё off
+| component-only AI после M8h (16 шагов) | ротор фронтонов 0, 3 поста, scene | **34 / 63** | структура уже выше legacy; крыша/материалы/scene off
+| M8i: double-sided material, тот же live house | без изменения geometry | **54 / 66** | `roof: ok`; openings ok; materials/scene ещё off
+| M8i: reference double-sided | component-only example | **40 / 55** | крыша рисуется solid; score ниже AI-дома из-за сцены/материалов
 |===
 
 == Выводы
@@ -31,11 +34,12 @@ xref:house-component-render-fidelity.adoc[].
 * Live-контур работает: модель вызывает tools, строит house-decl, рендерит и judge возвращает score.
 * Без явного требования модель выбрала legacy-команды; с явным component-only
   requirement модель использовала компоненты и `build_house_from_measurements`.
-* Компонентный AI-дом пока визуально слабее legacy: не хватает
-  scene-компонентов (деревья/забор/кусты), постов carport, корректной
-  ориентации/посадки `gable.panel`/`roof.gable_carport`; judge отдельно
-  отмечает текстуры. M8g добавляет scene-компоненты и reference
-  `component_carport`, но паритет пока не достигнут.
+* Компонентный AI-дом после M8h/M8i вышел на близкий к legacy уровень:
+  54/66 против 58/62, structure даже выше; `roof: ok`. Разрыв остаётся по
+  materials/scene и части geometry-деталей.
+* Главные причины прежнего провала: single-sided Filament material отсекал
+  поверхности concave carport-крыши, а AI ошибался с ориентацией
+  `gable.panel`; оба исправлены (reference/каталог + M8i).
 * Score одного judge-сэмпла нестабилен; это smoke/qualitative signal, не метрика
   точности.
 
