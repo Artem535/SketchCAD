@@ -19,6 +19,7 @@
 #include "project_session.h"
 #include "recovery_coordinator.h"
 #include "sketch_controller.h"
+#include "sketchcad/house_declarative.h"
 
 class HouseQmlTest : public QObject {
   Q_OBJECT
@@ -504,6 +505,22 @@ class HouseQmlTest : public QObject {
     window->setHeight(800);
     QTest::qWait(300);
 
+    // M5l: component-only mode keeps the component browser and inspector usable.
+    const auto componentOnly = sketchcad::compile_house_declaration(R"(
+house "component-only-qml"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 set height 1400
+)");
+    QVERIFY(componentOnly.ok);
+    house.set_house_project(componentOnly.house);
+    QTRY_VERIFY(house.component_mode());
+    QTRY_VERIFY(!house.plan_mode());
+    QTRY_VERIFY(item("houseComponentLibrary"));
+    QTRY_VERIFY(item("houseComponentAdd_house.shell"));
+    click("houseComponentAdd_house.shell");
+    QTRY_VERIFY(!house.component_instances().isEmpty());
+    QTRY_VERIFY(item("houseComponentInspector"));
     QVERIFY(window->property("houseMode").toBool());
     if (house.filament_available()) {
       QVERIFY(item("mode_render"));

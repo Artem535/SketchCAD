@@ -2469,6 +2469,31 @@ component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 s
     QVERIFY(house.component_count() > 0);
   }
 
+  void component_only_house_project_roundtrips() {
+    const auto result = sketchcad::compile_house_declaration(R"(
+house "component-only-roundtrip"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 set height 1400
+)");
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY(house.component_mode());
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    sketchcad::ProjectData data;
+    data.house = *project;
+    const auto encoded = sketchcad::encode_project(data);
+    QVERIFY(encoded.has_value());
+    const auto decoded = sketchcad::decode_project(*encoded);
+    QVERIFY(std::holds_alternative<sketchcad::ProjectData>(decoded));
+    const auto& reloaded = std::get<sketchcad::ProjectData>(decoded);
+    QVERIFY(reloaded.house.has_value());
+    QVERIFY(reloaded.house->levels.empty());
+    QVERIFY(reloaded.house->component_root.has_value());
+  }
+
   void renders_component_house_example() {
     const std::string declaration =
         sketchcad::house_ai::house_decl_reference_text("component_house");
