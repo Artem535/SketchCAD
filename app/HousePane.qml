@@ -1278,6 +1278,78 @@ Rectangle {
                                     }
                                 }
                             }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label { text: qsTr("at X"); font.pixelSize: 11; color: pane.mutedC }
+                                TextField {
+                                    id: compAtX; objectName: "houseComponentAtX"
+                                    Layout.fillWidth: true
+                                    text: pane.selectedComponent ? String(pane.selectedComponent.translation[0]) : ""
+                                }
+                                Label { text: qsTr("Y"); font.pixelSize: 11; color: pane.mutedC }
+                                TextField {
+                                    id: compAtY; objectName: "houseComponentAtY"
+                                    Layout.fillWidth: true
+                                    text: pane.selectedComponent ? String(pane.selectedComponent.translation[1]) : ""
+                                }
+                                Label { text: qsTr("Z"); font.pixelSize: 11; color: pane.mutedC }
+                                TextField {
+                                    id: compAtZ; objectName: "houseComponentAtZ"
+                                    Layout.fillWidth: true
+                                    text: pane.selectedComponent ? String(pane.selectedComponent.translation[2]) : ""
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label { text: qsTr("rot X"); font.pixelSize: 11; color: pane.mutedC }
+                                TextField {
+                                    id: compRotX; objectName: "houseComponentRotX"
+                                    Layout.fillWidth: true
+                                    text: pane.selectedComponent ? String(pane.selectedComponent.rotation[0]) : ""
+                                }
+                                Label { text: qsTr("Y"); font.pixelSize: 11; color: pane.mutedC }
+                                TextField {
+                                    id: compRotY; objectName: "houseComponentRotY"
+                                    Layout.fillWidth: true
+                                    text: pane.selectedComponent ? String(pane.selectedComponent.rotation[1]) : ""
+                                }
+                                Label { text: qsTr("Z"); font.pixelSize: 11; color: pane.mutedC }
+                                TextField {
+                                    id: compRotZ; objectName: "houseComponentRotZ"
+                                    Layout.fillWidth: true
+                                    text: pane.selectedComponent ? String(pane.selectedComponent.rotation[2]) : ""
+                                }
+                            }
+                            FormButton {
+                                objectName: "houseComponentApplyPlacement"
+                                Layout.fillWidth: true
+                                text: qsTr("Применить позицию")
+                                onClicked: house.set_component_transform(
+                                    pane.selectedComponentAlias,
+                                    pane.numberText(compAtX), pane.numberText(compAtY),
+                                    pane.numberText(compAtZ), pane.numberText(compRotX),
+                                    pane.numberText(compRotY), pane.numberText(compRotZ))
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label { text: qsTr("Anchor"); font.pixelSize: 11; color: pane.mutedC }
+                                TextField {
+                                    id: compAnchor
+                                    objectName: "houseComponentAnchor"
+                                    Layout.fillWidth: true
+                                    text: pane.selectedComponent && pane.selectedComponent.anchor !== undefined
+                                          ? pane.selectedComponent.anchor : ""
+                                }
+                                FormButton {
+                                    objectName: "houseComponentApplyAnchor"
+                                    text: qsTr("OK")
+                                    onClicked: house.set_component_anchor(
+                                        pane.selectedComponentAlias, compAnchor.text)
+                                }
+                            }
                         }
                     }
                 }

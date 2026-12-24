@@ -1296,6 +1296,79 @@ bool HouseController::remove_component(const QString& alias) {
   return error_.isEmpty();
 }
 
+bool HouseController::replace_top_level_component(
+    const QString& alias,
+    const std::function<void(sketchcad::HouseComponentInstance&)>& mutate) {
+  if ((!impl_->plan_mode && !impl_->component_mode) || !impl_->component_root ||
+      !impl_->component_root->component_id.empty()) {
+    error_ = QStringLiteral("component_not_found");
+    emit changed();
+    return false;
+  }
+  const std::string instance_id = alias.toStdString();
+  auto& children = impl_->component_root->children;
+  if (std::find_if(children.begin(), children.end(),
+                   [&](const sketchcad::HouseComponentInstance& child) {
+                     return child.id == instance_id;
+                   }) == children.end()) {
+    error_ = QStringLiteral("component_not_found");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentInstance copy = *impl_->component_root;
+  auto& target = *std::find_if(
+      copy.children.begin(), copy.children.end(),
+      [&](const sketchcad::HouseComponentInstance& child) {
+        return child.id == instance_id;
+      });
+  mutate(target);
+  std::string library_error;
+  const auto library = sketchcad::house_components::load(&library_error);
+  if (!library) {
+    error_ = QString::fromStdString(library_error);
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentBuilder builder;
+  const auto built = builder.build_container(copy, *library,
+                                              impl_->project_parameters);
+  if (const auto* failure =
+          std::get_if<sketchcad::HouseComponentError>(&built)) {
+    error_ = QString::fromStdString(failure->message);
+    emit changed();
+    return false;
+  }
+  impl_->component_root = std::move(copy);
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return error_.isEmpty();
+}
+
+bool HouseController::set_component_transform(const QString& alias, double x,
+                                               double y, double z, double rx,
+                                               double ry, double rz) {
+  if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+      !std::isfinite(rx) || !std::isfinite(ry) || !std::isfinite(rz)) {
+    error_ = QStringLiteral("component_transform_invalid");
+    emit changed();
+    return false;
+  }
+  return replace_top_level_component(
+      alias, [&](sketchcad::HouseComponentInstance& instance) {
+        instance.translation = {x, y, z};
+        instance.rotation = {rx, ry, rz};
+      });
+}
+
+bool HouseController::set_component_anchor(const QString& alias,
+                                            const QString& anchor) {
+  return replace_top_level_component(
+      alias, [&](sketchcad::HouseComponentInstance& instance) {
+        instance.anchor = anchor.toStdString();
+      });
+}
+
 bool HouseController::set_component_parameter(const QString& alias,
                                                const QString& name,
                                                const QString& expression) {

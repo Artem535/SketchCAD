@@ -2469,6 +2469,41 @@ component roof.gable_y 1.0.0 as roof at 0 0 3000 set width 6000 set depth 8000 s
     QVERIFY(house.component_count() > 0);
   }
 
+  void component_inspector_updates_placement_and_anchor() {
+    const auto result = sketchcad::compile_house_declaration(R"(
+house "component-placement"
+units mm
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250
+component roof.gable_y 1.0.0 as roof anchor roof_support set width 6000 set depth 8000 set height 1400
+)");
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY(house.component_mode());
+    QVERIFY(house.set_component_transform(QStringLiteral("roof"), 100.0,
+                                           200.0, 300.0, 10.0, 20.0, 30.0));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    bool found = false;
+    for (const QVariant& value : house.component_instances()) {
+      const QVariantMap instance = value.toMap();
+      if (instance.value(QStringLiteral("id")).toString() !=
+          QStringLiteral("roof"))
+        continue;
+      found = true;
+      QCOMPARE(instance.value(QStringLiteral("translation")).toList(),
+               (QVariantList{100.0, 200.0, 300.0}));
+      QCOMPARE(instance.value(QStringLiteral("rotation")).toList(),
+               (QVariantList{10.0, 20.0, 30.0}));
+    }
+    QVERIFY(found);
+    QVERIFY(!house.set_component_anchor(QStringLiteral("roof"),
+                                        QStringLiteral("missing")));
+    QVERIFY(!house.error().isEmpty());
+    QVERIFY(!house.set_component_transform(QStringLiteral("roof"), 0.0,
+                                           std::numeric_limits<double>::quiet_NaN(),
+                                           0.0, 0.0, 0.0, 0.0));
+  }
+
   void component_only_house_project_roundtrips() {
     const auto result = sketchcad::compile_house_declaration(R"(
 house "component-only-roundtrip"

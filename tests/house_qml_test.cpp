@@ -193,6 +193,28 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseComponentInspector"));
     QVERIFY(item("houseComponentParam_width"));
     QVERIFY(item("houseComponentMaterial_roof"));
+    QVERIFY(item("houseComponentAtX"));
+    QVERIFY(item("houseComponentAtY"));
+    QVERIFY(item("houseComponentAtZ"));
+    QVERIFY(item("houseComponentRotX"));
+    QVERIFY(item("houseComponentRotY"));
+    QVERIFY(item("houseComponentRotZ"));
+    QVERIFY(item("houseComponentAnchor"));
+    item("houseComponentAtX")->setProperty("text", QStringLiteral("100"));
+    item("houseComponentAtY")->setProperty("text", QStringLiteral("200"));
+    item("houseComponentAtZ")->setProperty("text", QStringLiteral("300"));
+    item("houseComponentRotX")->setProperty("text", QStringLiteral("10"));
+    item("houseComponentRotY")->setProperty("text", QStringLiteral("20"));
+    item("houseComponentRotZ")->setProperty("text", QStringLiteral("30"));
+    click("houseComponentApplyPlacement");
+    QTRY_VERIFY(!house.component_instances().isEmpty());
+    {
+      const QVariantMap instance = house.component_instances().front().toMap();
+      QCOMPARE(instance.value(QStringLiteral("translation")).toList(),
+               (QVariantList{100.0, 200.0, 300.0}));
+      QCOMPARE(instance.value(QStringLiteral("rotation")).toList(),
+               (QVariantList{10.0, 20.0, 30.0}));
+    }
     QVERIFY(item("houseComponentRemove_0"));
     click("houseComponentRemove_0");
     QTRY_VERIFY(house.component_instances().isEmpty());
