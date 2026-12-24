@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/515[#515].
 Связано с xref:house-component-roof-library.adoc[] и
 xref:house-component-facade-library.adoc[].
 
