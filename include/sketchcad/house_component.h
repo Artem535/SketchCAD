@@ -75,6 +75,8 @@ struct HouseComponentInstance {
   std::array<double, 3> translation{0, 0, 0};
   std::array<double, 3> rotation{0, 0, 0};
   std::string anchor;
+  // Only root containers carry anchors (M6b4).
+  std::vector<HouseComponentAnchor> anchors;
   std::vector<HouseComponentInstance> children;
   bool operator==(const HouseComponentInstance&) const = default;
 };

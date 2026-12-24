@@ -223,5 +223,54 @@ TEST(HouseComponentUseTest, BuildsComponentHouseExample) {
                    .IsNull());
 }
 
+TEST(HouseComponentUseTest, BuildsRootAnchoredComponent) {
+  const auto result = compile_house_declaration(R"(
+house "component-root-anchor"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof anchor roof_support set width 6000 set depth 8000
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const auto resolved = resolve_house_component_children(
+      *result.house.component_root, library, result.house.project_parameters);
+  ASSERT_TRUE(std::holds_alternative<std::vector<ResolvedHouseComponent>>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, library, result.house.project_parameters);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  const auto& geometry = std::get<HouseComponentGeometry>(built);
+  ASSERT_EQ(geometry.children.size(), 1u);
+  EXPECT_EQ(geometry.children[0].translation,
+            (std::array<double, 3>{0.0, 0.0, 3000.0}));
+  EXPECT_FALSE(compose_house_component_shape(geometry).IsNull());
+}
+
+TEST(HouseComponentUseTest, RejectsUnknownRootAnchor) {
+  const auto result = compile_house_declaration(R"(
+house "component-root-anchor-missing"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof anchor missing
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto resolved = resolve_house_component_children(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded),
+      result.house.project_parameters);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentError>(resolved));
+}
+
 }  // namespace
 }  // namespace sketchcad

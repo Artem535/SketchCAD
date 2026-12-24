@@ -151,10 +151,30 @@ TEST(HouseComponentDeclTest, ParsesAnchor) {
   EXPECT_EQ(trim.translation, (std::array<double, 3>{10.0, 20.0, 30.0}));
 }
 
-TEST(HouseComponentDeclTest, RejectsTopLevelAnchor) {
+TEST(HouseComponentDeclTest, TopLevelAnchorUsesRootAnchors) {
   const auto result = compile_with_component(
-      "component roof.gable_y 1.0.0 as main_roof anchor support");
-  EXPECT_FALSE(result.ok);
+      "component roof.gable_y 1.0.0 as main_roof anchor roof_support");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const HouseComponentInstance& root = *result.house.component_root;
+  ASSERT_EQ(root.children.size(), 1u);
+  EXPECT_EQ(root.children.front().anchor, "roof_support");
+  ASSERT_EQ(root.anchors.size(), 3u);
+  bool support = false;
+  bool center = false;
+  for (const HouseComponentAnchor& anchor : root.anchors) {
+    if (anchor.id == "ground") {
+      EXPECT_EQ(anchor.origin, (std::array<double, 3>{0, 0, 0}));
+    } else if (anchor.id == "roof_support") {
+      support = true;
+      EXPECT_EQ(anchor.origin, (std::array<double, 3>{0, 0, 3000}));
+    } else if (anchor.id == "roof_center") {
+      center = true;
+      EXPECT_EQ(anchor.origin, (std::array<double, 3>{3000, 4000, 3000}));
+    }
+  }
+  EXPECT_TRUE(support);
+  EXPECT_TRUE(center);
 }
 
 TEST(HouseComponentDeclTest, RejectsInvalidNesting) {

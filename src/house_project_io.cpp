@@ -153,6 +153,13 @@ struct WireFacade {
   std::optional<double> house_depth;
   std::optional<int> active_wall;
 };
+struct WireHouseAnchor {
+  std::string id;
+  std::array<double, 3> origin;
+  std::array<double, 3> x;
+  std::array<double, 3> y;
+  std::array<double, 3> z;
+};
 struct WireHouseComponent {
   std::string id;
   std::string use;
@@ -163,6 +170,7 @@ struct WireHouseComponent {
   std::optional<std::array<double, 3>> translation;
   std::optional<std::array<double, 3>> rotation;
   std::optional<std::string> anchor;
+  std::optional<std::vector<WireHouseAnchor>> anchors;
   std::optional<std::vector<WireHouseComponent>> children;
 };
 struct WireHouse {
@@ -202,7 +210,8 @@ bool valid_component_instance(const HouseComponentInstance& instance, bool root,
   if (root) {
     if (!instance.use.empty() || !instance.anchor.empty()) return false;
   } else {
-    if (instance.use.empty() || container) return false;
+    if (instance.use.empty() || container || !instance.anchors.empty())
+      return false;
   }
   for (const double value : instance.translation)
     if (!std::isfinite(value)) return false;
@@ -225,6 +234,13 @@ bool component_tree_has_anchor(const HouseComponentInstance& instance) {
   return false;
 }
 
+bool component_tree_has_root_anchors(const HouseComponentInstance& instance) {
+  if (!instance.anchors.empty()) return true;
+  for (const HouseComponentInstance& child : instance.children)
+    if (component_tree_has_root_anchors(child)) return true;
+  return false;
+}
+
 HouseComponentInstance decode_component(const WireHouseComponent& wire) {
   HouseComponentInstance instance;
   instance.id = wire.id;
@@ -236,6 +252,17 @@ HouseComponentInstance decode_component(const WireHouseComponent& wire) {
   if (wire.translation) instance.translation = *wire.translation;
   if (wire.rotation) instance.rotation = *wire.rotation;
   if (wire.anchor) instance.anchor = *wire.anchor;
+  if (wire.anchors) {
+    for (const WireHouseAnchor& anchor : *wire.anchors) {
+      HouseComponentAnchor value;
+      value.id = anchor.id;
+      value.origin = anchor.origin;
+      value.x_axis = anchor.x;
+      value.y_axis = anchor.y;
+      value.z_axis = anchor.z;
+      instance.anchors.push_back(std::move(value));
+    }
+  }
   if (wire.children) {
     for (const WireHouseComponent& child : *wire.children)
       instance.children.push_back(decode_component(child));
@@ -256,6 +283,19 @@ WireHouseComponent encode_component(const HouseComponentInstance& instance) {
   if (instance.rotation != std::array<double, 3>{0, 0, 0})
     wire.rotation = instance.rotation;
   if (!instance.anchor.empty()) wire.anchor = instance.anchor;
+  if (!instance.anchors.empty()) {
+    std::vector<WireHouseAnchor> anchors;
+    for (const HouseComponentAnchor& anchor : instance.anchors) {
+      WireHouseAnchor value;
+      value.id = anchor.id;
+      value.origin = anchor.origin;
+      value.x = anchor.x_axis;
+      value.y = anchor.y_axis;
+      value.z = anchor.z_axis;
+      anchors.push_back(std::move(value));
+    }
+    wire.anchors = std::move(anchors);
+  }
   if (!instance.children.empty()) {
     std::vector<WireHouseComponent> children;
     for (const HouseComponentInstance& child : instance.children)
@@ -289,6 +329,9 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
       house.component_root.has_value() || !house.project_parameters.empty();
   const bool has_anchors =
       house.component_root && component_tree_has_anchor(*house.component_root);
+  const bool has_root_anchors =
+      house.component_root &&
+      component_tree_has_root_anchors(*house.component_root);
   if (has_components) {
     if (!valid_project_parameters(house.project_parameters))
       return std::nullopt;
@@ -304,7 +347,8 @@ std::optional<std::string> encode_house_project(const ProjectData& project) {
   const bool has_scene_objects =
       has_photo && !house.settings.photo_brief->objects.empty();
   wire.version =
-      has_anchors ? 63
+      has_root_anchors ? 64
+      : has_anchors ? 63
       : has_components
           ? 62
           : (has_scene_objects ? 61
@@ -558,7 +602,7 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
        wire.version != 53 && wire.version != 54 && wire.version != 55 &&
        wire.version != 56 && wire.version != 57 && wire.version != 58 &&
        wire.version != 59 && wire.version != 60 && wire.version != 61 &&
-       wire.version != 62 && wire.version != 63))
+       wire.version != 62 && wire.version != 63 && wire.version != 64))
     return invalid;
   if (wire.house.levels.empty() || wire.house.active < 0 ||
       static_cast<std::size_t>(wire.house.active) >= wire.house.levels.size())
@@ -875,6 +919,9 @@ ProjectDecodeResult decode_house_project(yyjson_val* root) {
                                   &component_count))
       return invalid;
     if (wire.version < 63 && component_tree_has_anchor(*house.component_root))
+      return invalid;
+    if (wire.version < 64 &&
+        component_tree_has_root_anchors(*house.component_root))
       return invalid;
   }
   if (wire.house.project_parameters) {

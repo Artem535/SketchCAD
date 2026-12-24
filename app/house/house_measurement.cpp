@@ -268,7 +268,7 @@ std::string house_declaration_from_measurements(
   if (brief.storeys > 1)
     declaration << "storeys " << brief.storeys << "\n";
   declaration << "component " << roof_component
-              << " 1.0.0 as main_roof at 0 0 " << number(roof_z)
+              << " 1.0.0 as main_roof anchor roof_support"
               << " set width width set depth depth";
   if (roof_kind == "hip")
     declaration << " set height " << number(rise);

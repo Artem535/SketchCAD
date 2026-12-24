@@ -216,6 +216,17 @@ TopoDS_Shape compose_node(const HouseComponentGeometry& geometry) {
   return transformed_shape(compound, geometry.basis, geometry.translation);
 }
 
+void place_in_anchor(HouseComponentGeometry* geometry,
+                     const HouseComponentAnchor& anchor) {
+  const Basis frame = anchor_basis(anchor);
+  const std::array<double, 3> shifted =
+      apply_basis(frame, geometry->translation);
+  geometry->translation = {anchor.origin[0] + shifted[0],
+                           anchor.origin[1] + shifted[1],
+                           anchor.origin[2] + shifted[2]};
+  geometry->basis = multiply_basis(frame, geometry->basis);
+}
+
 bool finite_transform(const ResolvedHouseComponent& instance) {
   for (const double value : instance.translation)
     if (!std::isfinite(value)) return false;
@@ -293,13 +304,7 @@ HouseComponentBuildResult HouseComponentBuilder::build_node(
       if (anchor == nullptr)
         return builder_error(instance_path + "/" + child.instance_id,
                              "unknown anchor '" + child.anchor + "'");
-      const Basis frame = anchor_basis(*anchor);
-      const std::array<double, 3> shifted =
-          apply_basis(frame, child_geometry.translation);
-      child_geometry.translation = {anchor->origin[0] + shifted[0],
-                                    anchor->origin[1] + shifted[1],
-                                    anchor->origin[2] + shifted[2]};
-      child_geometry.basis = multiply_basis(frame, child_geometry.basis);
+      place_in_anchor(&child_geometry, *anchor);
     }
     geometry.children.push_back(std::move(child_geometry));
   }
@@ -330,8 +335,22 @@ HouseComponentBuildResult HouseComponentBuilder::build_container(
     auto built = build(child, library);
     if (const auto* failure = std::get_if<HouseComponentError>(&built))
       return *failure;
-    root.children.push_back(
-        std::get<HouseComponentGeometry>(std::move(built)));
+    HouseComponentGeometry geometry =
+        std::get<HouseComponentGeometry>(std::move(built));
+    if (!child.anchor.empty()) {
+      const HouseComponentAnchor* anchor = nullptr;
+      for (const HouseComponentAnchor& candidate : container.anchors) {
+        if (candidate.id == child.anchor) {
+          anchor = &candidate;
+          break;
+        }
+      }
+      if (anchor == nullptr)
+        return builder_error(container.id + "/" + child.instance_id,
+                             "unknown root anchor '" + child.anchor + "'");
+      place_in_anchor(&geometry, *anchor);
+    }
+    root.children.push_back(std::move(geometry));
   }
   return root;
 }
