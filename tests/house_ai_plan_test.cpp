@@ -541,6 +541,7 @@ class HouseAiPlanTest : public QObject {
             std::string::npos);
     QVERIFY(declaration.find("component glazing.panel") != std::string::npos);
     QVERIFY(declaration.find("component scene.") == std::string::npos);
+    QVERIFY(declaration.find("component site.paving") == std::string::npos);
     QVERIFY(sketchcad::house_ai::house_decl_reference_text("materials")
                 .find("grass_green") != std::string::npos);
     QVERIFY(declaration.find("footprint") == std::string::npos);

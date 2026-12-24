@@ -306,7 +306,6 @@ component door.standard 1.0.0 as door_0 at 0 (depth / 2) 1050 rot 90 0 -90 set w
 component site.chimney 1.0.0 as chimney at chimney_x chimney_y chimney_z set width 600 set depth 600 set height chimney_h material masonry white_paint
 component site.chimney_cap 1.0.0 as chimney_cap at chimney_x chimney_y (chimney_z + chimney_h) set width 900 set depth 900 set height 240 material cap roof_gray
 component site.plinth 1.0.0 as plinth at (width / 2) (depth / 2) 0 set width (width + 100) set depth (depth + 100) set height 500 material plinth stone_beige
-component site.paving 1.0.0 as driveway at -1700 -700 0 set width 4200 set depth 9000 set height 80 material slab paving_gray
 )";
 
 constexpr const char* kComponentOnlyExample = R"(house "component-only-cottage"

@@ -419,6 +419,32 @@ TEST(HouseComponentUseTest, AllowsHundredInstances) {
             100u);
 }
 
+TEST(HouseComponentUseTest, SitePavingOriginIsCentered) {
+  const auto result = compile_house_declaration(R"(
+house "paving-origin"
+units mm
+component site.paving 1.0.0 as pad at 1000 2000 0 set width 4200 set depth 9000 set height 80
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded));
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built));
+  const auto& geometry = std::get<HouseComponentGeometry>(built);
+  ASSERT_FALSE(geometry.children.empty());
+  Bnd_Box box;
+  BRepBndLib::Add(compose_house_component_shape(geometry.children.front()),
+                  box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR((x0 + x1) / 2.0, 1000.0, 2.0);
+  EXPECT_NEAR((y0 + y1) / 2.0, 2000.0, 2.0);
+  EXPECT_NEAR(z0, 0.0, 2.0);
+}
+
 TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   const std::string declaration =
       house_ai::house_decl_reference_text("component_carport");
@@ -453,7 +479,6 @@ TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   ASSERT_TRUE(bounds.contains("door_0"));
   ASSERT_TRUE(bounds.contains("plinth"));
   ASSERT_TRUE(bounds.contains("chimney"));
-  ASSERT_TRUE(bounds.contains("driveway"));
   const auto& shell = bounds.at("shell");
   const auto& roof = bounds.at("main_roof");
   const auto& gable = bounds.at("front_gable");
@@ -461,7 +486,6 @@ TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   const auto& door = bounds.at("door_0");
   const auto& plinth = bounds.at("plinth");
   const auto& chimney = bounds.at("chimney");
-  const auto& driveway = bounds.at("driveway");
   EXPECT_NEAR(shell[0], 0.0, 1.0);
   EXPECT_NEAR(shell[3], 5640.0, 1.0);
   EXPECT_NEAR(shell[2], 0.0, 1.0);
@@ -489,8 +513,6 @@ TEST(HouseComponentUseTest, ComponentCarportReferenceGeometryIsSeated) {
   EXPECT_NEAR(plinth[4], 10050.0, 2.0);
   EXPECT_NEAR((chimney[0] + chimney[3]) / 2.0, 2100.0, 2.0);
   EXPECT_NEAR((chimney[1] + chimney[4]) / 2.0, 5600.0, 2.0);
-  EXPECT_NEAR((driveway[0] + driveway[3]) / 2.0, -1700.0, 2.0);
-  EXPECT_NEAR((driveway[1] + driveway[4]) / 2.0, -700.0, 2.0);
 }
 
 }  // namespace

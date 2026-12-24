@@ -28,7 +28,9 @@ xref:house-component-render-fidelity.adoc[].
 | M8i: double-sided material, тот же live house | без изменения geometry | **54 / 66** | `roof: ok`; openings ok; materials/scene ещё off
 | M8i: reference double-sided | component-only example | **40 / 55** | крыша рисуется solid; score ниже AI-дома из-за сцены/материалов
 | M8j: clean component-only AI (gable/door origins, glazing, без scene) | 3 judge samples | **55 / 70** (samples 37/66, 55/70, 55/70) | geometry/roof ok; materials/scene off; legacy 58/62
-| M8k: site/porch origins + без лишних площадок | ISO live AI | **60 / 72** | geometry/material ok; scene off; legacy 58/62
+| M8k: site/porch origins + без paving | ISO live AI | **58 / 70** | score равен legacy 58, structure 70 против 62; scene off
+| M8k: с одной driveway (убрана по запросу) | ISO live AI | **60 / 72** | geometry/material ok; scene off; legacy 58/62
+| M8k: driveway только под навесом | ISO live AI, 3 samples | **55 / 70** (55/85, 58/70, 55/60) | лишних площадок нет; scene off; legacy 58/62
 |===
 
 == Выводы
@@ -36,8 +38,8 @@ xref:house-component-render-fidelity.adoc[].
 * Live-контур работает: модель вызывает tools, строит house-decl, рендерит и judge возвращает score.
 * Без явного требования модель выбрала legacy-команды; с явным component-only
   requirement модель использовала компоненты и `build_house_from_measurements`.
-* После M8k чистый component-only AI-дом: **60/72** против legacy 58/62;
-  structure выше, geometry/material ok. Scene остаётся off (у legacy тоже).
+* После M8k чистый component-only AI-дом без paving: **58/70** против legacy
+  58/62; score равен, structure выше. Scene остаётся off (у legacy тоже).
 * Главные причины прежнего провала: single-sided Filament material отсекал
   поверхности concave carport-крыши; local origin gable/door не совпадал с
   центрированным AI-размещением; AI ставил зелёные scene-заглушки. Всё

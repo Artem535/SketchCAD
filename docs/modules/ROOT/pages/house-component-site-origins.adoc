@@ -18,17 +18,19 @@ reference. AI также добавлял две площадки вместо �
 
 * Все `site.*` и `porch.*` (assembly, column/base/plain, deck, step, balcony,
   railing, chimney/cap, paving, plinth) центрированы по X/Y; основание z=0.
-* Prompt/каталог: site/porch размещать по X/Y-центру; не выдумывать
-  `front_path` и лишние площадки; `site.paving` — максимум одна driveway и
-  только если она видна на фото.
-* Geometry-тест проверяет центры/bbox plinth, chimney, driveway, постов,
-  а также gable/door.
+* Prompt/каталог: site/porch размещать по X/Y-центру; не добавлять
+  `site.paving`, driveway, front_path и дорожки по умолчанию. Покрытие
+  добавляется только по явному запросу пользователя; reference его не
+  содержит.
+* Geometry-тест проверяет центры/bbox plinth, chimney, постов, gable/door;
+  отдельный тест `SitePavingOriginIsCentered` — origin paving.
 
 == Приёмка
 
 * `ComponentCarportReferenceGeometryIsSeated`: все проверки.
-* Live component AI без scene/лишних площадок: **60/72**, `geometry: ok`,
-  `materials: ok`, `roof: off`, `scene: off`; legacy 58/62.
+* Live component AI без scene и без paving: **58/70** (`score` равен legacy
+  58, structure 70 против 62; `materials: ok`, открытия ok). Предыдущий
+  прогон с одной driveway — 60/72.
 * Полный CTest, license, Antora.
 
 == Ограничения
