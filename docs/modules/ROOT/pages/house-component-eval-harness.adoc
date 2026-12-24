@@ -1,0 +1,43 @@
+= Дом: offline eval harness компонентного дома (M8e)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/523[#523].
+Связано с xref:house-component-measurement-baseline.adoc[] и
+xref:house-component-evaluation.adoc[].
+
+== Назначение
+
+M8e добавляет CLI `house_component_eval`: детерминированная оценка
+компонентного house-decl по measurement brief без внешней модели.
+В отличие от `house_ai_eval.py` (live reviewer/judge), harness работает
+офлайн и пригоден для CI.
+
+== Запуск
+
+----
+house_component_eval --measurements <brief.json> [--declaration <file>]
+----
+
+* без `--declaration` строится component-only baseline из brief;
+* с `--declaration` оценивается указанный house-decl;
+* вывод — JSON с полями `HouseComponentEval`:
+  `compiles`, `error`, `component_instances`, `component_roofs`,
+  `legacy_roof_objects`, `windows`, `doors`, `dimensions_checked`,
+  `dimensions_match`, `component_score`, `issues`;
+* exit code 0, если declaration компилируется и dimensions совпадают;
+  иначе 1.
+
+== Приёмка
+
+* Новый таргет `house_component_eval`.
+* CTest `house_component_eval_baseline` запускает его на
+  `examples/house-measurements/brown-cottage.json` и требует
+  `dimensions_match=true`.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Метрика структурная/размерная, не визуальная; live judge не входит.
+* Android не проверялся.

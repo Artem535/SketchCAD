@@ -311,6 +311,7 @@ QML-подобное поведение:
 
 > M8c (PR #488, issue #487): `HouseComponentEval` — offline метрика (components/roofs/legacy/dimensions/score) и сравнение baseline с legacy. Осталось live AI/judge eval.
 > M8d (PR #514, issue #513): component-only measurement baseline (house.shell + roof + window/door components), eval dimensions из shell, component-only preview render.
+> M8e (PR #524, issue #523): offline eval CLI `house_component_eval` + CTest baseline; windows/doors из компонентов учитываются.
 
 > M8b (PR #486, issue #485): `house_declaration_from_measurements` и tool `build_house_from_measurements` — детерминированный компонентный baseline из measurement brief. Осталось live eval/сравнение score.
 

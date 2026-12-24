@@ -342,6 +342,8 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(eval.dimensions_match);
     QVERIFY(eval.component_roofs > 0);
     QVERIFY(eval.legacy_roof_objects == 0);
+    QCOMPARE(eval.windows, 2);
+    QCOMPARE(eval.doors, 1);
   }
 
   void generatesComponentHouseFromMeasurements() {
