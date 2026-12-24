@@ -2504,6 +2504,35 @@ component roof.gable_y 1.0.0 as roof anchor roof_support set width 6000 set dept
                                            0.0, 0.0, 0.0, 0.0));
   }
 
+  void component_only_preserves_scene_settings() {
+    const auto result = sketchcad::compile_house_declaration(R"(
+house "component-scene-settings"
+units mm
+colors wall #112233 roof #445566 trim #778899 panel #aabbcc plinth #ddeeff
+material wall plaster_beige
+component house.shell 1.0.0 as shell set width 6000 set depth 8000 set height 3000 set wall_thickness 250 material wall plaster_beige
+component roof.gable_y 1.0.0 as roof anchor roof_support set width 6000 set depth 8000 set height 1400
+)");
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY(house.component_mode());
+    QCOMPARE(house.plan_wall_color(), QStringLiteral("#112233"));
+    QCOMPARE(house.plan_roof_color(), QStringLiteral("#445566"));
+    QCOMPARE(house.plan_trim_color(), QStringLiteral("#778899"));
+    QCOMPARE(house.plan_wall_finish(), QStringLiteral("plaster"));
+    const auto project = house.house_project();
+    QVERIFY(project.has_value());
+    QCOMPARE(QString::fromStdString(project->settings.wall_color),
+             QStringLiteral("#112233"));
+    QCOMPARE(QString::fromStdString(project->settings.roof_color),
+             QStringLiteral("#445566"));
+    QCOMPARE(project->settings.wall_finish, "plaster");
+    const auto material = project->settings.material_assignments.find("wall");
+    QVERIFY(material != project->settings.material_assignments.end());
+    QCOMPARE(material->second, "plaster_beige");
+  }
+
   void component_only_house_project_roundtrips() {
     const auto result = sketchcad::compile_house_declaration(R"(
 house "component-only-roundtrip"

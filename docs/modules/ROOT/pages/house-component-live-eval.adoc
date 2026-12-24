@@ -1,0 +1,53 @@
+= Дом: live AI/vision-judge eval компонентной системы
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/535[#535].
+Связано с xref:house-component-acceptance-report.adoc[] и
+xref:house-component-render-fidelity.adoc[].
+
+== Условия
+
+* Фото: `examples/photo-house-gable-carport-photo.png`;
+* модель: `deepseek-flash`, `judge-samples=1`, `view=photo_left`;
+* ключ передан пользователем; в логи не выводится;
+* запуск: `house_ai_live --steps 8/16` / `--judge-only`.
+
+== Результаты
+
+[cols="1,2,3,3",options="header"]
+|===
+| Запуск | house-decl | Score / structure | Наблюдения
+| legacy goal | 0 component lines, legacy roof/carport | **58 / 62** | geometry ok, roof off, scene off; `ai_step_limit_reached` на 8 шагах
+| component-only goal | 12 component lines, `house.shell` + `roof.gable_carport` + `gable.panel` + windows/door | **22 / 18** | done=true; AI выполнил требование компонентов, но визуально хуже
+| тот же component house после M8f render fix (`--judge-only`) | без изменения geometry | **24 / 30** | добавлены settings/material mapping; roof всё ещё off
+| ручная проверка без ошибочного `rot 90` у `gable.panel` + нормализация `roof.gable_carport` | temporary declaration | **25 / 30** | фронтоны видны, но carport roof/posts и scene остаются
+|===
+
+== Выводы
+
+* Live-контур работает: модель вызывает tools, строит house-decl, рендерит и judge возвращает score.
+* Без явного требования модель выбрала legacy-команды; с явным component-only
+  requirement модель использовала компоненты и `build_house_from_measurements`.
+* Компонентный AI-дом пока визуально слабее legacy: не хватает scene-компонентов
+  (деревья/забор/кусты), постов carport, корректной ориентации/посадки
+  `gable.panel`/`roof.gable_carport`; judge отдельно отмечает текстуры.
+* Score одного judge-сэмпла нестабилен; это smoke/qualitative signal, не метрика
+  точности.
+
+== Ограничения
+
+* Live judge требует внешнего ключа; прогон не входит в CTest.
+* Scene-компоненты и carport support-детали в библиотеке неполные.
+* Android не проверялся.
+
+== Команды
+
+----
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX +render" \
+  build/house/house_ai_live --render-only <house.house> --outdir <dir> --view photo_left
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x800x24 +extension GLX +render" \
+  build/house/house_ai_live --judge-only <house.house> --image examples/photo-house-gable-carport-photo.png \
+  --outdir <dir> --key-file <key-file> --model deepseek-flash --judge-samples 1
+----

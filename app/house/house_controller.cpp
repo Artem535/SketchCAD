@@ -102,6 +102,63 @@ int finish_code(const QString& finish) {
   return 0;
 }
 
+sketchcad::FacadeBoxKind component_render_kind(
+    const sketchcad::HouseComponentDefinition& definition) {
+  const std::string& id = definition.id;
+  if (id.rfind("roof.", 0) == 0) return sketchcad::FacadeBoxKind::kRoof;
+  if (id.rfind("gable.", 0) == 0 || definition.category == "gable")
+    return sketchcad::FacadeBoxKind::kPanel;
+  if (id.rfind("window.", 0) == 0 || id.rfind("glazing.", 0) == 0)
+    return sketchcad::FacadeBoxKind::kWindowFrame;
+  if (id.rfind("door.", 0) == 0) return sketchcad::FacadeBoxKind::kDoor;
+  if (id.rfind("gutter.", 0) == 0 || id.rfind("downspout.", 0) == 0 ||
+      id.rfind("trim.", 0) == 0)
+    return sketchcad::FacadeBoxKind::kGutter;
+  if (id == "site.plinth") return sketchcad::FacadeBoxKind::kPlinth;
+  if (id == "site.chimney_cap") return sketchcad::FacadeBoxKind::kRoof;
+  if (id == "site.paving" || id == "site.step" || id == "porch.deck" ||
+      id == "porch.step")
+    return sketchcad::FacadeBoxKind::kSlab;
+  if (id.find("column") != std::string::npos ||
+      id.find("railing") != std::string::npos)
+    return sketchcad::FacadeBoxKind::kWindowFrame;
+  if (definition.category == "roof" || definition.category == "carport")
+    return sketchcad::FacadeBoxKind::kRoof;
+  if (definition.category == "trim") return sketchcad::FacadeBoxKind::kGutter;
+  if (definition.category == "opening")
+    return sketchcad::FacadeBoxKind::kWindowFrame;
+  return sketchcad::FacadeBoxKind::kWall;
+}
+
+std::string component_material_slot(const std::string& slot) {
+  if (slot == "wall") return "wall";
+  if (slot == "roof") return "roof";
+  if (slot == "panel") return "panel";
+  if (slot == "plinth") return "plinth";
+  if (slot == "slab") return "slab";
+  if (slot == "trim") return "trim";
+  if (slot == "frame") return "window_frame";
+  if (slot == "glass") return "glass";
+  if (slot == "door") return "wood_frame";
+  if (slot == "cap") return "roof";
+  if (slot == "railing") return "trim";
+  return {};
+}
+
+void collect_component_material_assignments(
+    const sketchcad::HouseComponentInstance& instance,
+    std::map<std::string, std::string>* assignments) {
+  for (const auto& [slot, material] : instance.materials) {
+    const std::string house_slot = component_material_slot(slot);
+    if (house_slot.empty() ||
+        sketchcad::find_house_material(material) == nullptr)
+      continue;
+    (*assignments)[house_slot] = material;
+  }
+  for (const sketchcad::HouseComponentInstance& child : instance.children)
+    collect_component_material_assignments(child, assignments);
+}
+
 void append_ai_plan_objects(
     std::vector<sketchcad::HouseLevel>& levels,
     const std::array<std::vector<sketchcad::FacadeOpening>, 4>& openings) {
@@ -854,6 +911,8 @@ struct HouseController::Impl {
   std::vector<sketchcad::PlanWall> plan_walls;
   std::optional<sketchcad::HouseComponentInstance> component_root;
   sketchcad::ParameterValues project_parameters;
+  sketchcad::HouseConceptSettings component_settings;
+  sketchcad::HouseFacadeSettings component_facade;
 };
 
 HouseController::HouseController(QObject* parent)
@@ -2527,6 +2586,8 @@ std::optional<sketchcad::HouseProject> HouseController::house_project() {
     sketchcad::HouseProject project;
     project.component_root = impl_->component_root;
     project.project_parameters = impl_->project_parameters;
+    project.settings = impl_->component_settings;
+    project.facade = impl_->component_facade;
     project.settings.view_preset = view_preset_.toStdString();
     return project;
   }
@@ -2621,6 +2682,22 @@ void HouseController::set_house_project(
     impl_->plan_walls.clear();
     impl_->component_root = project->component_root;
     impl_->project_parameters = project->project_parameters;
+    impl_->component_settings = project->settings;
+    impl_->component_facade = project->facade;
+    plan_wall_color_ = QString::fromStdString(project->settings.wall_color);
+    plan_roof_color_ = QString::fromStdString(project->settings.roof_color);
+    plan_panel_color_ = QString::fromStdString(project->settings.panel_color);
+    plan_trim_color_ = QString::fromStdString(project->settings.trim_color);
+    plan_plinth_color_ = QString::fromStdString(project->settings.plinth_color);
+    plan_wall_finish_ = QString::fromStdString(project->settings.wall_finish);
+    plan_roof_type_ = QString::fromStdString(project->settings.roof_type);
+    plan_accent_side_ = QString::fromStdString(project->settings.accent_side);
+    plan_accent_finish_ =
+        QString::fromStdString(project->settings.accent_finish);
+    plan_accent_color_ = QString::fromStdString(project->settings.accent_color);
+    plan_material_assignments_ = project->settings.material_assignments;
+    view_preset_ = QString::fromStdString(project->settings.view_preset);
+    if (impl_->view) impl_->view->set_standard_view(view_preset_);
     error_.clear();
     rebuild_geometry();
     publish();
@@ -2983,6 +3060,9 @@ void HouseController::build_component_geometry() {
   plan_opening_cut_count_ = 0;
   error_.clear();
   if (!impl_->component_root) return;
+  plan_material_assignments_ = impl_->component_settings.material_assignments;
+  collect_component_material_assignments(*impl_->component_root,
+                                         &plan_material_assignments_);
   std::string library_error;
   const auto library = sketchcad::house_components::load(&library_error);
   if (!library) {
@@ -3020,19 +3100,8 @@ void HouseController::build_component_geometry() {
         sketchcad::compose_house_component_shape(node);
     sketchcad::FacadeBoxKind kind = sketchcad::FacadeBoxKind::kWall;
     if (const auto* definition =
-            library->find(node.component_id, node.version)) {
-      const bool trim_slot =
-          std::find(definition->material_slots.begin(),
-                    definition->material_slots.end(), "trim") !=
-          definition->material_slots.end();
-      if (definition->category == "gable")
-        kind = sketchcad::FacadeBoxKind::kPanel;
-      else if (trim_slot)
-        kind = sketchcad::FacadeBoxKind::kGutter;
-      else if (definition->category == "roof" ||
-               definition->category == "carport")
-        kind = sketchcad::FacadeBoxKind::kRoof;
-    }
+            library->find(node.component_id, node.version))
+      kind = component_render_kind(*definition);
     const QColor fallback = material_color(kind);
     const QColor color = sketchcad::house_component_color(
         node, *library, plan_material_assignments_, fallback);
@@ -3780,19 +3849,8 @@ void HouseController::build_plan_geometry() {
           sketchcad::compose_house_component_shape(node);
       sketchcad::FacadeBoxKind kind = sketchcad::FacadeBoxKind::kWall;
       if (const auto* definition =
-              library->find(node.component_id, node.version)) {
-        const bool trim_slot =
-            std::find(definition->material_slots.begin(),
-                      definition->material_slots.end(), "trim") !=
-            definition->material_slots.end();
-        if (definition->category == "gable")
-          kind = sketchcad::FacadeBoxKind::kPanel;
-        else if (trim_slot)
-          kind = sketchcad::FacadeBoxKind::kGutter;
-        else if (definition->category == "roof" ||
-                 definition->category == "carport")
-          kind = sketchcad::FacadeBoxKind::kRoof;
-      }
+              library->find(node.component_id, node.version))
+        kind = component_render_kind(*definition);
       const QColor fallback = material_color(kind);
       const QColor color = sketchcad::house_component_color(
           node, *library, plan_material_assignments_, fallback);
@@ -4465,7 +4523,7 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
           kind == sketchcad::FacadeBoxKind::kPlinth ||
           kind == sketchcad::FacadeBoxKind::kGutter ||
           kind == sketchcad::FacadeBoxKind::kAccent;
-      if (!base_plan_element &&
+      if (!impl_->component_mode && !base_plan_element &&
           (index < 0 || !facade_layer_visible_[static_cast<std::size_t>(index)]))
         continue;
       append_shape_triangles(impl_->components[i].shape, kind,

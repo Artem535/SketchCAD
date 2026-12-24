@@ -14,9 +14,11 @@ component-only дом, root/parametric anchors, material slots, AI/UI
 component-backed миграция legacy-объектов. Функциональные критерии
 приёмки 1–7 ниже подтверждены тестами.
 
-Остаются явно зафиксированные ограничения: live AI/vision-judge eval не
-запускался; legacy-адаптер метаданных/placement сохранён для
-совместимости; Android не проверялся; нет пиксельного visual baseline.
+Остаются явно зафиксированные ограничения: live AI/vision-judge eval
+запускался (legacy 58/62 против component-only 22/18→24/30), но визуальный
+паритет компонентного AI-дома не достигнут; legacy-адаптер
+метаданных/placement сохранён для совместимости; Android не проверялся;
+нет пиксельного visual baseline.
 
 == Критерии приёмки
 
@@ -52,8 +54,8 @@ build/house/house_component_eval --measurements examples/house-measurements/brow
 
 == Ограничения
 
-* Live AI/фото eval с внешней моделью и vision-judge не запускался:
-  требуется ключ провайдера и разрешение на внешний вызов.
+* Live AI/фото eval запускался с пользовательским ключом: legacy 58/62,
+  component-only 22/18→24/30; визуальный паритет не достигнут.
 * Legacy-реестры метаданных/placement остаются совместимым адаптером;
   геометрический путь мигрированных типов компонентный.
 * `roof.loft` — один профиль, не произвольная NURBS-поверхность;

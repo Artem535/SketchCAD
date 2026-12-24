@@ -1694,6 +1694,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     result.house.component_root = std::move(root);
     result.house.project_parameters = parameter_values;
     result.house.active_level = 0;
+    result.house.settings.wall_color = wall_color;
+    result.house.settings.roof_color = roof_color;
+    result.house.settings.trim_color = trim_color;
+    result.house.settings.plinth_color = plinth_color;
+    result.house.settings.panel_color =
+        panel_color.empty() ? wall_color : panel_color;
+    result.house.settings.wall_finish = wall_finish;
+    result.house.settings.material_assignments = material_assignments;
+    result.house.settings.view_preset = view_preset;
     result.ok = true;
     return result;
   }
