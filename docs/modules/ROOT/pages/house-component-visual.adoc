@@ -1,0 +1,41 @@
+= Дом: визуальная проверка компонентного дома (M9d)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-component-example.adoc[] и
+xref:house-filament-render.adoc[] (Filament).
+
+== Назначение
+
+M9d фиксирует визуальную проверку компонентного дома: эталонный
+`component_house` компилируется, применяется в `HouseController` и
+рендерится через Filament в `component-house.png`. Это smoke/regression
+проверка того, что компонентная кровля реально попадает в кадр, а не
+только в дерево/аудит.
+
+== Проверка
+
+`HouseFilamentTest.component_house_reference_renders`:
+
+* берёт `house_decl_reference_text("component_house")`;
+* компилирует и применяет в `HouseController`;
+* ставит view `photo_left`, размер 1280×720, quality 1;
+* вызывает `render_preview("filament")`;
+* проверяет, что изображение не пустое и имеет достаточное число
+  ненулевых пикселей;
+* сохраняет `component-house.png` в test output dir.
+
+== Приёмка
+
+* `house_filament_test --component_house_reference_renders` проходит и
+  сохраняет `component-house.png`.
+* Полный CTest (включая Filament) зелёный.
+* License и Antora зелёные.
+
+== Ограничения
+
+* Нет сравнения с эталонным изображением по пикселям; smoke-проверка
+  доказывает, что компонентная кровля рендерится, но не оценивает
+  фото-сходство.
+* Android не проверялся.
