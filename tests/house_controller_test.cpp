@@ -2533,6 +2533,25 @@ component roof.gable_y 1.0.0 as roof anchor roof_support set width 6000 set dept
     QCOMPARE(material->second, "plaster_beige");
   }
 
+  void component_only_viewer_bounds_include_triangles() {
+    const auto result = sketchcad::compile_house_declaration(R"(
+house "wide-component-house"
+units mm
+component house.shell 1.0.0 as shell set width 13650 set depth 9650 set height 3000 set wall_thickness 250
+component roof.hip 1.0.0 as roof anchor roof_support set width 13650 set depth 9650 set height 2400
+)");
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY(house.component_mode());
+    const QVariantMap bounds = house.viewer_bounds();
+    QVERIFY(!bounds.isEmpty());
+    const double min_x = bounds.value(QStringLiteral("min_x")).toDouble();
+    const double max_x = bounds.value(QStringLiteral("max_x")).toDouble();
+    QVERIFY2(max_x - min_x >= 13649.0,
+             qPrintable(QStringLiteral("bounds width=%1").arg(max_x - min_x)));
+  }
+
   void component_only_house_project_roundtrips() {
     const auto result = sketchcad::compile_house_declaration(R"(
 house "component-only-roundtrip"

@@ -1,0 +1,44 @@
+= Дом: component-only camera fit и следующий дом (M8l)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/547[#547].
+Связано с xref:house-component-live-eval.adoc[].
+
+== Проблема
+
+`HouseController::viewer_bounds()` в component-only режиме читал legacy
+`layout_.boxes`, а не фактическую component-геометрию. Камера кадрировала
+дом по старым/пустым bounds: широкий дом 13650 мм обрезался, а
+`gutter.horizontal` с origin в углу уезжал и раздувал bounds. Также в
+reference вернулся driveway под carport (по запросу пользователя), а site
+guidance обобщён: paving только там, где он виден на фото.
+
+== Исправление
+
+* `viewer_bounds` для component-mode строит `plan_render_layout()` и
+  учитывает component triangles; slabs/scene выведены из house framing,
+  но остаются в рендере.
+* `gutter.horizontal`, `gutter.y`, `gutter.funnel` центрированы по X/Y.
+* `component_carport` снова содержит `carport_driveway` под навесом.
+* Prompt/каталог: paving только по видимому покрытию; без front_path;
+  для component_carport — driveway под carport.
+
+== Следующий дом
+
+На `examples/photo-house-reference-photo.png` component-only AI построил
+одноэтажный дом с вальмовой крышей, крыльцом и дорожкой. Live judge:
+**43/63**, `geometry: ok`, `roof: ok`; openings/materials/scene off.
+Паритет пока не достигнут; это следующий объект для доработки.
+
+== Приёмка
+
+* `HouseControllerTest.component_only_viewer_bounds_include_triangles`.
+* `HouseComponentUseTest.GutterHorizontalOriginIsCentered`,
+  `SitePavingOriginIsCentered`, `ComponentCarportReferenceGeometryIsSeated`.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Next-house openings/material/scene ещё off; Android не проверялся.
