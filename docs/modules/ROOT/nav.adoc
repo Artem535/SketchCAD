@@ -132,6 +132,7 @@
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]
 ** xref:house-component-example.adoc[Дом: эталонный дом с компонентной кровлей (M5g)]
 ** xref:house-measurement-model.adoc[Дом: measurement brief → компонентная модель (M8b)]
+** xref:house-component-eval.adoc[Дом: offline eval компонентного пайплайна (M8c)]
 ** xref:house-ai-structural-proportions.adoc[AI: структурные пропорции]
 ** xref:house-ai-chimney-height.adoc[AI дома: высота дымохода]
 ** xref:house-ai-reviewer-seed.adoc[AI: ревьюер сохраняет лучший дом]
