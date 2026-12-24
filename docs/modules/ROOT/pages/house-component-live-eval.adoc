@@ -31,6 +31,7 @@ xref:house-component-render-fidelity.adoc[].
 | M8k: site/porch origins + без paving | ISO live AI | **58 / 70** | score равен legacy 58, structure 70 против 62; scene off
 | M8k: с одной driveway (убрана по запросу) | ISO live AI | **60 / 72** | geometry/material ok; scene off; legacy 58/62
 | M8k: driveway только под навесом | ISO live AI, 3 samples | **55 / 70** (55/85, 58/70, 55/60) | лишних площадок нет; scene off; legacy 58/62
+| M8o: HITL-контур из эскиза (house.shell_polygon L) | judge-only | **45 / 68** | geometry/roof ok; openings/materials/scene off; L-план не AI-угадан
 |===
 
 == Выводы

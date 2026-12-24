@@ -29,6 +29,8 @@ https://github.com/Artem535/SketchCAD/issues/553[#553].
 
 * `sketch_contour_becomes_component_only_house`.
 * `ai_cannot_change_confirmed_contour`.
+* Live-eval HITL-shell L (contour из скетча): **45/68**, `geometry: ok`,
+  `roof: ok`; openings/materials/scene off.
 * Полный CTest, license, Antora.
 
 == Ограничения
