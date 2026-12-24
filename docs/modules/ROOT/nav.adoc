@@ -142,6 +142,8 @@
 ** xref:house-component-measurement-baseline.adoc[Дом: component-only baseline из измерений (M8d)]
 ** xref:house-component-additional-forms.adoc[Дом: L-кровля, витринное окно и corner board (M6c/M7d)]
 ** xref:house-component-floor-anchor.adoc[Дом: floor anchor корневого контейнера (M6b7)]
+** xref:house-component-balcony-plane.adoc[Дом: произвольная кровельная плоскость и балкон (M6d/M7e)]
+** xref:house-component-roof-valley.adoc[Дом: valley-компонент кровли (M6e)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]
