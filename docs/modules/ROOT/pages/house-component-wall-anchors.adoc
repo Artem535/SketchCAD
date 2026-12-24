@@ -1,0 +1,52 @@
+= Дом: wall и eave anchors корневого контейнера (M6b6)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/511[#511].
+Связано с xref:house-root-anchors.adoc[] и
+xref:house-component-only-anchors.adoc[].
+
+== Назначение
+
+M6b6 расширяет корневые якоря: к `ground`/`roof_support`/`roof_center`
+добавляются четыре wall- и четыре eave-якоря в серединах сторон
+footprint. Они доступны и в footprint-доме, и в house-only (когда
+`house.shell` даёт числовые width/depth/height).
+
+== Якоря
+
+При наличии хотя бы одного верхнеуровневого `anchor` контейнер получает:
+
+* `ground` — `[0,0,0]`;
+* `roof_support` — `[0,0,height]`;
+* `roof_center` — `[width/2,depth/2,height]`;
+* `wall_front` — `[width/2,0,0]`;
+* `wall_right` — `[width,depth/2,0]`;
+* `wall_back` — `[width/2,depth,0]`;
+* `wall_left` — `[0,depth/2,0]`;
+* `eave_front` — `[width/2,0,height]`;
+* `eave_right` — `[width,depth/2,height]`;
+* `eave_back` — `[width/2,depth,height]`;
+* `eave_left` — `[0,depth/2,height]`.
+
+Все кадры — identity; ориентация/центрирование компонента остаются
+ответственностью экземпляра (`at`, `rot`) и манифеста. `height` для
+footprint-дома — `wall_height * storeys`; для house-only — `height`
+верхнеуровневого `house.*`.
+
+== Приёмка
+
+* `HouseComponentDeclTest.TopLevelAnchorUsesRootAnchors` — 11 якорей,
+  проверены wall/eave origins.
+* `HouseComponentDeclTest.ComponentOnlyRootAnchors` — 11 якорей.
+* `HouseProjectIo.RoundTripsRootAnchorsV64` — 11 сохраняются.
+* `HouseComponentUseTest` — сборка не меняется.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Кадры identity; window/door всё ещё требуют явного `at`/`rot` для
+  конкретной позиции.
+* Кадры статические; произвольные выражения — позже.
+* Android не проверялся.

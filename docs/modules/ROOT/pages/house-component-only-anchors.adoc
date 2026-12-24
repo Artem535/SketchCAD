@@ -21,9 +21,9 @@ house-only: если верхнеуровневый `house.shell` задаёт �
   `component_id`, начинающимся на `house.` (сейчас `house.shell`).
 * His `width/depth/height` должны быть вычислены в числа; иначе root
   anchors не строятся и `anchor` даст ошибку M2.
-* Root anchors те же, что у footprint-дома:
-  `ground` (0,0,0), `roof_support` (0,0,height), `roof_center`
-  (width/2,depth/2,height).
+* Root anchors те же, что у footprint-дома: `ground` (0,0,0),
+  `roof_support` (0,0,height), `roof_center` (width/2,depth/2,height),
+  четыре `wall_*` и четыре `eave_*` (M6b6).
 * `house.shell.wall_thickness` не влияет на anchors.
 * AI reference получает секцию `component_only` с примером дома из
   `house.shell` + `roof.gable_y@1.0.0` и `anchor roof_support`.
