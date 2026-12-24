@@ -32,7 +32,8 @@ https://github.com/Artem535/SketchCAD/issues/497[#497].
 * `roof`, `roof_gable*`, `roof_lean_to`, `roof_trim_*`, `carport_roof`;
 * `window*`, `glazing`, `door*`, `entry_door`;
 * `gable_*`, `column*`, `porch*`, `railing`, `step`, `paving`, `plinth`;
-* `gutter*`, `downspout*`, `chimney*`.
+* `gutter*`, `downspout*`, `chimney*`;
+* `facade_plaster/wood/brick/stone/panels` (добавлены в M9f).
 
 `script_object`/`script_wall_object` и неизвестные типы остаются на
 legacy-пути. Placement/центрирование/масштаб legacy-объектов пока

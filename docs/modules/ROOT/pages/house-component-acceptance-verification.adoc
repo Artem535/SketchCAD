@@ -1,0 +1,36 @@
+= Дом: проверка полноты миграции (M9f)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/525[#525].
+Связано с xref:house-component-migration.adoc[].
+
+== Назначение
+
+M9f фиксирует проверку, что все legacy-объекты, кроме script-объектов,
+строятся компонентным путём: у каждого есть `legacy_object_id` в
+манифесте и `component_backed=true` при сборке через `HouseObjectBuilder`.
+Это делает M9 exit criteria «нет отдельного C++-геометрического пути для
+мигрированных типов» проверяемым автоматически.
+
+== Проверка
+
+`HouseObjectBuilder.EveryMigratedObjectIsComponentBacked`:
+
+* для каждого `HouseObjectType` из `house_object_library()`;
+* `script_object`/`script_wall_object` — собрать legacy-скрипт и ожидать
+  `component_backed=false`;
+* все остальные — собрать и ожидать `ok=true`, `component_backed=true`;
+* при отсутствии mapping/сборки тест падает с id типа.
+
+== Приёмка
+
+* Новый тест проходит.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Проверяется геометрический путь, а не удаление метаданных/placement
+  совместимого адаптера.
+* Android не проверялся.
