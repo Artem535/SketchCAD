@@ -65,7 +65,7 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
         "carport.roof", "gable.panel", "gable.infill", "gable.band"}) {
     EXPECT_EQ(ids.count(id), 1u) << id;
   }
-  EXPECT_EQ(library.components().size(), 67u);
+  EXPECT_EQ(library.components().size(), 70u);
   const HouseComponentDefinition* composite =
       library.find("roof.gable_trimmed", "1.0.0");
   ASSERT_NE(composite, nullptr);
@@ -558,6 +558,43 @@ TEST(HouseComponentLibraryTest, CarportRoofUsesMainEaveOrigin) {
   box.Get(x0, y0, z0, x1, y1, z1);
   EXPECT_LT(z0, -1.0);
   EXPECT_GT(z1, 1.0);
+}
+
+TEST(HouseComponentLibraryTest, LoadsSceneComponents) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  for (const char* id : {"scene.tree", "scene.shrub", "scene.fence"}) {
+    const HouseComponentDefinition* component = library.find(id, "1.0.0");
+    ASSERT_NE(component, nullptr) << id;
+    EXPECT_FALSE(component->parameters.empty()) << id;
+    EXPECT_FALSE(component->material_slots.empty()) << id;
+  }
+}
+
+TEST(HouseComponentLibraryTest, BuildsEverySceneComponent) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentBuilder builder;
+  for (const char* id : {"scene.tree", "scene.shrub", "scene.fence"}) {
+    const auto resolved =
+        resolve_house_component_instance(root_instance(id, "1.0.0"), library, {});
+    ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+        << id << ": " << std::get<HouseComponentError>(resolved).message;
+    const auto built =
+        builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+    ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+        << id << ": " << std::get<HouseComponentError>(built).message;
+    EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull()) << id;
+  }
+}
+
+TEST(HouseComponentLibraryTest, CatalogListsSceneComponents) {
+  const std::string catalog = house_components::catalog_text();
+  EXPECT_NE(catalog.find("scene.tree"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("scene.shrub"), std::string::npos) << catalog;
+  EXPECT_NE(catalog.find("scene.fence"), std::string::npos) << catalog;
 }
 
 }  // namespace

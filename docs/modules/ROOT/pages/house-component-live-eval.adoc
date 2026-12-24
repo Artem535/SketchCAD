@@ -23,6 +23,7 @@ xref:house-component-render-fidelity.adoc[].
 | component-only goal | 12 component lines, `house.shell` + `roof.gable_carport` + `gable.panel` + windows/door | **22 / 18** | done=true; AI выполнил требование компонентов, но визуально хуже
 | тот же component house после M8f render fix (`--judge-only`) | без изменения geometry | **24 / 30** | добавлены settings/material mapping; roof всё ещё off
 | ручная проверка без ошибочного `rot 90` у `gable.panel` + нормализация `roof.gable_carport` | temporary declaration | **25 / 30** | фронтоны видны, но carport roof/posts и scene остаются
+| `component_carport` reference + scene-компоненты (M8g, без AI) | component-only example | **24 / 40** | scene/post-компоненты есть, но scene/material/roof всё ещё off
 |===
 
 == Выводы
@@ -30,9 +31,11 @@ xref:house-component-render-fidelity.adoc[].
 * Live-контур работает: модель вызывает tools, строит house-decl, рендерит и judge возвращает score.
 * Без явного требования модель выбрала legacy-команды; с явным component-only
   requirement модель использовала компоненты и `build_house_from_measurements`.
-* Компонентный AI-дом пока визуально слабее legacy: не хватает scene-компонентов
-  (деревья/забор/кусты), постов carport, корректной ориентации/посадки
-  `gable.panel`/`roof.gable_carport`; judge отдельно отмечает текстуры.
+* Компонентный AI-дом пока визуально слабее legacy: не хватает
+  scene-компонентов (деревья/забор/кусты), постов carport, корректной
+  ориентации/посадки `gable.panel`/`roof.gable_carport`; judge отдельно
+  отмечает текстуры. M8g добавляет scene-компоненты и reference
+  `component_carport`, но паритет пока не достигнут.
 * Score одного judge-сэмпла нестабилен; это smoke/qualitative signal, не метрика
   точности.
 

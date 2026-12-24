@@ -315,6 +315,8 @@ QML-подобное поведение:
 > M8d (PR #514, issue #513): component-only measurement baseline (house.shell + roof + window/door components), eval dimensions из shell, component-only preview render.
 > M8e (PR #524, issue #523): offline eval CLI `house_component_eval` + CTest baseline; windows/doors из компонентов учитываются.
 > M8f (issue #535): component-only scene settings/material mapping/render-kind; live judge component score 22→24, structure 18→30; legacy 58/62. Live eval report — house-component-live-eval.adoc.
+> M8g (issue #537): scene.tree/shrub/fence и component_carport reference; reference render 24/40, паритет не достигнут.
+
 
 
 > M8b (PR #486, issue #485): `house_declaration_from_measurements` и tool `build_house_from_measurements` — детерминированный компонентный baseline из measurement brief. Осталось live eval/сравнение score.

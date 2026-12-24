@@ -1,0 +1,35 @@
+{
+  "id": "scene.fence",
+  "version": "1.0.0",
+  "title": "Секция забора",
+  "category": "scene",
+  "source": "model.sketchcad",
+  "material_slots": [
+    "fence"
+  ],
+  "anchors": [
+    {
+      "id": "support",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "x": [
+        1,
+        0,
+        0
+      ],
+      "y": [
+        0,
+        1,
+        0
+      ],
+      "z": [
+        0,
+        0,
+        1
+      ]
+    }
+  ]
+}
