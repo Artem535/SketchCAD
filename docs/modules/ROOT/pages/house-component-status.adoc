@@ -17,8 +17,8 @@ https://github.com/Artem535/SketchCAD/issues/497[#497].
 | M2 | Разрешение параметров/override/project scope/material slots; вложенность; параметрические anchors.
 | M3 | Общий OCCT-билдер, кэш, композиция, flatten, material colors.
 | M4 | Хранение дерева/overrides в `HouseProject`; форматы v38–v64; обратная совместимость.
-| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls; M5j — root anchors из house.shell и AI-пример component_only; M5k — `house.shell_open` с проёмами и Filament-проверка house-only; M5l — QML-тест component-only и roundtrip HouseController. M6b6 — wall/eave anchors; M6c/M7d — L-кровля, витринное окно, corner board; M6d/M7e — roof.plane и balcony; M6e — roof.valley; M5m — at/rot/anchor в инспекторе. |
-| M6 | 66 файловых компонентов: кровли (включая L/plane/valley), trim, детали, сложные формы, `house.shell`, `house.shell_open`, витринное окно, corner board, балкон; статические и параметрические anchors. |
+| M5 | `component`-синтаксис, вложенность, `bind`, `material`, root anchors, AI template tool, QML-браузер и инспектор; M5i — house-only режим без levels/walls; M5j — root anchors из house.shell и AI-пример component_only; M5k — `house.shell_open` с проёмами и Filament-проверка house-only; M5l — QML-тест component-only и roundtrip HouseController. M6b6 — wall/eave anchors; M6c/M7d — L-кровля, витринное окно, corner board; M6d/M7e — roof.plane и balcony; M6e — roof.valley; M5m — at/rot/anchor в инспекторе; M6f — roof.loft; M9g — лимиты M2. |
+| M6 | 67 файловых компонентов: кровли (включая L/plane/valley/loft), trim, детали, сложные формы, `house.shell`, `house.shell_open`, витринное окно, corner board, балкон; статические и параметрические anchors. |
 | M7 | Фасадные/оконные/дверные/крыльцовые/участковые/водосточные компоненты; часть новых форм.
 | M8 | `set_house_measurements`, measurement baseline, offline eval; live-фото eval не запускался.
 | M9 | Аудит, performance 100 экземпляров, component-backed legacy object builder, документация.

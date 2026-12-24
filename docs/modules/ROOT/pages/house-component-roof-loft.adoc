@@ -1,0 +1,34 @@
+= Дом: loft-кровля (M6f)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/531[#531].
+Связано с xref:house-component-roof-library.adoc[].
+
+== Назначение
+
+M6f добавляет `roof.loft` — loft между двумя прямоугольными
+сечениями через `linear_extrude(scale=...)`; закрывает пункт
+«arbitrary roof plane/loft» списка M6.
+
+== Компонент
+
+* id `roof.loft`; параметры `width`,`depth`,`height`,`top_scale`;
+* слот `roof`; anchor `support`;
+* сечение — прямоугольник, верхнее сечение масштабируется `top_scale`.
+* Геометрия — OCCT loft/taper, C++ под тип не добавляется.
+
+Всего в библиотеке 67 компонентов.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsRoofLoft`, `BuildsRoofLoft`,
+  `CatalogListsRoofLoft`.
+* `LoadsRoofLibrary` — count 67.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Одно сечение/один профиль, не произвольная NURBS-кривая.
+* Android не проверялся.
