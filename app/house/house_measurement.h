@@ -38,4 +38,9 @@ bool parse_house_measurements(const QJsonObject& object,
                               HouseMeasurementBrief* brief,
                               std::string* error);
 
+// Deterministic baseline: turns a validated brief into house-decl with a file
+// roof component. Returns an empty string when the brief cannot be rendered.
+std::string house_declaration_from_measurements(
+    const HouseMeasurementBrief& brief);
+
 }  // namespace sketchcad::house_ai

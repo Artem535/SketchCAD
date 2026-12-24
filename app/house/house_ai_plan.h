@@ -13,6 +13,7 @@ constexpr const char* kHouseDeclarationTool = "set_house_declaration";
 constexpr const char* kHouseModelTool = "set_house_model";
 constexpr const char* kHouseScriptObjectTool = "place_house_script_object";
 constexpr const char* kHouseMeasurementsTool = "set_house_measurements";
+constexpr const char* kHouseBuildFromMeasurementsTool = "build_house_from_measurements";
 
 // Keeps only plan geometry/roof fields. Details are requested in later steps.
 QJsonObject plan_only_json(const QJsonObject& arguments);

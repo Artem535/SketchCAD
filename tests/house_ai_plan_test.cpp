@@ -247,6 +247,49 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(compiled.house.component_root.has_value());
   }
 
+  void generatesComponentHouseFromMeasurements() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/house-measurements/brown-cottage.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    std::string error;
+    QVERIFY2(sketchcad::house_ai::parse_house_measurements(object, &brief,
+                                                            &error),
+             error.c_str());
+    const std::string declaration =
+        sketchcad::house_ai::house_declaration_from_measurements(brief);
+    QVERIFY(declaration.find("component roof.gable_y") != std::string::npos);
+    QVERIFY(declaration.find("finish siding") != std::string::npos);
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    QVERIFY(compiled.house.component_root.has_value());
+  }
+
+  void generatesHipHouseFromMeasurements() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/house-measurements/photo-house-reference.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    std::string error;
+    QVERIFY2(sketchcad::house_ai::parse_house_measurements(object, &brief,
+                                                            &error),
+             error.c_str());
+    const std::string declaration =
+        sketchcad::house_ai::house_declaration_from_measurements(brief);
+    QVERIFY(declaration.find("component roof.hip") != std::string::npos);
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+  }
+
+  void rejectsUnsupportedMeasurement() {
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    brief.width = 0.0;
+    QVERIFY(
+        sketchcad::house_ai::house_declaration_from_measurements(brief).empty());
+  }
+
   void measurementToolSchema() {
     for (const std::string& schema_text :
          {sketchcad::house_ai::details_tool_schema_json(),
@@ -274,6 +317,8 @@ class HouseAiPlanTest : public QObject {
         }
       }
       QVERIFY(found);
+      QVERIFY(schema_text.find("build_house_from_measurements") !=
+              std::string::npos);
     }
   }
 

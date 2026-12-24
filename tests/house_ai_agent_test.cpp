@@ -844,6 +844,7 @@ walls height 3000 thickness 250 finish plaster
     QVERIFY(prompt.contains(QStringLiteral("components section")));
     QVERIFY(prompt.contains(QStringLiteral("component ID VERSION as ALIAS")));
     QVERIFY(prompt.contains(QStringLiteral("component_house")));
+    QVERIFY(prompt.contains(QStringLiteral("build_house_from_measurements")));
     QVERIFY(prompt.contains(QStringLiteral("in PARENT use SLOT")));
     QVERIFY(prompt.contains(QStringLiteral("anchor ANCHOR")));
     QVERIFY(prompt.contains(QStringLiteral("bind NAME EXPR")));
@@ -1183,6 +1184,41 @@ walls height 3000 thickness 250 finish plaster
             std::string::npos);
     QVERIFY(provider.requests[0].tool_schema_json.find(
                 "set_house_measurements") != std::string::npos);
+  }
+
+  void buildsFromMeasurements() {
+    FakeHouseProvider provider;
+    QJsonObject roof;
+    roof[QStringLiteral("kind")] = QStringLiteral("gable");
+    QJsonObject measurements;
+    measurements[QStringLiteral("width")] = 5000.0;
+    measurements[QStringLiteral("depth")] = 6000.0;
+    measurements[QStringLiteral("storeys")] = 1.0;
+    measurements[QStringLiteral("wall_height")] = 3000.0;
+    measurements[QStringLiteral("roof")] = roof;
+    provider.responses.push_back(response_with_call(
+        make_call("set_house_measurements", measurements, "m1")));
+    provider.responses.push_back(response_with_call(
+        make_call("build_house_from_measurements", QJsonObject{}, "b1")));
+    provider.responses.push_back(done_response());
+    sketchcad::house_ai::HouseAiAgent agent(provider, "measure and build", {});
+    agent.set_apply_provider(validate_state);
+    const auto result = agent.run(10);
+    QVERIFY2(result.ok, qPrintable(QString::fromStdString(
+                           result.errors.empty() ? "" : result.errors.front())));
+    QVERIFY(result.declaration.find("component roof.gable_y") !=
+            std::string::npos);
+    QCOMPARE(result.measurements_json,
+             QJsonDocument(measurements)
+                 .toJson(QJsonDocument::Compact)
+                 .toStdString());
+    bool requested = false;
+    for (const auto& request : provider.requests) {
+      if (request.tool_schema_json.find("build_house_from_measurements") !=
+          std::string::npos)
+        requested = true;
+    }
+    QVERIFY(requested);
   }
 
   void usesHouseDeclarationTool() {
