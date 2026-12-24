@@ -1,0 +1,64 @@
+= Дом: эталонный дом с компонентной кровлей (M5g)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/483[#483].
+Связано с xref:house-component-use.adoc[],
+xref:house-component-anchors.adoc[] и xref:house-ai-house-decl.adoc[].
+
+== Назначение
+
+M5g добавляет официальный house-decl пример, где кровля дома описана
+файловым компонентом, а не legacy-командой `roof`. Это первый шаг
+перехода AI/примеров на библиотеку без удаления старых команд.
+
+== Пример
+
+Секция `component_house` в `house-decl` reference:
+
+```text
+house "component-cottage"
+units mm
+view photo_left
+param width = 5640
+param depth = 10000
+footprint width depth
+walls height 3500 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof at 0 0 3500 \
+  set width width set depth depth set height 1600 \
+  set overhang 500 set thickness 140 material roof roof_brown
+window front 650 1400 1600 700 frame 110 columns 2 rows 1 layers 2
+window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
+door left 4500 1000 2100 0
+```
+
+* Компонент `roof.gable_y` берёт параметры из `parameter_specs`;
+* `set width width` и остальные overrides привязаны к `param` дома;
+* `material roof roof_brown` управляет цветом через material slot;
+* footprint/walls и проёмы пока legacy; `roof` команда не используется.
+
+== AI/reference
+
+* `house_decl_reference("component_house")` возвращает пример.
+* Prompt агента упоминает секцию `component_house`.
+* `house_ai_reference` overview остаётся совместимым.
+
+== Приёмка
+
+* `HouseAiPlanTest.referenceShowsComponentHouse` — секция валидна и
+  компилируется, содержит `component roof.gable_y`.
+* `HouseComponentUseTest.BuildsComponentHouseExample` — пример
+  компилируется, контейнер строится, форма непустая.
+* `HouseControllerTest.renders_component_house_example` — дом с
+  компонентной кровлей применяется и имеет компонентную геометрию.
+* Prompt содержит `component_house`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Footprint, walls, окна и двери остаются legacy-командами.
+* Компонентная кровля размещается по явному transform; root anchors пока
+  нет.
+* Legacy-команда `roof` не удаляется и не маппится автоматически.
+* Android не проверялся.

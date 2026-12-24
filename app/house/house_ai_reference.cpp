@@ -257,13 +257,26 @@ scene fence x 0 y 5000 width 10000 rotation 90
 scene garden x 2000 y -1500 width 3000 depth 800
 )";
 
+constexpr const char* kComponentHouseExample = R"(house "component-cottage"
+units mm
+view photo_left
+param width = 5640
+param depth = 10000
+footprint width depth
+walls height 3500 thickness 250 finish plaster
+component roof.gable_y 1.0.0 as main_roof at 0 0 3500 set width width set depth depth set height 1600 set overhang 500 set thickness 140 material roof roof_brown
+window front 650 1400 1600 700 frame 110 columns 2 rows 1 layers 2
+window front 3590 1400 1600 700 frame 110 columns 2 rows 1 layers 2
+door left 4500 1000 2100 0
+)";
+
 }  // namespace
 
 bool valid_house_decl_reference_section(std::string_view section) {
   for (const std::string_view name :
        {"overview", "examples", "roofs", "openings", "materials",
         "limitations", "scene", "carport", "gable_carport",
-        "compact_cottage", "components"}) {
+        "compact_cottage", "component_house", "components"}) {
     if (section == name) return true;
   }
   return false;
@@ -281,6 +294,7 @@ std::string house_decl_reference_text(std::string_view section) {
   if (section == "carport") return kCarport;
   if (section == "gable_carport") return kGableCarportExample;
   if (section == "compact_cottage") return kCompactCottageExample;
+  if (section == "component_house") return kComponentHouseExample;
   if (section == "components") return house_components::catalog_text();
   return {};
 }

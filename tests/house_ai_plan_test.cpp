@@ -235,6 +235,18 @@ class HouseAiPlanTest : public QObject {
         !limitations.contains(QStringLiteral("covered front porch is only")));
   }
 
+  void referenceShowsComponentHouse() {
+    QVERIFY(sketchcad::house_ai::valid_house_decl_reference_section(
+        "component_house"));
+    const QString text = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("component_house"));
+    QVERIFY(text.contains(QStringLiteral("component roof.gable_y")));
+    const auto compiled = sketchcad::compile_house_declaration(
+        text.toStdString());
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    QVERIFY(compiled.house.component_root.has_value());
+  }
+
   void measurementToolSchema() {
     for (const std::string& schema_text :
          {sketchcad::house_ai::details_tool_schema_json(),

@@ -4,6 +4,7 @@
 #include <variant>
 
 #include "house/house_component_builder.h"
+#include "house/house_ai_reference.h"
 #include "sketchcad/house_component.h"
 #include "sketchcad/house_declarative.h"
 
@@ -199,6 +200,27 @@ component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim anchor ridg
   ASSERT_EQ(geometry.children[0].children.size(), 1u);
   EXPECT_DOUBLE_EQ(geometry.children[0].children[0].translation[0], 3000.0);
   EXPECT_FALSE(compose_house_component_shape(geometry).IsNull());
+}
+
+TEST(HouseComponentUseTest, BuildsComponentHouseExample) {
+  const std::string declaration =
+      house_ai::house_decl_reference_text("component_house");
+  const auto result = compile_house_declaration(declaration);
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, std::get<HouseComponentLibrary>(loaded),
+      result.house.project_parameters);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  EXPECT_FALSE(compose_house_component_shape(
+                   std::get<HouseComponentGeometry>(built))
+                   .IsNull());
 }
 
 }  // namespace
