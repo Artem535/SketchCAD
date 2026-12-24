@@ -294,6 +294,11 @@ class HouseController : public QObject {
   Q_INVOKABLE bool set_component_material(const QString& alias,
                                           const QString& slot,
                                           const QString& material);
+  Q_INVOKABLE bool set_component_transform(const QString& alias, double x,
+                                            double y, double z, double rx,
+                                            double ry, double rz);
+  Q_INVOKABLE bool set_component_anchor(const QString& alias,
+                                         const QString& anchor);
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
   std::optional<sketchcad::HouseProject> house_project();
@@ -380,6 +385,9 @@ class HouseController : public QObject {
       double house_width, double house_depth,
       const std::array<std::vector<sketchcad::FacadeOpening>, 4>& house_openings,
       int active_wall);
+  bool replace_top_level_component(
+      const QString& alias,
+      const std::function<void(sketchcad::HouseComponentInstance&)>& mutate);
   void rebuild_geometry();
   void build_plan_geometry();
   void build_component_geometry();

@@ -1,0 +1,43 @@
+= Дом: размещение и anchor в инспекторе компонента (M5m)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/527[#527].
+Связано с xref:house-component-inspector.adoc[].
+
+== Назначение
+
+M5m добавляет редактирование размещения верхнеуровневого компонента:
+`at X Y Z`, `rot RX RY RZ` и `anchor` из QML-инспектора. Изменения
+валидируются через M2/M3 и применяются атомарно.
+
+== API
+
+* `HouseController::set_component_transform(alias, x, y, z, rx, ry, rz)` —
+  обновляет translation/rotation; non-finite числа отклоняются;
+  candidate собирается `build_container`, при ошибке состояние не
+  меняется.
+* `HouseController::set_component_anchor(alias, anchor)` — задаёт/очищает
+  anchor; неизвестный/невалидный anchor отклоняется M2 без изменения
+  состояния.
+
+== QML
+
+В `houseComponentInspector` добавляются поля:
+`houseComponentAtX/Y/Z`, `houseComponentRotX/Y/Z`, `houseComponentAnchor`.
+Кнопка `houseComponentApplyPlacement` применяет transform; anchor
+применяется по `editingFinished` или кнопкой `houseComponentApplyAnchor`.
+
+== Приёмка
+
+* `HouseControllerTest.component_inspector_updates_placement_and_anchor` —
+  transform меняется, невалидный anchor не меняет дерево.
+* `house_qml_test` — поля видны в инспекторе.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Только верхнеуровневые компоненты; вложенные placement/anchor не
+  редактируются в UI.
+* Android не проверялся.
