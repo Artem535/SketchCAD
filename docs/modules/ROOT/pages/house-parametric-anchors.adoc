@@ -1,0 +1,83 @@
+= Дом: параметрические якоря (M6b3)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/481[#481].
+Связано с xref:house-component-anchors.adoc[],
+xref:house-component-model.adoc[] и
+xref:house-component-details.adoc[].
+
+== Назначение
+
+M6b3 делает кадры якорей зависимыми от параметров компонента:
+`origin`/`x`/`y`/`z` можно задавать выражениями, которые вычисляются
+после разрешения параметров экземпляра. Это позволяет, например,
+ставить `ridge` по `width / 2` и привязывать дочерние компоненты к
+коньку/опоре.
+
+== Манифест
+
+Статический формат сохраняется:
+
+```json
+"anchors":[
+  {"id":"support","origin":[0,0,0],"x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}
+]
+```
+
+Добавлены необязательные выражения (`origin_expr`, `x_expr`, `y_expr`,
+`z_expr`) — массивы из трёх строк. Для каждого вектора нужен ровно один
+из вариантов: статический или expression; оба/ни один — ошибка.
+
+```json
+"anchors":[
+  {"id":"ridge",
+   "origin_expr":["width / 2","0","0"],
+   "x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}
+]
+```
+
+* Выражения используют параметры компонента (input и derived) без
+  префикса; поддерживаются те же + - * /, скобки и ссылки.
+* M1 проверяет выражения на defaults и ортонормированность кадра.
+* M2 пересчитывает кадр для resolved-параметров экземпляра и сохраняет
+  его в `ResolvedHouseComponent::anchors`; ошибка выражения/кадра —
+  ошибка инстанса.
+* M3 применяет `instance.anchors` (разрешённый кадр родителя), а не
+  статический манифест; параметрический якорь работает с override.
+
+== Библиотека
+
+* `roof.gable_y`: `support` (identity) и `ridge`
+  (`origin_expr=["width / 2","0","0"]`);
+* `roof.gable_x`: `support` и `ridge`
+  (`origin_expr=["0","depth / 2","0"]`);
+* `roof.gable_trimmed`: `support`, `ridge` и `trim` (static identity);
+* `roof.gable`, `roof.hip`, `roof.lean_to`, `roof.gable_carport`:
+  статический `support` (identity).
+
+== Приёмка
+
+* `HouseComponentTest.LoadsParametricAnchor` — manifest с `origin_expr`
+  загружается; статический anchor остаётся совместимым.
+* `HouseComponentTest.RejectsParametricAnchorErrors` — битое выражение
+  или одновременное static+expr отвергается.
+* `HouseComponentEvalTest.ResolvesParametricAnchor` — при `width=200`
+  `ridge.origin.x == 100`; при `width=400` — 200.
+* `HouseComponentBuilderTest.ParametricAnchorPlacesChild` — дочерний
+  компонент сдвигается в вычисленный кадр ridge.
+* `HouseComponentLibraryTest.RoofAnchorsAreParametric` — у gable_y/gable_x
+  есть `ridge` с expression.
+* `HouseComponentUseTest.BuildsNestedWithParametricAnchor` — composite
+  с дочерним trim на параметрическом anchor собирается.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Якоря по-прежнему только у вложенных/родительских компонентов; у
+  корневого контейнера дома якорей нет.
+* Выражения якорей не используют project scope/parent scope, только
+  собственные параметры компонента.
+* Новые сложные формы и wall/eave anchors — отдельные срезы M6b4/M7c.
+* Android не проверялся.

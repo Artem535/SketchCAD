@@ -166,5 +166,40 @@ component trim.fascia 1.0.0 as fascia at 0 0 3000 set width 6000
                    .IsNull());
 }
 
+TEST(HouseComponentUseTest, BuildsNestedWithParametricAnchor) {
+  const auto result = compile_house_declaration(R"(
+house "component-parametric-anchor"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+component roof.gable_trimmed 1.0.0 as main_roof set width 6000
+component roof.trim_gable_y 1.0.0 as main_trim in main_roof use trim anchor ridge
+)");
+  ASSERT_TRUE(result.ok) << result.error;
+  ASSERT_TRUE(result.house.component_root.has_value());
+  const auto loaded = load_house_component_library(
+      std::filesystem::path(SKETCHCAD_SOURCE_DIR) / "house-components");
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const auto resolved = resolve_house_component_children(
+      *result.house.component_root, library, result.house.project_parameters);
+  ASSERT_TRUE(std::holds_alternative<std::vector<ResolvedHouseComponent>>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  const auto& children = std::get<std::vector<ResolvedHouseComponent>>(resolved);
+  ASSERT_EQ(children.size(), 1u);
+  ASSERT_EQ(children[0].children.size(), 1u);
+  HouseComponentBuilder builder;
+  const auto built = builder.build_container(
+      *result.house.component_root, library, result.house.project_parameters);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  const auto& geometry = std::get<HouseComponentGeometry>(built);
+  ASSERT_EQ(geometry.children.size(), 1u);
+  ASSERT_EQ(geometry.children[0].children.size(), 1u);
+  EXPECT_DOUBLE_EQ(geometry.children[0].children[0].translation[0], 3000.0);
+  EXPECT_FALSE(compose_house_component_shape(geometry).IsNull());
+}
+
 }  // namespace
 }  // namespace sketchcad

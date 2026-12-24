@@ -232,5 +232,46 @@ TEST(HouseComponentTest, LoadsExistingHouseObject) {
   EXPECT_FALSE(definition->parameters.empty());
 }
 
+TEST(HouseComponentTest, LoadsParametricAnchor) {
+  TempLibrary library;
+  library.add("roof/gable",
+              manifest("roof.gable", "1.0.0",
+                       R"("anchors":[{"id":"ridge",)"
+                       R"("origin_expr":["width / 2","0","0"],)"
+                       R"("x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}])"));
+  const auto loaded = load_house_component_library(library.root());
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << error_of(loaded).message;
+  const HouseComponentDefinition& definition =
+      std::get<HouseComponentLibrary>(loaded).components().front();
+  ASSERT_EQ(definition.anchors.size(), 1u);
+  EXPECT_EQ(definition.anchors.front().id, "ridge");
+  ASSERT_TRUE(definition.anchors.front().origin_expressions.has_value());
+  EXPECT_EQ((*definition.anchors.front().origin_expressions)[0], "width / 2");
+  EXPECT_DOUBLE_EQ(definition.anchors.front().origin[0], 50.0);
+}
+
+TEST(HouseComponentTest, RejectsParametricAnchorErrors) {
+  TempLibrary library;
+  library.add("broken",
+              manifest("roof.broken", "1.0.0",
+                       R"("anchors":[{"id":"ridge",)"
+                       R"("origin_expr":["bogus","0","0"],)"
+                       R"("x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}])"));
+  const auto bad_expression = load_house_component_library(library.root());
+  ASSERT_TRUE(std::holds_alternative<HouseComponentError>(bad_expression));
+  EXPECT_NE(error_of(bad_expression).message.find("anchor"), std::string::npos);
+
+  TempLibrary duplicate;
+  duplicate.add("duplicate",
+                manifest("roof.duplicate", "1.0.0",
+                         R"("anchors":[{"id":"ridge","origin":[0,0,0],)"
+                         R"("origin_expr":["width / 2","0","0"],)"
+                         R"("x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}])"));
+  const auto both = load_house_component_library(duplicate.root());
+  ASSERT_TRUE(std::holds_alternative<HouseComponentError>(both));
+  EXPECT_NE(error_of(both).message.find("anchor"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad

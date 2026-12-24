@@ -270,6 +270,8 @@ QML-подобное поведение:
 
 ### Task 8 (M7): Библиотека фасада
 
+> M6b3 (PR #482, issue #481): параметрические якоря (`origin_expr`/`x_expr`...), `ridge` у gable_y/gable_x; M3 применяет resolved anchors. Осталось: M6b4/M7c сложные формы и wall/eave anchors.
+
 > M5e (PR #472, issue #471): material overrides применяются к цвету; flatten дерева по мировым узлам.
 
 > M7a (PR #468, issue #467): 32 фасадных/отделочных компонента из существующих моделей; всего 46. Осталось M7b/c: новые формы, якоря wall/eave/floor, составной фасадный дом, QML/parent-scope.

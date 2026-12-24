@@ -3,6 +3,7 @@
 #include <array>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -20,6 +21,11 @@ struct HouseComponentAnchor {
   std::array<double, 3> x_axis{1, 0, 0};
   std::array<double, 3> y_axis{0, 1, 0};
   std::array<double, 3> z_axis{0, 0, 1};
+  // Optional expressions evaluated against the instance's resolved parameters.
+  std::optional<std::array<std::string, 3>> origin_expressions;
+  std::optional<std::array<std::string, 3>> x_expressions;
+  std::optional<std::array<std::string, 3>> y_expressions;
+  std::optional<std::array<std::string, 3>> z_expressions;
   bool operator==(const HouseComponentAnchor&) const = default;
 };
 
@@ -83,6 +89,7 @@ struct ResolvedHouseComponent {
   std::array<double, 3> translation{0, 0, 0};
   std::array<double, 3> rotation{0, 0, 0};
   std::string anchor;
+  std::vector<HouseComponentAnchor> anchors;
   std::vector<ResolvedHouseComponent> children;
   bool operator==(const ResolvedHouseComponent&) const = default;
 };
