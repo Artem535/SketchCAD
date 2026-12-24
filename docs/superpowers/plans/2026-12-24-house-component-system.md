@@ -324,6 +324,8 @@ QML-подобное поведение:
 
 ### Task 10 (M9): Валидация, аудит, производительность, миграция и очистка
 
+> M9d (PR #500, issue #499): Filament smoke-рендер `component_house` с сохранением `component-house.png`; non-black проверка.
+
 > M9c (PR #498, issue #497): `house-component-status.adoc` — фактический статус M0–M9c, migration matrix и ограничения; handoff/README обновлены. Runtime-код не менялся.
 
 > M9b (PR #494, issue #493): legacy roof/facade objects строятся через `house-components` + M2/M3, с `component_backed` и fallback. Осталось M9c: удалить legacy-реестры/placement и обновить examples/handoff.

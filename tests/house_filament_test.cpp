@@ -13,6 +13,7 @@
 #include "house/house_controller.h"
 #include "house/house_filament_abi.h"
 #include "house/house_filament_image.h"
+#include "house/house_ai_reference.h"
 #include "sketchcad/facade_layout.h"
 #include "sketchcad/house_declarative.h"
 #include "sketchcad/project_io.h"
@@ -817,6 +818,28 @@ class HouseFilamentTest : public QObject {
         QStringLiteral("/photo-house-gable-carport-comparison.png"));
     QVERIFY(!comparison.isNull());
     QVERIFY(comparison.width() > comparison.height());
+  }
+
+  void component_house_reference_renders() {
+    const std::string declaration =
+        sketchcad::house_ai::house_decl_reference_text("component_house");
+    const auto compiled = sketchcad::compile_house_declaration(declaration);
+    QVERIFY2(compiled.ok, compiled.error.c_str());
+    HouseController house;
+    QVERIFY(house.filament_available());
+    QVERIFY(house.set_render_size(1280, 720));
+    QVERIFY(house.set_render_quality(1));
+    house.set_house_project(compiled.house);
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.set_view_preset(QStringLiteral("photo_left")));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    const PixelCounts counts = count_pixels(image);
+    QVERIFY2(counts.non_black > 1000,
+             qPrintable(QStringLiteral("non_black=%1").arg(counts.non_black)));
+    QVERIFY(image.save(output_dir() + QStringLiteral("/component-house.png")));
   }
 
   void reference_photo_house_fixture_renders() {
