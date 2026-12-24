@@ -44,6 +44,11 @@ https://github.com/Artem535/SketchCAD/issues/557[#557].
 * GREEN: все арочные тесты проходят; `house_decl_compile` и Filament
   рендерят полукруглые окна (проверено на локальном `arch-test.house`).
 * Полный CTest на ветке: **900/900**; license PASS.
+* Live AI на `01a13abc` («Дом 12 × 8 с арочными окнами»): structure
+  **88/ok/ok/ok** (было 72/ok/ok/off, openings off); `final-pass-current`
+  обновлён, `both` 10→11.
+* Live AI на `01a187f3` использовал арку, но 3-sample median 66;
+  лучший результат не принят.
 * Материальный тест `materials_controller_assigns_slot` обновлён с 8 на
   10 материалов: это существовавшее расхождение после #410, без него
   полный CTest ветки не зелёный.
