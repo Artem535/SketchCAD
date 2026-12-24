@@ -1,0 +1,60 @@
+= Дом: инспектор параметров компонента (M5h)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/489[#489].
+Связано с xref:house-component-browser.adoc[],
+xref:house-component-bindings.adoc[] и xref:house-component-material-style.adoc[].
+
+== Назначение
+
+M5h добавляет редактирование параметров и материала установленного
+верхнеуровневого компонента из HousePane. Изменение проходит через
+библиотеку/M2/M3 и пересобирает геометрию; при ошибке дерево и геометрия
+не меняются.
+
+== HouseController API
+
+* `Q_INVOKABLE bool set_component_parameter(alias, name, expression)`:
+  - `alias` — id верхнеуровневого экземпляра;
+  - пустое expression удаляет override;
+  - candidate валидируется библиотекой и `build_container`;
+  - при успехе дерево заменяется, `rebuild_geometry()` и `publish()`;
+  - ошибка — `component_not_found`, `component_requires_plan`,
+    `component_parameter_invalid` или текст M2/M3.
+* `Q_INVOKABLE bool set_component_material(alias, slot, material)`:
+  - пустой material удаляет override слота;
+  - те же правила валидации/атомарности.
+
+== QML
+
+В секции «Компоненты»:
+
+* у каждого верхнеуровневого экземпляра кнопка «Изменить» ставит
+  `selectedComponentAlias`;
+* после добавления компонента он выбирается автоматически;
+* инспектор (`objectName: houseComponentInspector`) показывает:
+  - input-параметры из `parameter_specs` с текущим override или default;
+  - material slots с текущим override;
+* `onEditingFinished` вызывает `set_component_parameter` /
+  `set_component_material`;
+* derived-параметры не редактируются.
+
+== Приёмка
+
+* `HouseControllerTest.component_inspector_updates_parameters_and_material` —
+  после `set_component_parameter("browser_roof","width","6400")` экземпляр
+  содержит override; после `set_component_material("browser_roof","roof","roof_brown")`
+  содержит material; невалидный параметр/материал не меняет дерево.
+* `house_qml_test` — после добавления roof.gable_y виден инспектор и поле
+  `houseComponentParam_width`/`houseComponentMaterial_roof`.
+* Полный CTest, license и Antora зелёные.
+
+== Ограничения
+
+* Редактируются только верхнеуровневые экземпляры; вложенные параметры
+  меняются через house-decl или позже.
+* Enum/string параметры по-прежнему metadata-only.
+* Transform/anchor в инспекторе не редактируется.
+* Android не проверялся.

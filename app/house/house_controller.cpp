@@ -1295,6 +1295,114 @@ bool HouseController::remove_component(const QString& alias) {
   return error_.isEmpty();
 }
 
+bool HouseController::set_component_parameter(const QString& alias,
+                                               const QString& name,
+                                               const QString& expression) {
+  if (!impl_->plan_mode || !impl_->component_root ||
+      !impl_->component_root->component_id.empty()) {
+    error_ = QStringLiteral("component_not_found");
+    emit changed();
+    return false;
+  }
+  const std::string instance_id = alias.toStdString();
+  auto& children = impl_->component_root->children;
+  const auto found =
+      std::find_if(children.begin(), children.end(),
+                   [&](const sketchcad::HouseComponentInstance& child) {
+                     return child.id == instance_id;
+                   });
+  if (found == children.end()) {
+    error_ = QStringLiteral("component_not_found");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentInstance copy = *impl_->component_root;
+  auto& target = *std::find_if(
+      copy.children.begin(), copy.children.end(),
+      [&](const sketchcad::HouseComponentInstance& child) {
+        return child.id == instance_id;
+      });
+  if (expression.isEmpty()) {
+    target.parameters.erase(name.toStdString());
+  } else {
+    target.parameters[name.toStdString()] = expression.toStdString();
+  }
+  std::string library_error;
+  const auto library = sketchcad::house_components::load(&library_error);
+  if (!library) {
+    error_ = QString::fromStdString(library_error);
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentBuilder builder;
+  const auto built = builder.build_container(copy, *library,
+                                              impl_->project_parameters);
+  if (const auto* failure =
+          std::get_if<sketchcad::HouseComponentError>(&built)) {
+    error_ = QString::fromStdString(failure->message);
+    emit changed();
+    return false;
+  }
+  impl_->component_root = std::move(copy);
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return error_.isEmpty();
+}
+
+bool HouseController::set_component_material(const QString& alias,
+                                             const QString& slot,
+                                             const QString& material) {
+  if (!impl_->plan_mode || !impl_->component_root ||
+      !impl_->component_root->component_id.empty()) {
+    error_ = QStringLiteral("component_not_found");
+    emit changed();
+    return false;
+  }
+  const std::string instance_id = alias.toStdString();
+  auto& children = impl_->component_root->children;
+  if (std::find_if(children.begin(), children.end(),
+                   [&](const sketchcad::HouseComponentInstance& child) {
+                     return child.id == instance_id;
+                   }) == children.end()) {
+    error_ = QStringLiteral("component_not_found");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentInstance copy = *impl_->component_root;
+  auto& target = *std::find_if(
+      copy.children.begin(), copy.children.end(),
+      [&](const sketchcad::HouseComponentInstance& child) {
+        return child.id == instance_id;
+      });
+  if (material.isEmpty()) {
+    target.materials.erase(slot.toStdString());
+  } else {
+    target.materials[slot.toStdString()] = material.toStdString();
+  }
+  std::string library_error;
+  const auto library = sketchcad::house_components::load(&library_error);
+  if (!library) {
+    error_ = QString::fromStdString(library_error);
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseComponentBuilder builder;
+  const auto built = builder.build_container(copy, *library,
+                                              impl_->project_parameters);
+  if (const auto* failure =
+          std::get_if<sketchcad::HouseComponentError>(&built)) {
+    error_ = QString::fromStdString(failure->message);
+    emit changed();
+    return false;
+  }
+  impl_->component_root = std::move(copy);
+  rebuild_geometry();
+  publish();
+  emit changed();
+  return error_.isEmpty();
+}
+
 QVariantList HouseController::openings() const {
   QVariantList list;
   const bool house_wall_openings =
