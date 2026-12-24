@@ -316,6 +316,8 @@ QML-подобное поведение:
 > M8e (PR #524, issue #523): offline eval CLI `house_component_eval` + CTest baseline; windows/doors из компонентов учитываются.
 > M8f (issue #535): component-only scene settings/material mapping/render-kind; live judge component score 22→24, structure 18→30; legacy 58/62. Live eval report — house-component-live-eval.adoc.
 > M8g (issue #537): scene.tree/shrub/fence и component_carport reference; reference render 24/40, паритет не достигнут.
+> M8h (issue #539): scene colors, grass_green, geometry-тест посадки carport reference; reference 35/48, паритет не достигнут.
+
 
 
 

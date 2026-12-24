@@ -125,6 +125,9 @@ sketchcad::FacadeBoxKind component_render_kind(
   if (definition.category == "roof" || definition.category == "carport")
     return sketchcad::FacadeBoxKind::kRoof;
   if (definition.category == "trim") return sketchcad::FacadeBoxKind::kGutter;
+  if (definition.category == "scene")
+    return id == "scene.fence" ? sketchcad::FacadeBoxKind::kPanel
+                               : sketchcad::FacadeBoxKind::kAccent;
   if (definition.category == "opening")
     return sketchcad::FacadeBoxKind::kWindowFrame;
   return sketchcad::FacadeBoxKind::kWall;
@@ -142,6 +145,8 @@ std::string component_material_slot(const std::string& slot) {
   if (slot == "door") return "wood_frame";
   if (slot == "cap") return "roof";
   if (slot == "railing") return "trim";
+  if (slot == "leaves") return "accent";
+  if (slot == "fence") return "panel";
   return {};
 }
 

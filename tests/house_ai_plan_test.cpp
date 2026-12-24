@@ -540,6 +540,8 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(declaration.find("component roof.gable_carport") !=
             std::string::npos);
     QVERIFY(declaration.find("component scene.tree") != std::string::npos);
+    QVERIFY(sketchcad::house_ai::house_decl_reference_text("materials")
+                .find("grass_green") != std::string::npos);
     QVERIFY(declaration.find("footprint") == std::string::npos);
     const auto compiled = sketchcad::compile_house_declaration(declaration);
     QVERIFY2(compiled.ok, compiled.error.c_str());

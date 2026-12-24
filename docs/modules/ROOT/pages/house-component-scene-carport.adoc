@@ -36,8 +36,8 @@ M8g закрывает визуальные пробелы, выявленные
   компилируется, есть component lines.
 * `HouseAiPlanTest.referenceSchemaListsComponentSections` — enum включает
   `component_carport`.
-* Render/judge примерa: **24 / 40** (выше прежнего component-only 22/18
-  по score и structure; паритет с legacy 58/62 не достигнут).
+* Render/judge примерa: **35 / 48** после исправления высоты постов
+  (выше прежнего component-only 22/18; паритет с legacy 58/62 не достигнут).
 * Полный CTest, license, Antora.
 
 == Ограничения
