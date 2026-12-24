@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/481[#481].
 Связано с xref:house-component-anchors.adoc[],
 xref:house-component-model.adoc[] и
 xref:house-component-details.adoc[].

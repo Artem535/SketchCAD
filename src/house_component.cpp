@@ -22,11 +22,38 @@ namespace {
 
 struct AnchorWire {
   rfl::Field<"id", std::string> id;
-  rfl::Field<"origin", std::array<double, 3>> origin;
-  rfl::Field<"x", std::array<double, 3>> x;
-  rfl::Field<"y", std::array<double, 3>> y;
-  rfl::Field<"z", std::array<double, 3>> z;
+  rfl::Field<"origin", std::optional<std::array<double, 3>>> origin;
+  rfl::Field<"x", std::optional<std::array<double, 3>>> x;
+  rfl::Field<"y", std::optional<std::array<double, 3>>> y;
+  rfl::Field<"z", std::optional<std::array<double, 3>>> z;
+  rfl::Field<"origin_expr", std::optional<std::array<std::string, 3>>>
+      origin_expr;
+  rfl::Field<"x_expr", std::optional<std::array<std::string, 3>>> x_expr;
+  rfl::Field<"y_expr", std::optional<std::array<std::string, 3>>> y_expr;
+  rfl::Field<"z_expr", std::optional<std::array<std::string, 3>>> z_expr;
 };
+
+bool evaluate_anchor_vector(
+    const std::optional<std::array<double, 3>>& static_value,
+    const std::optional<std::array<std::string, 3>>& expressions,
+    const ParameterValues& parameters, std::array<double, 3>* output) {
+  if (static_value.has_value() == expressions.has_value()) return false;
+  if (static_value.has_value()) {
+    for (const double value : *static_value)
+      if (!std::isfinite(value)) return false;
+    *output = *static_value;
+    return true;
+  }
+  for (int index = 0; index < 3; ++index) {
+    const auto evaluated =
+        evaluate_expression(expressions->at(static_cast<std::size_t>(index)),
+                            parameters);
+    const auto* number = std::get_if<double>(&evaluated);
+    if (number == nullptr || !std::isfinite(*number)) return false;
+    (*output)[static_cast<std::size_t>(index)] = *number;
+  }
+  return true;
+}
 
 struct UseWire {
   rfl::Field<"id", std::string> id;
@@ -273,16 +300,28 @@ bool load_definition(const std::filesystem::path& manifest_path,
     for (const AnchorWire& anchor_wire : anchors_field.value()) {
       HouseComponentAnchor anchor;
       anchor.id = anchor_wire.id.get();
-      anchor.origin = anchor_wire.origin.get();
-      anchor.x_axis = anchor_wire.x.get();
-      anchor.y_axis = anchor_wire.y.get();
-      anchor.z_axis = anchor_wire.z.get();
-      if (!valid_segment(anchor.id) || !valid_anchor_frame(anchor) ||
+      const auto& origin_expr = anchor_wire.origin_expr.get();
+      const auto& x_expr = anchor_wire.x_expr.get();
+      const auto& y_expr = anchor_wire.y_expr.get();
+      const auto& z_expr = anchor_wire.z_expr.get();
+      if (!evaluate_anchor_vector(anchor_wire.origin.get(), origin_expr,
+                                  result.parameter_defaults, &anchor.origin) ||
+          !evaluate_anchor_vector(anchor_wire.x.get(), x_expr,
+                                  result.parameter_defaults, &anchor.x_axis) ||
+          !evaluate_anchor_vector(anchor_wire.y.get(), y_expr,
+                                  result.parameter_defaults, &anchor.y_axis) ||
+          !evaluate_anchor_vector(anchor_wire.z.get(), z_expr,
+                                  result.parameter_defaults, &anchor.z_axis) ||
+          !valid_segment(anchor.id) || !valid_anchor_frame(anchor) ||
           !anchor_ids.insert(anchor.id).second) {
         *error = {labelled_error(result.id, result.version,
                                  "invalid anchor '" + anchor.id + "'")};
         return false;
       }
+      anchor.origin_expressions = origin_expr;
+      anchor.x_expressions = x_expr;
+      anchor.y_expressions = y_expr;
+      anchor.z_expressions = z_expr;
       result.anchors.push_back(std::move(anchor));
     }
   }
@@ -455,6 +494,40 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
                          failure->name);
   }
 
+  std::vector<HouseComponentAnchor> resolved_anchors;
+  for (const HouseComponentAnchor& definition_anchor : definition->anchors) {
+    HouseComponentAnchor anchor = definition_anchor;
+    if (!evaluate_anchor_vector(
+            anchor.origin_expressions ? std::nullopt
+                                      : std::optional<std::array<double, 3>>(
+                                            anchor.origin),
+            anchor.origin_expressions, values, &anchor.origin) ||
+        !evaluate_anchor_vector(
+            anchor.x_expressions ? std::nullopt
+                                 : std::optional<std::array<double, 3>>(
+                                       anchor.x_axis),
+            anchor.x_expressions, values, &anchor.x_axis) ||
+        !evaluate_anchor_vector(
+            anchor.y_expressions ? std::nullopt
+                                 : std::optional<std::array<double, 3>>(
+                                       anchor.y_axis),
+            anchor.y_expressions, values, &anchor.y_axis) ||
+        !evaluate_anchor_vector(
+            anchor.z_expressions ? std::nullopt
+                                 : std::optional<std::array<double, 3>>(
+                                       anchor.z_axis),
+            anchor.z_expressions, values, &anchor.z_axis) ||
+        !valid_anchor_frame(anchor)) {
+      return resolve_error(instance_path,
+                           "invalid anchor '" + definition_anchor.id + "'");
+    }
+    anchor.origin_expressions.reset();
+    anchor.x_expressions.reset();
+    anchor.y_expressions.reset();
+    anchor.z_expressions.reset();
+    resolved_anchors.push_back(std::move(anchor));
+  }
+
   for (const auto& [slot, material] : instance.materials) {
     const bool known = std::find(definition->material_slots.begin(),
                                  definition->material_slots.end(),
@@ -536,6 +609,7 @@ std::variant<ResolvedHouseComponent, HouseComponentError> resolve_internal(
   result.translation = instance.translation;
   result.rotation = instance.rotation;
   result.anchor = instance.anchor;
+  result.anchors = std::move(resolved_anchors);
   result.children = std::move(resolved_children);
   return result;
 }

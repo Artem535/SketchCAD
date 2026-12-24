@@ -72,8 +72,12 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
   ASSERT_EQ(composite->uses.size(), 1u);
   EXPECT_EQ(composite->uses.front().id, "trim");
   EXPECT_EQ(composite->uses.front().component, "roof.trim_gable_y");
-  ASSERT_EQ(composite->anchors.size(), 1u);
-  EXPECT_EQ(composite->anchors.front().id, "trim");
+  ASSERT_EQ(composite->anchors.size(), 3u);
+  bool trim_anchor = false;
+  for (const HouseComponentAnchor& anchor : composite->anchors) {
+    if (anchor.id == "trim") trim_anchor = true;
+  }
+  EXPECT_TRUE(trim_anchor);
 }
 
 TEST(HouseComponentLibraryTest, BuildsEveryRoofComponent) {
@@ -279,6 +283,27 @@ TEST(HouseComponentLibraryTest, CatalogListsDetailComponents) {
   const std::string catalog = house_components::catalog_text();
   EXPECT_NE(catalog.find("trim.fascia"), std::string::npos) << catalog;
   EXPECT_NE(catalog.find("facade.shutter"), std::string::npos) << catalog;
+}
+
+TEST(HouseComponentLibraryTest, RoofAnchorsAreParametric) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  for (const char* id : {"roof.gable_y", "roof.gable_x"}) {
+    const HouseComponentDefinition* component = library.find(id, "1.0.0");
+    ASSERT_NE(component, nullptr) << id;
+    bool ridge = false;
+    for (const HouseComponentAnchor& anchor : component->anchors) {
+      if (anchor.id != "ridge") continue;
+      ridge = true;
+      EXPECT_TRUE(anchor.origin_expressions.has_value()) << id;
+    }
+    EXPECT_TRUE(ridge) << id;
+  }
+  const HouseComponentDefinition* composite =
+      library.find("roof.gable_trimmed", "1.0.0");
+  ASSERT_NE(composite, nullptr);
+  EXPECT_GE(composite->anchors.size(), 2u);
 }
 
 }  // namespace

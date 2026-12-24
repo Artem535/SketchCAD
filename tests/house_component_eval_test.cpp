@@ -204,6 +204,29 @@ TEST(HouseComponentEvalTest, AnchorMustExistOnParent) {
             std::string::npos);
 }
 
+TEST(HouseComponentEvalTest, ResolvesParametricAnchor) {
+  TempLibrary library;
+  library.add("roof",
+              manifest("roof.gable",
+                       R"("anchors":[{"id":"ridge",)"
+                       R"("origin_expr":["width / 2","0","0"],)"
+                       R"("x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}])"));
+  const auto loaded = load_house_component_library(library.root());
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& components = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentInstance instance = root_instance();
+  instance.parameters["width"] = "200";
+  const auto resolved =
+      resolve_house_component_instance(instance, components, {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  const auto& root = std::get<ResolvedHouseComponent>(resolved);
+  ASSERT_EQ(root.anchors.size(), 1u);
+  EXPECT_EQ(root.anchors.front().id, "ridge");
+  EXPECT_DOUBLE_EQ(root.anchors.front().origin[0], 100.0);
+}
+
 TEST(HouseComponentEvalTest, RejectsParentInternalParameterReference) {
   TempLibrary library;
   library.add("roof", manifest("roof.gable", uses({{"inner", "roof.b"}})));

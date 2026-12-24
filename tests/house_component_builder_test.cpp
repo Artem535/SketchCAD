@@ -375,5 +375,36 @@ TEST(HouseComponentBuilderTest, FlattensAnchoredTree) {
   EXPECT_TRUE(found);
 }
 
+TEST(HouseComponentBuilderTest, ParametricAnchorPlacesChild) {
+  TempLibrary library;
+  const std::string anchors =
+      R"("anchors":[{"id":"ridge",)"
+      R"("origin_expr":["width / 2","0","0"],)"
+      R"("x":[1,0,0],"y":[0,1,0],"z":[0,0,1]}])";
+  library.add("roof", manifest("roof.gable",
+                               uses("inner", "roof.b") + "," + anchors));
+  library.add("b", manifest("roof.b"));
+  const auto loaded = load_house_component_library(library.root());
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded))
+      << std::get<HouseComponentError>(loaded).message;
+  const auto& components = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentInstance instance = root_instance("roof.gable");
+  instance.parameters["width"] = "200";
+  HouseComponentInstance inner =
+      child_instance("inner-instance", "inner", "roof.b");
+  inner.anchor = "ridge";
+  instance.children.push_back(inner);
+  const auto resolved =
+      resolve_house_component_instance(instance, components, {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved));
+  HouseComponentBuilder builder;
+  const HouseComponentGeometry geometry =
+      build_geometry(builder, std::get<ResolvedHouseComponent>(resolved),
+                     components);
+  ASSERT_EQ(geometry.children.size(), 1u);
+  EXPECT_EQ(geometry.children[0].translation,
+            (std::array<double, 3>{100.0, 0.0, 0.0}));
+}
+
 }  // namespace
 }  // namespace sketchcad

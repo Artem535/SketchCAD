@@ -284,7 +284,7 @@ HouseComponentBuildResult HouseComponentBuilder::build_node(
         std::get<HouseComponentGeometry>(std::move(resolved_child));
     if (!child.anchor.empty()) {
       const HouseComponentAnchor* anchor = nullptr;
-      for (const HouseComponentAnchor& candidate : definition->anchors) {
+      for (const HouseComponentAnchor& candidate : instance.anchors) {
         if (candidate.id == child.anchor) {
           anchor = &candidate;
           break;
