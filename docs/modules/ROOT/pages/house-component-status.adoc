@@ -61,7 +61,7 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
 
 == Проверки
 
-* Полный CTest: **983/983**.
+* Полный CTest: **984/984**.
 * `house_object_builder_test` — 30/30.
 * `HouseComponentLibraryTest` — 17/17.
 * `npm run check:license` — PASS.

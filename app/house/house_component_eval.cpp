@@ -13,13 +13,17 @@ namespace sketchcad::house_ai {
 namespace {
 
 void count_components(const HouseComponentInstance& instance, int* instances,
-                      int* roofs) {
+                      int* roofs, int* windows, int* doors) {
   if (!instance.component_id.empty()) {
     ++*instances;
     if (instance.component_id.rfind("roof.", 0) == 0) ++*roofs;
+    if (instance.component_id.rfind("window.", 0) == 0 ||
+        instance.component_id.rfind("glazing.", 0) == 0)
+      ++*windows;
+    if (instance.component_id.rfind("door.", 0) == 0) ++*doors;
   }
   for (const HouseComponentInstance& child : instance.children)
-    count_components(child, instances, roofs);
+    count_components(child, instances, roofs, windows, doors);
 }
 
 bool starts_with(const std::string& text, const char* prefix) {
@@ -67,7 +71,7 @@ HouseComponentEval evaluate_component_declaration(
   eval.compiles = true;
   if (compiled.house.component_root)
     count_components(*compiled.house.component_root, &eval.component_instances,
-                     &eval.component_roofs);
+                     &eval.component_roofs, &eval.windows, &eval.doors);
   for (const HouseLevel& level : compiled.house.levels) {
     for (const HousePlanObject& object : level.objects) {
       if (starts_with(object.type_id, "roof")) ++eval.legacy_roof_objects;

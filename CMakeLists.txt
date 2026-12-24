@@ -478,6 +478,14 @@ if(SKETCHCAD_BUILD_APP)
   set_tests_properties(house_blender_test PROPERTIES TIMEOUT 900)
  endif()
  if(TARGET sketchcad_house)
+  add_executable(house_component_eval tools/house_component_eval.cpp)
+  target_link_libraries(house_component_eval PRIVATE sketchcad_house Qt6::Core)
+  add_test(NAME house_component_eval_baseline
+   COMMAND $<TARGET_FILE:house_component_eval>
+    --measurements
+    ${CMAKE_CURRENT_SOURCE_DIR}/examples/house-measurements/brown-cottage.json)
+  set_tests_properties(house_component_eval_baseline PROPERTIES
+   PASS_REGULAR_EXPRESSION "\"dimensions_match\": true")
   add_executable(house_ai_live tools/house_ai_live.cpp)
   target_include_directories(house_ai_live PRIVATE app/ai)
   target_link_libraries(house_ai_live PRIVATE sketchcad_house sketchcad_ai_http sketchcad_settings Qt6::Core Qt6::Gui)
