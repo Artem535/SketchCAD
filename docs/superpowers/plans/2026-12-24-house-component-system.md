@@ -276,6 +276,8 @@ QML-подобное поведение:
 > M6c/M7d (PR #516, issue #515): `roof.l_gable`, `window.vitrine`, `trim.corner_board`; всего 63 компонента.
 > M6d/M7e (PR #520, issue #519): `roof.plane`, `porch.balcony`; всего 65 компонентов.
 > M6e (PR #522, issue #521): `roof.valley`; всего 66 компонентов.
+> M6f (PR #532, issue #531): `roof.loft`; всего 67 компонентов.
+
 
 
 

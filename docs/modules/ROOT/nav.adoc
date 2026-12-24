@@ -148,6 +148,7 @@
 ** xref:house-component-acceptance-verification.adoc[Дом: проверка полноты миграции (M9f)]
 ** xref:house-component-placement-inspector.adoc[Дом: размещение и anchor в инспекторе компонента (M5m)]
 ** xref:house-component-resolver-limits.adoc[Дом: лимиты глубины и числа компонентов (M9g)]
+** xref:house-component-roof-loft.adoc[Дом: loft-кровля (M6f)]
 ** xref:house-component-audit.adoc[Дом: аудит компонентного графа и геометрии (M9a)]
 ** xref:house-component-details.adoc[Дом: новые детали кровли и фасада (M6b2/M7b)]
 ** xref:house-parametric-anchors.adoc[Дом: параметрические якоря (M6b3)]
