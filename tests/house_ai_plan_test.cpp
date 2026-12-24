@@ -184,7 +184,10 @@ class HouseAiPlanTest : public QObject {
   void referenceAllowsPolygonPorchFront() {
     const QString examples = QString::fromStdString(
         sketchcad::house_ai::house_decl_reference_text("examples"));
+    const QString overview = QString::fromStdString(
+        sketchcad::house_ai::house_decl_reference_text("overview"));
     QVERIFY(examples.contains(QStringLiteral("polygon may use porch front")));
+    QVERIFY(overview.contains(QStringLiteral("porch wall N")));
   }
 
   void referenceShowsUpperBalcony() {

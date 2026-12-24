@@ -1,0 +1,66 @@
+= Дом: porch на частичной горизонтальной стене polygon
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/559[#559].
+Связано с xref:house-decl-porch-polygon.adoc[] и xref:house-decl-plan-polygon.adoc[].
+
+== Назначение
+
+Сейчас `porch` на polygon разрешён только при полной передней стене
+`wall 0` от x=0 до ширины. Дома с выступом/нишей (например, `01a187f3`,
+`01a13485`) имеют переднюю стену только на части фасада; крытый вход
+нельзя поставить. Добавляем форму `porch wall N`.
+
+== Синтаксис
+
+`porch wall N offset O width W depth D top T thickness T column_height C
+steps N [railing] [roof ...]` — как `porch front`, но offset отсчитывается
+от начала стены N. Поддерживается только горизонтальная передняя стена
+на `y=0` (грань смотрит наружу в сторону отрицательного y); для других
+стен компилятор возвращает ошибку.
+
+`porch front` на polygon по-прежнему разрешён только на полной передней
+стене; на прямоугольнике он работает как раньше. Крыша, колонны, перила
+и ступени ориентируются так же, как у front-крыльца. `balcony` не
+расширяется.
+
+== Проверка
+
+* `porch` с `wall N`: N существует, стена горизонтальна, `y=0`,
+  offset+width не выходит за длину стены.
+* Для ошибок: `porch wall must be horizontal at y=0`,
+  `porch exceeds the wall`.
+* Polygon с `porch wall` и без полной передней стены разрешён;
+  polygon с `balcony`/`porch front` без полной передней стены — нет.
+
+== Приёмка
+
+* `HousePlanWingsTest.AcceptsPorchOnPartialHorizontalPolygonSegment`.
+* `HousePlanWingsTest.RejectsPorchWallOnNonHorizontalSegment`.
+* Geometry test проверяет porch_deck/column/roof.
+* Prompt/reference знают `porch wall N`.
+* Live-прогон на `01a187f3`; CTest/license/Antora/PR.
+
+== Результат
+
+* RED: оба теста падали до реализации (`only porch front is supported`).
+* GREEN: `HousePlanWingsTest` проверяет частичный горизонтальный сегмент
+  и отклонение вертикальной стены; Filament-рендер показывает крыльцо на
+  выступе, а не у начала координат.
+* Live AI на `01a187f3`: 68 → 70/ok/off/ok; но модель использовала
+  `stoop`, а не `porch wall` — фича проверена тестами/рендером, не этим
+  прогоном.
+* Полный CTest: **902/902**; license PASS.
+* После дополнительных прогонов current final-pass: median 70, >=70
+  23/45, both 13/45, all4 31/45; footprint 44/45 из-за поворота плана
+  `01a1aa49` (10.7×8.45 → 8.45×10.7). Этот дом принят ради median, но
+  детерминированный footprint требует исправления.
+
+== Ограничения
+
+* Только передняя горизонтальная стена на y=0; боковые/наклонные и
+  задние стены не поддерживаются.
+* Balcony остаётся только front/full.
+* Android не проверялся.

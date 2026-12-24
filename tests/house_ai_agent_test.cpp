@@ -233,6 +233,7 @@ class HouseAiAgentTest : public QObject {
     QVERIFY(prompt.contains(QStringLiteral("treat the house as attic even if the title says two-storey")));
     QVERIFY(prompt.contains(QStringLiteral("hip attic keeps storeys 1")));
     QVERIFY(prompt.contains(QStringLiteral("polygon may use porch front")));
+    QVERIFY(prompt.contains(QStringLiteral("porch wall N")));
     QVERIFY(prompt.contains(QStringLiteral("balcony front")));
     QVERIFY(prompt.contains(QStringLiteral("Repeat porch, stoop and balcony")));
     QVERIFY(prompt.contains(QStringLiteral("finish brick")));
