@@ -20,6 +20,22 @@ Rectangle {
     readonly property color errC: theme ? theme.err : "#b3261e"
     readonly property color primaryC: theme ? theme.primary : "#1668c0"
     readonly property color onPrimaryC: theme ? theme.onPrimary : "#ffffff"
+    property string selectedComponentAlias: ""
+    readonly property var selectedComponent: {
+        const list = house.component_instances
+        for (var index = 0; index < list.length; ++index)
+            if (list[index].path === selectedComponentAlias) return list[index]
+        return null
+    }
+    readonly property var selectedComponentDefinition: {
+        const instance = selectedComponent
+        if (!instance) return null
+        const library = house.component_library
+        for (var index = 0; index < library.length; ++index)
+            if (library[index].id === instance.component_id &&
+                library[index].version === instance.version) return library[index]
+        return null
+    }
     color: dark ? "#0e131a" : "#dfe7ee"
     Material.theme: dark ? Material.Dark : Material.Light
 
@@ -1156,10 +1172,12 @@ Rectangle {
                                 FormButton {
                                     objectName: "houseComponentAdd_" + modelData.id
                                     text: "+"
-                                    onClicked: house.add_component(
-                                        modelData.id, modelData.version,
-                                        modelData.id.replace(/\./g, "_") + "_" + house.component_instances.length,
-                                        0, 0, 3000, {}, {})
+                                    onClicked: {
+                                        const alias = modelData.id.replace(/\./g, "_") + "_" + house.component_instances.length
+                                        if (house.add_component(modelData.id, modelData.version,
+                                                                alias, 0, 0, 3000, {}, {}))
+                                            pane.selectedComponentAlias = alias
+                                    }
                                 }
                             }
                         }
@@ -1184,10 +1202,80 @@ Rectangle {
                                     color: pane.inkC
                                 }
                                 FormButton {
+                                    objectName: "houseComponentSelect_" + index
+                                    visible: modelData.topLevel
+                                    text: qsTr("Изменить")
+                                    onClicked: pane.selectedComponentAlias = modelData.path
+                                }
+                                FormButton {
                                     objectName: "houseComponentRemove_" + index
                                     visible: modelData.topLevel
                                     text: "×"
                                     onClicked: house.remove_component(modelData.id)
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            objectName: "houseComponentInspector"
+                            visible: pane.selectedComponent !== null && pane.selectedComponentDefinition !== null
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            spacing: 4
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Параметры: %1").arg(pane.selectedComponentAlias)
+                                font.pixelSize: 12
+                                color: pane.inkC
+                            }
+                            Repeater {
+                                model: pane.selectedComponentDefinition ? pane.selectedComponentDefinition.parameters : []
+                                delegate: RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label {
+                                        Layout.preferredWidth: 140
+                                        text: modelData.id
+                                        elide: Text.ElideRight
+                                        font.pixelSize: 11
+                                        color: pane.mutedC
+                                    }
+                                    TextField {
+                                        objectName: "houseComponentParam_" + modelData.id
+                                        Layout.fillWidth: true
+                                        enabled: modelData.role !== "derived"
+                                        text: {
+                                            const instance = pane.selectedComponent
+                                            if (!instance) return ""
+                                            if (instance.parameters[modelData.id] !== undefined)
+                                                return instance.parameters[modelData.id]
+                                            return modelData.default !== undefined ? String(modelData.default) : ""
+                                        }
+                                        onEditingFinished: house.set_component_parameter(pane.selectedComponentAlias, modelData.id, text)
+                                    }
+                                }
+                            }
+                            Repeater {
+                                model: pane.selectedComponentDefinition ? pane.selectedComponentDefinition.material_slots : []
+                                delegate: RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label {
+                                        Layout.preferredWidth: 140
+                                        text: modelData
+                                        elide: Text.ElideRight
+                                        font.pixelSize: 11
+                                        color: pane.mutedC
+                                    }
+                                    TextField {
+                                        objectName: "houseComponentMaterial_" + modelData
+                                        Layout.fillWidth: true
+                                        text: {
+                                            const instance = pane.selectedComponent
+                                            if (!instance) return ""
+                                            return instance.materials[modelData] !== undefined ? instance.materials[modelData] : ""
+                                        }
+                                        onEditingFinished: house.set_component_material(pane.selectedComponentAlias, modelData, text)
+                                    }
                                 }
                             }
                         }

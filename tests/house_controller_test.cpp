@@ -2557,6 +2557,66 @@ walls height 3000 thickness 250 finish plaster
     QVERIFY(house.component_instances().isEmpty());
   }
 
+  void component_inspector_updates_parameters_and_material() {
+    const auto result = sketchcad::compile_house_declaration(R"(
+house "component-inspector"
+units mm
+footprint 6000 8000
+walls height 3000 thickness 250 finish plaster
+)");
+    QVERIFY(result.ok);
+    HouseController house;
+    house.set_house_project(result.house);
+    QVERIFY(house.add_component(QStringLiteral("roof.gable_y"),
+                                QStringLiteral("1.0.0"),
+                                QStringLiteral("browser_roof"), 0.0, 0.0,
+                                3000.0, {}, {}));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.set_component_parameter(QStringLiteral("browser_roof"),
+                                          QStringLiteral("width"),
+                                          QStringLiteral("6400")));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    QVERIFY(house.set_component_material(QStringLiteral("browser_roof"),
+                                         QStringLiteral("roof"),
+                                         QStringLiteral("roof_brown")));
+    QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
+    bool found = false;
+    for (const QVariant& value : house.component_instances()) {
+      const QVariantMap instance = value.toMap();
+      if (instance.value(QStringLiteral("id")).toString() !=
+          QStringLiteral("browser_roof"))
+        continue;
+      found = true;
+      const QVariantMap parameters =
+          instance.value(QStringLiteral("parameters")).toMap();
+      QCOMPARE(parameters.value(QStringLiteral("width")).toString(),
+               QStringLiteral("6400"));
+      const QVariantMap materials =
+          instance.value(QStringLiteral("materials")).toMap();
+      QCOMPARE(materials.value(QStringLiteral("roof")).toString(),
+               QStringLiteral("roof_brown"));
+    }
+    QVERIFY(found);
+    QVERIFY(!house.set_component_parameter(QStringLiteral("browser_roof"),
+                                           QStringLiteral("missing"),
+                                           QStringLiteral("1")));
+    QVERIFY(!house.set_component_material(QStringLiteral("browser_roof"),
+                                          QStringLiteral("bad_slot"),
+                                          QStringLiteral("roof_brown")));
+    bool intact = false;
+    for (const QVariant& value : house.component_instances()) {
+      const QVariantMap instance = value.toMap();
+      if (instance.value(QStringLiteral("id")).toString() !=
+          QStringLiteral("browser_roof"))
+        continue;
+      intact = instance.value(QStringLiteral("parameters"))
+                   .toMap()
+                   .value(QStringLiteral("width"))
+                   .toString() == QStringLiteral("6400");
+    }
+    QVERIFY(intact);
+  }
+
   void component_library_lists_file_components() {
     HouseController house;
     const QVariantList library = house.component_library();

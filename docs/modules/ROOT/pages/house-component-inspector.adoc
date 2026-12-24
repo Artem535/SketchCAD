@@ -2,7 +2,8 @@
 
 :toc:
 
-Статус: активная работа. Issue: будет добавлен после создания issue.
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/489[#489].
 Связано с xref:house-component-browser.adoc[],
 xref:house-component-bindings.adoc[] и xref:house-component-material-style.adoc[].
 

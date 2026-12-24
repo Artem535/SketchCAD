@@ -189,6 +189,9 @@ class HouseQmlTest : public QObject {
     QVERIFY(item("houseComponentAdd_roof.gable_y"));
     click("houseComponentAdd_roof.gable_y");
     QTRY_VERIFY(!house.component_instances().isEmpty());
+    QVERIFY(item("houseComponentInspector"));
+    QVERIFY(item("houseComponentParam_width"));
+    QVERIFY(item("houseComponentMaterial_roof"));
     QVERIFY(item("houseComponentRemove_0"));
     click("houseComponentRemove_0");
     QTRY_VERIFY(house.component_instances().isEmpty());

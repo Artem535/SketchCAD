@@ -286,6 +286,12 @@ class HouseController : public QObject {
                                   const QVariantMap& parameters,
                                   const QVariantMap& materials);
   Q_INVOKABLE bool remove_component(const QString& alias);
+  Q_INVOKABLE bool set_component_parameter(const QString& alias,
+                                           const QString& name,
+                                           const QString& expression);
+  Q_INVOKABLE bool set_component_material(const QString& alias,
+                                          const QString& slot,
+                                          const QString& material);
   void refresh_plan();
   // Project persistence hooks (house-plan.adoc).
   std::optional<sketchcad::HouseProject> house_project();
