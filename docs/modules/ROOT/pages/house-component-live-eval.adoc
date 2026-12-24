@@ -27,6 +27,7 @@ xref:house-component-render-fidelity.adoc[].
 | component-only AI после M8h (16 шагов) | ротор фронтонов 0, 3 поста, scene | **34 / 63** | структура уже выше legacy; крыша/материалы/scene off
 | M8i: double-sided material, тот же live house | без изменения geometry | **54 / 66** | `roof: ok`; openings ok; materials/scene ещё off
 | M8i: reference double-sided | component-only example | **40 / 55** | крыша рисуется solid; score ниже AI-дома из-за сцены/материалов
+| M8j: clean component-only AI (gable/door origins, glazing, без scene) | 3 judge samples | **55 / 70** (samples 37/66, 55/70, 55/70) | geometry/roof ok; materials/scene off; legacy 58/62
 |===
 
 == Выводы
@@ -34,12 +35,12 @@ xref:house-component-render-fidelity.adoc[].
 * Live-контур работает: модель вызывает tools, строит house-decl, рендерит и judge возвращает score.
 * Без явного требования модель выбрала legacy-команды; с явным component-only
   requirement модель использовала компоненты и `build_house_from_measurements`.
-* Компонентный AI-дом после M8h/M8i вышел на близкий к legacy уровень:
-  54/66 против 58/62, structure даже выше; `roof: ok`. Разрыв остаётся по
-  materials/scene и части geometry-деталей.
+* После M8j чистый component-only AI-дом: **55/70** против legacy 58/62;
+  structure выше, geometry/roof ok. Разрыв остаётся по materials/scene.
 * Главные причины прежнего провала: single-sided Filament material отсекал
-  поверхности concave carport-крыши, а AI ошибался с ориентацией
-  `gable.panel`; оба исправлены (reference/каталог + M8i).
+  поверхности concave carport-крыши; local origin gable/door не совпадал с
+  центрированным AI-размещением; AI ставил зелёные scene-заглушки. Всё
+  исправлено (M8i/M8j, prompts/reference).
 * Score одного judge-сэмпла нестабилен; это smoke/qualitative signal, не метрика
   точности.
 

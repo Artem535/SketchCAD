@@ -299,16 +299,14 @@ component gable.panel 1.0.0 as back_gable at (width / 2) depth wall_height set w
 component porch.column 1.0.0 as front_post at post_x post_y 0 set width 220 set depth 220 set height post_height material porch white_paint material trim white_paint
 component porch.column 1.0.0 as back_post at post_x post_back_y 0 set width 220 set depth 220 set height post_height material porch white_paint material trim white_paint
 component window.standard 1.0.0 as window_0 at 1350 0 1500 rot 90 0 0 set width 1400 set height 1600 set depth 100 set frame_width 110 set bar_width 70 set columns 2 set rows 1 material frame wood_honey material glass glass_clear material trim wood_honey
+component glazing.panel 1.0.0 as window_0_glass at 1350 0 1500 rot 90 0 0 set width 1400 set height 1600 material glass glass_clear material frame wood_honey
 component window.standard 1.0.0 as window_1 at (width - 1350) 0 1500 rot 90 0 0 set width 1400 set height 1600 set depth 100 set frame_width 110 set bar_width 70 set columns 2 set rows 1 material frame wood_honey material glass glass_clear material trim wood_honey
+component glazing.panel 1.0.0 as window_1_glass at (width - 1350) 0 1500 rot 90 0 0 set width 1400 set height 1600 material glass glass_clear material frame wood_honey
 component door.standard 1.0.0 as door_0 at 0 (depth / 2) 1050 rot 90 0 -90 set width 1000 set height 2100 set thickness 80 material door wood_honey material frame wood_honey
 component site.chimney 1.0.0 as chimney at chimney_x chimney_y chimney_z set width 600 set depth 600 set height chimney_h material masonry white_paint
 component site.chimney_cap 1.0.0 as chimney_cap at chimney_x chimney_y (chimney_z + chimney_h) set width 900 set depth 900 set height 240 material cap roof_gray
 component site.plinth 1.0.0 as plinth at (width / 2) (depth / 2) 0 set width (width + 100) set depth (depth + 100) set height 500 material plinth stone_beige
 component site.paving 1.0.0 as driveway at -1700 -700 0 set width 4200 set depth 9000 set height 80 material slab paving_gray
-component scene.tree 1.0.0 as tree_left at -6200 7800 0 set width 2800 set depth 2800 set height 3600 set trunk_height 2600 set trunk_diameter 320 material trunk wood_honey material leaves grass_green
-component scene.tree 1.0.0 as tree_right at 8200 8500 0 set width 2400 set depth 2400 set height 3200 set trunk_height 2400 set trunk_diameter 260 material trunk wood_honey material leaves grass_green
-component scene.shrub 1.0.0 as shrub_0 at 4600 -1600 0 set width 1400 set depth 1000 set height 900 material leaves grass_green
-component scene.fence 1.0.0 as fence_0 at -3000 11500 0 set width 8000 set depth 60 set height 1400 material fence wood_honey
 )";
 
 constexpr const char* kComponentOnlyExample = R"(house "component-only-cottage"
