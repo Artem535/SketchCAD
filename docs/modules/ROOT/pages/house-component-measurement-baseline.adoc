@@ -1,0 +1,59 @@
+= Дом: component-only baseline из измерений (M8d)
+
+:toc:
+
+Статус: активная работа. Issue: будет добавлен после создания issue.
+Связано с xref:house-photo-measurements.adoc[] и
+xref:house-component-evaluation.adoc[].
+
+== Назначение
+
+M8d переводит детерминированный measurement baseline на полностью
+компонентный дом: `house.shell` + `roof.*` + `window.standard` +
+`door.standard`, без legacy `footprint`/`walls`/`window`/`door`.
+Измерения ширины/глубины/высоты/окон/двери переносятся в параметры
+компонентов.
+
+== Генерация
+
+* `house_declaration_from_measurements` эмитит:
+  - `component house.shell ... set width width set depth depth set height roof_z set wall_thickness thickness material wall <finish>`;
+  - `component roof.* ... anchor roof_support ...`;
+  - по одному `window.standard` на `window_count` (центр окна, `rot 90 0 0`,
+    ширина/высота, frame/glass);
+  - по одному `door.standard` на `door_count` (низ, `rot 90 0 0`,
+    ширина/высота, door/frame).
+* Окна/двери — верхнеуровневые компоненты на front-стене; shell пока
+  сплошной (без вырезанных проёмов), поэтому окна/двери — накладные
+  3D-компоненты.
+* `finish siding/panel` → `material wall wood_honey`;
+  plaster→plaster_beige, wood→wood_honey, brick→brick_red,
+  stone→stone_beige.
+* `storeys` учитывается в shell height = `wall_height * storeys`.
+
+== Eval
+
+`HouseComponentEval` для component-only дома берёт width/depth/height из
+верхнеуровневого `house.shell` и сравнивает `height` с
+`wall_height * storeys`; `dimensions_checked/dimensions_match` работают
+без legacy-планов.
+
+== Приёмка
+
+* `HouseAiPlanTest.componentOnlyBaselineFromMeasurements` — нет
+  `footprint`/`walls`/`window front`; есть компоненты shell/roof/window/door;
+  compile ok, eval dimensions match.
+* `HouseAiPlanTest.componentBaselineBeatsLegacy` — baseline score > legacy.
+* `HouseAiPlanTest.generatesComponentHouseFromMeasurements` — ожидает
+  component shell/roof и material wall.
+* `HouseControllerTest.renders_measurement_generated_house` — компонентный
+  дом строится, roof.gable_y присутствует.
+* `HouseAiAgentTest.buildsFromMeasurements` — tool baseline применяется.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Окна/двери — накладные, не вырезают стену; orientation front only.
+* Количество/размеры окон/дверей из brief; стороны не различаются.
+* Live AI/judge eval не запускался.
+* Android не проверялся.
