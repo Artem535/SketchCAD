@@ -1010,7 +1010,7 @@ component roof.gable_y 1.0.0 as main_roof anchor roof_support
 )");
   ASSERT_TRUE(result.ok) << result.error;
   ASSERT_TRUE(result.house.component_root.has_value());
-  ASSERT_EQ(result.house.component_root->anchors.size(), 11u);
+  ASSERT_EQ(result.house.component_root->anchors.size(), 12u);
   ProjectData project;
   project.sketch = result.house.levels.front().plan;
   project.house = result.house;
@@ -1022,7 +1022,7 @@ component roof.gable_y 1.0.0 as main_roof anchor roof_support
   const auto& reloaded = std::get<ProjectData>(decoded);
   ASSERT_TRUE(reloaded.house.has_value());
   ASSERT_TRUE(reloaded.house->component_root.has_value());
-  EXPECT_EQ(reloaded.house->component_root->anchors.size(), 11u);
+  EXPECT_EQ(reloaded.house->component_root->anchors.size(), 12u);
   EXPECT_EQ(reloaded.house->component_root->children.front().anchor,
             "roof_support");
 }

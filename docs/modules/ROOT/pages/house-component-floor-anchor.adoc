@@ -1,0 +1,25 @@
+= Дом: floor anchor корневого контейнера (M6b7)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/517[#517].
+Связано с xref:house-component-wall-anchors.adoc[].
+
+== Назначение
+
+M6b7 добавляет последний статический якорь из согласованного набора:
+`floor` в центре пола `[width/2,depth/2,0]`. Итого 12 root anchors.
+`roof_center` остаётся ceiling-центром.
+
+== Приёмка
+
+* `TopLevelAnchorUsesRootAnchors` и `ComponentOnlyRootAnchors` — 12
+  якорей, проверен `floor`.
+* `RoundTripsRootAnchorsV64` — 12 сохраняются.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Кадр identity; floor/custom выражения для root не сделаны.
+* Android не проверялся.

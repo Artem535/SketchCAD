@@ -24,7 +24,8 @@ M6b4 разрешает верхнеуровневым компонентам с
 * `roof_center` — origin `[width/2,depth/2,wall_height * storeys]`,
   identity;
 * M6b6: `wall_front/right/back/left` в серединах стен на z=0 и
-  `eave_front/right/back/left` на z=height; все кадры identity.
+  `eave_front/right/back/left` на z=height; M6b7: `floor` в центре пола;
+  все кадры identity.
 
 Для прямоугольного и полигонального footprint используется bounding
 box (`width`/`depth` — его размеры). Если ни один верхнеуровневый компонент
