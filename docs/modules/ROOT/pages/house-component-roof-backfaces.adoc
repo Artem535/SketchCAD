@@ -1,0 +1,36 @@
+= Дом: двусторонний материал для крыш компонентов (M8i)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/541[#541].
+Связано с xref:house-component-live-eval.adoc[].
+
+== Проблема
+
+После детерминированной геометрии и double-sided проверки выяснилось:
+крыша `roof.gable_carport` состоит из тонких наклонных solid-слоёв с
+разной ориентацией граней (concave carport + main roof). Filament
+material был single-sided, поэтому верхние поверхности части граней
+отсекались backface culling: на рендере оставались только рёбра/полосы
+крыши, хотя OCCT bbox/посадка были корректны.
+
+== Изменение
+
+`assets/filament/house_surface.mat`: `doubleSided : true`.
+Это позволяет видеть поверхности крыши/trim независимо от winding
+треугольников и не меняет OCCT-геометрию.
+
+== Приёмка
+
+* `HouseMaterials.FilamentSurfaceMaterialIsDoubleSided`.
+* Reference render: крыша выглядит solid; judge 40/55 (было 35/48).
+* Live component AI house: **54/66**, `roof: ok` (было 34/63 без
+  double-sided и 22/18 на старте); legacy 58/62.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Double-sided — обход culling, а не исправление winding/нормалей
+  треугольников; materials/scene/geometry-нюансы ещё оцениваются.
+* Score одного judge sample нестабилен; Android не проверялся.

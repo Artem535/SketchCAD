@@ -1,6 +1,7 @@
 material {
     name : house_surface,
     shadingModel : lit,
+    doubleSided : true,
     parameters : [
         { type : float4, name : baseColor },
         { type : float, name : roughness },
