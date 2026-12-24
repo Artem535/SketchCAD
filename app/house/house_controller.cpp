@@ -2,6 +2,9 @@
 
 #include "photo/photo_render_backend.h"
 
+#include <algorithm>
+#include <sstream>
+
 #include <QColor>
 #include <QDir>
 #include <QFile>
@@ -71,6 +74,7 @@
 #include "sketchcad/parameters.h"
 #include "sketchcad/project_io.h"
 #include "sketchcad/sketch_profile.h"
+#include "sketchcad/house_shell_polygon.h"
 
 namespace {
 
@@ -88,6 +92,36 @@ constexpr const char* kBracketColor = "#e7edf3";
 constexpr const char* kFastenerColor = "#45515e";
 constexpr const char* kWindowFrameColor = "#f2f0ea";
 constexpr const char* kGlassColor = "#405f78";
+
+const sketchcad::HouseComponentInstance* top_shell_polygon(
+    const sketchcad::HouseComponentInstance& root) {
+  for (const sketchcad::HouseComponentInstance& child : root.children)
+    if (child.component_id == "house.shell_polygon") return &child;
+  return nullptr;
+}
+
+std::string locked_shell_error(
+    const sketchcad::HouseComponentInstance* current_root,
+    const sketchcad::HouseComponentInstance* candidate_root) {
+  if (!current_root) return {};
+  const sketchcad::HouseComponentInstance* current =
+      top_shell_polygon(*current_root);
+  if (!current) return {};
+  const sketchcad::HouseComponentInstance* candidate =
+      candidate_root ? top_shell_polygon(*candidate_root) : nullptr;
+  if (!candidate)
+    return "ai_locked_footprint_changed: confirmed house.shell_polygon is missing";
+  const bool same =
+      current->component_id == candidate->component_id &&
+      current->version == candidate->version &&
+      current->parameters == candidate->parameters &&
+      current->translation == candidate->translation &&
+      current->rotation == candidate->rotation;
+  if (!same)
+    return "ai_locked_footprint_changed: confirmed contour vertices/parameters changed";
+  return {};
+}
+
 constexpr const char* kDoorColor = "#a87545";
 constexpr const char* kPlinthColor = "#6f6a60";
 constexpr const char* kGutterColor = "#4a4f55";
@@ -1676,6 +1710,66 @@ bool HouseController::use_current_sketch_as_plan() {
   preview_error_.clear();
   rebuild_geometry();
   publish();
+  emit changed();
+  return true;
+}
+
+bool HouseController::use_current_sketch_as_component_footprint() {
+  if (!plan_provider_) {
+    error_ = QStringLiteral("plan_source_unavailable");
+    emit changed();
+    return false;
+  }
+  const auto contour =
+      sketchcad::closed_sketch_contour(plan_provider_());
+  if (!contour) {
+    error_ = QStringLiteral("sketch_contour_invalid");
+    emit changed();
+    return false;
+  }
+  sketchcad::HouseShellPolygonOptions options;
+  options.wall_height = params_.wall_height;
+  options.wall_thickness = params_.wall_thickness;
+  options.material = "plaster_beige";
+  const auto shell_line =
+      sketchcad::house_shell_polygon_component_line(*contour, options);
+  if (!shell_line) {
+    error_ = QStringLiteral("sketch_contour_invalid");
+    emit changed();
+    return false;
+  }
+  double min_x = contour->front().x, max_x = contour->front().x;
+  double min_y = contour->front().y, max_y = contour->front().y;
+  for (const sketchcad::Position& point : *contour) {
+    min_x = std::min(min_x, point.x);
+    max_x = std::max(max_x, point.x);
+    min_y = std::min(min_y, point.y);
+    max_y = std::max(max_y, point.y);
+  }
+  const double roof_width =
+      max_x - min_x + 2.0 * plan_roof_overhang_;
+  const double roof_depth =
+      max_y - min_y + 2.0 * plan_roof_overhang_;
+  std::ostringstream declaration;
+  declaration << "house \"sketch-component-house\"\nunits mm\nview iso\n"
+              << *shell_line << "\n"
+              << "component roof.hip 1.0.0 as main_roof anchor roof_support "
+                 "set width "
+              << roof_width << " set depth " << roof_depth << " set height "
+              << plan_roof_height_ << " material roof roof_brown";
+  const auto compiled =
+      sketchcad::compile_house_declaration(declaration.str());
+  if (!compiled.ok) {
+    error_ = QString::fromStdString(compiled.error);
+    emit changed();
+    return false;
+  }
+  set_house_project(compiled.house, false);
+  if (!error_.isEmpty()) {
+    emit changed();
+    return false;
+  }
+  error_.clear();
   emit changed();
   return true;
 }
@@ -5393,6 +5487,15 @@ bool HouseController::apply_ai_declaration(const QString& declaration,
     ai_error_ = QString::fromStdString("ai_invalid_house_declaration: " +
                                        compiled.error);
     ai_status_ = QStringLiteral("AI вернул некорректную декларацию дома");
+    emit changed();
+    return false;
+  }
+  const std::string locked = locked_shell_error(
+      impl_->component_root ? &*impl_->component_root : nullptr,
+      compiled.house.component_root ? &*compiled.house.component_root : nullptr);
+  if (!locked.empty()) {
+    ai_error_ = QString::fromStdString(locked);
+    ai_status_ = QStringLiteral("Подтверждённый контур изменён");
     emit changed();
     return false;
   }

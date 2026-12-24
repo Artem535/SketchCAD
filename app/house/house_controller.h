@@ -191,6 +191,10 @@ class HouseController : public QObject {
   // Uses the current Sketch as the single plan and shows its walls in the
   // Z-up view. Floors, facade attachment and persistence come later.
   Q_INVOKABLE bool use_current_sketch_as_plan();
+  // HITL: turns the current closed sketch contour into a fixed component-only
+  // house.shell_polygon (plus a hip roof). The confirmed vertices are then
+  // locked for subsequent AI declarations.
+  Q_INVOKABLE bool use_current_sketch_as_component_footprint();
   Q_INVOKABLE bool add_plan_level();
   Q_INVOKABLE bool add_plan_object(const QString& type_id, int wall,
                                    double offset, double width, double height,

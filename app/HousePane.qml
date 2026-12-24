@@ -251,6 +251,52 @@ Rectangle {
             }
         }
     }
+    Dialog {
+        id: componentContourDialog
+        objectName: "houseComponentContourDialog"
+        parent: Overlay.overlay
+        modal: true
+        x: parent ? (parent.width - width) / 2 : 0
+        y: parent ? (parent.height - height) / 2 : 0
+        width: Math.min(520, parent ? parent.width - 32 : 520)
+        closePolicy: Popup.CloseOnEscape
+        title: qsTr("Контур эскиза → компоненты")
+        background: Rectangle {
+            color: pane.surfaceC
+            radius: 16
+            border.color: pane.lineC
+        }
+        Overlay.modal: Rectangle { color: "#33000000" }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Замкнутый контур текущего эскиза станет component-only корпусом. Вершины и топология будут зафиксированы; AI не сможет заменить контур прямоугольником. Крыша и окна добавляются компонентами.")
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                FormButton {
+                    objectName: "houseComponentContourConfirm"
+                    text: qsTr("Применить контур")
+                    highlighted: true
+                    Layout.fillWidth: true
+                    onClicked: {
+                        componentContourDialog.close()
+                        house.use_current_sketch_as_component_footprint()
+                    }
+                }
+                FormButton {
+                    objectName: "houseComponentContourCancel"
+                    text: qsTr("Отмена")
+                    Layout.fillWidth: true
+                    onClicked: componentContourDialog.close()
+                }
+            }
+        }
+    }
     Connections {
         target: house
         function onAi_applied() { pane.loadFields() }
@@ -360,6 +406,15 @@ Rectangle {
                             Layout.fillWidth: true
                             onClicked: house.clear_plan()
                         }
+                    }
+                    FormButton {
+                        objectName: "houseUseSketchContour"
+                        visible: house.plan_source_available
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 12
+                        text: qsTr("Контур эскиза → компоненты")
+                        onClicked: componentContourDialog.open()
                     }
                     Flow {
                         objectName: "housePlanLevels"

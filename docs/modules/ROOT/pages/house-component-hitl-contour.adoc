@@ -1,0 +1,39 @@
+= Дом: HITL-подтверждение контура и AI-lock (M8o)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/553[#553].
+Связано с xref:house-component-shell-polygon.adoc[].
+
+== Назначение
+
+Зафиксировать подтверждённый эскизный контур в UI и не позволять AI
+подменить его прямоугольником.
+
+== Изменения
+
+* `HouseController::use_current_sketch_as_component_footprint()`:
+  * берёт замкнутый контур текущего эскиза;
+  * строит component-only `house.shell_polygon` + `roof.hip`;
+  * ошибка `sketch_contour_invalid`, если контур не один/не замкнут.
+* HousePane: кнопка «Контур эскиза → компоненты» + диалог подтверждения;
+  правка — вернуться к эскизу и применить снова.
+* AI-lock: если в текущем доме есть `house.shell_polygon`, AI-declaration
+  с другими вершинами/параметрами отклоняется
+  (`ai_locked_footprint_changed`); legacy `apply_ai_plan` при этом тоже
+  отклоняется. Prompt требует сохранять `house.shell_polygon`.
+* Тесты: HITL-метод, наличие shell/hip, AI-lock на подмену прямоугольником.
+
+== Приёмка
+
+* `sketch_contour_becomes_component_only_house`.
+* `ai_cannot_change_confirmed_contour`.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Диалог подтверждает контур целиком; правка — в эскизе, без полей
+  редактирования вершин.
+* HITL не вырезает проёмы; окна/двери остаются компонентами-накладками;
+  Android не проверялся.
