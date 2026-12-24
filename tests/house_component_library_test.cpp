@@ -67,7 +67,7 @@ TEST(HouseComponentLibraryTest, LoadsRoofLibrary) {
         "carport.roof", "gable.panel", "gable.infill", "gable.band"}) {
     EXPECT_EQ(ids.count(id), 1u) << id;
   }
-  EXPECT_EQ(library.components().size(), 71u);
+  EXPECT_EQ(library.components().size(), 72u);
   const HouseComponentDefinition* composite =
       library.find("roof.gable_trimmed", "1.0.0");
   ASSERT_NE(composite, nullptr);
@@ -615,6 +615,46 @@ TEST(HouseComponentLibraryTest, BuildsShellLWithNotch) {
   const auto built =
       builder.build(std::get<ResolvedHouseComponent>(resolved), library);
   ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built));
+  Bnd_Box box;
+  BRepBndLib::Add(std::get<HouseComponentGeometry>(built).shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_NEAR(x1 - x0, 12000.0, 2.0);
+  EXPECT_NEAR(y1 - y0, 8000.0, 2.0);
+  EXPECT_NEAR(z1 - z0, 3000.0, 2.0);
+  const TopoDS_Shape& shape = std::get<HouseComponentGeometry>(built).shape;
+  BRepClass3d_SolidClassifier notch(shape, gp_Pnt(1000, 1000, 1500), 1e-6);
+  EXPECT_NE(notch.State(), TopAbs_IN);
+  BRepClass3d_SolidClassifier wall(shape, gp_Pnt(6000, 100, 1500), 1e-6);
+  EXPECT_EQ(wall.State(), TopAbs_IN);
+}
+
+TEST(HouseComponentLibraryTest, BuildsPolygonShellWithNotch) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  HouseComponentInstance instance = root_instance("house.shell_polygon", "1.0.0");
+  instance.parameters["n"] = "6";
+  const std::array<std::array<double, 2>, 6> points{{{4500, 0},    {12000, 0},
+                                                     {12000, 8000}, {0, 8000},
+                                                     {0, 2500},     {4500, 2500}}};
+  for (int i = 0; i < 6; ++i) {
+    instance.parameters["x" + std::to_string(i)] = std::to_string(points[i][0]);
+    instance.parameters["y" + std::to_string(i)] = std::to_string(points[i][1]);
+  }
+  instance.parameters["width"] = "12000";
+  instance.parameters["depth"] = "8000";
+  instance.parameters["height"] = "3000";
+  instance.parameters["wall_thickness"] = "200";
+  const auto resolved =
+      resolve_house_component_instance(instance, library, {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  HouseComponentBuilder builder;
+  const auto built =
+      builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
   Bnd_Box box;
   BRepBndLib::Add(std::get<HouseComponentGeometry>(built).shape, box);
   double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;

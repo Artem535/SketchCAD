@@ -72,7 +72,9 @@ std::string catalog_text() {
             "place them by X/Y center. site.paving only where the photo visibly shows a "
             "driveway or walkway; component_carport has one driveway under the carport; "
             "do not invent extra paths. For an L-shaped house use house.shell_l with "
-            "notch_width/notch_depth; do not approximate it with a rectangle.\n";
+            "notch_width/notch_depth; do not approximate it with a rectangle. "
+            "For a confirmed sketch contour use house.shell_polygon (up to 16 "
+            "vertices) and do not alter its n/x0..y15/width/depth/height.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {

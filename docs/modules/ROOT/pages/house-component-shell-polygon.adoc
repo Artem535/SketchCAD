@@ -1,0 +1,43 @@
+= Дом: component-only shell по произвольному контуру (M8n)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/551[#551].
+Связано с xref:house-component-l-shell.adoc[].
+
+== Назначение
+
+HITL-путь «эскиз → подтверждённый контур → house-decl»: контур
+фиксируется пользователем, а не угадывается AI. Первый срез —
+component-only shell для произвольного внешнего контура.
+
+== Срез
+
+* `house.shell_polygon`: до 16 вершин, параметры n/x0..x15/y0..y15/
+  width/depth/height/wall_thickness; стенки строятся внутрь контура
+  (CCW нормализация) общим OCCT-билдером, без C++ под конкретный дом.
+* Core-функции:
+  * `closed_sketch_contour(Sketch)` — один замкнутый контур из
+    non-construction линий; открытые цепочки/несколько контуров/кривые
+    отклоняются;
+  * `house_shell_polygon_component_line(vertices, options)` — строка
+    компонента, нормализованная к (0,0), с width/depth/height.
+* HITL-контур передаётся в house-decl как этот компонент; AI не меняет
+  вершины (следующий срез — карточка подтверждения и запрет).
+
+== Приёмка
+
+* `HouseComponentLibraryTest.BuildsPolygonShellWithNotch` — bbox,
+  отсутствие материала в вырезе, наличие стены.
+* `HouseShellPolygon.GeneratesLShapedComponentLine`,
+  `ExtractsClosedSketchContour`, `RejectsInvalidContours`,
+  `RejectsOpenOrCurvedSketches`.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Пока один внешний контур, до 16 вершин; отверстия не поддерживаются.
+* Окна/двери пока накладками, не вырезаются.
+* HITL-карточка и AI-запрет изменения контура — следующий срез.
+* Android не проверялся.
