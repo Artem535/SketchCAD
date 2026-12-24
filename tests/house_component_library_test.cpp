@@ -539,5 +539,26 @@ TEST(HouseComponentLibraryTest, CatalogListsRoofLoft) {
             std::string::npos);
 }
 
+TEST(HouseComponentLibraryTest, CarportRoofUsesMainEaveOrigin) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  const auto resolved = resolve_house_component_instance(
+      root_instance("roof.gable_carport", "1.0.0"), library, {});
+  ASSERT_TRUE(std::holds_alternative<ResolvedHouseComponent>(resolved))
+      << std::get<HouseComponentError>(resolved).message;
+  HouseComponentBuilder builder;
+  const auto built =
+      builder.build(std::get<ResolvedHouseComponent>(resolved), library);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentGeometry>(built))
+      << std::get<HouseComponentError>(built).message;
+  Bnd_Box box;
+  BRepBndLib::Add(std::get<HouseComponentGeometry>(built).shape, box);
+  double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  EXPECT_LT(z0, -1.0);
+  EXPECT_GT(z1, 1.0);
+}
+
 }  // namespace
 }  // namespace sketchcad

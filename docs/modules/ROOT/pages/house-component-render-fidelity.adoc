@@ -1,0 +1,51 @@
+= Дом: сохранение сцены и material mapping в component-only рендере (M8f)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/535[#535].
+Связано с xref:house-component-only.adoc[] и
+xref:house-component-live-eval.adoc[].
+
+== Назначение
+
+Live component-only eval выявил, что AI-дом из компонентов рендерился хуже
+legacy: терялись `colors`, `wall_finish`, material overrides и категории
+окон/дверей. M8f исправляет сохранение сцены и сопоставление компонентных
+материалов с render-kind.
+
+== Поведение
+
+* House-decl component-only сохраняет `colors`, `wall_finish`,
+  `material` assignments в `HouseProject.settings`.
+* `HouseController` в component-mode:
+  - применяет settings к render-состоянию (`plan_*` цвета/finish);
+  - `house_project()` сохраняет settings/facade;
+  - собирает material overrides компонентов в house-material assignments:
+    `wall→wall`, `roof→roof`, `panel→panel`, `plinth→plinth`,
+    `slab→slab`, `trim→trim`, `frame→window_frame`, `glass→glass`,
+    `door→wood_frame`, `cap→roof`.
+* Категории компонентов получают render-kind:
+  - `roof.*` → roof, `gable.*` → panel, `window.*`/`glazing.*` → window
+    frame, `door.*` → door, `trim.*`/`gutter.*`/`downspout.*` → gutter,
+    `site.plinth` → plinth, `site.paving`/`site.step`/`porch.*deck`/`step`
+    → slab, `site.chimney_cap` → roof.
+* В component-mode слои не скрывают компоненты (legacy-фильтр слоёв не
+  применяется).
+* M8f не меняет геометрию и M2/M3; только render-представление.
+
+== Приёмка
+
+* `HouseControllerTest.component_only_preserves_scene_settings` —
+  settings colors/finish/material assignments сохраняются в house_project().
+* `component_only_house_renders` и Filament smoke проходят.
+* `house_ai_live --judge-only` на том же component-only house: score
+  растёт 22→24, structure 18→30 (один judge sample; см. live-eval).
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Filament colors — глобальные по kind, не per-node; одинаковые окна
+  получают один frame-color.
+* Live judge остаётся внешним; score зависит от модели/сэмпла.
+* Android не проверялся.

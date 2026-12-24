@@ -59,7 +59,11 @@ std::string catalog_text() {
             "[in PARENT use SLOT] [anchor ANCHOR] [at X Y Z] [rot RX RY RZ] "
             "[set NAME EXPR] [bind NAME EXPR] [material SLOT MATERIAL]...\n"
          << "Legacy declarations need footprint and walls; a house-only "
-            "declaration can omit them and use house.shell for walls.\n";
+            "declaration can omit them and use house.shell for walls.\n"
+         << "Orientation: gable.panel is already vertical; use rot 0 for it. "
+            "window.*/glazing.* and door.* are XY models; rotate 90 around X "
+            "to stand them up. roof.gable_carport height is the main roof rise; "
+            "its carport slope drop is computed from width/carport_width.\n";
   std::string error;
   const auto library = load(&error);
   if (!library) {
