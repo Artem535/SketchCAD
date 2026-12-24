@@ -185,6 +185,7 @@ if(SKETCHCAD_BUILD_APP)
     app/house/house_component_audit.cpp app/house/house_component_audit.h
     app/house/house_measurement.cpp app/house/house_measurement.h
     app/house/house_component_catalog.cpp app/house/house_component_catalog.h
+    app/house/house_component_eval.cpp app/house/house_component_eval.h
     app/house/house_component_style.cpp app/house/house_component_style.h
     app/materials/materials_controller.cpp app/materials/materials_controller.h
     app/materials/materials_plugin.cpp app/materials/materials_plugin.h)

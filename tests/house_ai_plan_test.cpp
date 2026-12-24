@@ -7,6 +7,7 @@
 #include <QtTest>
 
 #include "house/house_ai_reference.h"
+#include "house/house_component_eval.h"
 #include "house/house_measurement.h"
 #include "sketchcad/house_declarative.h"
 
@@ -245,6 +246,66 @@ class HouseAiPlanTest : public QObject {
         text.toStdString());
     QVERIFY2(compiled.ok, compiled.error.c_str());
     QVERIFY(compiled.house.component_root.has_value());
+  }
+
+  void componentBaselineBeatsLegacy() {
+    QFile file(QStringLiteral(SKETCHCAD_SOURCE_DIR) +
+               QStringLiteral("/examples/house-measurements/brown-cottage.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    std::string error;
+    QVERIFY2(sketchcad::house_ai::parse_house_measurements(object, &brief,
+                                                            &error),
+             error.c_str());
+    const std::string declaration =
+        sketchcad::house_ai::house_declaration_from_measurements(brief);
+    const sketchcad::house_ai::HouseComponentEval baseline =
+        sketchcad::house_ai::evaluate_component_declaration(declaration, brief);
+    QVERIFY2(baseline.compiles, baseline.error.c_str());
+    QVERIFY(baseline.component_instances > 0);
+    QVERIFY(baseline.component_roofs > 0);
+    QVERIFY(baseline.dimensions_checked);
+    QVERIFY(baseline.dimensions_match);
+    const std::string legacy =
+        sketchcad::house_ai::house_decl_reference_text("gable_carport");
+    const sketchcad::house_ai::HouseComponentEval legacy_eval =
+        sketchcad::house_ai::evaluate_component_declaration(legacy, brief);
+    QVERIFY2(legacy_eval.compiles, legacy_eval.error.c_str());
+    QVERIFY(legacy_eval.component_instances == 0);
+    QVERIFY(legacy_eval.component_roofs == 0);
+    QVERIFY(legacy_eval.legacy_roof_objects > 0);
+    QVERIFY(baseline.component_score > legacy_eval.component_score);
+  }
+
+  void componentEvalCountsLegacyRoof() {
+    const sketchcad::house_ai::HouseComponentEval eval =
+        sketchcad::house_ai::evaluate_component_declaration(
+            sketchcad::house_ai::house_decl_reference_text("gable_carport"));
+    QVERIFY2(eval.compiles, eval.error.c_str());
+    QVERIFY(eval.component_instances == 0);
+    QVERIFY(eval.component_roofs == 0);
+    QVERIFY(eval.legacy_roof_objects > 0);
+    QVERIFY(eval.component_score == 0.2);
+  }
+
+  void componentEvalDimensions() {
+    sketchcad::house_ai::HouseMeasurementBrief brief;
+    brief.width = 5000.0;
+    brief.depth = 6000.0;
+    brief.wall_height = 3000.0;
+    brief.storeys = 1;
+    brief.roof_kind = "hip";
+    brief.roof_rise = 1400.0;
+    const std::string declaration =
+        sketchcad::house_ai::house_declaration_from_measurements(brief);
+    const sketchcad::house_ai::HouseComponentEval eval =
+        sketchcad::house_ai::evaluate_component_declaration(declaration, brief);
+    QVERIFY2(eval.compiles, eval.error.c_str());
+    QVERIFY(eval.dimensions_checked);
+    QVERIFY(eval.dimensions_match);
+    QVERIFY(eval.component_roofs > 0);
+    QVERIFY(eval.legacy_roof_objects == 0);
   }
 
   void generatesComponentHouseFromMeasurements() {
