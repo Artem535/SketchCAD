@@ -12,7 +12,7 @@ component-backed legacy object builder.
 xref:house-component-status.adoc[house-component-status]. Ключевые
 границы: live AI/фото eval не запускался; legacy-реестры/placement ещё
 не удалены; house-only есть, root anchors из house.shell работают; house.shell_open
-содержит дверь/окна; wall/eave anchors не сделаны; Android не проверялся. Полный CTest на момент среза — 982/982.
+содержит дверь/окна; QML component-only и roundtrip controller покрыты; wall/eave anchors не сделаны; Android не проверялся. Полный CTest на момент среза — 982/982.
 
 Срез *16 декабря 2026*. Checkout `/home/a.durynin/Projects/C++/SketchCAD`,
 ветка `feat/user-feedback-six-improvements`; HEAD — текущий локальный коммит
