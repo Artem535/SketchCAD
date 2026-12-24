@@ -7,5 +7,6 @@
   "material_slots": [
     "door",
     "frame"
-  ]
+  ],
+  "legacy_object_id": "door"
 }

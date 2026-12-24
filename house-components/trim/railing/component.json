@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "railing"
-  ]
+  ],
+  "legacy_object_id": "railing"
 }

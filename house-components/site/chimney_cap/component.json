@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "cap"
-  ]
+  ],
+  "legacy_object_id": "chimney_cap"
 }

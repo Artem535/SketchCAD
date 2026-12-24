@@ -1,0 +1,50 @@
+= Дом: mapping legacy-объектов в манифестах компонентов (M9e)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/509[#509].
+Связано с xref:house-component-migration.adoc[] и
+xref:house-component-model.adoc[].
+
+== Назначение
+
+M9e убирает захардкоженную C++-таблицу `HouseObjectType::id → component id`
+из `house_object_builder.cpp`. Соответствие теперь объявляется в
+`component.json` полем `legacy_object_id`; `HouseObjectBuilder` ищет
+компонент по этому полю в загруженной библиотеке.
+
+== Манифест
+
+* `legacy_object_id` — необязательная строка (валидный segment, например
+  `roof_gable_y`); уникальна в библиотеке.
+* Если поле отсутствует, компонент не участвует в legacy-migration.
+* Дубликат `legacy_object_id` — ошибка загрузки библиотеки.
+* `HouseComponentDefinition` хранит `legacy_object_id`;
+  `HouseComponentLibrary::find_legacy_object_id` возвращает определение.
+
+== HouseObjectBuilder
+
+* Для канонического source и известного legacy-type:
+  - загружается библиотека;
+  - компонент ищется по `legacy_object_id`;
+  - instance получает `definition.id/version`;
+  - как прежде, строится через M2/M3, placement не меняется.
+* C++-таблица mapping удалена. `component_backed` и fallback
+  сохраняются.
+
+== Приёмка
+
+* `HouseComponentLibraryTest.LoadsLegacyObjectMapping` — mapping
+  `roof_gable_y`/`window`/`downspout` найден; `house.shell` без mapping.
+* `HouseComponentLibraryTest.RejectsDuplicateLegacyObjectMapping` —
+  временная библиотека с дубликатом отклоняется.
+* `HouseComponentLibraryTest` — 17/17+.
+* `house_object_builder_test` — 30/30, Migrated* PASS.
+* Полный CTest, license, Antora.
+
+== Ограничения
+
+* Маппинг покрывает только мигрированные legacy-типы; реестры
+  метаданных/placement остаются.
+* Android не проверялся.

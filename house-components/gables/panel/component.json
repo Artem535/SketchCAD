@@ -7,5 +7,6 @@
   "material_slots": [
     "panel",
     "trim"
-  ]
+  ],
+  "legacy_object_id": "gable_panel"
 }

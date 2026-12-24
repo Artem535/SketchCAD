@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "column"
-  ]
+  ],
+  "legacy_object_id": "column_base"
 }

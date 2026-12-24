@@ -273,5 +273,17 @@ TEST(HouseComponentTest, RejectsParametricAnchorErrors) {
   EXPECT_NE(error_of(both).message.find("anchor"), std::string::npos);
 }
 
+TEST(HouseComponentTest, RejectsDuplicateLegacyObjectMapping) {
+  TempLibrary library;
+  library.add("a", manifest("a.component", "1.0.0",
+                            R"("legacy_object_id":"window")"));
+  library.add("b", manifest("b.component", "1.0.0",
+                            R"("legacy_object_id":"window")"));
+  const auto loaded = load_house_component_library(library.root());
+  ASSERT_TRUE(std::holds_alternative<HouseComponentError>(loaded));
+  EXPECT_NE(error_of(loaded).message.find("legacy_object_id"),
+            std::string::npos);
+}
+
 }  // namespace
 }  // namespace sketchcad

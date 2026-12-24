@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "trim"
-  ]
+  ],
+  "legacy_object_id": "roof_trim_gable_carport"
 }

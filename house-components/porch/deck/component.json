@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "porch"
-  ]
+  ],
+  "legacy_object_id": "porch_deck"
 }

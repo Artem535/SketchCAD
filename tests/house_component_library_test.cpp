@@ -387,5 +387,20 @@ TEST(HouseComponentLibraryTest, LoadsOpenHouseShell) {
   EXPECT_FALSE(std::get<HouseComponentGeometry>(built).shape.IsNull());
 }
 
+TEST(HouseComponentLibraryTest, LoadsLegacyObjectMapping) {
+  const auto loaded = load_house_component_library(kLibraryRoot);
+  ASSERT_TRUE(std::holds_alternative<HouseComponentLibrary>(loaded));
+  const auto& library = std::get<HouseComponentLibrary>(loaded);
+  ASSERT_NE(library.find_legacy_object_id("roof_gable_y"), nullptr);
+  EXPECT_EQ(library.find_legacy_object_id("roof_gable_y")->id, "roof.gable_y");
+  ASSERT_NE(library.find_legacy_object_id("window"), nullptr);
+  EXPECT_EQ(library.find_legacy_object_id("window")->id, "window.standard");
+  ASSERT_NE(library.find_legacy_object_id("downspout"), nullptr);
+  EXPECT_EQ(library.find_legacy_object_id("downspout")->id,
+            "downspout.vertical");
+  EXPECT_EQ(library.find_legacy_object_id("house_full"), nullptr);
+  EXPECT_EQ(library.find_legacy_object_id("house.shell"), nullptr);
+}
+
 }  // namespace
 }  // namespace sketchcad

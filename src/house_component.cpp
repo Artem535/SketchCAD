@@ -67,6 +67,7 @@ struct ManifestWire {
   rfl::Field<"title", std::string> title;
   rfl::Field<"category", std::string> category;
   rfl::Field<"source", std::string> source;
+  rfl::Field<"legacy_object_id", std::optional<std::string>> legacy_object_id;
   rfl::Field<"anchors", std::optional<std::vector<AnchorWire>>> anchors;
   rfl::Field<"material_slots", std::optional<std::vector<std::string>>>
       material_slots;
@@ -212,6 +213,15 @@ bool load_definition(const std::filesystem::path& manifest_path,
   result.title = wire.title.get();
   result.category = wire.category.get();
   result.source = wire.source.get();
+  if (const auto& legacy = wire.legacy_object_id.get();
+      legacy.has_value()) {
+    if (!valid_segment(*legacy)) {
+      *error = {labelled_error(result.id, result.version,
+                               "invalid legacy_object_id")};
+      return false;
+    }
+    result.legacy_object_id = *legacy;
+  }
   if (!valid_component_id(result.id)) {
     *error = {
         labelled_error(result.id, result.version, "invalid component id")};
@@ -620,6 +630,14 @@ HouseComponentLibrary::HouseComponentLibrary(
     std::vector<HouseComponentDefinition> components)
     : components_(std::move(components)) {}
 
+const HouseComponentDefinition* HouseComponentLibrary::find_legacy_object_id(
+    std::string_view legacy_object_id) const {
+  if (legacy_object_id.empty()) return nullptr;
+  for (const HouseComponentDefinition& component : components_)
+    if (component.legacy_object_id == legacy_object_id) return &component;
+  return nullptr;
+}
+
 const HouseComponentDefinition* HouseComponentLibrary::find(
     std::string_view id, std::string_view version) const {
   for (const HouseComponentDefinition& component : components_) {
@@ -724,6 +742,15 @@ load_house_component_library(const std::filesystem::path& root) {
     if (!index.emplace(key, i).second) {
       return HouseComponentError{labelled_error(
           components[i].id, components[i].version, "duplicate id and version")};
+    }
+  }
+  std::set<std::string> legacy_object_ids;
+  for (const HouseComponentDefinition& component : components) {
+    if (component.legacy_object_id.empty()) continue;
+    if (!legacy_object_ids.insert(component.legacy_object_id).second) {
+      return HouseComponentError{labelled_error(
+          component.id, component.version,
+          "duplicate legacy_object_id '" + component.legacy_object_id + "'")};
     }
   }
   std::vector<std::vector<std::size_t>> edges(components.size());

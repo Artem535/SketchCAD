@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "panel"
-  ]
+  ],
+  "legacy_object_id": "gable_infill"
 }

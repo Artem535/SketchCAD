@@ -47,8 +47,8 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
 * Live AI/фото eval с реальной моделью и judge не запускался. Есть
   детерминированный measurement baseline и offline-метрика
   `HouseComponentEval`.
-* Нет полного удаления legacy-реестров/placement; fallback скрывает
-  причину недоступности компонента.
+* Mapping legacy→component перенесён в манифесты (`legacy_object_id`), но
+  реестры метаданных/placement и fallback остаются.
 * Enum/string параметры компонентов metadata-only; bindings работают для
   числовых параметров.
 * Root anchors только статические (`ground`, `roof_support`,
@@ -60,7 +60,7 @@ legacy-пути. Placement/центрирование/масштаб legacy-об
 
 == Проверки
 
-* Полный CTest: **982/982**.
+* Полный CTest: **983/983**.
 * `house_object_builder_test` — 30/30.
 * `HouseComponentLibraryTest` — 17/17.
 * `npm run check:license` — PASS.

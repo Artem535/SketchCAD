@@ -47,6 +47,7 @@ struct HouseComponentDefinition {
   std::string category;
   std::string source;
   std::filesystem::path source_path;
+  std::string legacy_object_id;
   std::vector<PartParameterSpec> parameters;
   std::vector<PartParameter> parameter_expressions;
   std::map<std::string, double> parameter_defaults;
@@ -114,6 +115,8 @@ class HouseComponentLibrary {
   }
   const HouseComponentDefinition* find(std::string_view id,
                                        std::string_view version) const;
+  const HouseComponentDefinition* find_legacy_object_id(
+      std::string_view legacy_object_id) const;
 
  private:
   std::vector<HouseComponentDefinition> components_;

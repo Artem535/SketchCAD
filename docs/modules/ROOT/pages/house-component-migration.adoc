@@ -17,8 +17,8 @@ M9b переводит построение мигрированных legacy-о
 
 == Mapping
 
-`house_object_builder.cpp` сопоставляет `HouseObjectType::id` с
-компонентом:
+`house_object_builder.cpp` находит компонент по `component.json`
+полю `legacy_object_id` (mapping хранится в манифестах, M9e):
 
 * `roof`, `roof_gable*`, `roof_lean_to` → `roof.hip`, `roof.gable*`,
   `roof.lean_to`;
@@ -33,11 +33,12 @@ M9b переводит построение мигрированных legacy-о
 
 1. библиотека загружается из `house-components` через
    `house_components::load`;
-2. `HouseComponentInstance` получает `parameter_overrides` как
+2. компонент ищется через `find_legacy_object_id`;
+3. `HouseComponentInstance` получает `parameter_overrides` как
    parameters;
-3. `resolve_house_component_instance` + `HouseComponentBuilder::build`
+4. `resolve_house_component_instance` + `HouseComponentBuilder::build`
    строят локальную форму;
-4. прежний placement (scale/recenter/sill) применяется без изменений.
+5. прежний placement (scale/recenter/sill) применяется без изменений.
 
 Флаг `HouseObjectBuildResult::component_backed` сообщает, что форма
 построена компонентным путём. Если библиотека недоступна или компонент не

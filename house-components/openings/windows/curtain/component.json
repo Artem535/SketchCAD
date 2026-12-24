@@ -6,5 +6,6 @@
   "source": "model.sketchcad",
   "material_slots": [
     "fabric"
-  ]
+  ],
+  "legacy_object_id": "window_curtain"
 }
