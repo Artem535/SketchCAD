@@ -1148,4 +1148,39 @@ roof gable ridge y rise 2000 overhang 400
   EXPECT_EQ(compiled.house.settings.view_preset, "photo_right");
 }
 
+TEST(HousePlanWingsTest, GableWallFlushIsOptIn) {
+  const auto compiled = compile_house_declaration(R"(house "gable-flush"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 2000 overhang 400
+gable wall front flush
+gable wall back flush
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool gable_front = false, gable_back = false;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id != "gable_infill_flush") continue;
+    if (object.wall == 0) gable_front = true;
+    else if (object.wall == 2) gable_back = true;
+  }
+  EXPECT_TRUE(gable_front);
+  EXPECT_TRUE(gable_back);
+}
+
+TEST(HousePlanWingsTest, ShedWallFlushIsOptIn) {
+  const auto compiled = compile_house_declaration(R"(house "shed-flush"
+units mm
+footprint 10000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1800 overhang 400
+shed wall left flush
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "shed_infill_flush") found = true;
+  EXPECT_TRUE(found);
+}
+
 }  // namespace sketchcad

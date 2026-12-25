@@ -178,6 +178,24 @@ std::vector<HouseObjectType> make_library() {
                             parameter("sill", "mm", 3000.0)};
   library.push_back(shed_infill);
 
+  HouseObjectType gable_infill_flush =
+      type("gable_infill_flush", "Фронтон заподлицо",
+           HouseObjectFamily::kFinish, HouseObjectPlacement::kWall, "roof",
+           "gable_infill_flush");
+  gable_infill_flush.parameters = {parameter("width", "mm", 9000.0),
+                                   parameter("height", "mm", 2200.0),
+                                   parameter("sill", "mm", 3000.0)};
+  library.push_back(gable_infill_flush);
+
+  HouseObjectType shed_infill_flush =
+      type("shed_infill_flush", "Высокая стена крыши заподлицо",
+           HouseObjectFamily::kFinish, HouseObjectPlacement::kWall, "roof",
+           "shed_infill_flush");
+  shed_infill_flush.parameters = {parameter("width", "mm", 9000.0),
+                                  parameter("height", "mm", 1800.0),
+                                  parameter("sill", "mm", 3000.0)};
+  library.push_back(shed_infill_flush);
+
   HouseObjectType roof_gable_x =
       type("roof_gable_x", "Двускатная кровля вдоль X",
            HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",

@@ -2646,7 +2646,9 @@ void HouseController::build_plan_geometry() {
         builder.MakeCompound(wall_with_gables);
         for (const sketchcad::HousePlanObject& object :
              opening_level->objects) {
-          if (object.wall != level_wall || object.type_id != "gable_infill")
+          if (object.wall != level_wall ||
+              (object.type_id != "gable_infill" &&
+               object.type_id != "gable_infill_flush"))
             continue;
           const sketchcad::HouseObjectType* object_type =
               sketchcad::find_house_object_type(object.type_id);
@@ -2939,7 +2941,9 @@ void HouseController::build_plan_geometry() {
         error_ = QStringLiteral("plan_object_type_missing");
         return;
       }
-      if (object.type_id == "gable_infill") continue;
+      if (object.type_id == "gable_infill" ||
+          object.type_id == "gable_infill_flush")
+        continue;
       sketchcad::HouseObjectBuildResult built;
       if (object.wall >= 0) {
         if (static_cast<std::size_t>(object.wall) >= level_walls.walls.size())

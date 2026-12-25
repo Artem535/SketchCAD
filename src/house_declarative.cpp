@@ -249,7 +249,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   bool has_quoins = false;
   double quoin_size = 400.0;
   std::vector<std::string> gable_sides;
+  std::vector<std::string> gable_flush_sides;
   std::vector<std::string> shed_sides;
+  std::vector<std::string> shed_flush_sides;
   bool has_gutters = false;
   bool has_roof_trim = false;
   double plinth_height = 500.0;
@@ -1275,9 +1277,17 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     if (command == "gable") {
       std::string side;
       bool wall_infill = false;
-      if (words.size() == 3 && words[1] == "wall") {
+      bool flush = false;
+      if (words.size() >= 3 && words[1] == "wall") {
+        if (!(words.size() == 3 ||
+              (words.size() == 4 && words[3] == "flush"))) {
+          result.error = error_at(
+              line_number, "gable wall side may end with flush");
+          return result;
+        }
         side = words[2];
         wall_infill = true;
+        flush = words.size() == 4;
       } else if (words.size() == 2) {
         side = words[1];
       } else {
@@ -1290,20 +1300,24 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             line_number, "gable must be front, right, left or back");
         return result;
       }
-      if (wall_infill || side != "front")
+      if (wall_infill || side != "front") {
         gable_sides.push_back(side);
-      else
+        if (flush) gable_flush_sides.push_back(side);
+      } else {
         has_front_gable = true;
+      }
       continue;
     }
     if (command == "shed") {
-      if (words.size() != 3 || words[1] != "wall" ||
-          !valid_side(words[2])) {
+      if (!(words.size() == 3 ||
+            (words.size() == 4 && words[3] == "flush")) ||
+          words[1] != "wall" || !valid_side(words[2])) {
         result.error = error_at(
-            line_number, "shed must be: shed wall front|back|left|right");
+            line_number, "shed must be: shed wall front|back|left|right [flush]");
         return result;
       }
       shed_sides.push_back(words[2]);
+      if (words.size() == 4) shed_flush_sides.push_back(words[2]);
       continue;
     }
     if (command == "dormer") {
@@ -1873,8 +1887,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     for (const std::string& side : shed_sides) {
       const bool across_depth = side == "right" || side == "left";
       const double span = across_depth ? depth : width;
-      if (!add_wall_object("shed_infill", side, 0.0, span, shed_rise,
-                           wall_height, "Высокая стена крыши")) {
+      const bool flush = std::find(shed_flush_sides.begin(),
+                                   shed_flush_sides.end(),
+                                   side) != shed_flush_sides.end();
+      if (!add_wall_object(flush ? "shed_infill_flush" : "shed_infill",
+                           side, 0.0, span, shed_rise, wall_height,
+                           "Высокая стена крыши")) {
         result.error = "cannot place shed wall";
         return result;
       }
@@ -1967,8 +1985,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   for (const std::string& side : gable_sides) {
     const bool across_depth = side == "right" || side == "left";
     const double span = across_depth ? depth : width;
-    if (!add_wall_object("gable_infill", side, 0.0, span, roof_rise,
-                         wall_height, "Фронтон")) {
+    const bool flush = std::find(gable_flush_sides.begin(),
+                                 gable_flush_sides.end(),
+                                 side) != gable_flush_sides.end();
+    if (!add_wall_object(flush ? "gable_infill_flush" : "gable_infill",
+                         side, 0.0, span, roof_rise, wall_height,
+                         "Фронтон")) {
       result.error = "cannot place gable panel";
       return result;
     }
@@ -2983,7 +3005,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       int target = 0;
       if (object.wall >= 0) {
         if (object.type_id == "gable_infill" ||
-              object.type_id == "shed_infill") {
+            object.type_id == "gable_infill_flush" ||
+            object.type_id == "shed_infill" ||
+            object.type_id == "shed_infill_flush") {
           target = storeys - 1;
         } else {
           target = static_cast<int>(std::floor(

@@ -186,7 +186,7 @@ HouseObjectBuildResult build_house_object_shape(
   const double sz = 1.0;
   const double mid_z = (min_z + max_z) / 2.0;
   const double normal_offset =
-      (type.id == "gable_infill" || type.id == "shed_infill")
+      (type.id == "gable_infill_flush" || type.id == "shed_infill_flush")
           ? -wall.thickness / 2.0 + mid_z
           : 0.0;
   const double tx = wall.start.x + ux * object.offset - ux * sx * min_x -

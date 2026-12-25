@@ -183,8 +183,12 @@ TEST(HouseObjectBuilder, MultiSolidScriptObjectBecomesCompound) {
   EXPECT_NEAR(z1, 1000.0, 1.0);
 }
 
-TEST(HouseObjectBuilder, GableAndShedInfillSitFlushWithWallOuterFace) {
-  for (const char* id : {"gable_infill", "shed_infill"}) {
+TEST(HouseObjectBuilder, InfillFlushIsOptIn) {
+  const std::pair<const char*, double> cases[] = {
+      {"gable_infill", 0.0}, {"shed_infill", 0.0},
+      {"gable_infill_flush", -75.0}, {"shed_infill_flush", -75.0}};
+  for (const auto& item : cases) {
+    const char* id = item.first;
     const auto* type = sketchcad::find_house_object_type(id);
     ASSERT_NE(type, nullptr) << id;
     sketchcad::PlanWall wall;
@@ -205,8 +209,8 @@ TEST(HouseObjectBuilder, GableAndShedInfillSitFlushWithWallOuterFace) {
     BRepBndLib::Add(result.shape, box);
     double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
     box.Get(x0, y0, z0, x1, y1, z1);
-    EXPECT_NEAR(y0, -125.0, 1.0) << id;
-    EXPECT_NEAR(y1, -25.0, 1.0) << id;
+    EXPECT_NEAR(y0, item.second - 50.0, 1.0) << id;
+    EXPECT_NEAR(y1, item.second + 50.0, 1.0) << id;
   }
 }
 
