@@ -185,10 +185,14 @@ HouseObjectBuildResult build_house_object_shape(
   const double sy = object.height / (max_y - min_y);
   const double sz = 1.0;
   const double mid_z = (min_z + max_z) / 2.0;
+  const double normal_offset =
+      (type.id == "gable_infill" || type.id == "shed_infill")
+          ? -wall.thickness / 2.0 + mid_z
+          : 0.0;
   const double tx = wall.start.x + ux * object.offset - ux * sx * min_x -
-                    nx * sz * mid_z;
+                    nx * sz * mid_z + nx * normal_offset;
   const double ty = wall.start.y + uy * object.offset - uy * sx * min_x -
-                    ny * sz * mid_z;
+                    ny * sz * mid_z + ny * normal_offset;
   const double tz = floor_elevation + object.sill - sy * min_y;
   gp_GTrsf transform;
   transform.SetVectorialPart(gp_Mat(ux * sx, 0.0, nx * sz,
