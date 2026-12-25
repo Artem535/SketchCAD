@@ -1076,6 +1076,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           parsed = parse_int(token, value.steps) && value.steps >= 0 &&
                    value.steps <= 10;
           has_steps = parsed;
+        } else if (name == "columns") {
+          parsed = parse_int(token, value.columns) && value.columns >= 2 &&
+                   value.columns <= 8;
         } else if (name == "roof") {
           if (token != "gable" && token != "shed" && token != "shed_x" &&
               token != "hip" && token != "none") {
@@ -2413,14 +2416,20 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           result.error = "cannot place side porch deck";
           return result;
         }
-        const double columns_along[2] = {
-            value.offset + kPorchInset + kPorchColumnSize / 2.0,
-            value.offset + value.width - kPorchInset -
-                kPorchColumnSize / 2.0};
+        const int column_count = value.columns > 0 ? value.columns : 2;
+        const double first_along =
+            value.offset + kPorchInset + kPorchColumnSize / 2.0;
+        const double last_along = value.offset + value.width - kPorchInset -
+                                  kPorchColumnSize / 2.0;
         if (!value.brackets) {
           const double columns_out =
               value.depth - kPorchInset - kPorchColumnSize / 2.0;
-          for (const double along : columns_along) {
+          for (int index = 0; index < column_count; ++index) {
+            const double t = column_count == 1
+                                 ? 0.5
+                                 : static_cast<double>(index) /
+                                       static_cast<double>(column_count - 1);
+            const double along = first_along + (last_along - first_along) * t;
             const Position column = point_at(along, columns_out);
             if (!add_floor_object(
                     "porch_column", column.x, column.y, kPorchColumnSize,
@@ -2568,12 +2577,19 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         return result;
       }
       if (!value.brackets) {
-        const double column_xs[2] = {
-            porch_x + kPorchInset + kPorchColumnSize / 2.0,
-            porch_x + value.width - kPorchInset - kPorchColumnSize / 2.0};
+        const int column_count = value.columns > 0 ? value.columns : 2;
+        const double first_x =
+            porch_x + kPorchInset + kPorchColumnSize / 2.0;
+        const double last_x =
+            porch_x + value.width - kPorchInset - kPorchColumnSize / 2.0;
         const double column_y =
             -value.depth + kPorchInset + kPorchColumnSize / 2.0;
-        for (const double column_x : column_xs) {
+        for (int index = 0; index < column_count; ++index) {
+          const double t = column_count == 1
+                               ? 0.5
+                               : static_cast<double>(index) /
+                                     static_cast<double>(column_count - 1);
+          const double column_x = first_x + (last_x - first_x) * t;
           if (!add_floor_object(
                   "porch_column", column_x, column_y, kPorchColumnSize,
                   kPorchColumnSize, value.column_height, value.top,
