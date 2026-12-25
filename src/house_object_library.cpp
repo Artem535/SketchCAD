@@ -330,6 +330,17 @@ std::vector<HouseObjectType> make_library() {
                               parameter("rail_height", "mm", 120.0)};
   library.push_back(porch_railing);
 
+  HouseObjectType porch_railing_x =
+      type("porch_railing_x", "Боковые перила крыльца",
+           HouseObjectFamily::kPorch, HouseObjectPlacement::kFloorPlan,
+           "railing", "porch_railing");
+  porch_railing_x.parameters = {parameter("length", "mm", 2200.0),
+                                parameter("height", "mm", 1000.0),
+                                parameter("thickness", "mm", 100.0),
+                                parameter("post_width", "mm", 100.0),
+                                parameter("rail_height", "mm", 120.0)};
+  library.push_back(porch_railing_x);
+
   HouseObjectType porch_column =
       type("porch_column", "Колонна крыльца", HouseObjectFamily::kColumn,
            HouseObjectPlacement::kFloorPlan, "column", "porch_column");

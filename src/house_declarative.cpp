@@ -2057,6 +2057,132 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     }
   }
   for (const PorchSpec& value : porches) {
+    if (value.wall >= 0) {
+      if (value.wall >= static_cast<int>(walls.walls.size())) {
+        result.error = "porch wall index out of range";
+        return result;
+      }
+      const PlanWall& wall = walls.walls[value.wall];
+      const double dx = wall.end.x - wall.start.x;
+      const double dy = wall.end.y - wall.start.y;
+      if (std::abs(dy) > 1e-6) {
+        if (value.roof != "none") {
+          result.error = "side porch requires roof none";
+          return result;
+        }
+        const double length = std::hypot(dx, dy);
+        if (length <= 1e-6 || value.offset + value.width > length + 1e-6) {
+          result.error = "porch exceeds the wall";
+          return result;
+        }
+        if (!(value.top > ground)) {
+          result.error = "porch top must be above ground";
+          return result;
+        }
+        double area = 0.0;
+        if (polygon_footprint) {
+          for (std::size_t index = 0; index < polygon.size(); ++index) {
+            const Position& a = polygon[index];
+            const Position& b = polygon[(index + 1) % polygon.size()];
+            area += a.x * b.y - b.x * a.y;
+          }
+        } else {
+          area = width * depth;
+        }
+        const bool ccw = area > 0.0;
+        const double tx = dx / length, ty = dy / length;
+        const double ox = ccw ? ty : -ty;
+        const double oy = ccw ? -tx : tx;
+        const auto point_at = [&](double along, double out) {
+          return Position{wall.start.x + tx * along + ox * out,
+                          wall.start.y + ty * along + oy * out};
+        };
+        const Position deck =
+            point_at(value.offset + value.width / 2.0, value.depth / 2.0);
+        if (!add_floor_object(
+                "porch_deck", deck.x, deck.y, value.depth, value.width,
+                value.thickness, value.top - value.thickness,
+                "Площадка бокового крыльца",
+                {{"width", parameter_text(value.depth)},
+                 {"depth", parameter_text(value.width)},
+                 {"height", parameter_text(value.thickness)}})) {
+          result.error = "cannot place side porch deck";
+          return result;
+        }
+        const double columns_along[2] = {
+            value.offset + kPorchInset + kPorchColumnSize / 2.0,
+            value.offset + value.width - kPorchInset -
+                kPorchColumnSize / 2.0};
+        const double columns_out =
+            value.depth - kPorchInset - kPorchColumnSize / 2.0;
+        for (const double along : columns_along) {
+          const Position column = point_at(along, columns_out);
+          if (!add_floor_object(
+                  "porch_column", column.x, column.y, kPorchColumnSize,
+                  kPorchColumnSize, value.column_height, value.top,
+                  "Колонна бокового крыльца",
+                  {{"width", parameter_text(kPorchColumnSize)},
+                   {"depth", parameter_text(kPorchColumnSize)},
+                   {"height", parameter_text(value.column_height)}})) {
+            result.error = "cannot place side porch column";
+            return result;
+          }
+        }
+        if (value.railing) {
+          const double rail_length = value.depth - 2.0 * kPorchInset;
+          if (!positive(rail_length)) {
+            result.error = "porch railing requires a deeper porch";
+            return result;
+          }
+          const double rail_along[2] = {
+              value.offset + kPorchInset,
+              value.offset + value.width - kPorchInset};
+          const double rail_out = value.depth / 2.0 - kPorchInset;
+          for (const double along : rail_along) {
+            const Position railing = point_at(along, rail_out);
+            if (!add_floor_object(
+                    "porch_railing_x", railing.x, railing.y, rail_length,
+                    kPorchRailingThickness, kPorchRailingHeight, value.top,
+                    "Перила бокового крыльца",
+                    {{"length", parameter_text(rail_length)},
+                     {"height", parameter_text(kPorchRailingHeight)},
+                     {"thickness", parameter_text(kPorchRailingThickness)},
+                     {"post_width", parameter_text(kPorchRailingPost)},
+                     {"rail_height", parameter_text(kPorchRailingRail)}})) {
+              result.error = "cannot place side porch railing";
+              return result;
+            }
+          }
+        }
+        if (value.steps > 0) {
+          const double step_width =
+              value.steps_width > 0.0 ? value.steps_width : value.width;
+          double step_center = value.offset + value.width / 2.0;
+          if (value.steps_side == "left")
+            step_center = value.offset + step_width / 2.0;
+          else if (value.steps_side == "right")
+            step_center = value.offset + value.width - step_width / 2.0;
+          const double rise = (value.top - ground) / (value.steps + 1);
+          for (int index = 0; index < value.steps; ++index) {
+            const Position step = point_at(
+                step_center,
+                value.depth + kPorchStepRun / 2.0 + index * kPorchStepRun);
+            const double step_top = value.top - rise * (index + 1);
+            const double step_height = step_top - ground;
+            if (!add_floor_object(
+                    "porch_step", step.x, step.y, kPorchStepRun, step_width,
+                    step_height, ground, "Ступень бокового крыльца",
+                    {{"width", parameter_text(kPorchStepRun)},
+                     {"depth", parameter_text(step_width)},
+                     {"height", parameter_text(step_height)}})) {
+              result.error = "cannot place side porch step";
+              return result;
+            }
+          }
+        }
+        continue;
+      }
+    }
     double base_x = 0.0;
     double porch_limit = width;
     if (value.wall >= 0) {

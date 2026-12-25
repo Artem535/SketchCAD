@@ -96,6 +96,7 @@
 ** xref:house-decl-plan-polygon.adoc[Дом: polygon-план с наклонными стенами]
 ** xref:house-decl-porch-polygon.adoc[Дом: porch на polygon]
 ** xref:house-decl-porch-polygon-wall.adoc[Дом: porch на частичной стене polygon]
+** xref:house-decl-side-porch.adoc[Дом: боковое крыльцо/терраса]
 ** xref:house-decl-lean-to-ridge.adoc[Дом: ориентация односкатной крыши]
 ** xref:house-decl-shed-wall.adoc[Дом: высокая стена односкатной крыши]
 ** xref:house-decl-terrace-marker.adoc[Дом: маркер террасы]

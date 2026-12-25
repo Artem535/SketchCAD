@@ -1,0 +1,49 @@
+= Дом: боковое крыльцо/терраса на вертикальной стене
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/572[#572].
+Связано с xref:house-decl-porch-polygon-wall.adoc[] и xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+`porch wall N` сейчас разрешён только на горизонтальной передней стене.
+Повёрнутый дом `01a1aa49` имеет боковую террасу на правой стене; без
+бокового porch нельзя сохранить геометрию при правильном footprint.
+
+== Синтаксис
+
+`porch wall N offset O width W depth D top T thickness T column_height C
+steps N [railing] [steps_side ...] [steps_width ...] roof none [terrace]`.
+
+Для вертикальной стены поддерживается только `roof none`; высокая
+сторона/outward определяются ориентацией контура. Deck, колонны, ступени
+и перила поворачиваются на 90°; для перил добавлен `porch_railing_x`.
+Горизонтальные стены/`porch front` не меняются.
+
+== Приёмка
+
+* `HousePlanWingsTest.AcceptsSidePorchOnVerticalWall`.
+* `HousePlanWingsTest.RejectsRoofOnSidePorch`.
+* `HouseObjectLibrary`/`HouseObjectBuilder` видят `porch_railing_x`.
+* Filament-рендер боковой террасы; live `01a1aa49` с правильным
+  footprint; CTest/license/Antora/PR.
+
+== Результат
+
+* RED: оба теста и `SidePorchRailingBuildsGeometry`/catalog падали.
+* GREEN: боковой porch компилируется, `porch_railing_x` строится.
+* Filament-рендер боковой террасы; rotate-кандидат `01a1aa49` с
+  правильным footprint получил **66/off/ok/ok** — ниже текущих 70/ok/ok/ok;
+  не принят. Footprint-метрика кандидата была бы верной, но оба статуса
+  и score потеряны.
+* Полный CTest: **913/913**; license PASS; Antora успешно.
+
+== Ограничения
+
+* Только `roof none` для бокового porch; крыша на вертикальной стене не
+  поддерживается.
+* Только прямоугольные/полигональные вертикальные стены; диагональные
+  не поддерживаются.
+* Android не проверялся.
