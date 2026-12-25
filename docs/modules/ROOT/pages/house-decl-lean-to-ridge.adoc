@@ -1,0 +1,51 @@
+= Дом: ориентация односкатной крыши через ridge
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/563[#563].
+Связано с xref:house-ai-eval-domvario.adoc[] и xref:house-decl.adoc[].
+
+== Назначение
+
+В DomVario два дома с односкатной крышей (`01a13485`, `01a11b1e`).
+`roof_segment lean-to` сейчас игнорирует `ridge` и всегда строит скат по
+оси x; в результате крыша с коньком вдоль x (скат по y) геометрически
+ориентирована неверно. Нужна явная ориентация.
+
+== Синтаксис
+
+`roof_segment lean-to ridge y ...` — скат по x (как сейчас, high edge
+вдоль y); `roof_segment lean-to ridge x ...` — скат по y (high edge
+вдоль x). Остальные параметры (x/y/width/depth/rise/overhang/thickness)
+не меняются. Для `lean-to` отсутствие `ridge` остаётся `y`.
+
+== Реализация
+
+* новый объект `roof_lean_to_x`: повёрнутая версия `roof_lean_to`;
+* builder выбирает `roof_lean_to_x` при `ridge x`;
+* `overhang` для ridge x продолжает свес по x (концам конька);
+* prompt/reference сообщают об ориентации;
+* `HouseObjectBuilder.EverySourceBuildsGeometry` покрывает ассет.
+
+== Приёмка
+
+* `HousePlanWingsTest.AcceptsLeanToRidgeX` и `AcceptsLeanToRidgeY`.
+* `HouseObjectLibrary`/`HouseObjectBuilder` видят `roof_lean_to_x`.
+* Filament-рендер: скат x vs y различаются.
+* CTest/license/Antora/PR.
+
+== Результат
+
+* RED: `AcceptsLeanToRidgeX`, `CatalogCoversHouseObjects` (новый id),
+  `LeanToRidgeXBuildsGeometry` падали до реализации.
+* GREEN: оба ridge-варианта компилируются; ассет и builder проходят.
+* Filament-рендер `lean-to-x-test.house`: скат идёт по y, конёк вдоль x.
+* Полный CTest: **906/906**; license PASS; Antora успешно.
+
+== Ограничения
+
+* Односкатная крыша только с горизонтальным коньком x/y; диагональных
+  скатов нет.
+* Конёк/карнизные свесы остаются прямоугольными.
+* Android не проверялся.

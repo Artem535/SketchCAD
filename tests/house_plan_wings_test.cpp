@@ -825,4 +825,32 @@ door front offset 1000 width 1400 height 600 sill 0 arch
             std::string::npos);
 }
 
+TEST(HousePlanWingsTest, AcceptsLeanToRidgeX) {
+  const auto compiled = compile_house_declaration(R"(house "shed-x"
+units mm
+footprint 10000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge x x 5000 y 4000 width 10000 depth 8000 rise 1500 overhang 400
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "roof_lean_to_x") found = true;
+  EXPECT_TRUE(found);
+}
+
+TEST(HousePlanWingsTest, AcceptsLeanToRidgeY) {
+  const auto compiled = compile_house_declaration(R"(house "shed-y"
+units mm
+footprint 10000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1500 overhang 400
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "roof_lean_to") found = true;
+  EXPECT_TRUE(found);
+}
+
 }  // namespace sketchcad
