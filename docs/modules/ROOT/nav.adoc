@@ -102,6 +102,7 @@
 * xref:house-decl-front-railing.adoc[Дом: передний пролёт перил]
 * xref:house-decl-porch-shed-roof.adoc[Дом: скат крыльца по глубине]
 * xref:house-decl-dormer-window.adoc[Дом: окно слухового окна]
+* xref:house-decl-side-porch-roof.adoc[Дом: крыша бокового крыльца]
 ** xref:house-decl-lean-to-ridge.adoc[Дом: ориентация односкатной крыши]
 ** xref:house-decl-shed-wall.adoc[Дом: высокая стена односкатной крыши]
 ** xref:house-decl-terrace-marker.adoc[Дом: маркер террасы]
