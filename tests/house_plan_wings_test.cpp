@@ -1264,4 +1264,39 @@ roof_segment gable ridge y x 6365 y 5590 width 12730 depth 11180 rise 5600 overh
   EXPECT_TRUE(right_wall);
 }
 
+TEST(HousePlanWingsTest, PorchColumnCount) {
+  const auto compiled = compile_house_declaration(R"(house "porch-columns"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 1800 overhang 400
+porch front offset 500 width 5000 depth 1500 top 300 thickness 150 column_height 2400 steps 2 columns 4
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  std::vector<double> xs;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "porch_column") xs.push_back(object.x);
+  ASSERT_EQ(xs.size(), 4u);
+  std::sort(xs.begin(), xs.end());
+  EXPECT_NEAR(xs.front(), 710.0, 1.0);
+  EXPECT_NEAR(xs.back(), 5290.0, 1.0);
+  EXPECT_NEAR(xs[1], 710.0 + (5290.0 - 710.0) / 3.0, 1.0);
+  EXPECT_NEAR(xs[2], 710.0 + 2.0 * (5290.0 - 710.0) / 3.0, 1.0);
+}
+
+TEST(HousePlanWingsTest, PorchColumnCountBracketsAndDefault) {
+  const auto compiled = compile_house_declaration(R"(house "porch-columns-default"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 1800 overhang 400
+porch front offset 500 width 4000 depth 1200 top 300 thickness 150 column_height 2400 steps 1 brackets columns 4
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int columns = 0;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "porch_column") ++columns;
+  EXPECT_EQ(columns, 0);
+}
+
 }  // namespace sketchcad
