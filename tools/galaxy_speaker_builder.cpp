@@ -76,6 +76,7 @@ int main(int argc, char** argv) {
       << " base_instances=" << assembly.base_instances
       << " inlay_instances=" << assembly.inlay_instances
       << " grille_instances=" << assembly.grille_instances
+      << " plate_instances=" << assembly.plate_instances
       << " honeycomb_cells=" << assembly.honeycomb_cells << '\n';
   QString error;
   if (!galaxy::write_galaxy_assembly_artifacts(assembly, output_dir, &error)) {

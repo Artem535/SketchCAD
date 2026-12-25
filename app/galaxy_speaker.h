@@ -71,9 +71,11 @@ struct GalaxyAssembly {
   int base_instances = 0;
   int inlay_instances = 0;
   int grille_instances = 0;
+  int plate_instances = 0;
 };
 
-// Builds the 19 standalone models and the v33 assembly that references them.
+// Builds the standalone models (base parts, inlays and side decor plates) and
+// the v33 assembly that references them.
 std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
     const SpeakerBuildOptions& options);
 

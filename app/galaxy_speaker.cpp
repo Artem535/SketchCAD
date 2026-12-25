@@ -43,6 +43,10 @@ constexpr double kInlayDepth = 1.8;
 constexpr double kInlayClearance = 0.2;
 constexpr double kGalaxyWidth = 120.0;
 constexpr double kStarWidth = 70.0;
+constexpr double kSidePlateBorder = 2.0;
+constexpr double kSidePlateThickness = 4.0;
+constexpr double kSidePlateWidth = kSectionDepth - 2.0 * kSidePlateBorder;
+constexpr double kSidePlateHeight = kSpeakerHeight - 2.0 * kSidePlateBorder;
 constexpr double kGrilleBase = 210.0;
 constexpr double kGrilleTop = 205.0;
 constexpr double kGrilleThickness = 6.0;
@@ -595,15 +599,18 @@ std::array<double, 3> euler_zyx_degrees(const Matrix3& rotation) {
   return {x * degrees, y * degrees, z * degrees};
 }
 
-struct InlayPlacement {
+struct FlatPlacement {
   std::array<double, 3> translation{0, 0, 0};
   std::array<double, 3> rotation{0, 0, 0};
 };
 
-InlayPlacement place_inlay(const FixedPlane& plane,
-                           const std::array<double, 2>& target_center,
-                           double angle_degrees,
-                           const std::array<double, 3>& model_center) {
+// Places a flat part in a side plane. `depth` is the thickness of the part
+// along the plane normal; its outer face lies on the plane.
+FlatPlacement place_flat_part(const FixedPlane& plane,
+                              const std::array<double, 2>& target_center,
+                              double angle_degrees,
+                              const std::array<double, 3>& model_center,
+                              double depth) {
   const double side_angle = plane.normal[0] > 0.0 ? 90.0 : -90.0;
   const Matrix3 rotation = multiply_matrix(
       rotation_y_matrix(side_angle), rotation_z_matrix(angle_degrees));
@@ -612,9 +619,9 @@ InlayPlacement place_inlay(const FixedPlane& plane,
   for (std::size_t axis = 0; axis < 3; ++axis)
     desired[axis] += target_center[0] * plane.x_axis[axis] +
                      target_center[1] * v_axis[axis] -
-                     (kInlayDepth / 2.0) * plane.normal[axis];
+                     (depth / 2.0) * plane.normal[axis];
   const auto rotated_center = apply_matrix(rotation, model_center);
-  InlayPlacement placement;
+  FlatPlacement placement;
   placement.translation = add3(desired, sub3(rotated_center, model_center));
   placement.rotation = euler_zyx_degrees(rotation);
   return placement;
@@ -699,6 +706,20 @@ std::optional<QString> add_section_pocket(
       builder.add(PartBoundedCut{sketch_id, target, Length{kInlayDepth}},
                   "main");
   target = cut_id;
+  ++builder.pocket_count;
+  return std::nullopt;
+}
+
+std::optional<QString> add_side_plate_pocket(Builder& builder,
+                                             FeatureId& target,
+                                             const FixedPlane& plane) {
+  const Sketch sketch = rectangle_sketch(
+      0.0, 0.0, kSidePlateWidth + 2.0 * kInlayClearance,
+      kSidePlateHeight + 2.0 * kInlayClearance);
+  const FeatureId sketch_id = builder.add(
+      PartSketch{sketch, SketchSupport::fixed_plane(plane)}, "main");
+  target = builder.add(
+      PartBoundedCut{sketch_id, target, Length{kSidePlateThickness}}, "main");
   ++builder.pocket_count;
   return std::nullopt;
 }
@@ -871,13 +892,6 @@ std::variant<GalaxyModel, QString> build_grille_model(const QString& font_path,
   return finish_galaxy_model(builder, QStringLiteral("Grille"));
 }
 
-enum class SectionSlot {
-  kLeftFront,
-  kLeftBack,
-  kRightFront,
-  kRightBack,
-};
-
 struct PanelInlay {
   std::size_t model_index = 0;
   QString name;
@@ -887,27 +901,54 @@ struct PanelInlay {
 
 struct PanelSpec {
   QString label;
-  SectionSlot slot;
   FixedPlane plane;
   std::vector<TraceContours> pocket_regions;
   std::vector<PanelInlay> inlays;
+  // 0 = galaxy plate, 1..3 = stars layouts 0..2.
+  int plate_group = 0;
+  std::size_t plate_model_index = 0;
 };
 
 std::variant<GalaxyModel, QString> build_section_model(
     const QString& key, const QString& definitions, const QString& call,
-    const std::array<double, 3>& center, const std::vector<PanelSpec>& panels,
-    SectionSlot slot) {
+    const std::array<double, 3>& center) {
   const QString script = local_base_script(definitions, call, center);
   Builder builder;
   FeatureId target =
       builder.add(PartScriptBody{script.toStdString(), 0}, "main");
-  for (const auto& panel : panels) {
-    if (panel.slot != slot) continue;
-    if (const auto error = add_section_pocket(
-            builder, target, shifted_plane(panel.plane, center),
-            panel.pocket_regions, panel.label + QStringLiteral(" pocket")))
+  const FixedPlane sides[] = {
+      shifted_plane(side_plane(center[0] - kSpeakerWidth / 2.0, center[1],
+                               center[2], false),
+                    center),
+      shifted_plane(side_plane(center[0] + kSpeakerWidth / 2.0, center[1],
+                               center[2], true),
+                    center)};
+  for (const auto& plane : sides) {
+    if (const auto error = add_side_plate_pocket(builder, target, plane))
       return *error;
   }
+  builder.name_body(target, key, "main");
+  return finish_galaxy_model(builder, key);
+}
+
+std::variant<GalaxyModel, QString> build_side_plate_model(
+    const QString& key, const std::vector<TraceContours>& regions) {
+  Builder builder;
+  const FixedPlane back_plane =
+      grille_plane({0, 0, -kSidePlateThickness / 2.0}, {0, 0, 1}, {1, 0, 0});
+  const FixedPlane front_plane =
+      grille_plane({0, 0, kSidePlateThickness / 2.0}, {0, 0, 1}, {1, 0, 0});
+  const Sketch base =
+      rectangle_sketch(0.0, 0.0, kSidePlateWidth, kSidePlateHeight);
+  const FeatureId base_id = builder.add(
+      PartSketch{base, SketchSupport::fixed_plane(back_plane)}, "main");
+  FeatureId target = builder.add(
+      PartExtrusion{base_id, Length{kSidePlateThickness}, false, true},
+      "main");
+  if (const auto error = add_section_pocket(builder, target, front_plane,
+                                            regions,
+                                            key + QStringLiteral(" art")))
+    return *error;
   builder.name_body(target, key, "main");
   return finish_galaxy_model(builder, key);
 }
@@ -1108,8 +1149,12 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
   const auto star_regions = trace_image_regions(
       options.star_image_path,
       ImageRegionTraceOptions{kStarWidth, true, false, true});
-  if (galaxy_regions.size() != 7 || star_regions.size() != 2)
-    return QStringLiteral("Ожидалось 7 компонентов галактики и 2 звезды.");
+  if (galaxy_regions.empty())
+    return QStringLiteral("В галактике не найдено ни одного компонента.");
+  if (star_regions.size() != 2)
+    return QStringLiteral("Ожидалось 2 компонента звезды, получено %1.")
+        .arg(star_regions.size());
+  const std::size_t galaxy_model_count = galaxy_regions.size();
   std::vector<TraceContours> star_sources = star_regions;
   std::sort(star_sources.begin(), star_sources.end(),
             [](const TraceContours& a, const TraceContours& b) {
@@ -1144,13 +1189,15 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
   const double back_center_z = kSectionDepth + kSectionDepth / 2.0;
   std::vector<PanelSpec> panels;
   panels.reserve(8);
-  const auto push_galaxy_panel = [&](const char* label, SectionSlot slot,
+  std::array<std::vector<TraceContours>, 3> star_plate_regions;
+  std::array<bool, 3> star_plate_regions_set{};
+  const auto push_galaxy_panel = [&](const char* label,
                                      const FixedPlane& plane) {
     PanelSpec panel;
     panel.label = QString::fromLatin1(label);
-    panel.slot = slot;
     panel.plane = plane;
     panel.pocket_regions = galaxy_regions;
+    panel.plate_group = 0;
     for (std::size_t index = 0; index < galaxy_regions.size(); ++index) {
       PanelInlay inlay;
       inlay.model_index = 6 + index;
@@ -1167,12 +1214,12 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
   const std::array<double, 6> star_angles{13.0, -27.0, 41.0,
                                           -58.0, 73.0, -39.0};
   int star_panel_index = 0;
-  const auto push_star_panel = [&](const char* label, SectionSlot slot,
+  const auto push_star_panel = [&](const char* label,
                                    const FixedPlane& plane, int layout) {
     PanelSpec panel;
     panel.label = QString::fromLatin1(label);
-    panel.slot = slot;
     panel.plane = plane;
+    panel.plate_group = 1 + layout;
     for (std::size_t cell = 0; cell < 6; ++cell) {
       const std::size_t star_model = (cell + std::size_t(layout)) % 6;
       const double angle =
@@ -1185,45 +1232,52 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
       panel.pocket_regions.push_back(transformed_contours(
           variant.scaled_region, variant.region_center, angle, target));
       PanelInlay inlay;
-      inlay.model_index = 13 + star_model;
+      inlay.model_index = 6 + galaxy_model_count + star_model;
       inlay.name = QStringLiteral("%1 star %2").arg(panel.label).arg(cell + 1);
       inlay.center = target;
       inlay.angle_degrees = angle;
       panel.inlays.push_back(std::move(inlay));
     }
+    if (!star_plate_regions_set[layout]) {
+      star_plate_regions[layout] = panel.pocket_regions;
+      star_plate_regions_set[layout] = true;
+    }
     ++star_panel_index;
     panels.push_back(std::move(panel));
   };
-  push_galaxy_panel("L S1 left", SectionSlot::kLeftFront,
+  push_galaxy_panel("L S1 left",
                     side_plane(kLeftX, speaker_centers_y, front_center_z,
                                false));
-  push_star_panel("L S1 right", SectionSlot::kLeftFront,
+  push_star_panel("L S1 right",
                   side_plane(kLeftX + kSpeakerWidth, speaker_centers_y,
                              front_center_z, true),
                   1);
-  push_star_panel("L S2 left", SectionSlot::kLeftBack,
+  push_star_panel("L S2 left",
                   side_plane(kLeftX, speaker_centers_y, back_center_z, false),
                   0);
-  push_star_panel("L S2 right", SectionSlot::kLeftBack,
+  push_star_panel("L S2 right",
                   side_plane(kLeftX + kSpeakerWidth, speaker_centers_y,
                              back_center_z, true),
                   0);
-  push_star_panel("R S1 left", SectionSlot::kRightFront,
+  push_star_panel("R S1 left",
                   side_plane(kRightX, speaker_centers_y, front_center_z,
                              false),
                   2);
-  push_galaxy_panel("R S1 right", SectionSlot::kRightFront,
+  push_galaxy_panel("R S1 right",
                     side_plane(kRightX + kSpeakerWidth, speaker_centers_y,
                                front_center_z, true));
-  push_star_panel("R S2 left", SectionSlot::kRightBack,
+  push_star_panel("R S2 left",
                   side_plane(kRightX, speaker_centers_y, back_center_z, false),
                   0);
-  push_star_panel("R S2 right", SectionSlot::kRightBack,
+  push_star_panel("R S2 right",
                   side_plane(kRightX + kSpeakerWidth, speaker_centers_y,
                              back_center_z, true),
                   0);
   if (star_panel_index != 6)
     return QStringLiteral("Ожидалось 6 звёздных панелей.");
+  if (!star_plate_regions_set[0] || !star_plate_regions_set[1] ||
+      !star_plate_regions_set[2])
+    return QStringLiteral("Ожидались все три раскладки звёздных пластин.");
 
   const auto calls = base_assembly_calls();
   const auto require_model =
@@ -1241,20 +1295,17 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
   GalaxyModel grille;
   if (const auto error = require_model(
           build_section_model(QStringLiteral("Section1_GalaxyLeft"),
-                              *definitions, calls[0], centers[0], panels,
-                              SectionSlot::kLeftFront),
+                              *definitions, calls[0], centers[0]),
           section1_left))
     return *error;
   if (const auto error = require_model(
           build_section_model(QStringLiteral("Section1_GalaxyRight"),
-                              *definitions, calls[4], centers[4], panels,
-                              SectionSlot::kRightFront),
+                              *definitions, calls[4], centers[4]),
           section1_right))
     return *error;
   if (const auto error = require_model(
           build_section_model(QStringLiteral("Section2"), *definitions,
-                              calls[1], centers[1], panels,
-                              SectionSlot::kLeftBack),
+                              calls[1], centers[1]),
           section2))
     return *error;
   if (const auto error = require_model(
@@ -1272,8 +1323,25 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
           build_grille_model(options.font_path, &honeycomb_cells), grille))
     return *error;
 
+  std::array<GalaxyModel, 4> side_plates;
+  if (const auto error = require_model(
+          build_side_plate_model(QStringLiteral("SidePlate_Galaxy"),
+                                 galaxy_regions),
+          side_plates[0]))
+    return *error;
+  for (std::size_t layout = 0; layout < star_plate_regions.size(); ++layout) {
+    if (const auto error = require_model(
+            build_side_plate_model(
+                QStringLiteral("SidePlate_Stars%1").arg(layout),
+                star_plate_regions[layout]),
+            side_plates[layout + 1]))
+      return *error;
+  }
+
   GalaxyAssembly result;
-  result.models.reserve(19);
+  const std::size_t expected_models =
+      6 + galaxy_model_count + star_variants.size() + side_plates.size();
+  result.models.reserve(expected_models);
   result.models.push_back(std::move(section1_left));
   result.models.push_back(std::move(section1_right));
   result.models.push_back(std::move(section2));
@@ -1284,8 +1352,12 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
     result.models.push_back(std::move(model));
   for (auto& variant : star_variants)
     result.models.push_back(std::move(variant.model));
-  if (result.models.size() != 19)
-    return QStringLiteral("Ожидалось 19 уникальных моделей, получено %1.")
+  const std::size_t plate_model_base = result.models.size();
+  for (auto& plate : side_plates)
+    result.models.push_back(std::move(plate));
+  if (result.models.size() != expected_models)
+    return QStringLiteral("Ожидалось %1 уникальных моделей, получено %2.")
+        .arg(expected_models)
         .arg(result.models.size());
 
   const std::array<double, 3> zero{0, 0, 0};
@@ -1327,18 +1399,29 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
                           : QStringLiteral("R Grille"),
                   grille_translation, grille_rotation);
   }
+  for (auto& panel : panels)
+    panel.plate_model_index = plate_model_base + panel.plate_group;
   for (const auto& panel : panels) {
     for (const auto& inlay : panel.inlays) {
       const auto local_center =
           model_center(result.models[inlay.model_index].build.body.bounds);
-      const auto placement = place_inlay(panel.plane, inlay.center,
-                                         inlay.angle_degrees, local_center);
+      const auto placement = place_flat_part(
+          panel.plane, inlay.center, inlay.angle_degrees, local_center,
+          kInlayDepth);
       add_component(inlay.model_index, inlay.name, placement.translation,
                     placement.rotation);
     }
+    const auto plate_center = model_center(
+        result.models[panel.plate_model_index].build.body.bounds);
+    const auto plate_placement = place_flat_part(
+        panel.plane, {0.0, 0.0}, 0.0, plate_center, kSidePlateThickness);
+    add_component(panel.plate_model_index,
+                  panel.label + QStringLiteral(" plate"),
+                  plate_placement.translation, plate_placement.rotation);
   }
-  if (result.components.size() != 60)
-    return QStringLiteral("Ожидалось 60 компонентов сборки, получено %1.")
+  if (result.components.size() != 54 + 2 * galaxy_model_count)
+    return QStringLiteral("Ожидалось %1 компонентов сборки, получено %2.")
+        .arg(54 + 2 * galaxy_model_count)
         .arg(result.components.size());
   for (const auto& component : result.components) {
     if (component.model_index >= result.models.size())
@@ -1365,8 +1448,9 @@ std::variant<GalaxyAssembly, QString> build_galaxy_assembly(
   result.definition = std::move(definition);
   result.honeycomb_cells = honeycomb_cells;
   result.base_instances = 8;
-  result.inlay_instances = 50;
+  result.inlay_instances = int(2 * galaxy_model_count + 36);
   result.grille_instances = 2;
+  result.plate_instances = 8;
   return result;
 }
 
