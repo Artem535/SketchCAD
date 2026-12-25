@@ -126,6 +126,7 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(overview.contains(QStringLiteral("compact cottages 250-400")));
     QVERIFY(overview.contains(QStringLiteral("not a default 600/180")));
     QVERIFY(overview.contains(QStringLiteral("view photo_left")));
+    QVERIFY(overview.contains(QStringLiteral("shed_x")));
     QVERIFY(overview.contains(QStringLiteral("Horizontal boards = finish siding")));
     QVERIFY(overview.contains(QStringLiteral("compact_cottage")));
   }

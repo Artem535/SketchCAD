@@ -1,0 +1,45 @@
+= Дом: скат крыльца по глубине
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/580[#580].
+Связано с xref:house-decl-canopy.adoc[] и xref:house-decl-porch-polygon.adoc[].
+
+== Назначение
+
+У крыльца с `roof shed` высокий край должен примыкать к стене, а низкий
+свешивать в сторону улицы. Сейчас используется `roof_lean_to`, у которого
+уклон направлен вдоль ширины крыльца: визуально крыша почти плоская и
+судья регулярно отмечает «flat slab». Нужен объект с уклоном по глубине
+крыльца и отдельный trim с той же ориентацией.
+
+== Поведение
+
+* `porch ... roof shed_x` создаёт `porch_roof_shed` и
+  `porch_roof_trim_shed`. Обычный `roof shed` остаётся прежним
+  (плоская плита `roof_lean_to`), чтобы не менять уже принятые дома.
+* `canopy ... roof shed` тоже остаётся на прежних объектах.
+* Высокий край крыши находится на линии стены (y=0), низкий — на
+  наружном краю; свес добавляется только спереди и по бокам.
+  Ширина объекта — `value.width + 2*overhang`; глубина —
+  `value.depth + overhang`; центр по y — `-(value.depth+overhang)/2`.
+* `roof_rise`, `roof_overhang`, толщина и trim сохраняют прежний смысл;
+  `roof_segment lean-to` остаётся на `roof_lean_to`.
+* Новые типы объектов: `porch_roof_shed`, `porch_roof_trim_shed`; их
+  `.sketchcad`-файлы имеют уклон по y (высокий край при y=0).
+
+== Приёмка
+
+* RED: `HousePlanWingsTest.CompilesPorchRoofTypes` для `shed_x` ожидает
+  `porch_roof_shed`; до реализации объект не создаётся.
+* RED: `HousePlanWingsTest.PorchShedRoofSlopesAwayFromWall` проверяет тип,
+  центр по y и параметры `width`/`depth`/`overhang` для `roof shed_x`.
+* GREEN: тесты проходят; `canopy` по-прежнему создаёт `roof_lean_to`.
+* Полный CTest, license, Antora; live `01a11a51` и `01a17e8d`; PR с
+  `Closes #580`.
+
+== Ограничения
+
+* `canopy` намеренно остаётся плоским вариантом; его ориентация не меняется.
+* Android не проверялся.
