@@ -904,4 +904,17 @@ balcony front offset 5000 width 2000 depth 1200 top 3300 thickness 150 railing t
   ASSERT_TRUE(compiled.ok) << compiled.error;
 }
 
+TEST(HousePlanWingsTest, AcceptsAtticMarker) {
+  const auto compiled = compile_house_declaration(R"(house "attic-marker"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 2600 overhang 500
+gable wall front
+gable wall back
+attic
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+}
+
 }  // namespace sketchcad
