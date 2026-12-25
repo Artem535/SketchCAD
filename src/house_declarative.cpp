@@ -245,6 +245,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
   bool has_quoins = false;
   double quoin_size = 400.0;
   std::vector<std::string> gable_sides;
+  std::vector<std::string> shed_sides;
   bool has_gutters = false;
   bool has_roof_trim = false;
   double plinth_height = 500.0;
@@ -1180,6 +1181,16 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         has_front_gable = true;
       continue;
     }
+    if (command == "shed") {
+      if (words.size() != 3 || words[1] != "wall" ||
+          !valid_side(words[2])) {
+        result.error = error_at(
+            line_number, "shed must be: shed wall front|back|left|right");
+        return result;
+      }
+      shed_sides.push_back(words[2]);
+      continue;
+    }
     if (command == "dormer") {
       if (words.size() < 2 || words[1] != "front") {
         result.error = error_at(line_number, "only dormer front is supported");
@@ -1458,6 +1469,31 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
     }
   }
+  const RoofSegmentSpec* lean_to_segment = nullptr;
+  for (const RoofSegmentSpec& segment : roof_segments) {
+    if (segment.kind == "lean-to") {
+      lean_to_segment = &segment;
+      break;
+    }
+  }
+  if (!shed_sides.empty()) {
+    if (lean_to_segment == nullptr) {
+      result.error = "shed wall requires roof_segment lean-to";
+      return result;
+    }
+    if (shed_sides.size() > 1) {
+      result.error = "only one shed wall is supported";
+      return result;
+    }
+    const std::string expected_high =
+        lean_to_segment->ridge == "x" ? "front" : "left";
+    if (shed_sides.front() != expected_high) {
+      result.error =
+          "shed wall must be on the high side (front for ridge x, "
+          "left for ridge y)";
+      return result;
+    }
+  }
   if (!roof_segments.empty() &&
       (has_roof || has_roof_trim || has_front_gable || !gable_sides.empty() ||
        has_gutters || carport)) {
@@ -1713,6 +1749,18 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                       {"overhang", parameter_text(segment.overhang)},
                       {"thickness", parameter_text(segment.thickness)}})) {
         result.error = "cannot place roof segment";
+        return result;
+      }
+    }
+  }
+  if (!shed_sides.empty()) {
+    const double shed_rise = lean_to_segment ? lean_to_segment->rise : 0.0;
+    for (const std::string& side : shed_sides) {
+      const bool across_depth = side == "right" || side == "left";
+      const double span = across_depth ? depth : width;
+      if (!add_wall_object("shed_infill", side, 0.0, span, shed_rise,
+                           wall_height, "Высокая стена крыши")) {
+        result.error = "cannot place shed wall";
         return result;
       }
     }
@@ -2556,7 +2604,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       HousePlanObject placed = object;
       int target = 0;
       if (object.wall >= 0) {
-        if (object.type_id == "gable_infill") {
+        if (object.type_id == "gable_infill" ||
+              object.type_id == "shed_infill") {
           target = storeys - 1;
         } else {
           target = static_cast<int>(std::floor(

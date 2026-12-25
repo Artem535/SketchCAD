@@ -853,4 +853,43 @@ roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1500 over
   EXPECT_TRUE(found);
 }
 
+TEST(HousePlanWingsTest, AcceptsShedWallForLeanTo) {
+  const auto compiled = compile_house_declaration(R"(house "shed-wall"
+units mm
+footprint 10000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1800 overhang 400
+shed wall left
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "shed_infill") found = true;
+  EXPECT_TRUE(found);
+}
+
+TEST(HousePlanWingsTest, RejectsShedWallWithoutLeanTo) {
+  const auto compiled = compile_house_declaration(R"(house "shed-wall-missing"
+units mm
+footprint 10000 8000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 1800 overhang 500
+shed wall left
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("require"), std::string::npos);
+}
+
+TEST(HousePlanWingsTest, RejectsShedWallOnLowSide) {
+  const auto compiled = compile_house_declaration(R"(house "shed-wall-low"
+units mm
+footprint 10000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1800 overhang 400
+shed wall front
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("high side"), std::string::npos);
+}
+
 }  // namespace sketchcad
