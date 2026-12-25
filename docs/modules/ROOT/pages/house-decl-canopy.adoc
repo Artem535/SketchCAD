@@ -1,0 +1,43 @@
+= Дом: дверной навес (canopy) без колонн
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/574[#574].
+Связано с xref:house-decl-side-porch.adoc[] и xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+У части домов над дверью есть только небольшой навес на кронштейнах/стропилах,
+без колонн и полноценного крыльца (например, `01a1d5b2`, `01a24f33`).
+Сейчас `porch` всегда строит deck и колонны; отдельного навеса нет.
+
+== Синтаксис
+
+`canopy front offset O width W depth D top T rise R [roof gable|shed|hip]
+[overhang O] [thickness T]`. `top` — высота карниза навеса; `rise` — подъём
+кровли. Навес не создаёт deck, колонны, ступени и перила; только
+кровля/trim (и gable-панель для gable). По умолчанию `roof shed`.
+
+== Приёмка
+
+* `HousePlanWingsTest.AcceptsDoorCanopyWithoutDeck`.
+* `HouseObjectBuilder`/CTest покрывают новые объекты (roof_lean_to/trim).
+* Prompt/reference сообщают о `canopy`.
+* Live-прогон `01a1d5b2`/`01a24f33`; CTest/license/Antora/PR.
+
+== Результат
+
+* RED: `AcceptsDoorCanopyWithoutDeck` падал.
+* GREEN: canopy строит кровлю/trim без deck/колонн/ступеней.
+* Filament-рендер `canopy-test.house`; live 01a1d5b2 использовал `canopy
+  front ... roof hip`, но дал 57/off — не принят.
+* Полный CTest: **914/914**; license PASS; Antora успешно. метрики не менялись (median 70,
+  both 20, floor/roof/footprint/terrace/attic 45, all4 45).
+
+== Ограничения
+
+* Навес только `front`; боковых/угловых нет.
+* Кронштейны/стропила как отдельная геометрия не строятся; это кровля
+  без колонн.
+* Android не проверялся.
