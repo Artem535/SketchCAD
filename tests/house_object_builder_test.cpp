@@ -183,6 +183,37 @@ TEST(HouseObjectBuilder, MultiSolidScriptObjectBecomesCompound) {
   EXPECT_NEAR(z1, 1000.0, 1.0);
 }
 
+TEST(HouseObjectBuilder, InfillFlushIsOptIn) {
+  const std::pair<const char*, double> cases[] = {
+      {"gable_infill", 0.0}, {"shed_infill", 0.0},
+      {"gable_infill_flush", -75.0}, {"shed_infill_flush", -75.0}};
+  for (const auto& item : cases) {
+    const char* id = item.first;
+    const auto* type = sketchcad::find_house_object_type(id);
+    ASSERT_NE(type, nullptr) << id;
+    sketchcad::PlanWall wall;
+    wall.start = sketchcad::Position{0.0, 0.0};
+    wall.end = sketchcad::Position{6000.0, 0.0};
+    wall.thickness = 250.0;
+    wall.top_z = 3000.0;
+    sketchcad::HousePlanObject object;
+    object.type_id = id;
+    object.wall = 0;
+    object.width = 6000.0;
+    object.height = 4000.0;
+    object.sill = 3000.0;
+    const auto result =
+        sketchcad::build_house_object_shape(*type, kRoot, object, wall, 0.0);
+    ASSERT_TRUE(result.ok) << id << ": " << result.error;
+    Bnd_Box box;
+    BRepBndLib::Add(result.shape, box);
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    EXPECT_NEAR(y0, item.second - 50.0, 1.0) << id;
+    EXPECT_NEAR(y1, item.second + 50.0, 1.0) << id;
+  }
+}
+
 TEST(HouseObjectBuilder, ScriptWallObjectUsesPerPlanScript) {
   const auto* type = sketchcad::find_house_object_type("script_wall_object");
   ASSERT_NE(type, nullptr);
