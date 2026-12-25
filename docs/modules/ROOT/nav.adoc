@@ -98,6 +98,7 @@
 ** xref:house-decl-porch-polygon-wall.adoc[Дом: porch на частичной стене polygon]
 ** xref:house-decl-side-porch.adoc[Дом: боковое крыльцо/терраса]
 ** xref:house-decl-canopy.adoc[Дом: дверной навес]
+** xref:house-decl-porch-brackets.adoc[Дом: крыльцо на кронштейнах]
 ** xref:house-decl-lean-to-ridge.adoc[Дом: ориентация односкатной крыши]
 ** xref:house-decl-shed-wall.adoc[Дом: высокая стена односкатной крыши]
 ** xref:house-decl-terrace-marker.adoc[Дом: маркер террасы]

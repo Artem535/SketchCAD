@@ -970,4 +970,23 @@ canopy front offset 3600 width 1600 depth 700 top 2300 rise 250 roof shed overha
   EXPECT_EQ(roofs, 1);
 }
 
+TEST(HousePlanWingsTest, AcceptsPorchBracketsWithoutColumns) {
+  const auto compiled = compile_house_declaration(R"(house "porch-brackets"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+porch front offset 2000 width 3000 depth 1500 top 400 thickness 150 column_height 2300 steps 2 railing brackets
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int decks = 0, columns = 0, roofs = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "porch_deck") ++decks;
+    if (object.type_id == "porch_column") ++columns;
+    if (object.type_id == "roof_gable_y") ++roofs;
+  }
+  EXPECT_EQ(decks, 1);
+  EXPECT_EQ(columns, 0);
+  EXPECT_EQ(roofs, 1);
+}
+
 }  // namespace sketchcad
