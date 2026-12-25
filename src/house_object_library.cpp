@@ -231,6 +231,17 @@ std::vector<HouseObjectType> make_library() {
                              parameter("thickness", "mm", 140.0)};
   library.push_back(roof_lean_to);
 
+  HouseObjectType roof_lean_to_x =
+      type("roof_lean_to_x", "Односкатная кровля X",
+           HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",
+           "roof_lean_to");
+  roof_lean_to_x.parameters = {parameter("width", "mm", 3350.0),
+                               parameter("depth", "mm", 7000.0),
+                               parameter("rise", "mm", 700.0),
+                               parameter("overhang", "mm", 350.0),
+                               parameter("thickness", "mm", 140.0)};
+  library.push_back(roof_lean_to_x);
+
   HouseObjectType roof_trim_lean_to =
       type("roof_trim_lean_to", "Трим односкатной кровли",
            HouseObjectFamily::kFinish, HouseObjectPlacement::kRoof, "roof",

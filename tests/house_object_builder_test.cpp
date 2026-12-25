@@ -664,3 +664,11 @@ TEST(HouseObjectBuilder, ArchedWindowBuildsGeometry) {
   ASSERT_TRUE(result.ok) << result.error;
   EXPECT_FALSE(result.shape.IsNull());
 }
+
+TEST(HouseObjectBuilder, LeanToRidgeXBuildsGeometry) {
+  const auto* type = sketchcad::find_house_object_type("roof_lean_to_x");
+  ASSERT_NE(type, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*type, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_FALSE(result.shape.IsNull());
+}

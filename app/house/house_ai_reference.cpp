@@ -195,7 +195,7 @@ Full photo house with a continuous carport roof:
 
 constexpr const char* kRoofs = R"(HOUSE-DECL REFERENCE — roofs and roof details
 On a rectangle: roof gable ridge x|y rise R overhang OH center C thickness T. A hip roof alone does not require a polygon: a rectangle can use roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T] while keeping footprint W D, side forms and porch.
-On a polygon or composite plan: roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T]. width/depth are the plan footprint of that roof volume; x/y are its centre. Use one segment per wing/volume. Do not mix roof_segment with roof, roof_trim, gable, gutters or carport.
+On a polygon or composite plan: roof_segment hip|gable|lean-to x X y Y width W depth D rise R overhang O [thickness T] (for lean-to, ridge y slopes along x; ridge x slopes along y). width/depth are the plan footprint of that roof volume; x/y are its centre. Use one segment per wing/volume. Do not mix roof_segment with roof, roof_trim, gable, gutters or carport.
 gable left|right|front|back adds a gable face. gable front adds the wooden front gable panel and its band; gable wall front closes a plain wall gable with wall material; gable front only when the reference shows a wooden panel. A gable requires a roof. gable left/right/back add gable infill. A gable roof closes both ends: use gable front plus gable back (or gable left/right); an unmentioned gable end is open.
 roof_trim adds fascia and soffit; it requires a main roof with ridge y. gutters adds gutters and downspouts; it requires a roof and is not supported with a separate carport.
 )";

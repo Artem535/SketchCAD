@@ -1690,15 +1690,28 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         return result;
       }
     } else {
-      if (!add_floor_object(
-              "roof_lean_to", segment.x, segment.y, segment.width,
-              segment.depth + 2.0 * segment.overhang, segment.rise,
-              wall_height, "Кровля",
-              {{"width", parameter_text(segment.width)},
-               {"depth", parameter_text(segment.depth)},
-               {"rise", parameter_text(segment.rise)},
-               {"overhang", parameter_text(segment.overhang)},
-               {"thickness", parameter_text(segment.thickness)}})) {
+      if (segment.ridge == "x") {
+        if (!add_floor_object(
+                "roof_lean_to_x", segment.x, segment.y,
+                segment.width + 2.0 * segment.overhang, segment.depth,
+                segment.rise, wall_height, "Кровля",
+                {{"width", parameter_text(segment.depth)},
+                 {"depth", parameter_text(segment.width)},
+                 {"rise", parameter_text(segment.rise)},
+                 {"overhang", parameter_text(segment.overhang)},
+                 {"thickness", parameter_text(segment.thickness)}})) {
+          result.error = "cannot place roof segment";
+          return result;
+        }
+      } else if (!add_floor_object(
+                     "roof_lean_to", segment.x, segment.y, segment.width,
+                     segment.depth + 2.0 * segment.overhang, segment.rise,
+                     wall_height, "Кровля",
+                     {{"width", parameter_text(segment.width)},
+                      {"depth", parameter_text(segment.depth)},
+                      {"rise", parameter_text(segment.rise)},
+                      {"overhang", parameter_text(segment.overhang)},
+                      {"thickness", parameter_text(segment.thickness)}})) {
         result.error = "cannot place roof segment";
         return result;
       }
