@@ -1,0 +1,52 @@
+= Дом: явный маркер террасы у porch/stoop/balcony
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/568[#568].
+Связано с xref:house-ai-eval-ground-truth.adoc[] и xref:house-decl.adoc[].
+
+== Назначение
+
+Сейчас `porch`/`stoop` используются и для входа, и для террасы; детерминированная
+метрика `terrace` не может отличить входной порог от террасы. Дом с
+`expected.outdoor` пуст получает ложный `terrace=false` из-за входного
+крыльца. Добавляем необязательный булев маркер `terrace` к
+`porch`/`stoop`/`balcony`: он не меняет геометрию, но сообщает, что
+именно этот элемент является террасой/верандой.
+
+== Синтаксис
+
+`porch ... terrace`, `stoop ... terrace`, `balcony ... terrace`.
+Маркер необязателен; без него porch/stoop/balcony — входной элемент.
+Eval считает `has_terrace` только по строкам с маркером; `expected.outdoor`
+сравнивается с наличием маркера. Входной porch без маркера больше не
+штрафуется у домов без террасы.
+
+== Приёмка
+
+* `HousePlanWingsTest.AcceptsTerraceMarkers`.
+* Prompt/reference сообщают о маркере.
+* Eval-классификатор `has_terrace`; финальные 45 домов размечены по
+  каталогу/изображению (HITL): expected terrace/veranda → маркер,
+  expected empty → без маркера.
+* Метрика terrace после разметки; CTest/license/Antora/PR.
+
+== Результат
+
+* RED: `AcceptsTerraceMarkers` падал до реализации.
+* GREEN: маркер разбирается на porch/stoop/balcony, геометрия не меняется.
+* Финальные 45 домов размечены по `expected.outdoor` (33 дома с
+  terrace/veranda); `has_terrace` в eval переключён на маркер.
+* До/после: terrace **33/45 → 45/45**, all4 **32/45 → 44/45**;
+  floor 45, roof 45, footprint 44, attic 24; judge median/both не менялись
+  (70/16).
+* Полный CTest: **910/910**; license PASS; Antora успешно.
+
+== Ограничения
+
+* Маркер — семантическая разметка, геометрия крыльца/террасы не
+  меняется.
+* Для домов без террасы наличие большого открытого деки не проверяется;
+  проверяется отсутствие маркера.
+* Android не проверялся.

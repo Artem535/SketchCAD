@@ -892,4 +892,16 @@ shed wall front
   EXPECT_NE(compiled.error.find("high side"), std::string::npos);
 }
 
+TEST(HousePlanWingsTest, AcceptsTerraceMarkers) {
+  const auto compiled = compile_house_declaration(R"(house "terrace-markers"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+porch front offset 100 width 2000 depth 1200 top 300 thickness 150 column_height 2200 steps 2 terrace
+stoop front offset 3000 width 1500 depth 1200 top 300 thickness 150 steps 2 terrace
+balcony front offset 5000 width 2000 depth 1200 top 3300 thickness 150 railing terrace
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+}
+
 }  // namespace sketchcad
