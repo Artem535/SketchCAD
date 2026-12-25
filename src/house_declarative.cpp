@@ -80,6 +80,7 @@ struct RoofSegmentSpec {
   double rise = 0.0;
   double overhang = 0.0;
   double thickness = 180.0;
+  std::vector<std::string> gable_walls;
 };
 
 struct DoorSpec {
@@ -456,6 +457,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             return result;
           }
           value.ridge = token;
+        } else if (name == "gable") {
+          if (token != "front" && token != "back" &&
+              token != "left" && token != "right") {
+            result.error = error_at(
+                line_number,
+                "roof_segment gable must be front, back, left or right");
+            return result;
+          }
+          value.gable_walls.push_back(token);
         } else {
           result.error = error_at(line_number, "unknown roof_segment property");
           return result;
@@ -471,6 +481,23 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             line_number,
             "roof_segment needs x y width depth rise overhang");
         return result;
+      }
+      if (!value.gable_walls.empty() && value.kind != "gable") {
+        result.error = error_at(
+            line_number, "roof_segment gable requires a gable segment");
+        return result;
+      }
+      for (const std::string& side : value.gable_walls) {
+        if (value.ridge == "x" && side != "left" && side != "right") {
+          result.error = error_at(
+              line_number, "roof_segment gable side must be left or right for ridge x");
+          return result;
+        }
+        if (value.ridge == "y" && side != "front" && side != "back") {
+          result.error = error_at(
+              line_number, "roof_segment gable side must be front or back for ridge y");
+          return result;
+        }
       }
       roof_segments.push_back(std::move(value));
       continue;
@@ -1879,6 +1906,33 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                       {"thickness", parameter_text(segment.thickness)}})) {
         result.error = "cannot place roof segment";
         return result;
+      }
+    }
+    for (const std::string& side : segment.gable_walls) {
+      if (segment.ridge == "x") {
+        const double gx = side == "left" ? segment.x - segment.width / 2.0
+                                         : segment.x + segment.width / 2.0;
+        if (!add_floor_object(
+                "gable_segment_wall_x", gx, segment.y, 100.0, segment.depth,
+                segment.rise, wall_height, "Фронтон сегмента",
+                {{"width", parameter_text(segment.depth)},
+                 {"height", parameter_text(segment.rise)},
+                 {"thickness", parameter_text(100.0)}})) {
+          result.error = "cannot place roof segment gable wall";
+          return result;
+        }
+      } else {
+        const double gy = side == "front" ? segment.y - segment.depth / 2.0
+                                          : segment.y + segment.depth / 2.0;
+        if (!add_floor_object(
+                "gable_segment_wall_y", segment.x, gy, segment.width, 100.0,
+                segment.rise, wall_height, "Фронтон сегмента",
+                {{"width", parameter_text(segment.width)},
+                 {"height", parameter_text(segment.rise)},
+                 {"thickness", parameter_text(100.0)}})) {
+          result.error = "cannot place roof segment gable wall";
+          return result;
+        }
       }
     }
   }

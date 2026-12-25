@@ -183,6 +183,16 @@ TEST(HouseObjectBuilder, MultiSolidScriptObjectBecomesCompound) {
   EXPECT_NEAR(z1, 1000.0, 1.0);
 }
 
+TEST(HouseObjectBuilder, RoofSegmentGableWallsBuildGeometry) {
+  for (const char* id : {"gable_segment_wall_x", "gable_segment_wall_y"}) {
+    const auto* type = sketchcad::find_house_object_type(id);
+    ASSERT_NE(type, nullptr) << id;
+    const auto result = sketchcad::build_house_object_shape(*type, kRoot);
+    ASSERT_TRUE(result.ok) << id << ": " << result.error;
+    EXPECT_FALSE(result.shape.IsNull()) << id;
+  }
+}
+
 TEST(HouseObjectBuilder, InfillFlushIsOptIn) {
   const std::pair<const char*, double> cases[] = {
       {"gable_infill", 0.0}, {"shed_infill", 0.0},
