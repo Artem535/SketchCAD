@@ -265,6 +265,32 @@ std::vector<HouseObjectType> make_library() {
                                   parameter("soffit", "mm", 30.0)};
   library.push_back(roof_trim_lean_to);
 
+  HouseObjectType porch_roof_shed =
+      type("porch_roof_shed", "Односкатная кровля крыльца по глубине",
+           HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",
+           "porch_roof_shed");
+  porch_roof_shed.parameters = {parameter("width", "mm", 3350.0),
+                                parameter("depth", "mm", 7000.0),
+                                parameter("rise", "mm", 700.0),
+                                parameter("overhang", "mm", 350.0),
+                                parameter("thickness", "mm", 140.0)};
+  library.push_back(porch_roof_shed);
+
+  HouseObjectType porch_roof_trim_shed =
+      type("porch_roof_trim_shed", "Трим односкатной кровли крыльца",
+           HouseObjectFamily::kFinish, HouseObjectPlacement::kRoof, "roof",
+           "porch_roof_trim_shed");
+  porch_roof_trim_shed.parameters = {parameter("width", "mm", 3350.0),
+                                     parameter("depth", "mm", 7000.0),
+                                     parameter("rise", "mm", 700.0),
+                                     parameter("overhang", "mm", 350.0),
+                                     parameter("thickness", "mm", 140.0),
+                                     parameter("drop", "mm", 80.0),
+                                     parameter("board", "mm", 50.0),
+                                     parameter("protrusion", "mm", 15.0),
+                                     parameter("soffit", "mm", 30.0)};
+  library.push_back(porch_roof_trim_shed);
+
   HouseObjectType roof_gable_carport =
       type("roof_gable_carport", "Двускатная кровля с навесом",
            HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",

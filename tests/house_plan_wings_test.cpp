@@ -358,7 +358,7 @@ TEST(HousePlanWingsTest, CompilesPorchRoofTypes) {
       "porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 "
       "column_height 2500 steps 2 roof ";
   const std::pair<const char*, const char*> cases[] = {
-      {"gable", "roof_gable_y"}, {"shed", "roof_lean_to"}, {"hip", "roof"}};
+      {"gable", "roof_gable_y"}, {"shed", "porch_roof_shed"}, {"hip", "roof"}};
   for (const auto& item : cases) {
     const auto compiled = compile_house_declaration(
         header + item.first + "\n");
@@ -949,6 +949,35 @@ porch wall 1 offset 1000 width 3000 depth 2000 top 400 thickness 150 column_heig
 )");
   EXPECT_FALSE(compiled.ok);
   EXPECT_NE(compiled.error.find("roof none"), std::string::npos);
+}
+
+TEST(HousePlanWingsTest, PorchShedRoofSlopesAwayFromWall) {
+  const auto compiled = compile_house_declaration(R"(house "porch-shed"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 column_height 2500 steps 0 roof shed roof_rise 700 roof_overhang 300
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool roof_found = false, trim_found = false;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "porch_roof_shed") {
+      roof_found = true;
+      EXPECT_NEAR(object.x, 2500.0, 1.0);
+      EXPECT_NEAR(object.y, -900.0, 1.0);
+      EXPECT_NEAR(object.width, 3600.0, 1.0);
+      EXPECT_NEAR(object.depth, 1800.0, 1.0);
+      EXPECT_EQ(object.parameter_overrides.at("width"), "1800");
+      EXPECT_EQ(object.parameter_overrides.at("depth"), "3600");
+      EXPECT_EQ(object.parameter_overrides.at("overhang"), "0");
+    }
+    if (object.type_id == "porch_roof_trim_shed") {
+      trim_found = true;
+      EXPECT_NEAR(object.y, -900.0, 1.0);
+    }
+  }
+  EXPECT_TRUE(roof_found);
+  EXPECT_TRUE(trim_found);
 }
 
 TEST(HousePlanWingsTest, AcceptsDoorCanopyWithoutDeck) {

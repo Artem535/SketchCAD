@@ -2352,6 +2352,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                                          : kPorchCanopyOverhang;
       const double canopy_width = value.width + 2.0 * canopy_overhang;
       const double canopy_depth = value.depth + 2.0 * canopy_overhang;
+      const double shed_depth = value.depth + canopy_overhang;
+      const bool pitched_shed = value.roof == "shed" && !value.canopy;
       if (value.roof == "gable") {
         if (!add_floor_object(
                 "roof_gable_y", porch_x + value.width / 2.0,
@@ -2366,14 +2368,24 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       } else if (value.roof == "shed") {
+        const char* shed_roof =
+            pitched_shed ? "porch_roof_shed" : "roof_lean_to";
+        const double roof_y =
+            pitched_shed ? -shed_depth / 2.0 : -value.depth / 2.0;
+        const double roof_depth = pitched_shed ? shed_depth : canopy_depth;
+        const double roof_width_param =
+            pitched_shed ? shed_depth : canopy_width;
+        const double roof_depth_param =
+            pitched_shed ? canopy_width : canopy_depth;
+        const double roof_overhang_param =
+            pitched_shed ? 0.0 : canopy_overhang;
         if (!add_floor_object(
-                "roof_lean_to", porch_x + value.width / 2.0,
-                -value.depth / 2.0, canopy_width, canopy_depth, canopy_rise,
-                eave, "Кровля крыльца",
-                {{"width", parameter_text(canopy_width)},
-                 {"depth", parameter_text(canopy_depth)},
+                shed_roof, porch_x + value.width / 2.0, roof_y, canopy_width,
+                roof_depth, canopy_rise, eave, "Кровля крыльца",
+                {{"width", parameter_text(roof_width_param)},
+                 {"depth", parameter_text(roof_depth_param)},
                  {"rise", parameter_text(canopy_rise)},
-                 {"overhang", parameter_text(canopy_overhang)},
+                 {"overhang", parameter_text(roof_overhang_param)},
                  {"thickness", parameter_text(kPorchCanopyThickness)}})) {
           result.error = "cannot place porch canopy";
           return result;
@@ -2427,16 +2439,27 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       } else if (value.roof == "shed") {
+        const char* shed_trim =
+            pitched_shed ? "porch_roof_trim_shed" : "roof_trim_lean_to";
+        const double trim_y =
+            pitched_shed ? -shed_depth / 2.0 : -value.depth / 2.0;
+        const double trim_depth =
+            pitched_shed ? shed_depth + 2.0 * kPorchTrimProtrusion
+                         : canopy_depth + 2.0 * kPorchTrimProtrusion;
+        const double trim_width_param =
+            pitched_shed ? shed_depth : canopy_width;
+        const double trim_depth_param =
+            pitched_shed ? canopy_width : canopy_depth;
+        const double trim_overhang_param =
+            pitched_shed ? 0.0 : canopy_overhang;
         if (!add_floor_object(
-                "roof_trim_lean_to", porch_x + value.width / 2.0,
-                -value.depth / 2.0,
-                canopy_width + 2.0 * kPorchTrimProtrusion,
-                canopy_depth + 2.0 * kPorchTrimProtrusion, canopy_trim_height,
-                canopy_trim_sill, "Трим крыльца",
-                {{"width", parameter_text(canopy_width)},
-                 {"depth", parameter_text(canopy_depth)},
+                shed_trim, porch_x + value.width / 2.0, trim_y,
+                canopy_width + 2.0 * kPorchTrimProtrusion, trim_depth,
+                canopy_trim_height, canopy_trim_sill, "Трим крыльца",
+                {{"width", parameter_text(trim_width_param)},
+                 {"depth", parameter_text(trim_depth_param)},
                  {"rise", parameter_text(canopy_rise)},
-                 {"overhang", parameter_text(canopy_overhang)},
+                 {"overhang", parameter_text(trim_overhang_param)},
                  {"thickness", parameter_text(kPorchCanopyThickness)},
                  {"drop", parameter_text(kPorchTrimDrop)},
                  {"board", parameter_text(kPorchTrimBoard)},
