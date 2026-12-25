@@ -358,7 +358,7 @@ TEST(HousePlanWingsTest, CompilesPorchRoofTypes) {
       "porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 "
       "column_height 2500 steps 2 roof ";
   const std::pair<const char*, const char*> cases[] = {
-      {"gable", "roof_gable_y"}, {"shed", "porch_roof_shed"}, {"hip", "roof"}};
+      {"gable", "roof_gable_y"}, {"shed", "roof_lean_to"}, {"shed_x", "porch_roof_shed"}, {"hip", "roof"}};
   for (const auto& item : cases) {
     const auto compiled = compile_house_declaration(
         header + item.first + "\n");
@@ -956,7 +956,7 @@ TEST(HousePlanWingsTest, PorchShedRoofSlopesAwayFromWall) {
 units mm
 footprint 9000 7000
 walls height 3000 thickness 250 finish plaster
-porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 column_height 2500 steps 0 roof shed roof_rise 700 roof_overhang 300
+porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 column_height 2500 steps 0 roof shed_x roof_rise 700 roof_overhang 300
 )");
   ASSERT_TRUE(compiled.ok) << compiled.error;
   bool roof_found = false, trim_found = false;

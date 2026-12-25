@@ -1000,10 +1000,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                    value.steps <= 10;
           has_steps = parsed;
         } else if (name == "roof") {
-          if (token != "gable" && token != "shed" && token != "hip" &&
-              token != "none") {
-            result.error = error_at(line_number,
-                                    "porch roof must be gable, shed, hip or none");
+          if (token != "gable" && token != "shed" && token != "shed_x" &&
+              token != "hip" && token != "none") {
+            result.error = error_at(
+                line_number,
+                "porch roof must be gable, shed, shed_x, hip or none");
             return result;
           }
           value.roof = token;
@@ -2353,7 +2354,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       const double canopy_width = value.width + 2.0 * canopy_overhang;
       const double canopy_depth = value.depth + 2.0 * canopy_overhang;
       const double shed_depth = value.depth + canopy_overhang;
-      const bool pitched_shed = value.roof == "shed" && !value.canopy;
+      const bool pitched_shed = value.roof == "shed_x";
       if (value.roof == "gable") {
         if (!add_floor_object(
                 "roof_gable_y", porch_x + value.width / 2.0,
@@ -2367,7 +2368,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           result.error = "cannot place porch canopy";
           return result;
         }
-      } else if (value.roof == "shed") {
+      } else if (value.roof == "shed" || value.roof == "shed_x") {
         const char* shed_roof =
             pitched_shed ? "porch_roof_shed" : "roof_lean_to";
         const double roof_y =
@@ -2438,7 +2439,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           result.error = "cannot place porch gable panel";
           return result;
         }
-      } else if (value.roof == "shed") {
+      } else if (value.roof == "shed" || value.roof == "shed_x") {
         const char* shed_trim =
             pitched_shed ? "porch_roof_trim_shed" : "roof_trim_lean_to";
         const double trim_y =
