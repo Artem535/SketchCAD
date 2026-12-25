@@ -951,4 +951,23 @@ porch wall 1 offset 1000 width 3000 depth 2000 top 400 thickness 150 column_heig
   EXPECT_NE(compiled.error.find("roof none"), std::string::npos);
 }
 
+TEST(HousePlanWingsTest, AcceptsDoorCanopyWithoutDeck) {
+  const auto compiled = compile_house_declaration(R"(house "canopy"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+canopy front offset 3600 width 1600 depth 700 top 2300 rise 250 roof shed overhang 150
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int decks = 0, columns = 0, roofs = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "porch_deck") ++decks;
+    if (object.type_id == "porch_column") ++columns;
+    if (object.type_id == "roof_lean_to") ++roofs;
+  }
+  EXPECT_EQ(decks, 0);
+  EXPECT_EQ(columns, 0);
+  EXPECT_EQ(roofs, 1);
+}
+
 }  // namespace sketchcad
