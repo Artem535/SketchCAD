@@ -519,6 +519,16 @@ TEST(HouseObjectBuilder, RailingPostCountRecomputesFromSpacing) {
             wide_volume * 1.1);
 }
 
+TEST(HouseObjectBuilder, SidePorchRoofsBuildGeometry) {
+  for (const char* id : {"side_roof_shed_right", "side_roof_shed_left"}) {
+    const auto* type = sketchcad::find_house_object_type(id);
+    ASSERT_NE(type, nullptr) << id;
+    const auto result = sketchcad::build_house_object_shape(*type, kRoot);
+    ASSERT_TRUE(result.ok) << id << ": " << result.error;
+    EXPECT_FALSE(result.shape.IsNull()) << id;
+  }
+}
+
 TEST(HouseObjectBuilder, DormerWindowAndGlazingBuildGeometry) {
   for (const char* id : {"dormer_window", "dormer_glazing"}) {
     const auto* type = sketchcad::find_house_object_type(id);

@@ -2153,8 +2153,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       const double dx = wall.end.x - wall.start.x;
       const double dy = wall.end.y - wall.start.y;
       if (std::abs(dy) > 1e-6) {
-        if (value.roof != "none") {
-          result.error = "side porch requires roof none";
+        if (value.roof != "none" && value.roof != "shed_x") {
+          result.error = "side porch requires roof none or shed_x";
+          return result;
+        }
+        if (value.roof == "shed_x" && std::abs(dx) > 1e-6) {
+          result.error = "side porch roof requires a vertical wall";
           return result;
         }
         const double length = std::hypot(dx, dy);
@@ -2267,6 +2271,32 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
               result.error = "cannot place side porch step";
               return result;
             }
+          }
+        }
+        if (value.roof == "shed_x") {
+          const double side_overhang = value.roof_overhang >= 0.0
+                                           ? value.roof_overhang
+                                           : kPorchCanopyOverhang;
+          const double side_rise =
+              value.roof_rise > 0.0 ? value.roof_rise : value.depth / 5.0;
+          const double side_width = value.depth + side_overhang;
+          const double side_depth = value.width + 2.0 * side_overhang;
+          const double side_eave = value.top + value.column_height;
+          const Position roof_center = point_at(
+              value.offset + value.width / 2.0, side_width / 2.0);
+          const char* roof_type =
+              ox > 0.0 ? "side_roof_shed_right" : "side_roof_shed_left";
+          if (!add_floor_object(
+                  roof_type, roof_center.x, roof_center.y, side_width,
+                  side_depth, side_rise, side_eave,
+                  "Кровля бокового крыльца",
+                  {{"width", parameter_text(side_width)},
+                   {"depth", parameter_text(side_depth)},
+                   {"rise", parameter_text(side_rise)},
+                   {"overhang", parameter_text(0.0)},
+                   {"thickness", parameter_text(kPorchCanopyThickness)}})) {
+            result.error = "cannot place side porch roof";
+            return result;
           }
         }
         continue;

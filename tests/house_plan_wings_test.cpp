@@ -939,6 +939,54 @@ porch wall 1 offset 1000 width 3000 depth 2000 top 400 thickness 150 column_heig
   EXPECT_EQ(steps, 2);
 }
 
+TEST(HousePlanWingsTest, SidePorchShedRoofSlopesOutward) {
+  const auto compiled = compile_house_declaration(R"(house "side-porch-shed"
+units mm
+footprint 10000 8000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 1500 overhang 500
+porch wall 1 offset 1000 width 3000 depth 2000 top 300 thickness 150 column_height 2400 steps 0 roof shed_x roof_rise 300 roof_overhang 200
+porch wall 3 offset 1000 width 3000 depth 2000 top 300 thickness 150 column_height 2400 steps 0 roof shed_x roof_rise 300 roof_overhang 200
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool right_found = false, left_found = false;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "side_roof_shed_right") {
+      right_found = true;
+      EXPECT_NEAR(object.x, 11100.0, 1.0);
+      EXPECT_NEAR(object.y, 2500.0, 1.0);
+      EXPECT_NEAR(object.width, 2200.0, 1.0);
+      EXPECT_NEAR(object.depth, 3400.0, 1.0);
+      EXPECT_NEAR(object.height, 300.0, 1.0);
+      EXPECT_EQ(object.parameter_overrides.at("width"), "2200");
+      EXPECT_EQ(object.parameter_overrides.at("depth"), "3400");
+      EXPECT_EQ(object.parameter_overrides.at("overhang"), "0");
+    }
+    if (object.type_id == "side_roof_shed_left") {
+      left_found = true;
+      EXPECT_NEAR(object.x, -1100.0, 1.0);
+      EXPECT_NEAR(object.y, 5500.0, 1.0);
+      EXPECT_NEAR(object.width, 2200.0, 1.0);
+      EXPECT_NEAR(object.depth, 3400.0, 1.0);
+    }
+  }
+  EXPECT_TRUE(right_found);
+  EXPECT_TRUE(left_found);
+}
+
+TEST(HousePlanWingsTest, RejectsSidePorchShedRoofOnSlantedWall) {
+  const auto compiled = compile_house_declaration(R"(house "slanted-side-porch"
+units mm
+footprint polygon 0 0 10000 0 11000 8000 0 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment hip x 5500 y 4000 width 11000 depth 8000 rise 2000 overhang 500
+porch wall 1 offset 500 width 2000 depth 1200 top 300 thickness 150 column_height 2400 steps 0 roof shed_x roof_rise 300
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("side porch roof requires a vertical wall"),
+            std::string::npos);
+}
+
 TEST(HousePlanWingsTest, RejectsRoofOnSidePorch) {
   const auto compiled = compile_house_declaration(R"(house "side-porch-roof"
 units mm
