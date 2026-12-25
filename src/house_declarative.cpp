@@ -108,6 +108,7 @@ struct PorchSpec {
   std::string steps_side = "center";
   double steps_width = 0.0;
   int columns = 0;
+  bool terrace = false;
 };
 
 struct PavingSpec {
@@ -788,7 +789,16 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       }
       bool has_offset = false, has_width = false, has_depth = false;
       bool has_top = false, has_thickness = false, has_steps = false;
-      for (std::size_t index = first; index + 1 < words.size(); index += 2) {
+      for (std::size_t index = first; index < words.size();) {
+        if (words[index] == "terrace") {
+          value.terrace = true;
+          ++index;
+          continue;
+        }
+        if (index + 1 >= words.size()) {
+          result.error = error_at(line_number, "stoop property needs a value");
+          return result;
+        }
         const std::string& name = words[index];
         const std::string& token = words[index + 1];
         bool parsed = true;
@@ -818,6 +828,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           result.error = error_at(line_number, "invalid stoop property");
           return result;
         }
+        index += 2;
       }
       if (!has_offset || !has_width || !has_depth || !has_top ||
           !has_thickness || !has_steps) {
@@ -861,6 +872,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       for (std::size_t index = first_property; index < words.size();) {
         if (words[index] == "railing") {
           value.railing = true;
+          ++index;
+          continue;
+        }
+        if (words[index] == "terrace") {
+          value.terrace = true;
           ++index;
           continue;
         }
@@ -954,6 +970,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       for (std::size_t index = 2; index < words.size();) {
         if (words[index] == "railing") {
           value.railing = true;
+          ++index;
+          continue;
+        }
+        if (words[index] == "terrace") {
+          value.terrace = true;
           ++index;
           continue;
         }
