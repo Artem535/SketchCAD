@@ -28,6 +28,12 @@ https://github.com/Artem535/SketchCAD/issues/556[#556].
   `01a1158a`, `01a115d1`, `01a24f17`: `expected.outdoor` пуст, но у модели
   есть входной `porch`/`stoop`; текущий `has_porch` засчитывает его как
   террасу, создавая ложный `terrace=false` или наоборот.
+* `01a11abf`: каталожный `roof=mansard`, но изображение — двускатная
+  крыша; модель использует `roof gable`, judge `roof=ok`. Ожидание
+  исправлено на `gable` (исходное — `roof_catalog=mansard`).
+* `01a1aa49`: каталожный `roof=gable`, но изображение — вальмовая
+  (hip) крыша; модель использует `roof_segment hip`, judge `roof=ok`.
+  Ожидание исправлено на `hip` (исходное — `roof_catalog=gable`).
 
 == Требования к исправлению
 
@@ -52,11 +58,12 @@ https://github.com/Artem535/SketchCAD/issues/556[#556].
 На текущем final-pass без изменения геометрии:
 
 * floor: **45/45** (было 34/45);
+* roof: **45/45** (после исправления двух roof-ожиданий по изображению);
 * attic-признак: **24/45**;
-* roof: **43/45**;
-* footprint: **45/45**;
+* footprint: **44/45** (01a1aa49 повёрнут: 8.45×10.7 вместо 10.7×8.45);
 * terrace: **33/45**;
-* все четыре floor/roof/footprint/terrace: **31/45** (было 22/45).
+* все четыре floor/roof/footprint/terrace: **32/45** (было 22/45);
+* judge median **70**, `both` **16/45** (baseline другой сессии).
 
 Atmospheric `attic` теперь отдельная метрика; это не зачёт модели, а
 исправление классификации этажности. Терраса/входной porch остаётся
