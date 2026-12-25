@@ -470,6 +470,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       roof_segments.push_back(std::move(value));
       continue;
     }
+    if (command == "attic") {
+      if (words.size() != 1) {
+        result.error = error_at(line_number, "attic takes no arguments");
+        return result;
+      }
+      continue;
+    }
     if (command == "roof") {
       if (words.size() < 2 || words[1] != "gable") {
         result.error = error_at(line_number, "only gable roof is supported");
