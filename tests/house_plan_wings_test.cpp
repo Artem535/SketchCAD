@@ -989,4 +989,39 @@ porch front offset 2000 width 3000 depth 1500 top 400 thickness 150 column_heigh
   EXPECT_EQ(roofs, 1);
 }
 
+
+TEST(HousePlanWingsTest, PorchFrontRailingFlanksSteps) {
+  const auto compiled = compile_house_declaration(R"(house "porch-front-rail"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+porch front offset 2000 width 3000 depth 1500 top 400 thickness 150 column_height 2300 steps 2 steps_side center steps_width 1200 railing
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int returns = 0, front = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "porch_railing") ++returns;
+    if (object.type_id == "porch_railing_x") ++front;
+  }
+  EXPECT_EQ(returns, 2);
+  EXPECT_EQ(front, 2);
+}
+
+TEST(HousePlanWingsTest, BalconyFrontRailingIsContinuous) {
+  const auto compiled = compile_house_declaration(R"(house "balcony-front-rail"
+units mm
+footprint 9000 7000
+walls height 6000 thickness 250 finish plaster
+balcony front offset 2000 width 3000 depth 1200 top 3300 thickness 150 railing
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int returns = 0, front = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "porch_railing") ++returns;
+    if (object.type_id == "porch_railing_x") ++front;
+  }
+  EXPECT_EQ(returns, 2);
+  EXPECT_EQ(front, 1);
+}
+
 }  // namespace sketchcad
