@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "sketchcad/house_plan.h"
@@ -2468,6 +2469,43 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       }
+      const double front_y = -value.depth + kPorchInset;
+      const double start_x = porch_x + kPorchInset;
+      const double end_x = porch_x + value.width - kPorchInset;
+      std::vector<std::pair<double, double>> runs;
+      if (value.steps > 0) {
+        const double step_width =
+            value.steps_width > 0.0 ? value.steps_width : value.width;
+        double step_center = porch_x + value.width / 2.0;
+        if (value.steps_side == "left")
+          step_center = porch_x + step_width / 2.0;
+        else if (value.steps_side == "right")
+          step_center = porch_x + value.width - step_width / 2.0;
+        const double gap_left = step_center - step_width / 2.0;
+        const double gap_right = step_center + step_width / 2.0;
+        if (gap_left > start_x + 1e-6)
+          runs.emplace_back(start_x, std::min(gap_left, end_x));
+        if (gap_right < end_x - 1e-6)
+          runs.emplace_back(std::max(gap_right, start_x), end_x);
+      } else {
+        runs.emplace_back(start_x, end_x);
+      }
+      for (const auto& run : runs) {
+        const double run_length = run.second - run.first;
+        if (!(run_length > 1e-6)) continue;
+        if (!add_floor_object(
+                "porch_railing_x", (run.first + run.second) / 2.0, front_y,
+                run_length, kPorchRailingThickness, kPorchRailingHeight,
+                value.top, "Передние перила крыльца",
+                {{"length", parameter_text(run_length)},
+                 {"height", parameter_text(kPorchRailingHeight)},
+                 {"thickness", parameter_text(kPorchRailingThickness)},
+                 {"post_width", parameter_text(kPorchRailingPost)},
+                 {"rail_height", parameter_text(kPorchRailingRail)}})) {
+          result.error = "cannot place front porch railing";
+          return result;
+        }
+      }
     }
     if (value.steps > 0) {
       const double step_width =
@@ -2548,6 +2586,24 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                  {"post_width", parameter_text(kPorchRailingPost)},
                  {"rail_height", parameter_text(kPorchRailingRail)}})) {
           result.error = "cannot place balcony railing";
+          return result;
+        }
+      }
+      const double front_y = -value.depth + kPorchInset;
+      const double start_x = value.offset + kPorchInset;
+      const double end_x = value.offset + value.width - kPorchInset;
+      if (end_x > start_x + 1e-6) {
+        const double run_length = end_x - start_x;
+        if (!add_floor_object(
+                "porch_railing_x", (start_x + end_x) / 2.0, front_y,
+                run_length, kPorchRailingThickness, kPorchRailingHeight,
+                value.top, "Передние перила балкона",
+                {{"length", parameter_text(run_length)},
+                 {"height", parameter_text(kPorchRailingHeight)},
+                 {"thickness", parameter_text(kPorchRailingThickness)},
+                 {"post_width", parameter_text(kPorchRailingPost)},
+                 {"rail_height", parameter_text(kPorchRailingRail)}})) {
+          result.error = "cannot place front balcony railing";
           return result;
         }
       }

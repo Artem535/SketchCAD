@@ -519,6 +519,34 @@ TEST(HouseObjectBuilder, RailingPostCountRecomputesFromSpacing) {
             wide_volume * 1.1);
 }
 
+TEST(HouseObjectBuilder, PorchRailingBalusterCountRecomputesFromLength) {
+  std::ifstream file(kRoot + "/house-objects/porch_railing.sketchcad",
+                     std::ios::binary);
+  ASSERT_TRUE(file);
+  const std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+  const auto decoded = sketchcad::decode_project(bytes);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::ProjectData>(decoded));
+  const auto& data = std::get<sketchcad::ProjectData>(decoded);
+  ASSERT_TRUE(data.part.has_value());
+  sketchcad::PartDefinition part = *data.part;
+  bool has_count = false;
+  for (const auto& spec : part.parameter_specs)
+    if (spec.name == "baluster_count" &&
+        spec.role == sketchcad::PartParameterRole::kDerived)
+      has_count = true;
+  EXPECT_TRUE(has_count);
+  const auto short_rail = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(short_rail));
+  const double short_volume = std::get<sketchcad::PartBuild>(short_rail).body.volume;
+  for (auto& parameter : part.parameters)
+    if (parameter.name == "length") parameter.expression = "5000";
+  const auto long_rail = sketchcad::rebuild_part(part);
+  ASSERT_TRUE(std::holds_alternative<sketchcad::PartBuild>(long_rail));
+  EXPECT_GT(std::get<sketchcad::PartBuild>(long_rail).body.volume,
+            short_volume * 1.5);
+}
+
 TEST(HouseObjectBuilder, DoorFileIsAnOpenFrame) {
   const auto* door = sketchcad::find_house_object_type("door");
   ASSERT_NE(door, nullptr);

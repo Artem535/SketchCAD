@@ -305,7 +305,9 @@ porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 
   площадка `porch_deck` (верх `top`, толщина `thickness`), две колонны
   `porch_column` 220×220 у передних углов от `top` до `top+column_height`,
   `steps` ступеней `porch_step` (подступенок `(top-ground)/(steps+1)`, проступь
-  300, низ на `ground`), две боковые стойки `porch_railing` при `railing`,
+  300, низ на `ground`), при `railing` полный контур перил: два боковых
+  возврата `porch_railing`, передние сегменты `porch_railing_x` с разрывом на
+  ступенях и балясины,
   кровля крыльца `roof_gable_y` (конёк `width/5`, свес 180, толщина 100) и
   фронтон `gable_panel`. `ground` — низ цоколя, если цоколь задан, иначе 0.
 * Если `door` на передней стене попадает в зону `porch front` с `top > 0`,
