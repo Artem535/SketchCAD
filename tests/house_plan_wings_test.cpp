@@ -1053,4 +1053,39 @@ balcony front offset 2000 width 3000 depth 1200 top 3300 thickness 150 railing
   EXPECT_EQ(front, 1);
 }
 
+TEST(HousePlanWingsTest, DormerCreatesFrontWindow) {
+  const auto compiled = compile_house_declaration(R"(house "dormer-window"
+units mm
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge x rise 3000 overhang 500
+gable left
+gable right
+dormer front offset 1000 width 2200 depth 2500 rise 1500 sill 3000
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool frame_found = false, glass_found = false;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "dormer_window") {
+      frame_found = true;
+      EXPECT_NEAR(object.x, 2100.0, 1.0);
+      EXPECT_NEAR(object.y, -2540.0, 1.0);
+      EXPECT_NEAR(object.width, 792.0, 1.0);
+      EXPECT_NEAR(object.height, 825.0, 1.0);
+      EXPECT_NEAR(object.sill, 3120.0, 1.0);
+      EXPECT_NEAR(object.depth, 80.0, 1.0);
+    }
+    if (object.type_id == "dormer_glazing") {
+      glass_found = true;
+      EXPECT_NEAR(object.x, 2100.0, 1.0);
+      EXPECT_NEAR(object.y, -2560.0, 1.0);
+      EXPECT_NEAR(object.width, 792.0, 1.0);
+      EXPECT_NEAR(object.height, 825.0, 1.0);
+      EXPECT_NEAR(object.sill, 3120.0, 1.0);
+    }
+  }
+  EXPECT_TRUE(frame_found);
+  EXPECT_TRUE(glass_found);
+}
+
 }  // namespace sketchcad

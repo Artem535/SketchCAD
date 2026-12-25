@@ -2657,6 +2657,29 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       result.error = "cannot place dormer";
       return result;
     }
+    const double window_width = dormer->width * 0.36;
+    const double window_height = dormer->rise * 0.55;
+    const double window_sill = dormer->sill + dormer->rise * 0.08;
+    const double window_x = dormer->offset + dormer->width / 2.0;
+    const double frame_y = -dormer->depth - 40.0;
+    const double glazing_y = -dormer->depth - 60.0;
+    if (!add_floor_object(
+            "dormer_window", window_x, frame_y, window_width, 80.0,
+            window_height, window_sill, "Окно слухового окна",
+            {{"width", parameter_text(window_width)},
+             {"height", parameter_text(window_height)},
+             {"depth", parameter_text(80.0)},
+             {"frame_width", parameter_text(60.0)},
+             {"bar_width", parameter_text(60.0)}}) ||
+        !add_floor_object(
+            "dormer_glazing", window_x, glazing_y, window_width, 10.0,
+            window_height, window_sill, "Стекло слухового окна",
+            {{"width", parameter_text(window_width)},
+             {"height", parameter_text(window_height)},
+             {"depth", parameter_text(10.0)}})) {
+      result.error = "cannot place dormer window";
+      return result;
+    }
   }
   if (chimney) {
     if (!add_floor_object("chimney", chimney->x, chimney->y, chimney->width,
