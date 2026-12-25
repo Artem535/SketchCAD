@@ -672,3 +672,11 @@ TEST(HouseObjectBuilder, LeanToRidgeXBuildsGeometry) {
   ASSERT_TRUE(result.ok) << result.error;
   EXPECT_FALSE(result.shape.IsNull());
 }
+
+TEST(HouseObjectBuilder, ShedInfillBuildsGeometry) {
+  const auto* type = sketchcad::find_house_object_type("shed_infill");
+  ASSERT_NE(type, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*type, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_FALSE(result.shape.IsNull());
+}

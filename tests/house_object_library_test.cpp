@@ -54,7 +54,7 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
                          "glazing", "window_curtain", "column", "roof", "roof_gable",
                          "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_panel", "porch", "step",
                          "roof_gable_y", "roof_trim_gable_y", "roof_gable_carport",
-                         "roof_trim_gable_carport", "roof_lean_to", "roof_lean_to_x",
+                         "roof_trim_gable_carport", "roof_lean_to", "roof_lean_to_x", "shed_infill",
                          "roof_trim_lean_to", "entry_door",
                          "porch_deck", "porch_column", "column_base",
                          "porch_step", "porch_railing", "paving",

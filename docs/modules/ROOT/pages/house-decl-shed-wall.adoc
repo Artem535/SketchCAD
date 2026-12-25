@@ -1,0 +1,57 @@
+= Дом: высокая стена односкатной крыши (shed wall)
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/565[#565].
+Связано с xref:house-decl-lean-to-ridge.adoc[] и xref:house-ai-eval-domvario.adoc[].
+
+== Назначение
+
+Односкатная крыша с высоким коньком оставляет открытый фронтон:
+высокая боковая стена от карниза до конька не строится. Дома DomVario
+`01a13485` и `01a11b1e` требуют такую стену (иначе видны щели/плавающая
+крыша и невозможны верхние окна).
+
+== Синтаксис
+
+`shed wall front|back|left|right` — прямоугольная стена на высокой
+стороне односкатной крыши. Работает с `roof_segment lean-to`; высота
+стены = `rise` первого lean-to-сегмента, низ = `walls height`. Для
+`ridge x` высокий край спереди (`shed wall front`), для `ridge y` —
+слева (`shed wall left`). Ошибка, если нет lean-to или сторона не
+совпадает с высокой.
+
+== Реализация
+
+* объект `shed_infill` (прямоугольная версия `gable_infill`);
+* парсер/валидатор `shed wall SIDE`;
+* builder добавляет `shed_infill` на нужной стене с высотой rise;
+* prompt/reference описывают высокую сторону.
+
+== Приёмка
+
+* `HousePlanWingsTest.AcceptsShedWallForLeanTo` и ошибки без lean-to/
+  неверной стороны.
+* `HouseObjectLibrary`/`HouseObjectBuilder` видят `shed_infill`.
+* Filament-рендер: щель под крышей закрыта.
+* Live-прогон `01a13485`; CTest/license/Antora/PR.
+
+== Результат
+
+* RED: `AcceptsShedWallForLeanTo`, `RejectsShedWallWithoutLeanTo`,
+  `RejectsShedWallOnLowSide`, `CatalogCoversHouseObjects`,
+  `ShedInfillBuildsGeometry` падали до реализации.
+* GREEN: все тесты проходят; high-side wall закрывает фронтон.
+* Filament-рендер `shed-wall-test.house` добавлен; высокий фронтон
+  закрыт.
+* Полный CTest: **909/909**; license PASS; Antora успешно.
+* Live AI `01a13485`: 22/off — хуже текущих 26; не принят.
+
+== Ограничения
+
+* Только первая lean-to-кровля; несколько односкатных сегментов не
+  различаются.
+* Только прямоугольные стены дома; произвольный polygon-сегмент не
+  добавляется.
+* Android не проверялся.
