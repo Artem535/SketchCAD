@@ -304,6 +304,77 @@ class HouseControllerTest : public QObject {
     QCOMPARE(with_both.component_count(), window_components);
   }
 
+  void gable_segment_infill_is_part_of_wall_and_receives_upper_window() {
+    sketchcad::Sketch plan;
+    const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
+      const auto a = plan.create_point(sketchcad::Position{x0, y0});
+      const auto b = plan.create_point(sketchcad::Position{x1, y1});
+      QVERIFY(a && b);
+      QVERIFY(plan.create_line(*a, *b));
+    };
+    add_line(0, 0, 6000, 0);
+    add_line(6000, 0, 6000, 8000);
+    add_line(6000, 8000, 0, 8000);
+    add_line(0, 8000, 0, 0);
+    sketchcad::HouseProject project;
+    sketchcad::HouseLevel level;
+    level.plan = plan;
+    level.height = 3000.0;
+    level.wall_thickness = 250.0;
+    project.levels.push_back(level);
+    project.active_level = 0;
+
+    HouseController base;
+    base.set_house_project(project);
+    QVERIFY(base.plan_mode());
+    QVERIFY(base.error().isEmpty());
+    const int base_components = base.component_count();
+
+    sketchcad::HousePlanObject gable;
+    gable.type_id = "gable_segment_infill";
+    gable.wall = 0;
+    gable.offset = 0.0;
+    gable.width = 6000.0;
+    gable.height = 4000.0;
+    gable.sill = 3000.0;
+    gable.label = "Фронтон";
+    gable.script =
+        "linear_extrude(height=100) polygon([[0,0],[6000,0],[3000,4000]]);";
+
+    sketchcad::HousePlanObject window;
+    window.type_id = "window";
+    window.wall = 0;
+    window.offset = 2000.0;
+    window.width = 1200.0;
+    window.height = 1600.0;
+    window.sill = 3100.0;
+    window.label = "Окно фронтона";
+
+    sketchcad::HouseProject gable_only = project;
+    gable_only.levels.front().objects.push_back(gable);
+    HouseController with_gable;
+    with_gable.set_house_project(gable_only);
+    QVERIFY(with_gable.plan_mode());
+    QVERIFY(with_gable.error().isEmpty());
+    QCOMPARE(with_gable.component_count(), base_components);
+
+    sketchcad::HouseProject window_only = project;
+    window_only.levels.front().objects.push_back(window);
+    HouseController with_window;
+    with_window.set_house_project(window_only);
+    QVERIFY(with_window.error().isEmpty());
+    const int window_components = with_window.component_count();
+
+    sketchcad::HouseProject both = project;
+    both.levels.front().objects.push_back(gable);
+    both.levels.front().objects.push_back(window);
+    HouseController with_both;
+    with_both.set_house_project(both);
+    QVERIFY(with_both.error().isEmpty());
+    QCOMPARE(with_both.plan_opening_cut_count(), 1);
+    QCOMPARE(with_both.component_count(), window_components);
+  }
+
   void plan_object_api_adds_and_removes_window() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {

@@ -2648,7 +2648,8 @@ void HouseController::build_plan_geometry() {
              opening_level->objects) {
           if (object.wall != level_wall ||
               (object.type_id != "gable_infill" &&
-               object.type_id != "gable_infill_flush"))
+               object.type_id != "gable_infill_flush" &&
+               object.type_id != "gable_segment_infill"))
             continue;
           const sketchcad::HouseObjectType* object_type =
               sketchcad::find_house_object_type(object.type_id);
@@ -2942,7 +2943,8 @@ void HouseController::build_plan_geometry() {
         return;
       }
       if (object.type_id == "gable_infill" ||
-          object.type_id == "gable_infill_flush")
+          object.type_id == "gable_infill_flush" ||
+          object.type_id == "gable_segment_infill")
         continue;
       sketchcad::HouseObjectBuildResult built;
       if (object.wall >= 0) {

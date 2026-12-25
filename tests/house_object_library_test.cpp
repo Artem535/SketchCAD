@@ -52,7 +52,7 @@ TEST(HouseObjectLibrary, CatalogCoversHouseObjects) {
   }
   for (const char* id : {"window", "window_arch", "glazing_arch", "window_trim_arch", "window_trim", "window_sill", "door",
                          "glazing", "window_curtain", "column", "roof", "roof_gable",
-                         "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_infill_flush", "shed_infill", "shed_infill_flush", "gable_segment_wall_x", "gable_segment_wall_y", "gable_panel", "porch", "step",
+                         "carport_roof", "roof_gable_carport", "roof_gable_x", "script_object", "script_wall_object", "gable_infill", "gable_infill_flush", "shed_infill", "shed_infill_flush", "gable_segment_wall_x", "gable_segment_wall_y", "gable_segment_infill", "gable_panel", "porch", "step",
                          "roof_gable_y", "roof_trim_gable_y", "roof_gable_carport",
                          "roof_trim_gable_carport", "roof_lean_to", "roof_lean_to_x", "shed_infill",
                          "roof_trim_lean_to", "porch_roof_shed", "porch_roof_trim_shed", "dormer_window", "dormer_glazing", "side_roof_shed_right", "side_roof_shed_left", "entry_door",

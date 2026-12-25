@@ -178,6 +178,15 @@ std::vector<HouseObjectType> make_library() {
                             parameter("sill", "mm", 3000.0)};
   library.push_back(shed_infill);
 
+  HouseObjectType gable_segment_infill =
+      type("gable_segment_infill", "Стеновой фронтон сегмента",
+           HouseObjectFamily::kOther, HouseObjectPlacement::kWall, "roof",
+           "gable_segment_infill");
+  gable_segment_infill.parameters = {parameter("width", "mm", 9000.0),
+                                     parameter("height", "mm", 2200.0),
+                                     parameter("sill", "mm", 3000.0)};
+  library.push_back(gable_segment_infill);
+
   HouseObjectType gable_segment_wall_x =
       type("gable_segment_wall_x", "Фронтон сегмента X",
            HouseObjectFamily::kOther, HouseObjectPlacement::kRoof, "roof",
@@ -583,8 +592,10 @@ bool valid_house_plan_object(const HousePlanObject& object) {
   if (object.label.size() > 200 ||
       object.parameter_overrides.size() > 128)
     return false;
-  const bool is_script_object = object.type_id == "script_object" ||
-                                object.type_id == "script_wall_object";
+  const bool is_script_object =
+      object.type_id == "script_object" ||
+      object.type_id == "script_wall_object" ||
+      object.type_id == "gable_segment_infill";
   if (is_script_object) {
     if (object.script.empty() || object.script.size() > 262144) return false;
   } else if (!object.script.empty()) {

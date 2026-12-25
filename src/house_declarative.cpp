@@ -25,6 +25,37 @@ std::string parameter_text(double value) {
   return out.str();
 }
 
+std::vector<Position> clip_polygon_x(const std::vector<Position>& polygon,
+                                     double lo, double hi) {
+  if (polygon.empty()) return {};
+  const auto clip = [](const std::vector<Position>& input, double bound,
+                       bool keep_greater) {
+    std::vector<Position> output;
+    for (std::size_t index = 0; index < input.size(); ++index) {
+      const Position& a = input[index];
+      const Position& b = input[(index + 1) % input.size()];
+      const bool a_in =
+          keep_greater ? a.x >= bound - 1e-9 : a.x <= bound + 1e-9;
+      const bool b_in =
+          keep_greater ? b.x >= bound - 1e-9 : b.x <= bound + 1e-9;
+      if (a_in && b_in) {
+        output.push_back(b);
+      } else if (a_in && !b_in) {
+        const double t = (bound - a.x) / (b.x - a.x);
+        output.push_back(Position{bound, a.y + t * (b.y - a.y)});
+      } else if (!a_in && b_in) {
+        const double t = (bound - a.x) / (b.x - a.x);
+        output.push_back(Position{bound, a.y + t * (b.y - a.y)});
+        output.push_back(b);
+      }
+    }
+    return output;
+  };
+  std::vector<Position> result = clip(polygon, lo, true);
+  result = clip(result, hi, false);
+  return result;
+}
+
 struct WindowSpec {
   std::string side;
   int wall = -1;
@@ -81,6 +112,7 @@ struct RoofSegmentSpec {
   double overhang = 0.0;
   double thickness = 180.0;
   std::vector<std::string> gable_walls;
+  std::vector<std::string> gable_wall_sides;
 };
 
 struct DoorSpec {
@@ -457,7 +489,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             return result;
           }
           value.ridge = token;
-        } else if (name == "gable") {
+        } else if (name == "gable" || name == "gable_wall") {
           if (token != "front" && token != "back" &&
               token != "left" && token != "right") {
             result.error = error_at(
@@ -465,7 +497,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                 "roof_segment gable must be front, back, left or right");
             return result;
           }
-          value.gable_walls.push_back(token);
+          if (name == "gable")
+            value.gable_walls.push_back(token);
+          else
+            value.gable_wall_sides.push_back(token);
         } else {
           result.error = error_at(line_number, "unknown roof_segment property");
           return result;
@@ -482,12 +517,25 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             "roof_segment needs x y width depth rise overhang");
         return result;
       }
-      if (!value.gable_walls.empty() && value.kind != "gable") {
+      if ((!value.gable_walls.empty() || !value.gable_wall_sides.empty()) &&
+          value.kind != "gable") {
         result.error = error_at(
             line_number, "roof_segment gable requires a gable segment");
         return result;
       }
       for (const std::string& side : value.gable_walls) {
+        if (value.ridge == "x" && side != "left" && side != "right") {
+          result.error = error_at(
+              line_number, "roof_segment gable side must be left or right for ridge x");
+          return result;
+        }
+        if (value.ridge == "y" && side != "front" && side != "back") {
+          result.error = error_at(
+              line_number, "roof_segment gable side must be front or back for ridge y");
+          return result;
+        }
+      }
+      for (const std::string& side : value.gable_wall_sides) {
         if (value.ridge == "x" && side != "left" && side != "right") {
           result.error = error_at(
               line_number, "roof_segment gable side must be left or right for ridge x");
@@ -1935,6 +1983,95 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         }
       }
     }
+    for (const std::string& side : segment.gable_wall_sides) {
+      const bool along_x = segment.ridge == "y";
+      const double plane = along_x
+                               ? segment.y +
+                                     (side == "front" ? -segment.depth / 2.0
+                                                      : segment.depth / 2.0)
+                               : segment.x +
+                                     (side == "left" ? -segment.width / 2.0
+                                                     : segment.width / 2.0);
+      for (std::size_t wall_index = 0; wall_index < walls.walls.size();
+           ++wall_index) {
+        const PlanWall& wall = walls.walls[wall_index];
+        double length = 0.0;
+        double direction = 1.0;
+        std::vector<Position> triangle;
+        if (along_x) {
+          if (std::abs(wall.start.y - plane) > 1e-6 ||
+              std::abs(wall.end.y - plane) > 1e-6)
+            continue;
+          const double dx = wall.end.x - wall.start.x;
+          const double dy = wall.end.y - wall.start.y;
+          if (std::abs(dy) > 1e-6 || std::abs(dx) < 1e-6) continue;
+          length = std::abs(dx);
+          direction = dx > 0 ? 1.0 : -1.0;
+          const double x0 = segment.x - segment.width / 2.0;
+          const double x1 = segment.x + segment.width / 2.0;
+          const double lx0 = (x0 - wall.start.x) / direction;
+          const double lx1 = (x1 - wall.start.x) / direction;
+          const double apex = (segment.x - wall.start.x) / direction;
+          triangle = {Position{lx0, 0.0}, Position{lx1, 0.0},
+                      Position{apex, segment.rise}};
+        } else {
+          if (std::abs(wall.start.x - plane) > 1e-6 ||
+              std::abs(wall.end.x - plane) > 1e-6)
+            continue;
+          const double dx = wall.end.x - wall.start.x;
+          const double dy = wall.end.y - wall.start.y;
+          if (std::abs(dx) > 1e-6 || std::abs(dy) < 1e-6) continue;
+          length = std::abs(dy);
+          direction = dy > 0 ? 1.0 : -1.0;
+          const double y0 = segment.y - segment.depth / 2.0;
+          const double y1 = segment.y + segment.depth / 2.0;
+          const double ly0 = (y0 - wall.start.y) / direction;
+          const double ly1 = (y1 - wall.start.y) / direction;
+          const double apex = (segment.y - wall.start.y) / direction;
+          triangle = {Position{ly0, 0.0}, Position{ly1, 0.0},
+                      Position{apex, segment.rise}};
+        }
+        const std::vector<Position> clipped =
+            clip_polygon_x(triangle, 0.0, length);
+        if (clipped.size() < 3) continue;
+        double min_x = clipped.front().x, max_x = clipped.front().x;
+        double min_y = clipped.front().y, max_y = clipped.front().y;
+        double area = 0.0;
+        for (std::size_t index = 0; index < clipped.size(); ++index) {
+          const Position& a = clipped[index];
+          const Position& b = clipped[(index + 1) % clipped.size()];
+          min_x = std::min(min_x, a.x);
+          max_x = std::max(max_x, a.x);
+          min_y = std::min(min_y, a.y);
+          max_y = std::max(max_y, a.y);
+          area += a.x * b.y - b.x * a.y;
+        }
+        if (std::abs(area) < 1e-3 || max_y - min_y < 1e-3 ||
+            max_x - min_x < 1e-3 || min_y > 1e-3)
+          continue;
+        std::ostringstream script;
+        script << "linear_extrude(height=100) polygon([";
+        for (const Position& point : clipped) {
+          script << "[" << parameter_text(point.x) << ","
+                 << parameter_text(point.y) << "],";
+        }
+        script << "]);";
+        HousePlanObject object;
+        object.type_id = "gable_segment_infill";
+        object.wall = static_cast<int>(wall_index);
+        object.offset = min_x;
+        object.width = max_x - min_x;
+        object.height = max_y - min_y;
+        object.sill = wall_height;
+        object.label = "Фронтон сегмента";
+        object.script = script.str();
+        if (!valid_house_plan_object(object)) {
+          result.error = "cannot place roof segment gable wall infill";
+          return result;
+        }
+        level.objects.push_back(std::move(object));
+      }
+    }
   }
   if (!shed_sides.empty()) {
     const double shed_rise = lean_to_segment ? lean_to_segment->rise : 0.0;
@@ -3060,6 +3197,7 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       if (object.wall >= 0) {
         if (object.type_id == "gable_infill" ||
             object.type_id == "gable_infill_flush" ||
+            object.type_id == "gable_segment_infill" ||
             object.type_id == "shed_infill" ||
             object.type_id == "shed_infill_flush") {
           target = storeys - 1;
