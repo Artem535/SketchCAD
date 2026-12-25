@@ -1233,4 +1233,35 @@ roof_segment gable ridge x x 6000 y 4000 width 12000 depth 8000 rise 2200 overha
   EXPECT_NE(compiled.error.find("left or right"), std::string::npos);
 }
 
+TEST(HousePlanWingsTest, RoofSegmentGableWallInfill) {
+  const auto compiled = compile_house_declaration(R"(house "segment-gable-wall"
+units mm
+footprint polygon 0 0 9400 0 9400 2200 12200 2200 12200 0 12730 0 12730 11180 0 11180
+walls height 3400 thickness 250 finish plaster
+attic
+roof_segment gable ridge y x 6365 y 5590 width 12730 depth 11180 rise 5600 overhang 700 thickness 180 gable_wall front
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int count = 0;
+  bool left_wall = false, right_wall = false;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id != "gable_segment_infill") continue;
+    ++count;
+    EXPECT_FALSE(object.script.empty());
+    EXPECT_NEAR(object.sill, 3400.0, 1.0);
+    if (object.wall == 0) {
+      left_wall = true;
+      EXPECT_NEAR(object.width, 9400.0, 1.0);
+      EXPECT_NEAR(object.height, 5600.0, 1.0);
+    } else if (object.wall == 4) {
+      right_wall = true;
+      EXPECT_NEAR(object.width, 530.0, 1.0);
+      EXPECT_GT(object.height, 0.0);
+    }
+  }
+  EXPECT_EQ(count, 2);
+  EXPECT_TRUE(left_wall);
+  EXPECT_TRUE(right_wall);
+}
+
 }  // namespace sketchcad

@@ -106,6 +106,7 @@
 * xref:house-decl-photo-right.adoc[Дом: ракурс photo_right]
 * xref:house-decl-gable-wall-flush.adoc[Дом: фронтон заподлицо с фасадом]
 * xref:house-decl-roof-segment-gable-walls.adoc[Дом: фронтоны roof_segment]
+* xref:house-decl-segment-gable-wall-infill.adoc[Дом: стеновой фронтон roof_segment]
 ** xref:house-decl-lean-to-ridge.adoc[Дом: ориентация односкатной крыши]
 ** xref:house-decl-shed-wall.adoc[Дом: высокая стена односкатной крыши]
 ** xref:house-decl-terrace-marker.adoc[Дом: маркер террасы]

@@ -183,6 +183,14 @@ TEST(HouseObjectBuilder, MultiSolidScriptObjectBecomesCompound) {
   EXPECT_NEAR(z1, 1000.0, 1.0);
 }
 
+TEST(HouseObjectBuilder, SegmentGableInfillBuilds) {
+  const auto* type = sketchcad::find_house_object_type("gable_segment_infill");
+  ASSERT_NE(type, nullptr);
+  const auto result = sketchcad::build_house_object_shape(*type, kRoot);
+  ASSERT_TRUE(result.ok) << result.error;
+  EXPECT_FALSE(result.shape.IsNull());
+}
+
 TEST(HouseObjectBuilder, RoofSegmentGableWallsBuildGeometry) {
   for (const char* id : {"gable_segment_wall_x", "gable_segment_wall_y"}) {
     const auto* type = sketchcad::find_house_object_type(id);
