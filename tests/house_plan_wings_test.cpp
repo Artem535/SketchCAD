@@ -1183,4 +1183,54 @@ shed wall left flush
   EXPECT_TRUE(found);
 }
 
+TEST(HousePlanWingsTest, RoofSegmentGableWalls) {
+  const auto compiled = compile_house_declaration(R"(house "segment-gables"
+units mm
+footprint 12000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment gable ridge x x 6000 y 4000 width 12000 depth 8000 rise 2200 overhang 500 thickness 180 gable left gable right
+roof_segment gable ridge y x 6000 y 1800 width 5400 depth 3600 rise 2000 overhang 600 thickness 180 gable front
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int left = 0, right = 0, front = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id == "gable_segment_wall_x") {
+      if (object.x < 1.0) {
+        ++left;
+        EXPECT_NEAR(object.y, 4000.0, 1.0);
+        EXPECT_NEAR(object.width, 100.0, 1.0);
+        EXPECT_NEAR(object.depth, 8000.0, 1.0);
+        EXPECT_NEAR(object.height, 2200.0, 1.0);
+        EXPECT_NEAR(object.sill, 3000.0, 1.0);
+      } else {
+        ++right;
+        EXPECT_NEAR(object.x, 12000.0, 1.0);
+      }
+    }
+    if (object.type_id == "gable_segment_wall_y") {
+      ++front;
+      EXPECT_NEAR(object.x, 6000.0, 1.0);
+      EXPECT_NEAR(object.y, 0.0, 1.0);
+      EXPECT_NEAR(object.width, 5400.0, 1.0);
+      EXPECT_NEAR(object.depth, 100.0, 1.0);
+      EXPECT_NEAR(object.height, 2000.0, 1.0);
+      EXPECT_NEAR(object.sill, 3000.0, 1.0);
+    }
+  }
+  EXPECT_EQ(left, 1);
+  EXPECT_EQ(right, 1);
+  EXPECT_EQ(front, 1);
+}
+
+TEST(HousePlanWingsTest, RejectsRoofSegmentGableOnWrongRidge) {
+  const auto compiled = compile_house_declaration(R"(house "segment-gable-wrong"
+units mm
+footprint 12000 8000
+walls height 3000 thickness 250 finish plaster
+roof_segment gable ridge x x 6000 y 4000 width 12000 depth 8000 rise 2200 overhang 500 thickness 180 gable front
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("left or right"), std::string::npos);
+}
+
 }  // namespace sketchcad
