@@ -202,8 +202,10 @@ sketchcad::FacadeBoxKind house_object_kind(
     return sketchcad::FacadeBoxKind::kDoor;
   if (type.id == "chimney")
     return sketchcad::FacadeBoxKind::kRoof;
-  if (type.id == "window_curtain")
+  if (type.id == "window_curtain" || type.id == "dormer_window")
     return sketchcad::FacadeBoxKind::kWindowFrame;
+  if (type.id == "dormer_glazing")
+    return sketchcad::FacadeBoxKind::kGlass;
   switch (type.family) {
     case sketchcad::HouseObjectFamily::kOpening:
       return sketchcad::FacadeBoxKind::kDoor;

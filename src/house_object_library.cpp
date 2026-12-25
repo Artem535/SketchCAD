@@ -265,6 +265,26 @@ std::vector<HouseObjectType> make_library() {
                                   parameter("soffit", "mm", 30.0)};
   library.push_back(roof_trim_lean_to);
 
+  HouseObjectType dormer_window =
+      type("dormer_window", "Окно слухового окна",
+           HouseObjectFamily::kOpening, HouseObjectPlacement::kRoof, "window",
+           "dormer_window");
+  dormer_window.parameters = {parameter("width", "mm", 792.0),
+                              parameter("height", "mm", 825.0),
+                              parameter("depth", "mm", 80.0),
+                              parameter("frame_width", "mm", 60.0),
+                              parameter("bar_width", "mm", 60.0)};
+  library.push_back(dormer_window);
+
+  HouseObjectType dormer_glazing =
+      type("dormer_glazing", "Стекло слухового окна",
+           HouseObjectFamily::kOpening, HouseObjectPlacement::kRoof, "window",
+           "dormer_glazing");
+  dormer_glazing.parameters = {parameter("width", "mm", 792.0),
+                               parameter("height", "mm", 825.0),
+                               parameter("depth", "mm", 10.0)};
+  library.push_back(dormer_glazing);
+
   HouseObjectType porch_roof_shed =
       type("porch_roof_shed", "Односкатная кровля крыльца по глубине",
            HouseObjectFamily::kRoof, HouseObjectPlacement::kRoof, "roof",
