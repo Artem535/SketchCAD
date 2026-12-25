@@ -110,6 +110,7 @@ struct PorchSpec {
   int columns = 0;
   bool terrace = false;
   bool canopy = false;
+  bool brackets = false;
 };
 
 struct PavingSpec {
@@ -871,6 +872,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           ++index;
           continue;
         }
+        if (words[index] == "brackets") {
+          value.brackets = true;
+          ++index;
+          continue;
+        }
         if (index + 1 >= words.size()) {
           result.error = error_at(line_number, "stoop property needs a value");
           return result;
@@ -953,6 +959,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         }
         if (words[index] == "terrace") {
           value.terrace = true;
+          ++index;
+          continue;
+        }
+        if (words[index] == "brackets") {
+          value.brackets = true;
           ++index;
           continue;
         }
@@ -1051,6 +1062,11 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         }
         if (words[index] == "terrace") {
           value.terrace = true;
+          ++index;
+          continue;
+        }
+        if (words[index] == "brackets") {
+          value.brackets = true;
           ++index;
           continue;
         }
@@ -2182,19 +2198,21 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             value.offset + kPorchInset + kPorchColumnSize / 2.0,
             value.offset + value.width - kPorchInset -
                 kPorchColumnSize / 2.0};
-        const double columns_out =
-            value.depth - kPorchInset - kPorchColumnSize / 2.0;
-        for (const double along : columns_along) {
-          const Position column = point_at(along, columns_out);
-          if (!add_floor_object(
-                  "porch_column", column.x, column.y, kPorchColumnSize,
-                  kPorchColumnSize, value.column_height, value.top,
-                  "Колонна бокового крыльца",
-                  {{"width", parameter_text(kPorchColumnSize)},
-                   {"depth", parameter_text(kPorchColumnSize)},
-                   {"height", parameter_text(value.column_height)}})) {
-            result.error = "cannot place side porch column";
-            return result;
+        if (!value.brackets) {
+          const double columns_out =
+              value.depth - kPorchInset - kPorchColumnSize / 2.0;
+          for (const double along : columns_along) {
+            const Position column = point_at(along, columns_out);
+            if (!add_floor_object(
+                    "porch_column", column.x, column.y, kPorchColumnSize,
+                    kPorchColumnSize, value.column_height, value.top,
+                    "Колонна бокового крыльца",
+                    {{"width", parameter_text(kPorchColumnSize)},
+                     {"depth", parameter_text(kPorchColumnSize)},
+                     {"height", parameter_text(value.column_height)}})) {
+              result.error = "cannot place side porch column";
+              return result;
+            }
           }
         }
         if (value.railing) {
@@ -2304,21 +2322,23 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         result.error = "cannot place porch deck";
         return result;
       }
-      const double column_xs[2] = {
-          porch_x + kPorchInset + kPorchColumnSize / 2.0,
-          porch_x + value.width - kPorchInset - kPorchColumnSize / 2.0};
-      const double column_y =
-          -value.depth + kPorchInset + kPorchColumnSize / 2.0;
-      for (const double column_x : column_xs) {
-        if (!add_floor_object(
-                "porch_column", column_x, column_y, kPorchColumnSize,
-                kPorchColumnSize, value.column_height, value.top,
-                "Колонна крыльца",
-                {{"width", parameter_text(kPorchColumnSize)},
-                 {"depth", parameter_text(kPorchColumnSize)},
-                 {"height", parameter_text(value.column_height)}})) {
-          result.error = "cannot place porch column";
-          return result;
+      if (!value.brackets) {
+        const double column_xs[2] = {
+            porch_x + kPorchInset + kPorchColumnSize / 2.0,
+            porch_x + value.width - kPorchInset - kPorchColumnSize / 2.0};
+        const double column_y =
+            -value.depth + kPorchInset + kPorchColumnSize / 2.0;
+        for (const double column_x : column_xs) {
+          if (!add_floor_object(
+                  "porch_column", column_x, column_y, kPorchColumnSize,
+                  kPorchColumnSize, value.column_height, value.top,
+                  "Колонна крыльца",
+                  {{"width", parameter_text(kPorchColumnSize)},
+                   {"depth", parameter_text(kPorchColumnSize)},
+                   {"height", parameter_text(value.column_height)}})) {
+            result.error = "cannot place porch column";
+            return result;
+          }
         }
       }
     }

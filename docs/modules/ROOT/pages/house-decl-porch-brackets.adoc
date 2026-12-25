@@ -1,0 +1,42 @@
+= Дом: крыльцо на кронштейнах без колонн
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/576[#576].
+Связано с xref:house-decl-porch-polygon-wall.adoc[] и xref:house-decl-canopy.adoc[].
+
+== Назначение
+
+У части домов навес крыльца опирается на стены/кронштейны, а не на
+полноценные колонны (например, `01a24f33`: «porch roof carried on slim
+dark brackets/struts with diagonal knee braces»). Сейчас `porch` всегда
+строит две колонки полной высоты; отдельного варианта нет.
+
+== Синтаксис
+
+`porch ... brackets` — булев маркер. Геометрия deck/ступеней/кровли/перил
+сохраняется, но `porch_column` не создаются. Кронштейны как отдельные
+объекты пока не строятся; `column_height` по-прежнему задаёт высоту
+карниза навеса.
+
+== Приёмка
+
+* `HousePlanWingsTest.AcceptsPorchBracketsWithoutColumns`.
+* Prompt/reference сообщают о `brackets`.
+* Live `01a24f33`; CTest/license/Antora/PR.
+
+== Результат
+
+* RED: `AcceptsPorchBracketsWithoutColumns` падал.
+* GREEN: brackets пропускает `porch_column`; deck/кровля остаются.
+* Filament-рендер/тест; live 01a24f33 66/ok/ok/off — brackets не
+  использован, score ниже текущих 72/ok/off/off; не принят.
+* Полный CTest: **915/915**; license PASS; Antora успешно.
+
+== Ограничения
+
+* Только пропуск колонн; диагональные кронштейны/стропила не
+  моделируются.
+* `canopy` остаётся отдельным типом без deck.
+* Android не проверялся.
