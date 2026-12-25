@@ -129,6 +129,7 @@ class HouseAiPlanTest : public QObject {
     QVERIFY(overview.contains(QStringLiteral("shed_x")));
     QVERIFY(overview.contains(QStringLiteral("dormer automatically includes")));
     QVERIFY(overview.contains(QStringLiteral("vertical side wall with roof none or shed_x")));
+    QVERIFY(overview.contains(QStringLiteral("photo_right")));
     QVERIFY(overview.contains(QStringLiteral("Horizontal boards = finish siding")));
     QVERIFY(overview.contains(QStringLiteral("compact_cottage")));
   }

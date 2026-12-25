@@ -1,0 +1,42 @@
+= Дом: ракурс photo_right
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/586[#586].
+Связано с xref:house-decl.adoc[].
+
+== Назначение
+
+Эталоны справа часто сняты низким крупным «фото»-ракурсом, как и
+слева (`photo_left`). Сейчас для правой стороны доступен только `iso`:
+камера дальше и выше, из-за чего свес крыши перекрывает фронтон
+(01a187e5), а боковые элементы читаются хуже. Нужен симметричный
+`photo_right`.
+
+== Поведение
+
+* В house-decl добавлен `view photo_right`.
+* Камера `photo_right`: азимут +35°, тот же низкий photo-ракурс и
+  близкая дистанция, что у `photo_left`. `photo_left` и `iso`/`iso_left`
+  не меняются.
+* Настройка доступна через `set_view_preset("photo_right")`;
+  недопустимые значения по-прежнему дают `view_preset_invalid`.
+* Prompt/reference: для правого низкого эталона использовать
+  `view photo_right`.
+
+== Приёмка
+
+* RED: `HousePlanWingsTest.AcceptsPhotoRightView` — до реализации
+  компилятор отклоняет `view photo_right`.
+* RED: `HouseControllerTest.view_preset_validates_and_roundtrips`
+  проверяет `photo_right`.
+* GREEN: parser, controller, prompt/reference тесты проходят.
+* Полный CTest, license, Antora; live 01a187e5 и 01a1820d; PR с
+  `Closes #586`.
+
+== Ограничения
+
+* Новый ракурс только для правой стороны; произвольный азимут
+  пользователь по-прежнему не задаёт.
+* Android не проверялся.

@@ -1929,7 +1929,8 @@ bool HouseController::clear_material_assignment(const std::string& slot) {
 bool HouseController::set_view_preset(const QString& preset) {
   static const QStringList allowed{
       QStringLiteral("iso"), QStringLiteral("iso_left"),
-      QStringLiteral("photo_left"), QStringLiteral("top"),
+      QStringLiteral("photo_left"), QStringLiteral("photo_right"),
+      QStringLiteral("top"),
       QStringLiteral("front"),
       QStringLiteral("left"), QStringLiteral("right"),
       QStringLiteral("back"), QStringLiteral("frontz"),
@@ -5798,7 +5799,9 @@ bool HouseController::preset_filament_camera(
   const bool front_view = view_preset_ == QStringLiteral("front");
   const bool back_view = view_preset_ == QStringLiteral("back");
   const bool elevation_view = front_view || back_view;
-  const bool photo_view = view_preset_ == QStringLiteral("photo_left");
+  const bool photo_view =
+      view_preset_ == QStringLiteral("photo_left") ||
+      view_preset_ == QStringLiteral("photo_right");
   if (!elevation_view && view_preset_ != QStringLiteral("iso") &&
       view_preset_ != QStringLiteral("iso_left") && !photo_view)
     return false;
@@ -5829,10 +5832,10 @@ bool HouseController::preset_filament_camera(
                      (fz1 - fz0) * (fz1 - fz0)) /
                2.0);
   const double pi = 3.14159265358979323846;
-  const double azimuth =
-      ((view_preset_ == QStringLiteral("iso_left") || photo_view) ? -35.0
-                                                                  : 35.0) *
-      pi / 180.0;
+  const bool left_view =
+      view_preset_ == QStringLiteral("iso_left") ||
+      view_preset_ == QStringLiteral("photo_left");
+  const double azimuth = (left_view ? -35.0 : 35.0) * pi / 180.0;
   const double elevation = (elevation_view ? 0.0 : 8.0) * pi / 180.0;
   double dx = elevation_view ? 0.0 : std::sin(azimuth) * std::cos(elevation);
   const double dy = std::sin(elevation);
