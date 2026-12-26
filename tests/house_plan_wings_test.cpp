@@ -859,7 +859,7 @@ units mm
 footprint 10000 8000
 walls height 3000 thickness 250 finish plaster
 roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1800 overhang 400
-shed wall left
+shed wall right
 )");
   ASSERT_TRUE(compiled.ok) << compiled.error;
   bool found = false;
@@ -886,7 +886,7 @@ units mm
 footprint 10000 8000
 walls height 3000 thickness 250 finish plaster
 roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1800 overhang 400
-shed wall front
+shed wall left
 )");
   EXPECT_FALSE(compiled.ok);
   EXPECT_NE(compiled.error.find("high side"), std::string::npos);
@@ -1198,13 +1198,72 @@ units mm
 footprint 10000 8000
 walls height 3000 thickness 250 finish plaster
 roof_segment lean-to ridge y x 5000 y 4000 width 10000 depth 8000 rise 1800 overhang 400
-shed wall left flush
+shed wall right flush
 )");
   ASSERT_TRUE(compiled.ok) << compiled.error;
   bool found = false;
   for (const auto& object : compiled.house.levels.front().objects)
     if (object.type_id == "shed_infill_flush") found = true;
   EXPECT_TRUE(found);
+}
+
+TEST(HousePlanWingsTest, LeanToHighLeftUsesFlipAsset) {
+  const auto compiled = compile_house_declaration(R"(house "lean-to-high-left"
+units mm
+footprint 9000 5000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y high left x 4500 y 2500 width 9000 depth 5000 rise 1800 overhang 400 thickness 150
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "roof_lean_to_flip") found = true;
+  EXPECT_TRUE(found);
+}
+
+TEST(HousePlanWingsTest, LeanToHighLeftWallInfill) {
+  const auto compiled = compile_house_declaration(R"(house "lean-to-high-left-wall"
+units mm
+footprint 9000 5000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y high left x 4500 y 2500 width 9000 depth 5000 rise 1800 overhang 400 thickness 150 gable_wall front
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int count = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id != "gable_segment_infill") continue;
+    ++count;
+    EXPECT_NEAR(object.width, 9000.0, 1.0);
+    EXPECT_NEAR(object.height, 1800.0, 1.0);
+  }
+  EXPECT_EQ(count, 1);
+}
+
+TEST(HousePlanWingsTest, AcceptsShedWallLeftForHighLeft) {
+  const auto compiled = compile_house_declaration(R"(house "shed-high-left"
+units mm
+footprint 9000 5000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y high left x 4500 y 2500 width 9000 depth 5000 rise 1800 overhang 400
+shed wall left
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels.front().objects)
+    if (object.type_id == "shed_infill") found = true;
+  EXPECT_TRUE(found);
+}
+
+TEST(HousePlanWingsTest, RejectsShedWallRightForHighLeft) {
+  const auto compiled = compile_house_declaration(R"(house "shed-high-left-low"
+units mm
+footprint 9000 5000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y high left x 4500 y 2500 width 9000 depth 5000 rise 1800 overhang 400
+shed wall right
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("high side"), std::string::npos);
 }
 
 TEST(HousePlanWingsTest, LeanToWallInfill) {
