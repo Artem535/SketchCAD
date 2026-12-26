@@ -517,10 +517,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             "roof_segment needs x y width depth rise overhang");
         return result;
       }
-      if ((!value.gable_walls.empty() || !value.gable_wall_sides.empty()) &&
-          value.kind != "gable") {
+      if (!value.gable_walls.empty() && value.kind != "gable") {
         result.error = error_at(
-            line_number, "roof_segment gable requires a gable segment");
+            line_number, "roof_segment gable panels require a gable segment");
+        return result;
+      }
+      if (!value.gable_wall_sides.empty() && value.kind != "gable" &&
+          value.kind != "lean-to") {
+        result.error = error_at(
+            line_number, "roof_segment gable_wall requires a gable or lean-to segment");
         return result;
       }
       for (const std::string& side : value.gable_walls) {
@@ -1995,6 +2000,81 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
                                : segment.x +
                                      (side == "left" ? -segment.width / 2.0
                                                      : segment.width / 2.0);
+      if (segment.kind == "lean-to") {
+        const double roof_low =
+            along_x ? segment.x - segment.width / 2.0
+                    : segment.y - segment.depth / 2.0;
+        const double roof_span = along_x ? segment.width : segment.depth;
+        for (std::size_t wall_index = 0; wall_index < walls.walls.size();
+             ++wall_index) {
+          const PlanWall& wall = walls.walls[wall_index];
+          double length = 0.0;
+          double direction = 1.0;
+          if (along_x) {
+            if (std::abs(wall.start.y - plane) > 1e-6 ||
+                std::abs(wall.end.y - plane) > 1e-6)
+              continue;
+            const double dx = wall.end.x - wall.start.x;
+            const double dy = wall.end.y - wall.start.y;
+            if (std::abs(dy) > 1e-6 || std::abs(dx) < 1e-6) continue;
+            length = std::abs(dx);
+            direction = dx > 0 ? 1.0 : -1.0;
+          } else {
+            if (std::abs(wall.start.x - plane) > 1e-6 ||
+                std::abs(wall.end.x - plane) > 1e-6)
+              continue;
+            const double dx = wall.end.x - wall.start.x;
+            const double dy = wall.end.y - wall.start.y;
+            if (std::abs(dx) > 1e-6 || std::abs(dy) < 1e-6) continue;
+            length = std::abs(dy);
+            direction = dy > 0 ? 1.0 : -1.0;
+          }
+          const double roof_high = roof_low + roof_span;
+          const double low_local =
+              ((along_x ? wall.start.x : wall.start.y) - roof_low) / direction;
+          const double high_local = (roof_high -
+                                     (along_x ? wall.start.x : wall.start.y)) /
+                                    direction;
+          const double lo = std::max(0.0, std::min(low_local, high_local));
+          const double hi = std::min(length, std::max(low_local, high_local));
+          if (hi - lo < 1e-3) continue;
+          const auto top_at = [&](double local) {
+            const double world = (along_x ? wall.start.x : wall.start.y) +
+                                 direction * local;
+            return std::clamp(segment.rise * (world - roof_low) / roof_span,
+                              0.0, segment.rise);
+          };
+          const double top_lo = top_at(lo);
+          const double top_hi = top_at(hi);
+          const double height = std::max(top_lo, top_hi);
+          if (height < 1e-3) continue;
+          std::vector<Position> polygon = {
+              Position{lo, 0.0}, Position{hi, 0.0}, Position{hi, top_hi}};
+          if (top_lo > 1e-3) polygon.push_back(Position{lo, top_lo});
+          std::ostringstream script;
+          script << "linear_extrude(height=100) polygon([";
+          for (const Position& point : polygon) {
+            script << "[" << parameter_text(point.x) << ","
+                   << parameter_text(point.y) << "],";
+          }
+          script << "]);";
+          HousePlanObject object;
+          object.type_id = "gable_segment_infill";
+          object.wall = static_cast<int>(wall_index);
+          object.offset = lo;
+          object.width = hi - lo;
+          object.height = height;
+          object.sill = wall_height;
+          object.label = "Подскатная стена сегмента";
+          object.script = script.str();
+          if (!valid_house_plan_object(object)) {
+            result.error = "cannot place lean-to wall infill";
+            return result;
+          }
+          level.objects.push_back(std::move(object));
+        }
+        continue;
+      }
       for (std::size_t wall_index = 0; wall_index < walls.walls.size();
            ++wall_index) {
         const PlanWall& wall = walls.walls[wall_index];

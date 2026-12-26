@@ -108,6 +108,7 @@
 * xref:house-decl-roof-segment-gable-walls.adoc[Дом: фронтоны roof_segment]
 * xref:house-decl-segment-gable-wall-infill.adoc[Дом: стеновой фронтон roof_segment]
 * xref:house-decl-porch-columns.adoc[Дом: число колонн крыльца]
+* xref:house-decl-lean-to-wall-infill.adoc[Дом: стеновое заполнение односкатного сегмента]
 ** xref:house-decl-lean-to-ridge.adoc[Дом: ориентация односкатной крыши]
 ** xref:house-decl-shed-wall.adoc[Дом: высокая стена односкатной крыши]
 ** xref:house-decl-terrace-marker.adoc[Дом: маркер террасы]
