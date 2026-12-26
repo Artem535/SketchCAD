@@ -1183,6 +1183,56 @@ shed wall left flush
   EXPECT_TRUE(found);
 }
 
+TEST(HousePlanWingsTest, LeanToWallInfill) {
+  const auto compiled = compile_house_declaration(R"(house "lean-to-wall"
+units mm
+footprint 9000 5000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y x 4500 y 2500 width 9000 depth 5000 rise 1800 overhang 400 thickness 150 gable_wall front
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  int count = 0;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id != "gable_segment_infill") continue;
+    ++count;
+    EXPECT_EQ(object.wall, 0);
+    EXPECT_NEAR(object.width, 9000.0, 1.0);
+    EXPECT_NEAR(object.height, 1800.0, 1.0);
+    EXPECT_NEAR(object.sill, 3000.0, 1.0);
+    EXPECT_NE(object.script.find("9000"), std::string::npos);
+    EXPECT_NE(object.script.find("1800"), std::string::npos);
+  }
+  EXPECT_EQ(count, 1);
+}
+
+TEST(HousePlanWingsTest, LeanToWallInfillRejectsGablePanels) {
+  const auto compiled = compile_house_declaration(R"(house "lean-to-gable-panels"
+units mm
+footprint 9000 5000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge y x 4500 y 2500 width 9000 depth 5000 rise 1800 overhang 400 thickness 150 gable front
+)");
+  EXPECT_FALSE(compiled.ok);
+  EXPECT_NE(compiled.error.find("gable"), std::string::npos);
+}
+
+TEST(HousePlanWingsTest, LeanToWallInfillRidgeX) {
+  const auto compiled = compile_house_declaration(R"(house "lean-to-wall-x"
+units mm
+footprint 9000 6000
+walls height 3000 thickness 250 finish plaster
+roof_segment lean-to ridge x x 4500 y 3000 width 9000 depth 6000 rise 1800 overhang 400 thickness 150 gable_wall right
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  bool found = false;
+  for (const auto& object : compiled.house.levels.front().objects) {
+    if (object.type_id != "gable_segment_infill") continue;
+    found = true;
+    EXPECT_NEAR(object.height, 1800.0, 1.0);
+  }
+  EXPECT_TRUE(found);
+}
+
 TEST(HousePlanWingsTest, RoofSegmentGableWalls) {
   const auto compiled = compile_house_declaration(R"(house "segment-gables"
 units mm
