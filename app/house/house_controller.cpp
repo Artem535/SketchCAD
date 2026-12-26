@@ -848,6 +848,7 @@ struct HouseController::Impl {
   bool geometry_ready = false;
   CadCameraState last_camera_state;
   bool plan_mode = false;
+  bool plan_from_declaration = false;
   bool suppress_plan_refresh = false;
   std::vector<sketchcad::HouseLevel> plan_levels;
   int active_plan_level = 0;
@@ -1222,6 +1223,7 @@ bool HouseController::use_current_sketch_as_plan() {
       impl_->plan_levels[static_cast<std::size_t>(impl_->active_plan_level)]);
   impl_->plan_walls = walls.walls;
   impl_->plan_mode = true;
+  impl_->plan_from_declaration = false;
   error_.clear();
   preview_error_.clear();
   rebuild_geometry();
@@ -2227,6 +2229,7 @@ void HouseController::set_house_project(
   impl_->plan_levels = std::move(candidate.levels);
   impl_->active_plan_level = static_cast<int>(candidate.active_level);
   impl_->plan_mode = true;
+  impl_->plan_from_declaration = true;
   plan_roof_enabled_ = candidate.settings.roof_enabled;
   plan_roof_height_ = candidate.settings.roof_height;
   plan_roof_overhang_ = candidate.settings.roof_overhang;
@@ -3895,11 +3898,13 @@ sketchcad::FacadeLayout HouseController::plan_render_layout() const {
     return layout;
   }
   if (!impl_->components.empty()) {
-    for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
-      if (std::fabs(wall.end.x - wall.start.x) > 1e-6 &&
-          std::fabs(wall.end.y - wall.start.y) > 1e-6) {
-        layout.error = "plan_render_requires_orthogonal_walls";
-        return layout;
+    if (!impl_->plan_from_declaration) {
+      for (const sketchcad::PlanWall& wall : impl_->plan_walls) {
+        if (std::fabs(wall.end.x - wall.start.x) > 1e-6 &&
+            std::fabs(wall.end.y - wall.start.y) > 1e-6) {
+          layout.error = "plan_render_requires_orthogonal_walls";
+          return layout;
+        }
       }
     }
     for (std::size_t i = 0; i < impl_->components.size(); ++i) {
@@ -5241,6 +5246,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
+    impl_->plan_from_declaration = true;
     plan_facade_enabled_ = true;
     if (parsed.has_wall_finish) {
       plan_wall_finish_ = QString::fromStdString(parsed.wall_finish);
@@ -5521,6 +5527,7 @@ bool HouseController::apply_ai_plan(const QString& arguments_json,
     impl_->plan_levels = std::move(levels);
     impl_->active_plan_level = 0;
     impl_->plan_mode = true;
+    impl_->plan_from_declaration = true;
     plan_facade_enabled_ = true;
     if (parsed.has_wall_finish) {
       plan_wall_finish_ = QString::fromStdString(parsed.wall_finish);

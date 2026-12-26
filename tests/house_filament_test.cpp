@@ -269,6 +269,24 @@ class HouseFilamentTest : public QObject {
         QStringLiteral("plan_render_requires_orthogonal_walls")));
   }
 
+  void controller_renders_canted_house_polygon_through_filament() {
+    HouseController house;
+    const QString declaration = QStringLiteral(
+        "house \"canted\"\n"
+        "units mm\n"
+        "footprint polygon 0 0 9000 0 9000 6000 7000 8000 0 8000\n"
+        "walls height 3000 thickness 250 finish plaster\n"
+        "window wall 0 1000 1500 1500 900\n"
+        "roof_segment hip x 4500 y 4000 width 9000 depth 8000 rise 1800 overhang 500 thickness 180\n");
+    QVERIFY2(house.apply_ai_declaration(declaration, QStringLiteral("canted")),
+             qPrintable(house.error() + QStringLiteral(" / ") + house.ai_error()));
+    QVERIFY2(house.render_preview(QStringLiteral("filament")),
+             qPrintable(house.preview_error()));
+    const QImage image(QUrl(house.preview_url()).toLocalFile());
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(output_dir() + QStringLiteral("/canted-plan.png")));
+  }
+
   void controller_renders_l_shaped_plan_facade_through_filament() {
     sketchcad::Sketch plan;
     const auto add_line = [&plan](double x0, double y0, double x1, double y1) {
