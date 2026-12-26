@@ -111,6 +111,7 @@ struct RoofSegmentSpec {
   double rise = 0.0;
   double overhang = 0.0;
   double thickness = 180.0;
+  std::string high;
   std::vector<std::string> gable_walls;
   std::vector<std::string> gable_wall_sides;
 };
@@ -489,6 +490,15 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             return result;
           }
           value.ridge = token;
+        } else if (name == "high") {
+          if (token != "front" && token != "back" &&
+              token != "left" && token != "right") {
+            result.error = error_at(
+                line_number,
+                "roof_segment high must be front, back, left or right");
+            return result;
+          }
+          value.high = token;
         } else if (name == "gable" || name == "gable_wall") {
           if (token != "front" && token != "back" &&
               token != "left" && token != "right") {
@@ -549,6 +559,25 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
         if (value.ridge == "y" && side != "front" && side != "back") {
           result.error = error_at(
               line_number, "roof_segment gable side must be front or back for ridge y");
+          return result;
+        }
+      }
+      if (!value.high.empty()) {
+        if (value.kind != "lean-to") {
+          result.error = error_at(
+              line_number, "roof_segment high requires a lean-to segment");
+          return result;
+        }
+        if (value.ridge == "y" && value.high != "left" &&
+            value.high != "right") {
+          result.error = error_at(
+              line_number, "lean-to high must be left or right for ridge y");
+          return result;
+        }
+        if (value.ridge == "x" && value.high != "front" &&
+            value.high != "back") {
+          result.error = error_at(
+              line_number, "lean-to high must be front or back for ridge x");
           return result;
         }
       }
@@ -1702,11 +1731,13 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       return result;
     }
     const std::string expected_high =
-        lean_to_segment->ridge == "x" ? "front" : "left";
+        lean_to_segment->ridge == "x"
+            ? (lean_to_segment->high == "front" ? "front" : "back")
+            : (lean_to_segment->high == "left" ? "left" : "right");
     if (shed_sides.front() != expected_high) {
       result.error =
-          "shed wall must be on the high side (front for ridge x, "
-          "left for ridge y)";
+          "shed wall must be on the high side (front/back for ridge x, "
+          "left/right for ridge y as chosen by high)";
       return result;
     }
   }
@@ -1944,7 +1975,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
     } else {
       if (segment.ridge == "x") {
         if (!add_floor_object(
-                "roof_lean_to_x", segment.x, segment.y,
+                segment.high == "front" ? "roof_lean_to_x_flip"
+                                        : "roof_lean_to_x",
+                segment.x, segment.y,
                 segment.width + 2.0 * segment.overhang, segment.depth,
                 segment.rise, wall_height, "Кровля",
                 {{"width", parameter_text(segment.depth)},
@@ -1956,7 +1989,9 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           return result;
         }
       } else if (!add_floor_object(
-                     "roof_lean_to", segment.x, segment.y, segment.width,
+                     segment.high == "left" ? "roof_lean_to_flip"
+                                            : "roof_lean_to",
+                     segment.x, segment.y, segment.width,
                      segment.depth + 2.0 * segment.overhang, segment.rise,
                      wall_height, "Кровля",
                      {{"width", parameter_text(segment.width)},
@@ -2009,6 +2044,8 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
             along_x ? segment.x - segment.width / 2.0
                     : segment.y - segment.depth / 2.0;
         const double roof_span = along_x ? segment.width : segment.depth;
+        const bool high_positive =
+            along_x ? segment.high != "left" : segment.high != "front";
         for (std::size_t wall_index = 0; wall_index < walls.walls.size();
              ++wall_index) {
           const PlanWall& wall = walls.walls[wall_index];
@@ -2045,8 +2082,10 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
           const auto top_at = [&](double local) {
             const double world = (along_x ? wall.start.x : wall.start.y) +
                                  direction * local;
-            return std::clamp(segment.rise * (world - roof_low) / roof_span,
-                              0.0, segment.rise);
+            const double t = (world - roof_low) / roof_span;
+            return std::clamp(
+                segment.rise * (high_positive ? t : 1.0 - t), 0.0,
+                segment.rise);
           };
           const double top_lo = top_at(lo);
           const double top_hi = top_at(hi);

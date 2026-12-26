@@ -1,0 +1,45 @@
+= Дом: высокая сторона односкатного сегмента
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/604[#604].
+Связано с xref:house-decl-lean-to-wall-infill.adoc[].
+
+== Назначение
+
+У `roof_segment lean-to` высокая сторона жёстко задана ассетами:
+`roof_lean_to` — +x (right), `roof_lean_to_x` — +y (back). Для 01a13485
+нужна высокая сторона слева; проверка `shed wall` сейчас требует
+противоположную сторону (front/left). Из-за этого высокие стены,
+фронтальные склоны и верхние окна не совпадают с эталоном.
+
+== Поведение
+
+* `roof_segment lean-to ... high SIDE`, где для `ridge y` допустимы
+  `left`/`right`, для `ridge x` — `front`/`back`. По умолчанию
+  `right`/`back` (как у существующих ассетов).
+* `high left` для `ridge y` использует зеркальный `roof_lean_to_flip`,
+  `high front` для `ridge x` — `roof_lean_to_x_flip`.
+* `gable_wall front/back`/`left/right` наклоняет заполнение к выбранной
+  высокой стороне; `shed wall` допустим только на высокой стороне
+  (`right/back` по умолчанию, `left/front` при соответствующем high).
+* `gable`-панели для lean-to по-прежнему отклоняются.
+* Прямоугольные и gable-сегменты не меняются.
+
+== Приёмка
+
+* RED: `LeanToHighLeftUsesFlipAsset` — до реализации `high left`
+  отклоняется; `AcceptsShedWallForLeanTo` со `shed wall right`.
+* GREEN: `high left` создаёт `roof_lean_to_flip`; `shed wall left`
+  допустим только при high left; `gable_wall` смотрит на высокую
+  сторону.
+* Live 01a13485: `ridge y high left` + `shed wall left` +
+  `gable_wall front/back`; 3-sample.
+* Полный CTest, license, Antora; PR с `Closes #604`.
+
+== Ограничения
+
+* Высокая сторона только вдоль ridge; диагональные скаты не
+  поддержаны.
+* Android не проверялся.
