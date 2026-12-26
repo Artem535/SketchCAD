@@ -145,8 +145,10 @@ material wood_frame wood_honey
   эталонному фото: азимут −35°, камера на уровне глаз (1,6 м от земли), без
   взгляда сверху и с более плотной рамкой; 3D-вьюер показывает `iso_left`, а
   рендер использует `photo_left`. `view` принимает `iso`, `iso_left`,
-  `photo_left`, `photo_right` и `front`. `front` — ортографический вид
-  спереди для строго фронтальных эталонов.
+  `photo_left`, `photo_right`, `photo_front_left`, `photo_front_right` и
+  `front`. `front` — ортографический вид спереди; `photo_front_left`/
+  `photo_front_right` — почти фронтальные photo-ракурсы ±15° с узкой
+  видимой боковой стеной.
 * `colors ... plinth` задаёт цвет цоколя.
 
 === Дом с навесом: эталон и рендер

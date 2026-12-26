@@ -1932,6 +1932,7 @@ bool HouseController::set_view_preset(const QString& preset) {
   static const QStringList allowed{
       QStringLiteral("iso"), QStringLiteral("iso_left"),
       QStringLiteral("photo_left"), QStringLiteral("photo_right"),
+      QStringLiteral("photo_front_left"), QStringLiteral("photo_front_right"),
       QStringLiteral("top"),
       QStringLiteral("front"),
       QStringLiteral("left"), QStringLiteral("right"),
@@ -5814,7 +5815,9 @@ bool HouseController::preset_filament_camera(
   const bool elevation_view = front_view || back_view;
   const bool photo_view =
       view_preset_ == QStringLiteral("photo_left") ||
-      view_preset_ == QStringLiteral("photo_right");
+      view_preset_ == QStringLiteral("photo_right") ||
+      view_preset_ == QStringLiteral("photo_front_left") ||
+      view_preset_ == QStringLiteral("photo_front_right");
   if (!elevation_view && view_preset_ != QStringLiteral("iso") &&
       view_preset_ != QStringLiteral("iso_left") && !photo_view)
     return false;
@@ -5847,9 +5850,17 @@ bool HouseController::preset_filament_camera(
   const double pi = 3.14159265358979323846;
   const bool left_view =
       view_preset_ == QStringLiteral("iso_left") ||
-      view_preset_ == QStringLiteral("photo_left");
-  const double azimuth = (left_view ? -35.0 : 35.0) * pi / 180.0;
-  const double elevation = (elevation_view ? 0.0 : 8.0) * pi / 180.0;
+      view_preset_ == QStringLiteral("photo_left") ||
+      view_preset_ == QStringLiteral("photo_front_left");
+  const bool near_front_view =
+      view_preset_ == QStringLiteral("photo_front_left") ||
+      view_preset_ == QStringLiteral("photo_front_right");
+  const double azimuth =
+      (near_front_view ? (left_view ? -15.0 : 15.0)
+                       : (left_view ? -35.0 : 35.0)) *
+      pi / 180.0;
+  const double elevation =
+      (elevation_view ? 0.0 : (near_front_view ? 20.0 : 8.0)) * pi / 180.0;
   double dx = elevation_view ? 0.0 : std::sin(azimuth) * std::cos(elevation);
   const double dy = std::sin(elevation);
   double dz = elevation_view ? (front_view ? 1.0 : -1.0)

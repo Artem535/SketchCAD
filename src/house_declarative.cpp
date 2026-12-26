@@ -635,10 +635,12 @@ HouseDeclarationResult compile_house_declaration(std::string_view text) {
       if (words.size() != 2 ||
           (words[1] != "iso" && words[1] != "iso_left" &&
            words[1] != "photo_left" && words[1] != "photo_right" &&
-           words[1] != "front")) {
+           words[1] != "photo_front_left" &&
+           words[1] != "photo_front_right" && words[1] != "front")) {
         result.error = error_at(
             line_number,
-            "view must be iso, iso_left, photo_left, photo_right or front");
+            "view must be iso, iso_left, photo_left, photo_right, "
+            "photo_front_left, photo_front_right or front");
         return result;
       }
       view_preset = words[1];

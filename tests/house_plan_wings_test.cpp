@@ -1136,6 +1136,18 @@ dormer front offset 1000 width 2200 depth 2500 rise 1500 sill 3000
   EXPECT_TRUE(glass_found);
 }
 
+TEST(HousePlanWingsTest, AcceptsPhotoFrontView) {
+  const auto compiled = compile_house_declaration(R"(house "photo-front"
+units mm
+view photo_front_left
+footprint 9000 7000
+walls height 3000 thickness 250 finish plaster
+roof gable ridge y rise 2000 overhang 400
+)");
+  ASSERT_TRUE(compiled.ok) << compiled.error;
+  EXPECT_EQ(compiled.house.settings.view_preset, "photo_front_left");
+}
+
 TEST(HousePlanWingsTest, AcceptsFrontView) {
   const auto compiled = compile_house_declaration(R"(house "front-view"
 units mm
