@@ -1,0 +1,40 @@
+= Дом: вид спереди
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/598[#598].
+Связано с xref:house-decl.adoc[].
+
+== Назначение
+
+Контроллер и 3D-вьюер уже поддерживают стандартный вид `front`, но
+house-decl `view` принимает только `iso`, `iso_left`, `photo_left` и
+`photo_right`. Для строго фронтальных эталонов (01a27e4f) декларация не
+может выбрать нужный ракурс, и финальный рендер остаётся на
+`photo_left`.
+
+== Поведение
+
+* `view front` допустим в house-decl и сохраняется в
+  `settings.view_preset`.
+* `front` — ортографический вид спереди (существующий стандартный вид
+  контроллера); для фронтальной визуализации выбирать его, а не
+  `photo_left`.
+* Остальные четыре ракурса и их валидация не меняются.
+* AI-подсказки (`house_ai_agent.cpp`, `house_ai_reference.cpp`) и
+  `house-decl.adoc` перечисляют `front`.
+
+== Приёмка
+
+* RED: `HousePlanWingsTest.AcceptsFrontView` — до реализации
+  `view front` отклоняется.
+* GREEN: `view front` парсится; контроллер roundtrip
+  `set_view_preset("front")`; финальный рендер `--view front`.
+* Полный CTest, license, Antora; live 01a27e4f; PR с `Closes #598`.
+
+== Ограничения
+
+* `front` только ортографический; перспективный фронтальный ракурс не
+  добавляется.
+* Android не проверялся.
