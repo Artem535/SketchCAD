@@ -111,6 +111,7 @@
 * xref:house-decl-lean-to-wall-infill.adoc[Дом: стеновое заполнение односкатного сегмента]
 * xref:house-decl-view-front.adoc[Дом: вид спереди]
 * xref:house-decl-angled-plan-walls.adoc[Дом: наклонные стены полигонального плана]
+* xref:house-decl-photo-front.adoc[Дом: ракурсы photo_front_left/right]
 ** xref:house-decl-lean-to-ridge.adoc[Дом: ориентация односкатной крыши]
 ** xref:house-decl-shed-wall.adoc[Дом: высокая стена односкатной крыши]
 ** xref:house-decl-terrace-marker.adoc[Дом: маркер террасы]
