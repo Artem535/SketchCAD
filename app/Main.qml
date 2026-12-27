@@ -1272,6 +1272,14 @@ ApplicationWindow {
                         onTriggered: sketch.auto_dimensions = !sketch.auto_dimensions
                     }
                     MenuItem {
+                        objectName: "constraintGlyphsToggle"
+                        text: qsTr("Значки ограничений")
+                        checkable: true
+                        checked: sketch.constraint_glyphs_enabled
+                        onTriggered: sketch.constraint_glyphs_enabled =
+                                         !sketch.constraint_glyphs_enabled
+                    }
+                    MenuItem {
                         objectName: "gridOnCurvesToggle"
                         text: qsTr("Сетка на линиях")
                         checkable: true

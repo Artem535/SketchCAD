@@ -98,6 +98,11 @@ class SketchController : public QObject {
   Q_PROPERTY(QString diagnosis_reason READ diagnosis_reason NOTIFY changed)
   // {id, x, y, text} in viewport pixels.
   Q_PROPERTY(QVariantList dimension_labels READ dimension_labels NOTIFY changed)
+  // U14: geometric constraint badges and their visibility.
+  Q_PROPERTY(QVariantList constraint_glyphs READ constraint_glyphs NOTIFY
+                 changed)
+  Q_PROPERTY(bool constraint_glyphs_enabled READ constraint_glyphs_enabled
+                 WRITE set_constraint_glyphs_enabled NOTIFY changed)
   // ESKD dimension graphics (dimension-style.adoc): lines/arcs and arrows.
   Q_PROPERTY(QString dimension_path READ dimension_path NOTIFY changed)
   Q_PROPERTY(QString dimension_arrows_path READ dimension_arrows_path
@@ -209,6 +214,11 @@ class SketchController : public QObject {
   int dof() const;
   QString diagnosis_reason() const;
   QVariantList dimension_labels() const;
+  QVariantList constraint_glyphs() const;
+  bool constraint_glyphs_enabled() const {
+    return constraint_glyphs_enabled_;
+  }
+  void set_constraint_glyphs_enabled(bool enabled);
   QVariantList selection_properties() const;
   QString selection_title() const;
   QString fixed_path() const { return fixed_path_; }
@@ -351,6 +361,7 @@ class SketchController : public QObject {
   bool finger_draws_ = true;
   bool grid_on_curves_ = false;
   bool snap_hint_ = false;
+  bool constraint_glyphs_enabled_ = true;
   sketchcad::SolveStatus last_status_ = sketchcad::SolveStatus::kSolved;
   void refresh_tool_message();
   QString message_;

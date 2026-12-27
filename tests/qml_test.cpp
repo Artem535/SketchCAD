@@ -1322,6 +1322,43 @@ class QmlTest : public QObject {
       }
     QVERIFY(controller.document().undo_label() == "Move point");
   }
+  void constraint_glyphs_show_select_and_toggle() {
+    SketchController controller;
+    QQmlApplicationEngine engine;
+    open(engine, controller);
+    click(item("snapToggle"));
+    click(item("tool_line"));
+    tap(controller, 10, 60);
+    tap(controller, 60, 60);
+    click(item("tool_select"));
+    tap(controller, 35, 60);
+    click(item("action_horizontal"));
+    QCOMPARE(controller.constraints().size(), 1);
+    QTRY_VERIFY(item("constraintGlyph_0"));
+    QCOMPARE(controller.constraint_glyphs().size(), 1);
+    const auto glyph = controller.constraint_glyphs().first().toMap();
+    const QPointF at =
+        item("sketchCanvas")
+            ->mapToScene(QPointF(glyph.value("x").toDouble(),
+                                 glyph.value("y").toDouble()));
+    QTest::mouseClick(window_, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+    QTRY_VERIFY(controller.selected_constraint() != 0);
+    QCOMPARE(controller.selected_constraint(), glyph.value("id").toULongLong());
+
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("constraintGlyphsToggle"));
+    click(item("constraintGlyphsToggle"));
+    QTRY_VERIFY(!item("constraintGlyph_0"));
+    QVERIFY(controller.constraint_glyphs().isEmpty());
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("constraintGlyphsToggle"));
+    click(item("constraintGlyphsToggle"));
+    QTRY_VERIFY(item("constraintGlyph_0"));
+    QCOMPARE(controller.constraint_glyphs().size(), 1);
+    QVERIFY(window_->grabWindow().save(QCoreApplication::applicationDirPath() +
+                                       "/sketch_u14_glyphs.png"));
+  }
+
   void initTestCase() { QQuickStyle::setStyle("Material"); }
   void draw_select_delete_undo_and_zoom() {
     SketchController controller;

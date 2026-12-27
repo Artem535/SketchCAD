@@ -959,6 +959,53 @@ class SketchControllerTest : public QObject {
     QCOMPARE(c->tool(), QString("spline"));
   }
 
+  void constraint_glyphs_show_select_and_hide() {
+    auto* c = make();
+    line(c);  // (10, 10)-(60, 10)
+    c->set_tool("select");
+    tap(c, 35, 10);
+    const qulonglong id = c->apply("horizontal");
+    QVERIFY(id != 0);
+    const auto glyphs = c->constraint_glyphs();
+    QCOMPARE(glyphs.size(), 1);
+    const auto glyph = glyphs.first().toMap();
+    QCOMPARE(glyph.value("id").toULongLong(), id);
+    QCOMPARE(glyph.value("kind").toString(), QString("horizontal"));
+    QVERIFY(glyph.value("x").toDouble() >= 0);
+    QVERIFY(glyph.value("x").toDouble() <= 800);
+    QVERIFY(glyph.value("y").toDouble() >= 0);
+    QVERIFY(glyph.value("y").toDouble() <= 600);
+    QCOMPARE(glyph.value("selected").toBool(), false);
+    c->set_selected_constraint(id);
+    QCOMPARE(c->constraint_glyphs().first().toMap().value("selected").toBool(),
+             true);
+    c->set_constraint_glyphs_enabled(false);
+    QVERIFY(!c->constraint_glyphs_enabled());
+    QVERIFY(c->constraint_glyphs().isEmpty());
+    c->set_constraint_glyphs_enabled(true);
+    QCOMPARE(c->constraint_glyphs().size(), 1);
+    QVERIFY(c->undo());
+    QVERIFY(c->constraint_glyphs().isEmpty());
+  }
+
+  void redundant_constraint_is_marked_on_its_glyph() {
+    auto* c = make();
+    line(c);
+    c->set_tool("select");
+    tap(c, 35, 10);
+    const qulonglong first = c->apply("horizontal");
+    QVERIFY(first != 0);
+    const qulonglong second = c->apply("horizontal");
+    QVERIFY2(second != 0, qPrintable(c->message()));
+    const auto glyphs = c->constraint_glyphs();
+    QCOMPARE(glyphs.size(), 2);
+    int dependent = 0;
+    for (const auto& value : glyphs)
+      dependent += value.toMap().value("dependent").toBool() ? 1 : 0;
+    QVERIFY(dependent > 0);
+    QCOMPARE(c->diagnosis(), QString("redundant"));
+  }
+
   void reference_underlay_rect_tracks_center_width_and_aspect() {
     auto* c = make();
     c->set_viewport_size(800, 600);
