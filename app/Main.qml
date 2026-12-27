@@ -773,6 +773,16 @@ ApplicationWindow {
     property alias darkTheme: theme.dark
 
     readonly property var tools: PluginRegistry.tools("sketch")
+    // U16: registry groups shown as two-column sections of the sketch rail.
+    readonly property var geometryTools: tools.filter(function(tool) {
+        return tool.plugin === "sketch-draw" || tool.plugin === "sketch-dimension"
+    })
+    readonly property var editTools: tools.filter(function(tool) {
+        return tool.plugin === "sketch-edit"
+    })
+    readonly property var featureTools: tools.filter(function(tool) {
+        return tool.plugin === "sketch-features"
+    })
 
     readonly property var actionLabels: ({
         coincident: qsTr("Совпадение"), on_curve: qsTr("На кривой"),
@@ -883,13 +893,13 @@ ApplicationWindow {
     component RailButton: ToolButton {
         id: railButton
         property string iconName
-        Layout.preferredWidth: 64
-        Layout.preferredHeight: 56
-        Layout.alignment: Qt.AlignHCenter
+        Layout.fillWidth: true
+        Layout.preferredWidth: 60
+        Layout.preferredHeight: 50
         display: AbstractButton.TextUnderIcon
         icon.source: "qrc:/icons/" + iconName + ".svg"
-        icon.width: 26
-        icon.height: 26
+        icon.width: 24
+        icon.height: 24
         icon.color: checked ? theme.primary : theme.muted
         font.pixelSize: 11
         font.weight: checked ? Font.Medium : Font.Normal
@@ -1464,7 +1474,8 @@ ApplicationWindow {
         }
     }
 
-    // Floating tool rail.
+    // Floating two-column tool palette (U16). Every sketch tool, action and
+    // toggle is visible at 1280x800; a shorter window scrolls the palette.
     Rectangle {
         id: rail
         objectName: "toolRail"
@@ -1473,12 +1484,12 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.margins: 8
-        width: 72
+        width: 136
         radius: 20
         color: theme.surface
         border.color: theme.dark ? "transparent" : theme.line
-        // Wheel events the tool list does not take (at its ends, or over the
-        // toggles) stop here instead of zooming the sketch below.
+        // Wheel events the palette does not take stop here instead of zooming
+        // the sketch below.
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
@@ -1489,105 +1500,176 @@ ApplicationWindow {
             anchors.topMargin: 6
             anchors.bottomMargin: 6
             spacing: 2
-        // The tools scroll when they do not fit the window height; the
-        // toggles and help below stay visible (U04 part 2).
-        Flickable {
-            id: railFlick
-            objectName: "toolRailFlick"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredHeight: toolColumn.implicitHeight
-            contentHeight: toolColumn.implicitHeight
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            // Always shown while some tools are out of view.
-            ScrollIndicator.vertical: ScrollIndicator {
-                active: railFlick.contentHeight > railFlick.height
-            }
-        ColumnLayout {
-            id: toolColumn
-            width: railFlick.width
-            spacing: 2
-            Repeater {
-                model: window.tools
-                delegate: RailButton {
-                    required property var modelData
-                    objectName: modelData.kind === "action" ? modelData.name
-                                                            : "tool_" + modelData.name
-                    iconName: String(modelData.icon || modelData.name)
-                    text: modelData.label
-                    checkable: modelData.kind !== "action"
-                    checked: modelData.kind !== "action" && sketch.tool === modelData.name
-                    enabled: modelData.requires === "sketch_support"
-                             ? sketch.has_support_reference : true
-                    ToolTip.visible: hovered && String(modelData.tooltip || "").length > 0
-                    ToolTip.delay: 600
-                    ToolTip.text: String(modelData.tooltip || "")
-                    onClicked: {
-                        if (modelData.kind === "action")
-                            window.runToolAction(modelData.name)
-                        else
-                            sketch.tool = modelData.name
+            Flickable {
+                id: railFlick
+                objectName: "toolRailFlick"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: toolColumn.implicitHeight
+                contentHeight: toolColumn.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                // Always shown while some tools are out of view.
+                ScrollIndicator.vertical: ScrollIndicator {
+                    active: railFlick.contentHeight > railFlick.height
+                }
+                GridLayout {
+                    id: toolColumn
+                    objectName: "toolPalette"
+                    width: railFlick.width
+                    columns: 2
+                    rowSpacing: 2
+                    columnSpacing: 2
+
+                    component GroupCaption: Label {
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        Layout.topMargin: 4
+                        Layout.bottomMargin: 1
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        font.capitalization: Font.AllUppercase
+                        color: theme.muted
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
+
+                    GroupCaption {
+                        objectName: "toolGroup_geometry"
+                        text: qsTr("Геометрия")
+                    }
+                    Repeater {
+                        model: window.geometryTools
+                        delegate: RailButton {
+                            required property var modelData
+                            objectName: modelData.kind === "action"
+                                        ? modelData.name : "tool_" + modelData.name
+                            iconName: String(modelData.icon || modelData.name)
+                            text: modelData.label
+                            checkable: modelData.kind !== "action"
+                            checked: modelData.kind !== "action"
+                                     && sketch.tool === modelData.name
+                            enabled: modelData.requires === "sketch_support"
+                                     ? sketch.has_support_reference : true
+                            ToolTip.visible: hovered
+                                           && String(modelData.tooltip || "").length > 0
+                            ToolTip.delay: 600
+                            ToolTip.text: String(modelData.tooltip || "")
+                            onClicked: {
+                                if (modelData.kind === "action")
+                                    window.runToolAction(modelData.name)
+                                else
+                                    sketch.tool = modelData.name
+                            }
+                        }
+                    }
+
+                    GroupCaption {
+                        objectName: "toolGroup_edit"
+                        text: qsTr("Правка")
+                    }
+                    Repeater {
+                        model: window.editTools
+                        delegate: RailButton {
+                            required property var modelData
+                            objectName: modelData.kind === "action"
+                                        ? modelData.name : "tool_" + modelData.name
+                            iconName: String(modelData.icon || modelData.name)
+                            text: modelData.label
+                            checkable: modelData.kind !== "action"
+                            checked: modelData.kind !== "action"
+                                     && sketch.tool === modelData.name
+                            enabled: modelData.requires === "sketch_support"
+                                     ? sketch.has_support_reference : true
+                            ToolTip.visible: hovered
+                                           && String(modelData.tooltip || "").length > 0
+                            ToolTip.delay: 600
+                            ToolTip.text: String(modelData.tooltip || "")
+                            onClicked: {
+                                if (modelData.kind === "action")
+                                    window.runToolAction(modelData.name)
+                                else
+                                    sketch.tool = modelData.name
+                            }
+                        }
+                    }
+
+                    GroupCaption {
+                        objectName: "toolGroup_features"
+                        text: qsTr("Операции")
+                    }
+                    Repeater {
+                        model: window.featureTools
+                        delegate: RailButton {
+                            required property var modelData
+                            objectName: modelData.kind === "action"
+                                        ? modelData.name : "tool_" + modelData.name
+                            iconName: String(modelData.icon || modelData.name)
+                            text: modelData.label
+                            checkable: modelData.kind !== "action"
+                            checked: modelData.kind !== "action"
+                                     && sketch.tool === modelData.name
+                            enabled: modelData.requires === "sketch_support"
+                                     ? sketch.has_support_reference : true
+                            ToolTip.visible: hovered
+                                           && String(modelData.tooltip || "").length > 0
+                            ToolTip.delay: 600
+                            ToolTip.text: String(modelData.tooltip || "")
+                            onClicked: {
+                                if (modelData.kind === "action")
+                                    window.runToolAction(modelData.name)
+                                else
+                                    sketch.tool = modelData.name
+                            }
+                        }
+                    }
+
+                    GroupCaption {
+                        objectName: "toolGroup_view"
+                        text: qsTr("Вид")
+                    }
+                    RailButton {
+                        objectName: "snapToggle"
+                        iconName: "snap"
+                        text: qsTr("Привязка")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: help.hint("snap")
+                        checked: sketch.snap_enabled
+                        onToggled: sketch.snap_enabled = checked
+                    }
+                    RailButton {
+                        objectName: "fingerToggle"
+                        iconName: "finger"
+                        text: qsTr("Палец")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: help.hint("finger")
+                        checked: sketch.finger_draws
+                        onToggled: sketch.finger_draws = checked
+                    }
+                    RailButton {
+                        objectName: "constraintsToggle"
+                        iconName: "constraints"
+                        text: qsTr("Связи")
+                        checked: inspector.open
+                        onToggled: inspector.open = checked
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: qsTr("Список ограничений и свойства выбранного")
+                    }
+                    RailButton {
+                        objectName: "help_glossary"
+                        iconName: "help"
+                        text: qsTr("Справка")
+                        checkable: false
+                        onClicked: helpPopup.showList(qsTr("Справка: термины"), help.keys)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: qsTr("Что означают термины и действия")
                     }
                 }
-            }
-        }
-        }
-            Rectangle {
-                Layout.preferredWidth: 40
-                Layout.preferredHeight: 1
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
-                color: theme.line
-            }
-            RailButton {
-                objectName: "snapToggle"
-                iconName: "snap"
-                text: qsTr("Привязка")
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: help.hint("snap")
-                checked: sketch.snap_enabled
-                onToggled: sketch.snap_enabled = checked
-            }
-            RailButton {
-                objectName: "fingerToggle"
-                iconName: "finger"
-                text: qsTr("Палец")
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: help.hint("finger")
-                checked: sketch.finger_draws
-                onToggled: sketch.finger_draws = checked
-            }
-            Rectangle {
-                Layout.preferredWidth: 40
-                Layout.preferredHeight: 1
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
-                color: theme.line
-            }
-            RailButton {
-                objectName: "constraintsToggle"
-                iconName: "constraints"
-                text: qsTr("Связи")
-                checked: inspector.open
-                onToggled: inspector.open = checked
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Список ограничений и свойства выбранного")
-            }
-            RailButton {
-                objectName: "help_glossary"
-                iconName: "help"
-                text: qsTr("Справка")
-                checkable: false
-                onClicked: helpPopup.showList(qsTr("Справка: термины"), help.keys)
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Что означают термины и действия")
             }
         }
     }
