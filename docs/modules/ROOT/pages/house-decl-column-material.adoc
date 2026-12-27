@@ -1,0 +1,39 @@
+= Дом: отдельный материал колонн
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/608[#608].
+Связано с xref:house-decl.adoc[] и xref:house-decl-photo-high.adoc[].
+
+== Назначение
+
+Слот `window_frame` исторически назывался «Белые рамы и колонны» и
+управлял одновременно оконными рамами и колоннами крыльца/балкона.
+На эталонах часто тёмные рамы при светлых колоннах, поэтому одним
+материалом это не разделить. Нужен отдельный слот `column`.
+
+== Поведение
+
+* Новый `FacadeBoxKind::kColumn` и слот `column` («Колонны и стойки»).
+* `porch_column` и объекты семейства `kColumn` используют `kColumn`;
+  `window`, `window_trim`, `window_sill`, `window_arch`, `door_trim`
+  по-прежнему используют `kWindowFrame`.
+* house-decl принимает `material column <id>`; по умолчанию колонна
+  белая, как и рама. `material window_frame` больше не меняет колонны.
+* Filament-рендер получает отдельный цвет/меш колонны; ABI
+  `SketchcadFilamentColors` дополнен полем `column`.
+* AI-подсказки и `house-decl.adoc` перечисляют `column`.
+
+== Приёмка
+
+* RED: `house_material_slot_for_kind(kColumn)` отсутствует,
+  `material column` отклоняется, `porch_column` даёт kWindowFrame.
+* GREEN: слот, вид, mesh и цвет; тест экспорта `kind_colors`:
+  `window_frame` тёмный, `column` белый.
+* Полный CTest, license, Antora; PR с `Closes #608`.
+
+== Ограничения
+
+* Только цвет/материал; форма и число колонн не меняются.
+* Android не проверялся.

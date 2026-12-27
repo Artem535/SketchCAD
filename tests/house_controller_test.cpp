@@ -2407,7 +2407,7 @@ class HouseControllerTest : public QObject {
     QVERIFY2(house.error().isEmpty(), qPrintable(house.error()));
     MaterialsController materials(&house);
     QCOMPARE(materials.materials().size(), 10);
-    QCOMPARE(materials.surfaceSlots().size(), 10);
+    QCOMPARE(materials.surfaceSlots().size(), 11);
     QVERIFY(materials.assign(QStringLiteral("wall"),
                              QStringLiteral("brick_red")));
     const auto project = house.house_project();

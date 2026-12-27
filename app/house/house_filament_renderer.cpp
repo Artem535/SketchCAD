@@ -54,9 +54,9 @@ using utils::Entity;
 
 namespace {
 
-constexpr int kKindCount = 18;
-constexpr int kGroundMesh = 18;
-constexpr int kMeshCount = 19;
+constexpr int kKindCount = 19;
+constexpr int kGroundMesh = 19;
+constexpr int kMeshCount = 20;
 constexpr int kMaxDimension = 8192;
 constexpr float kEnvironmentIntensity = 38000.0f;
 constexpr float kSunIntensity = 70000.0f;
@@ -81,14 +81,16 @@ const uint32_t kColors[kKindCount] = {
     0x6f6a60,  // plinth
     0x4a4f55,  // gutter/downspout
     0x8a8175,  // accent wall
+    0xf2f0ea,  // column
 };
 const float kRoughness[kKindCount] = {0.85f, 0.80f, 0.80f, 0.65f,
                                       0.60f, 0.35f, 0.55f, 0.35f, 0.45f,
                                       0.60f, 0.70f, 0.45f, 0.45f, 0.08f,
-                                      0.55f, 0.80f, 0.45f, 0.80f};
+                                      0.55f, 0.80f, 0.45f, 0.80f, 0.45f};
 const float kMetallic[kKindCount] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                      0.20f, 0.85f, 0.55f, 0.0f, 0.0f, 0.80f,
-                                     0.0f, 0.85f, 0.0f, 0.0f, 0.0f, 0.0f};
+                                     0.0f, 0.85f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                     0.0f};
 constexpr uint32_t kGroundColor = 0x748a55;
 
 struct Vertex {
@@ -800,6 +802,7 @@ static int render_impl(
       else if (colors && mesh_index == 12) base_color = colors->window_frame;
       else if (colors && mesh_index == 13) base_color = colors->glass;
       else if (colors && mesh_index == 14) base_color = colors->door;
+      else if (colors && mesh_index == 18) base_color = colors->column;
       instance->setParameter("baseColor", hex_color(base_color));
       instance->setParameter(
           "roughness", mesh_index == kGroundMesh ? 0.95f

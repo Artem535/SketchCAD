@@ -59,6 +59,7 @@ const std::vector<HouseMaterialSlot>& slots() {
       {"glass", "Стекло", FacadeBoxKind::kGlass},
       {"wood_frame", "Деревянные рамы", FacadeBoxKind::kDoor},
       {"accent", "Акцентная стена", FacadeBoxKind::kAccent},
+      {"column", "Колонны и стойки", FacadeBoxKind::kColumn},
   };
   return list;
 }

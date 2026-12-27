@@ -16,7 +16,7 @@ TEST(HouseMaterials, CatalogHasUniqueMaterialsAndSlots) {
   const auto& materials = sketchcad::house_materials();
   const auto& slots = sketchcad::house_material_slots();
   EXPECT_EQ(materials.size(), 10u);
-  EXPECT_EQ(slots.size(), 10u);
+  EXPECT_EQ(slots.size(), 11u);
   std::set<std::string> ids;
   for (const auto& material : materials) {
     EXPECT_FALSE(material.id.empty());
@@ -40,6 +40,9 @@ TEST(HouseMaterials, CatalogHasUniqueMaterialsAndSlots) {
   EXPECT_EQ(sketchcad::house_material_slot_for_kind(
                 sketchcad::FacadeBoxKind::kWindowFrame)->id,
             "window_frame");
+  EXPECT_EQ(sketchcad::house_material_slot_for_kind(
+                sketchcad::FacadeBoxKind::kColumn)->id,
+            "column");
 }
 
 TEST(HouseMaterials, TextureFilesExistForTexturedMaterials) {
