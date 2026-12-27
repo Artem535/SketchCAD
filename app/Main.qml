@@ -1272,6 +1272,13 @@ ApplicationWindow {
                         onTriggered: sketch.auto_dimensions = !sketch.auto_dimensions
                     }
                     MenuItem {
+                        objectName: "autoConstraintsToggle"
+                        text: qsTr("Автоограничения")
+                        checkable: true
+                        checked: sketch.auto_constraints
+                        onTriggered: sketch.auto_constraints = !sketch.auto_constraints
+                    }
+                    MenuItem {
                         objectName: "constraintGlyphsToggle"
                         text: qsTr("Значки ограничений")
                         checkable: true

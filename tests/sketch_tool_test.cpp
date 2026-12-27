@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <numbers>
 
 #include "sketchcad/diagnostics.h"
@@ -44,6 +45,7 @@ class Tools : public ::testing::Test {
     session.set_snap({false, 1, 1});
     session.set_pick_tolerance(1);
     session.set_auto_dimensions(false);
+    session.set_auto_constraints(false);
   }
   void snapping() { session.set_snap({true, 1, 1}); }
   const Sketch& sketch() const { return doc.sketch(); }
@@ -1065,6 +1067,145 @@ TEST_F(AutoDims, RadiusIsEnteredForCirclesAndArcs) {
   EXPECT_NEAR(a.start_angle, kPi / 2, 1e-9);
 }
 
+// U15 (sketch-auto-constraints.adoc): axis inference while drawing.
+namespace {
+class AutoConstraints : public Tools {
+ protected:
+  AutoConstraints() {
+    session.set_auto_constraints(true);
+    doc.set_commit_step(solver_step());
+  }
+  std::vector<Constraint> of_kind(ConstraintKind kind) const {
+    std::vector<Constraint> out;
+    for (const auto& [id, c] : sketch().constraints())
+      if (c.kind == kind) out.push_back(c);
+    return out;
+  }
+};
+}  // namespace
+
+TEST_F(AutoConstraints, AutoConstraintsAreOnByDefault) {
+  Document d;
+  ToolSession fresh{d};
+  EXPECT_TRUE(fresh.auto_constraints());
+}
+
+TEST_F(AutoConstraints, NearHorizontalLineIsProjectedAndConstrained) {
+  session.set_tool(Tool::kLine);
+  session.press({0, 0});
+  session.press({10, 0.4});  // 2.29 degrees, inside the 3 degree tolerance.
+  const SketchLine line = only<SketchLine>(sketch());
+  EXPECT_NEAR(point_at(sketch(), line.end).x, 10, kNear);
+  EXPECT_NEAR(point_at(sketch(), line.end).y, 0, kNear);
+  const auto horizontal = of_kind(ConstraintKind::kHorizontal);
+  ASSERT_EQ(horizontal.size(), 1u);
+  EXPECT_EQ(horizontal[0].first, line.id);
+  EXPECT_EQ(horizontal[0].second, 0u);
+  EXPECT_EQ(sketch().constraints().size(), 1u);
+}
+
+TEST_F(AutoConstraints, NearVerticalLineIsProjectedAndConstrained) {
+  session.set_tool(Tool::kLine);
+  session.press({0, 0});
+  session.press({0.4, 10});
+  const SketchLine line = only<SketchLine>(sketch());
+  EXPECT_NEAR(point_at(sketch(), line.end).x, 0, kNear);
+  EXPECT_NEAR(point_at(sketch(), line.end).y, 10, kNear);
+  ASSERT_EQ(of_kind(ConstraintKind::kVertical).size(), 1u);
+  EXPECT_TRUE(of_kind(ConstraintKind::kHorizontal).empty());
+}
+
+TEST_F(AutoConstraints, OutsideTheToleranceKeepsTheGeometryFree) {
+  session.set_tool(Tool::kLine);
+  session.press({0, 0});
+  session.press({10, 0.8});  // 4.57 degrees.
+  const SketchLine line = only<SketchLine>(sketch());
+  EXPECT_NEAR(point_at(sketch(), line.end).y, 0.8, kNear);
+  EXPECT_TRUE(sketch().constraints().empty());
+}
+
+TEST_F(AutoConstraints, ExplicitPointSnapWinsOverAxisInference) {
+  EntityId target = 0;
+  ASSERT_TRUE(doc.execute("Existing point", [&](Sketch& s) {
+    target = *s.create_point({10, 0.3});
+    return true;
+  }));
+  snapping();
+  session.set_tool(Tool::kLine);
+  session.press({0, 0});
+  session.press({10, 0.3});
+  EXPECT_TRUE(sketch().constraints().empty());
+  const SketchLine line = only<SketchLine>(sketch());
+  const Position end = point_at(sketch(), line.end);
+  EXPECT_NEAR(end.x, 10, kNear);
+  EXPECT_NEAR(end.y, 0.3, kNear);
+  (void)target;
+}
+
+TEST_F(AutoConstraints, PolylineGetsOneConstraintPerInferredSegment) {
+  session.set_tool(Tool::kPolyline);
+  session.press({0, 0});
+  session.press({10, 0.1});
+  session.press({10.1, 10});
+  ASSERT_TRUE(session.finish());
+  ASSERT_EQ(count<SketchLine>(sketch()), 2u);
+  ASSERT_EQ(of_kind(ConstraintKind::kHorizontal).size(), 1u);
+  ASSERT_EQ(of_kind(ConstraintKind::kVertical).size(), 1u);
+}
+
+TEST_F(AutoConstraints, ClosingSegmentOfAPolylineIsNotAligned) {
+  session.set_tool(Tool::kPolyline);
+  session.press({0, 0});
+  session.press({10, 0.1});   // Inferred horizontal.
+  session.press({12, 0.2});   // 5.7 degrees: no inference.
+  session.press({0, 0});      // Closes on the first vertex.
+  ASSERT_FALSE(session.in_progress());
+  ASSERT_EQ(count<SketchLine>(sketch()), 3u);
+  ASSERT_EQ(of_kind(ConstraintKind::kHorizontal).size(), 1u);
+  EXPECT_TRUE(of_kind(ConstraintKind::kVertical).empty());
+}
+
+TEST_F(AutoConstraints, UndoRemovesLineAndInferredConstraint) {
+  session.set_tool(Tool::kLine);
+  session.press({0, 0});
+  session.press({10, 0.1});
+  ASSERT_EQ(sketch().constraints().size(), 1u);
+  ASSERT_TRUE(session.undo());
+  EXPECT_TRUE(sketch().entities().empty());
+  EXPECT_TRUE(sketch().constraints().empty());
+}
+
+TEST_F(AutoConstraints, OffDisablesProjectionAndConstraints) {
+  session.set_auto_constraints(false);
+  session.set_tool(Tool::kLine);
+  session.press({0, 0});
+  session.press({10, 0.5});
+  const SketchLine line = only<SketchLine>(sketch());
+  EXPECT_NEAR(point_at(sketch(), line.end).y, 0.5, kNear);
+  EXPECT_TRUE(sketch().constraints().empty());
+}
+
+TEST_F(AutoConstraints, ToleranceIsValidated) {
+  const double initial = session.auto_constraint_tolerance();
+  EXPECT_FALSE(session.set_auto_constraint_tolerance(0));
+  EXPECT_FALSE(session.set_auto_constraint_tolerance(-0.01));
+  EXPECT_FALSE(session.set_auto_constraint_tolerance(
+      std::numeric_limits<double>::quiet_NaN()));
+  EXPECT_FALSE(session.set_auto_constraint_tolerance(kPi / 4 + 0.01));
+  EXPECT_DOUBLE_EQ(session.auto_constraint_tolerance(), initial);
+  EXPECT_TRUE(session.set_auto_constraint_tolerance(5 * kPi / 180));
+  EXPECT_NEAR(session.auto_constraint_tolerance(), 5 * kPi / 180, 1e-12);
+}
+
+TEST_F(AutoConstraints, LargerToleranceInferAnAxis) {
+  ASSERT_TRUE(session.set_auto_constraint_tolerance(5 * kPi / 180));
+  session.set_tool(Tool::kLine);
+  session.press({0, 0});
+  session.press({10, 0.8});  // 4.57 degrees.
+  ASSERT_EQ(of_kind(ConstraintKind::kHorizontal).size(), 1u);
+  EXPECT_NEAR(point_at(sketch(), only<SketchLine>(sketch()).end).y, 0, kNear);
+}
+
 // U04 (sketch-editing.adoc): snaps that create point-on-curve constraints
 // and construction geometry.
 namespace {
@@ -1072,6 +1213,7 @@ class Snaps : public AutoDims {
  protected:
   Snaps() {
     session.set_auto_dimensions(false);
+    session.set_auto_constraints(false);
     snapping();
   }
   EntityId add(const std::function<EntityId(Sketch&)>& make) {

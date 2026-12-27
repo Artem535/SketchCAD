@@ -1421,6 +1421,12 @@ void SketchController::set_auto_dimensions(bool enabled) {
   emit changed();
 }
 
+void SketchController::set_auto_constraints(bool enabled) {
+  if (enabled == session_.auto_constraints()) return;
+  session_.set_auto_constraints(enabled);
+  emit changed();
+}
+
 QString SketchController::input_field() const {
   switch (session_.input_field()) {
     case sketchcad::InputField::kLength: return QStringLiteral("length");

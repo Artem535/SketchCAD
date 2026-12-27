@@ -24,6 +24,7 @@ class SketchControllerTest : public QObject {
     c->set_snap_enabled(false);
     // U01-U07 cases predate automatic dimensions (U08).
     c->set_auto_dimensions(false);
+    c->set_auto_constraints(false);
     return c;
   }
   void tap(SketchController* c, double x_mm, double y_mm) {
@@ -755,9 +756,41 @@ class SketchControllerTest : public QObject {
     QVERIFY(c->undo());
     QVERIFY(c->dimensions().isEmpty());
     c->set_auto_dimensions(false);
+    c->set_auto_constraints(false);
     line(c);
     QVERIFY(c->dimensions().isEmpty());
   }
+  void auto_constraints_follow_the_setting() {
+    auto* c = make();
+    QVERIFY(!c->auto_constraints());
+    c->set_auto_constraints(true);
+    QVERIFY(c->auto_constraints());
+    c->set_tool("line");
+    tap(c, 10, 10);
+    tap(c, 60, 10.8);  // 0.9 degrees: inferred horizontal.
+    QCOMPARE(c->constraints().size(), 1);
+    QCOMPARE(c->constraints().first().toMap().value("kind").toString(),
+             QString("horizontal"));
+    QVERIFY(!c->constraint_glyphs().isEmpty());
+    for (const auto& [id, entity] : c->document().sketch().entities()) {
+      if (const auto* line = std::get_if<SketchLine>(&entity)) {
+        const auto a = c->document().sketch().entity(line->start).value();
+        const auto b = c->document().sketch().entity(line->end).value();
+        QVERIFY(near(std::get<SketchPoint>(a).position.y,
+                     std::get<SketchPoint>(b).position.y));
+      }
+      (void)id;
+    }
+    QVERIFY(c->undo());
+    QVERIFY(c->constraints().isEmpty());
+
+    c->set_auto_constraints(false);
+    c->set_tool("line");
+    tap(c, 10, 30);
+    tap(c, 60, 30.8);
+    QVERIFY(c->constraints().isEmpty());
+  }
+
   void dimensions_are_moved_by_dragging() {
     auto* c = make();
     line(c);  // (10,10)-(60,10)

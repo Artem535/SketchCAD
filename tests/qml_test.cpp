@@ -96,6 +96,7 @@ class QmlTest : public QObject {
     QVERIFY(item("sketchCanvas"));
     // Scenarios before U08 assume no automatic dimensions.
     controller.set_auto_dimensions(false);
+    controller.set_auto_constraints(false);
   }
   double line_length(const SketchController& c) {
     const auto& s = c.document().sketch();
@@ -1357,6 +1358,38 @@ class QmlTest : public QObject {
     QCOMPARE(controller.constraint_glyphs().size(), 1);
     QVERIFY(window_->grabWindow().save(QCoreApplication::applicationDirPath() +
                                        "/sketch_u14_glyphs.png"));
+  }
+
+  void auto_constraints_toggle_and_draw() {
+    SketchController controller;
+    QQmlApplicationEngine engine;
+    open(engine, controller);
+    click(item("tool_line"));
+    tap(controller, 10, 60);
+    tap(controller, 60, 60.8);
+    QVERIFY(controller.constraints().isEmpty());
+
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("autoConstraintsToggle"));
+    click(item("autoConstraintsToggle"));
+    QTRY_VERIFY(controller.auto_constraints());
+    tap(controller, 10, 30);
+    tap(controller, 60, 30.8);
+    QCOMPARE(controller.constraints().size(), 1);
+    QCOMPARE(controller.constraints().first().toMap().value("kind").toString(),
+             QString("horizontal"));
+    QTRY_VERIFY(item("constraintGlyph_0"));
+
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("autoConstraintsToggle"));
+    click(item("autoConstraintsToggle"));
+    QTRY_VERIFY(!controller.auto_constraints());
+    tap(controller, 20, 80);
+    tap(controller, 70, 80.8);
+    QCOMPARE(controller.constraints().size(), 1);
+    QVERIFY(window_->grabWindow().save(
+        QCoreApplication::applicationDirPath() +
+        "/sketch_u15_auto_constraint.png"));
   }
 
   void initTestCase() { QQuickStyle::setStyle("Material"); }

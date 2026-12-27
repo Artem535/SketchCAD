@@ -114,6 +114,9 @@ class SketchController : public QObject {
   // U08: automatic dimensions, dynamic input and live preview dimensions.
   Q_PROPERTY(bool auto_dimensions READ auto_dimensions WRITE
                  set_auto_dimensions NOTIFY changed)
+  // U15: horizontal/vertical inference while drawing lines/polylines.
+  Q_PROPERTY(bool auto_constraints READ auto_constraints WRITE
+                 set_auto_constraints NOTIFY changed)
   Q_PROPERTY(QString input_field READ input_field NOTIFY changed)
   Q_PROPERTY(double input_value READ input_value NOTIFY changed)
   Q_PROPERTY(QString preview_dimension_path READ preview_dimension_path
@@ -238,6 +241,8 @@ class SketchController : public QObject {
   double merge_tolerance() const { return merge_tolerance_; }
   bool auto_dimensions() const { return session_.auto_dimensions(); }
   void set_auto_dimensions(bool enabled);
+  bool auto_constraints() const { return session_.auto_constraints(); }
+  void set_auto_constraints(bool enabled);
   QString input_field() const;
   double input_value() const;
   QString preview_dimension_path() const { return preview_dimension_path_; }

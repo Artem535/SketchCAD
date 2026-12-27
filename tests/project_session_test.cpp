@@ -13,6 +13,7 @@ class ProjectSessionTest : public QObject {
     c.set_viewport_size(1000, 700);
     c.set_snap_enabled(false);
     c.set_auto_dimensions(false);
+    c.set_auto_constraints(false);
     c.set_tool("line");
     for (auto p : {c.screen_of(10, 10), c.screen_of(60, 10)}) {
       c.press(p.x(), p.y());

@@ -67,6 +67,14 @@ class ToolSession {
   void set_auto_dimensions(bool enabled) { auto_dimensions_ = enabled; }
   bool auto_dimensions() const { return auto_dimensions_; }
 
+  // U15: infer horizontal/vertical constraints for line and polyline
+  // segments whose direction is within the tolerance of an axis.
+  void set_auto_constraints(bool enabled) { auto_constraints_ = enabled; }
+  bool auto_constraints() const { return auto_constraints_; }
+  // Valid tolerance: finite, (0, 45 degrees]. An invalid value is ignored.
+  bool set_auto_constraint_tolerance(double radians);
+  double auto_constraint_tolerance() const { return auto_constraint_tolerance_; }
+
   // Dynamic input: the field the next value sets, its current preview value,
   // and entering it (> 0 and finite).
   InputField input_field() const;
@@ -114,6 +122,8 @@ class ToolSession {
     std::optional<EntityId> point;
     // Curves the vertex was snapped onto: a new point gets kOnCurve on each.
     std::vector<EntityId> curves = {};
+    // U15: axis inferred from the previous vertex to this one, if any.
+    std::optional<ConstraintKind> axis;
   };
 
   // Dimension tool (U10): the reference to add once the picks are complete.
@@ -132,9 +142,16 @@ class ToolSession {
   bool finish_chamfer();
 
   SnapResult snapped(Position, std::optional<EntityId> exclude = {}) const;
-  void place(const SnapResult&);
+  // U15: candidate with an axis projection, and the inferred relation.
+  struct AxisPlacement {
+    SnapResult snap;
+    std::optional<ConstraintKind> axis;
+  };
+  AxisPlacement place_on_axis(SnapResult) const;
+  SnapResult preview_snap(Position) const;
+  void place(const SnapResult&, std::optional<ConstraintKind> axis = std::nullopt);
   void preview_dimension(ConstraintKind kind, EntityId id);
-  void add_vertex(const SnapResult&);
+  void add_vertex(const SnapResult&, std::optional<ConstraintKind> axis = std::nullopt);
   bool commit_polyline(bool closed);
   bool commit_spline(bool closed);
   void press_spline_insert(Position);
@@ -158,6 +175,8 @@ class ToolSession {
   Position point_start_{0, 0};
   bool dragging_ = false;
   bool auto_dimensions_ = true;
+  bool auto_constraints_ = true;
+  double auto_constraint_tolerance_ = 0.05235987755982989;  // 3 degrees
   std::optional<Position> hover_;
   std::optional<double> locked_width_;  // Rectangle, signed.
   std::optional<SnapResult> last_snap_;
