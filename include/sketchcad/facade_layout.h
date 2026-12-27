@@ -32,6 +32,8 @@ enum class FacadeBoxKind {
   kPlinth,
   kGutter,
   kAccent,
+  // Porch/balcony columns: separate from window/door frames.
+  kColumn,
 };
 
 struct FacadeTriangle {

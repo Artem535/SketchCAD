@@ -193,7 +193,7 @@ sketchcad::FacadeBoxKind house_object_kind(
       type.id == "porch_railing")
     return sketchcad::FacadeBoxKind::kSlab;
   if (type.id == "porch_column")
-    return sketchcad::FacadeBoxKind::kWindowFrame;
+    return sketchcad::FacadeBoxKind::kColumn;
   if (type.id == "paving") return sketchcad::FacadeBoxKind::kPlinth;
   if (type.id == "roof_trim_gable_y" || type.id == "roof_trim_lean_to" ||
       type.id == "roof_trim_gable_carport" || type.id == "gable_band")
@@ -210,7 +210,7 @@ sketchcad::FacadeBoxKind house_object_kind(
     case sketchcad::HouseObjectFamily::kOpening:
       return sketchcad::FacadeBoxKind::kDoor;
     case sketchcad::HouseObjectFamily::kColumn:
-      return sketchcad::FacadeBoxKind::kWindowFrame;
+      return sketchcad::FacadeBoxKind::kColumn;
     case sketchcad::HouseObjectFamily::kRoof:
       return sketchcad::FacadeBoxKind::kRoof;
     case sketchcad::HouseObjectFamily::kPorch:
@@ -434,6 +434,7 @@ QColor HouseController::material_color(sketchcad::FacadeBoxKind kind) const {
     case sketchcad::FacadeBoxKind::kFastener:
       return QColor(QString::fromLatin1(kFastenerColor));
     case sketchcad::FacadeBoxKind::kWindowFrame:
+    case sketchcad::FacadeBoxKind::kColumn:
       return QColor(QString::fromLatin1(kWindowFrameColor));
     case sketchcad::FacadeBoxKind::kGlass:
       return QColor(QString::fromLatin1(kGlassColor));
@@ -539,6 +540,7 @@ int render_layer(sketchcad::FacadeBoxKind kind) {
     case sketchcad::FacadeBoxKind::kFastener:
       return 4;
     case sketchcad::FacadeBoxKind::kWindowFrame:
+    case sketchcad::FacadeBoxKind::kColumn:
     case sketchcad::FacadeBoxKind::kGlass:
     case sketchcad::FacadeBoxKind::kDoor:
     case sketchcad::FacadeBoxKind::kPlinth:
@@ -6021,11 +6023,12 @@ bool HouseController::export_render_scene(const QString& path,
     item.insert(QStringLiteral("v"), vertices);
     triangles.append(item);
   }
-  constexpr int kKindCount = 18;
+  constexpr int kKindCount = 19;
   static const char* const kKindNames[kKindCount] = {
       "wall", "batten", "framing", "panel", "corner", "j_profile",
       "drip_cap", "profile", "bracket", "roof", "slab", "fastener",
-      "window_frame", "glass", "door", "plinth", "gutter", "accent"};
+      "window_frame", "glass", "door", "plinth", "gutter", "accent",
+      "column"};
   QJsonArray kind_colors;
   QJsonArray kind_names;
   for (int kind = 0; kind < kKindCount; ++kind) {
@@ -6210,7 +6213,15 @@ bool HouseController::render_filament(const QString& path) {
       static_cast<unsigned int>(QColor(plan_plinth_color_).rgb() & 0xffffff),
       static_cast<unsigned int>(QColor(plan_accent_color_).rgb() & 0xffffff),
       finish_code(plan_accent_finish_),
-      static_cast<unsigned int>(QColor(plan_trim_color_).rgb() & 0xffffff)};
+      static_cast<unsigned int>(QColor(plan_trim_color_).rgb() & 0xffffff),
+      static_cast<unsigned int>(
+          material_color(sketchcad::FacadeBoxKind::kWindowFrame).rgb() & 0xffffff),
+      static_cast<unsigned int>(
+          material_color(sketchcad::FacadeBoxKind::kGlass).rgb() & 0xffffff),
+      static_cast<unsigned int>(
+          material_color(sketchcad::FacadeBoxKind::kDoor).rgb() & 0xffffff),
+      static_cast<unsigned int>(
+          material_color(sketchcad::FacadeBoxKind::kColumn).rgb() & 0xffffff)};
   const QImage image = render_house_filament_image(
       visible, render_width_, render_height_, QString(), &error,
       has_camera ? &camera : nullptr, render_quality_, &colors);
@@ -6472,7 +6483,9 @@ bool HouseController::render_preview(const QString& kind) {
             static_cast<unsigned int>(
                 material_color(sketchcad::FacadeBoxKind::kGlass).rgb() & 0xffffff),
             static_cast<unsigned int>(
-                material_color(sketchcad::FacadeBoxKind::kDoor).rgb() & 0xffffff)};
+                material_color(sketchcad::FacadeBoxKind::kDoor).rgb() & 0xffffff),
+            static_cast<unsigned int>(
+                material_color(sketchcad::FacadeBoxKind::kColumn).rgb() & 0xffffff)};
         image = render_house_filament_image(
             layout, render_width_, render_height_, QString(), &error,
             has_camera ? &camera : nullptr, render_quality_, &colors);

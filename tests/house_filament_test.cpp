@@ -149,7 +149,11 @@ class HouseFilamentTest : public QObject {
         "units mm\n"
         "footprint 9000 8000\n"
         "walls height 3000 thickness 250 finish brick\n"
-        "material wall brick_red\n");
+        "porch front offset 1000 width 3000 depth 1500 top 300 thickness 150 "
+        "column_height 2500 steps 2\n"
+        "material wall brick_red\n"
+        "material window_frame roof_gray\n"
+        "material column white_paint\n");
     QVERIFY2(house.apply_ai_declaration(declaration, QStringLiteral("test")),
              qPrintable(house.error()));
     const QString scene = output_dir() + QStringLiteral("/material-scene.json");
@@ -159,8 +163,13 @@ class HouseFilamentTest : public QObject {
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
     const QJsonArray colors = root.value(QStringLiteral("kind_colors")).toArray();
-    QVERIFY(colors.size() > 0);
+    const QJsonArray names = root.value(QStringLiteral("kind_names")).toArray();
+    QVERIFY(colors.size() >= 19);
     QCOMPARE(colors.at(0).toInt(), 0x7d4a3a);
+    QCOMPARE(names.at(12).toString(), QStringLiteral("window_frame"));
+    QCOMPARE(names.at(18).toString(), QStringLiteral("column"));
+    QCOMPARE(colors.at(12).toInt(), 0x4d4f55);
+    QCOMPARE(colors.at(18).toInt(), 0xf8f4ec);
   }
 
   void material_assignment_colors_affect_window_frames() {

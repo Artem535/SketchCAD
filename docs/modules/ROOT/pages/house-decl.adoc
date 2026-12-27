@@ -124,7 +124,7 @@ material wood_frame wood_honey
     `roof_trim_lean_to`; посты — `porch_column` 160×160; площадка — `porch`.
     Пример эталона этот режим не использует.
 * Материальные слоты по умолчанию: окна, рамы, наличники и подоконники —
-  `window_frame`; входная дверь — `wood_frame`; ступени/площадка крыльца —
+  `window_frame`; колонны/стойки — `column`; входная дверь — `wood_frame`; ступени/площадка крыльца —
   `slab`; дымовая труба — `roof`. Это позволяет красить рамы белыми, а дверь
   и ступени отдельно.
 * `quoins [size S]` ставит угловые пилястры (`column`) по углам прямоугольника
@@ -318,7 +318,7 @@ porch front offset 3500 width 2900 depth 1900 top 0 thickness 500 column_height 
   под ней. Дверь вне зоны крыльца и крыльцо с `top 0` не меняются.
 * `material <slot> <id>` — назначает материал библиотеки слоту дома (см.
   xref:materials-plugin.adoc[]). Слоты: `wall`, `roof`, `panel`, `plinth`,
-  `slab`, `trim`, `window_frame`, `glass`, `wood_frame`, `accent`. Неизвестный
+  `slab`, `trim`, `window_frame`, `column`, `glass`, `wood_frame`, `accent`. Неизвестный
   слот отклоняется; неизвестный id сохраняется и разрешается при рендере.
 * `paving margin thickness` — один прямоугольник отмостки размером
   footprint+2×margin; верх на `ground`, низ на `thickness` ниже.
