@@ -97,6 +97,19 @@ QML (Qt Test, `qml_test`, offscreen, реальные клики):
 Общие проверки: Release CTest, сборка без Qt, Antora и `git diff --check`
 зелёные.
 
+== Реализация
+
+* Ядро: `ToolSession` получил `auto_constraints_`, проверку допуска,
+  `place_on_axis`, `preview_snap` и `add_auto_axis`; у вершины ломаной
+  хранится выведенная ось, ограничение добавляется в той же команде.
+* Контроллер: свойства `auto_constraints` (чтение/запись) и передача в
+  `ToolSession`; пункт `autoConstraintsToggle` в меню «Ещё».
+* Тесты ядра: `AutoConstraints` (11 случаев) в `sketch_tool_test`; контроллер:
+  `sketch_controller_test::auto_constraints_follow_the_setting`; QML:
+  `qml_test::auto_constraints_toggle_and_draw`.
+* Существующие фикстуры, рисующие отрезки, явно отключают автоограничения;
+  это сохраняет прежние ожидания старых сценариев.
+
 == Ограничения
 
 * Инференс только для горизонтали и вертикали; произвольные углы, полярное
@@ -105,3 +118,16 @@ QML (Qt Test, `qml_test`, offscreen, реальные клики):
 * Автоограничения не сохраняются как отдельная настройка проекта.
 * Закрывающий сегмент ломаной не выравнивается.
 * Работа на Android-устройстве этими тестами не подтверждается.
+
+== Запись выполнения
+
+Среда: Fedora 44, GCC 16.2.1, системный Qt 6.11.2, Release-сборка
+`build/m01-release`.
+
+* RED на заглушке `place_on_axis` (без инференса):
+  `build/sketch-ui-auto-constraints-red.log` — 6 из 11 новых тестов ядра
+  упали, контроллер и QML получили 0 ограничений вместо 1.
+* GREEN (целевые тесты): `build/sketch-ui-auto-constraints-green.log` —
+  `AutoConstraints` 11/11, контроллер и QML-сценарий проходят.
+* Скриншот: `build/m01-release/sketch_u15_auto_constraint.png`.
+* Полный CTest: 847/847, `build/sketch-ui-full-ctest3.log`.

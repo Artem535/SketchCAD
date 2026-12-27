@@ -72,6 +72,17 @@ QML (Qt Test, `qml_test`, offscreen, реальные клики):
 Общие проверки: Release CTest, сборка без Qt, Antora и `git diff --check`
 зелёные.
 
+== Реализация
+
+* `Main.qml`: свойства `geometryTools`, `editTools`, `featureTools` фильтруют
+  реестр по `plugin`; `GridLayout` `toolPalette` с двумя колонками и подписями
+  `toolGroup_geometry`, `toolGroup_edit`, `toolGroup_features`,
+  `toolGroup_view`; кнопки по-прежнему `RailButton` с прежними `objectName`.
+* `Tool rail` расширен до 136 dp; кнопка `64×50 dp` (фактически растягивается
+  по ширине колонки), иконка 24 px. Палитра остаётся внутри `toolRailFlick`.
+* QML-тест: `qml_test::tool_palette_two_columns_grouped_and_fits`; тест колеса
+  теперь уменьшает окно до 720×480, чтобы проверить прокрутку.
+
 == Ограничения
 
 * Портретный и нижний рейл не реализуются.
@@ -79,3 +90,20 @@ QML (Qt Test, `qml_test`, offscreen, реальные клики):
 * Макет `design/sketchcad-tablet.html` обновляется отдельно; эта спека
   фиксирует принятое отклонение от его одноколоночного рейла.
 * Работа на Android-устройстве этими тестами не подтверждается.
+
+== Запись выполнения
+
+Среда: Fedora 44, GCC 16.2.1, системный Qt 6.11.2, Release-сборка
+`build/m01-release`.
+
+* RED: `build/sketch-ui-palette-red.log` — нет `toolPalette` и подписей
+  групп, ширина рейла 72 dp.
+* В первой реализации палитра не помещалась: `contentHeight = 734` при
+  высоте 716 px. Высота кнопки уменьшена до 50 dp (иконка 24 px), после
+  чего палитра помещается без прокрутки.
+* GREEN (целевые тесты): `build/sketch-ui-palette-green.log` —
+  `tool_palette_two_columns_grouped_and_fits` и
+  `wheel_over_tool_rail_does_not_zoom`.
+* Скриншот: `build/m01-release/sketch_u16_palette.png` — две колонки и
+  группы «Геометрия», «Правка», «Операции», «Вид».
+* Полный CTest: 847/847, `build/sketch-ui-full-ctest3.log`.

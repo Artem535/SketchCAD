@@ -17,6 +17,34 @@ xref:handoff-cube.adoc[подробном handoff от M05]; более новы
 xref:part-frames.adoc[M06] и xref:solid-edge-fillet.adoc[3D-скруглениях].
 При расхождении сверяться с исходниками и текущими логами.
 
+== Срез 27 декабря 2026: функции и UI эскиза (U14–U16, #609–#611)
+
+Ветка `feat/sketch-ui-polish` (база — `feat/house-ai-agent-loop`), не слита в
+`main`. Незакоммиченные `app/ai/part_snapshot.cpp` и неотслеживаемые `.dt/`,
+`skills/`, `photo-house-*.sketchcad` не входят в работу и не трогались.
+
+* U14 «Значки ограничений на холсте»: Qt-free раскладка
+  `src/constraint_glyphs.cpp`; `SketchController::constraint_glyphs` и
+  `constraint_glyphs_enabled`; бейджи в `SketchViewport.qml`, выбор в
+  инструменте «Выбор», сдвиг 24 px от геометрии; пункт
+  `constraintGlyphsToggle` в меню «Ещё». Спека:
+  `docs/modules/ROOT/pages/sketch-constraint-glyphs.adoc`.
+* U15 «Автоограничения горизонтали/вертикали»: `ToolSession::place_on_axis`
+  с допуском 3°, проекция конца, пропуск явных привязок и касаний вершин,
+  ограничение в той же команде; `auto_constraints` в контроллере и пункт
+  `autoConstraintsToggle`. Спека:
+  `docs/modules/ROOT/pages/sketch-auto-constraints.adoc`.
+* U16 «Двухколоночная палитра»: рейл 136 dp, группы по плагинам реестра
+  («Геометрия», «Правка», «Операции», «Вид»), кнопки 60×50 dp; все 22 кнопки
+  видны при 1280×800 без прокрутки. Спека:
+  `docs/modules/ROOT/pages/sketch-tool-palette.adoc`.
+* Проверки: `sketch_tool_test AutoConstraints` 11/11,
+  `constraint_glyph_test` 7/7, новые случаи `sketch_controller_test` и
+  `qml_test`; полный CTest 847/847 (`build/sketch-ui-full-ctest3.log`).
+* Ограничения: бейджи не перетаскиваются и могут пересекаться с размерными
+  подписями; автоограничения — только H/V для линии и ломаной; портретной
+  раскладки палитры нет. Android-устройством не проверялось.
+
 == Срез 20 декабря 2026: этап 4 — крыша концепт-дома (#238)
 
 Первый срез цифрового концепта (не стройпроект): вальмовая крыша для
