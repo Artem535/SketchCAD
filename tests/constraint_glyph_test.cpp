@@ -54,10 +54,10 @@ TEST(ConstraintGlyphTest, HorizontalAndVerticalAreOffsetFromTheLine) {
   const auto* h = find_glyph(glyphs, horizontal);
   ASSERT_NE(h, nullptr);
   EXPECT_NEAR(h->position.x, view.to_screen({5, 0}).x, 1e-9);
-  EXPECT_NEAR(h->position.y, view.to_screen({5, 0}).y - 18, 1e-9);
+  EXPECT_NEAR(h->position.y, view.to_screen({5, 0}).y - 24, 1e-9);
   const auto* v = find_glyph(glyphs, vertical);
   ASSERT_NE(v, nullptr);
-  EXPECT_NEAR(v->position.x, view.to_screen({100, 5}).x + 18, 1e-9);
+  EXPECT_NEAR(v->position.x, view.to_screen({100, 5}).x + 24, 1e-9);
   EXPECT_NEAR(v->position.y, view.to_screen({100, 5}).y, 1e-9);
 }
 
@@ -71,7 +71,7 @@ TEST(ConstraintGlyphTest, PointRelationsAnchorAtThePoint) {
   const auto line = must(sketch.create_line(c, d));
   const auto on_line = must(sketch.create_point({15, 0}));
   const auto on_curve = must(sketch.add_constraint(ConstraintKind::kOnCurve, on_line, line));
-  const auto fixed = must(sketch.create_point({5, 5}));
+  const auto fixed = must(sketch.create_point({5, 20}));
   const auto fix = must(sketch.add_constraint(ConstraintKind::kFix, fixed));
 
   ViewTransform view;
@@ -80,15 +80,15 @@ TEST(ConstraintGlyphTest, PointRelationsAnchorAtThePoint) {
   const auto* coin = find_glyph(glyphs, coincident);
   ASSERT_NE(coin, nullptr);
   EXPECT_NEAR(coin->position.x, view.to_screen({0, 0}).x, 1e-9);
-  EXPECT_NEAR(coin->position.y, view.to_screen({0, 0}).y - 18, 1e-9);
+  EXPECT_NEAR(coin->position.y, view.to_screen({0, 0}).y - 24, 1e-9);
   const auto* on = find_glyph(glyphs, on_curve);
   ASSERT_NE(on, nullptr);
   EXPECT_NEAR(on->position.x, view.to_screen({15, 0}).x, 1e-9);
-  EXPECT_NEAR(on->position.y, view.to_screen({15, 0}).y - 18, 1e-9);
+  EXPECT_NEAR(on->position.y, view.to_screen({15, 0}).y - 24, 1e-9);
   const auto* f = find_glyph(glyphs, fix);
   ASSERT_NE(f, nullptr);
-  EXPECT_NEAR(f->position.x, view.to_screen({5, 5}).x + 18, 1e-9);
-  EXPECT_NEAR(f->position.y, view.to_screen({5, 5}).y - 18, 1e-9);
+  EXPECT_NEAR(f->position.x, view.to_screen({5, 20}).x + 24, 1e-9);
+  EXPECT_NEAR(f->position.y, view.to_screen({5, 20}).y - 24, 1e-9);
 }
 
 TEST(ConstraintGlyphTest, CurveRelationsUseTheFirstEntityAnchor) {
@@ -139,7 +139,7 @@ TEST(ConstraintGlyphTest, CurveRelationsUseTheFirstEntityAnchor) {
     ASSERT_NE(glyph, nullptr);
     const auto screen = view.to_screen(anchor);
     EXPECT_NEAR(glyph->position.x, screen.x, 1e-6);
-    EXPECT_NEAR(glyph->position.y, screen.y - 18, 1e-6);
+    EXPECT_NEAR(glyph->position.y, screen.y - 24, 1e-6);
   };
   check(parallel, {5, 0});
   check(perpendicular, {5, 100});
@@ -161,7 +161,7 @@ TEST(ConstraintGlyphTest, CoincidentGlyphsAreSeparated) {
   ASSERT_EQ(glyphs.size(), 2u);
   const double d = std::hypot(glyphs[0].position.x - glyphs[1].position.x,
                               glyphs[0].position.y - glyphs[1].position.y);
-  EXPECT_GE(d, 24 - 1e-9);
+  EXPECT_GE(d, 28 - 1e-9);
   EXPECT_FALSE(glyphs[0].position.x == glyphs[1].position.x &&
                glyphs[0].position.y == glyphs[1].position.y);
 }
@@ -180,7 +180,7 @@ TEST(ConstraintGlyphTest, PositionsFollowTheViewTransform) {
   EXPECT_EQ(after.constraint, horizontal);
   const ScreenPoint anchor = view.to_screen({5, 0});
   EXPECT_NEAR(after.position.x, anchor.x, 1e-9);
-  EXPECT_NEAR(after.position.y, anchor.y - 18, 1e-9);
+  EXPECT_NEAR(after.position.y, anchor.y - 24, 1e-9);
   EXPECT_FALSE(before.position.x == after.position.x &&
                before.position.y == after.position.y);
 }

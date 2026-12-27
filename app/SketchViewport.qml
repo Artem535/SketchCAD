@@ -521,7 +521,9 @@ Item {
                 moved = false
                 pressed = last
                 onLabel = dimensionId === 0 && root.onLiveLabel(last)
-                glyphId = dimensionId === 0 && !onLabel ? root.glyphAt(last) : 0
+                glyphId = dimensionId === 0 && !onLabel
+                          && root.controller.tool === "select"
+                          ? root.glyphAt(last) : 0
                 if (dimensionId === 0 && !onLabel && glyphId === 0)
                     root.controller.press(last.x, last.y)
             } else if (dimensionId !== 0) {

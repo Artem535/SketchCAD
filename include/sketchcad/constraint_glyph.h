@@ -11,9 +11,9 @@ namespace sketchcad {
 // their ESKD labels and are not listed here.
 struct ConstraintGlyphStyle {
   // Distance from the anchor to the badge centre, in screen pixels.
-  double offset_px = 18;
+  double offset_px = 24;
   // Two badges closer than this are pushed apart, in screen pixels.
-  double spacing_px = 24;
+  double spacing_px = 28;
 };
 
 struct ConstraintGlyph {
