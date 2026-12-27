@@ -1,0 +1,39 @@
+= Дом: высокий 3/4-ракурс photo_left_high/photo_right_high
+
+:toc:
+
+Статус: активная работа. Issue:
+https://github.com/Artem535/SketchCAD/issues/606[#606].
+Связано с xref:house-decl-photo-front.adoc[].
+
+== Назначение
+
+Почти все эталоны DomVario сняты высоким 3/4-ракурсом: видна боковая
+стена и скаты крыши. В house-decl были только низкие `iso`/`iso_left`
+(±35°, 8°), низкие `photo_left`/`photo_right` (±35°, 8°) и почти
+фронтальные `photo_front_left`/`photo_front_right` (±15°, 20°).
+Нужен промежуточный ракурс — высокий 3/4.
+
+== Поведение
+
+* `view photo_left_high` / `view photo_right_high` — перспективные
+  photo-ракурсы с азимутом ∓35° и подъёмом 20°.
+* house-decl, контроллер, парсер и Filament-камера поддерживают оба
+  имени; AI-подсказки и `house-decl.adoc` их перечисляют.
+* `photo_left`/`photo_right` (±35°, 8°), `photo_front_*` (±15°, 20°) и
+  `iso`/`iso_left`/`front` не меняются. `photo_left_high`/`right_high`
+  выбираются для эталонов с высоким боковым 3/4.
+* 3D-вьюер, как и для остальных photo-ракурсов, не настраивается.
+
+== Приёмка
+
+* RED: `HousePlanWingsTest.AcceptsPhotoHighView` — до реализации
+  `view photo_left_high` отклоняется; контроллер не принимает preset.
+* GREEN: парсер; контроллер roundtrip; Filament-камера ±35°/20°.
+* Live: 01a115a7, 01a1685b, 01a115c2 — визуально ближе к эталонам.
+* Полный CTest, license, Antora; PR с `Closes #606`.
+
+== Ограничения
+
+* Только Filament-ракурс; 3D-вьюер не настраивается.
+* Android не проверялся.
