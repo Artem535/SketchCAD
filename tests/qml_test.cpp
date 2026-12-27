@@ -96,6 +96,7 @@ class QmlTest : public QObject {
     QVERIFY(item("sketchCanvas"));
     // Scenarios before U08 assume no automatic dimensions.
     controller.set_auto_dimensions(false);
+    controller.set_auto_constraints(false);
   }
   double line_length(const SketchController& c) {
     const auto& s = c.document().sketch();
@@ -644,8 +645,11 @@ class QmlTest : public QObject {
     SketchController controller;
     QQmlApplicationEngine engine;
     open(engine, controller);
+    window_->resize(720, 480);
+    QTest::qWait(50);
     QQuickItem* rail = item("toolRailFlick");
     QVERIFY(rail);
+    QVERIFY(rail->property("contentHeight").toReal() > rail->height());
     const double scale = controller.scale();
     const QPointF at = rail->mapToScene(
         {rail->width() / 2, rail->height() / 2});
@@ -1322,6 +1326,161 @@ class QmlTest : public QObject {
       }
     QVERIFY(controller.document().undo_label() == "Move point");
   }
+  void constraint_glyphs_show_select_and_toggle() {
+    SketchController controller;
+    QQmlApplicationEngine engine;
+    open(engine, controller);
+    click(item("snapToggle"));
+    click(item("tool_line"));
+    tap(controller, 10, 60);
+    tap(controller, 60, 60);
+    click(item("tool_select"));
+    tap(controller, 35, 60);
+    click(item("action_horizontal"));
+    QCOMPARE(controller.constraints().size(), 1);
+    QTRY_VERIFY(item("constraintGlyph_0"));
+    QCOMPARE(controller.constraint_glyphs().size(), 1);
+    const auto glyph = controller.constraint_glyphs().first().toMap();
+    const QPointF at =
+        item("sketchCanvas")
+            ->mapToScene(QPointF(glyph.value("x").toDouble(),
+                                 glyph.value("y").toDouble()));
+    QTest::mouseClick(window_, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+    QTRY_VERIFY(controller.selected_constraint() != 0);
+    QCOMPARE(controller.selected_constraint(), glyph.value("id").toULongLong());
+
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("constraintGlyphsToggle"));
+    click(item("constraintGlyphsToggle"));
+    QTRY_VERIFY(!item("constraintGlyph_0"));
+    QVERIFY(controller.constraint_glyphs().isEmpty());
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("constraintGlyphsToggle"));
+    click(item("constraintGlyphsToggle"));
+    QTRY_VERIFY(item("constraintGlyph_0"));
+    QCOMPARE(controller.constraint_glyphs().size(), 1);
+    QVERIFY(window_->grabWindow().save(QCoreApplication::applicationDirPath() +
+                                       "/sketch_u14_glyphs.png"));
+  }
+
+  void auto_constraints_toggle_and_draw() {
+    SketchController controller;
+    QQmlApplicationEngine engine;
+    open(engine, controller);
+    click(item("tool_line"));
+    tap(controller, 10, 60);
+    tap(controller, 60, 60.8);
+    QVERIFY(controller.constraints().isEmpty());
+
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("autoConstraintsToggle"));
+    click(item("autoConstraintsToggle"));
+    QTRY_VERIFY(controller.auto_constraints());
+    tap(controller, 10, 30);
+    tap(controller, 60, 30.8);
+    QCOMPARE(controller.constraints().size(), 1);
+    QCOMPARE(controller.constraints().first().toMap().value("kind").toString(),
+             QString("horizontal"));
+    QTRY_VERIFY(item("constraintGlyph_0"));
+
+    click(item("moreButton"));
+    QTRY_VERIFY(shown("autoConstraintsToggle"));
+    click(item("autoConstraintsToggle"));
+    QTRY_VERIFY(!controller.auto_constraints());
+    tap(controller, 20, 80);
+    tap(controller, 70, 80.8);
+    QCOMPARE(controller.constraints().size(), 1);
+    QVERIFY(window_->grabWindow().save(
+        QCoreApplication::applicationDirPath() +
+        "/sketch_u15_auto_constraint.png"));
+  }
+
+  void tool_palette_two_columns_grouped_and_fits() {
+    SketchController controller;
+    QQmlApplicationEngine engine;
+    open(engine, controller);
+    window_->resize(1280, 800);
+    QTest::qWait(50);
+    QQuickItem* rail = item("toolRail");
+    QQuickItem* flick = item("toolRailFlick");
+    QQuickItem* palette = item("toolPalette");
+    QVERIFY(rail && flick && palette);
+    QCOMPARE(rail->width(), 136.0);
+    QCOMPARE(palette->property("columns").toInt(), 2);
+    QCOMPARE(flick->property("contentY").toReal(), 0.0);
+    const double content_height = flick->property("contentHeight").toReal();
+    QVERIFY2(content_height <= flick->height(),
+             qPrintable(QString("the 1280x800 palette must fit without scrolling: "
+                                "content=%1 height=%2")
+                            .arg(content_height)
+                            .arg(flick->height())));
+
+    const QStringList names = {
+        "tool_select", "tool_line", "tool_polyline", "tool_spline",
+        "tool_rectangle", "tool_circle", "tool_arc", "tool_dimension",
+        "tool_trim", "tool_extend", "tool_chamfer", "tool_fillet",
+        "sketchText", "sketchFont", "sketchPattern", "sketchCircularPattern",
+        "sketchMirror", "sketchFill", "sketchHoneycomb",
+        "snapToggle", "fingerToggle", "constraintsToggle", "help_glossary"};
+    const QRectF visible = QRectF(flick->mapToScene(QPointF(0, 0)),
+                                  QSizeF(flick->width(), flick->height()));
+    for (const QString& name : names) {
+      QQuickItem* button = item(name.toUtf8().constData());
+      QVERIFY2(button, qPrintable(name));
+      QVERIFY2(button->isVisible(), qPrintable(name));
+      const QRectF rect(button->mapToScene(QPointF(0, 0)),
+                        QSizeF(button->width(), button->height()));
+      QVERIFY2(visible.contains(rect), qPrintable(name));
+    }
+
+    const QStringList captions = {"toolGroup_geometry", "toolGroup_edit",
+                                  "toolGroup_features", "toolGroup_view"};
+    double previous = -1;
+    for (const QString& caption : captions) {
+      QQuickItem* label = item(caption.toUtf8().constData());
+      QVERIFY2(label, qPrintable(caption));
+      const double y = label->mapToScene(QPointF(0, 0)).y();
+      QVERIFY(y > previous);
+      previous = y;
+    }
+    QCOMPARE(text_of("toolGroup_geometry"), QString("Геометрия"));
+    QCOMPARE(text_of("toolGroup_edit"), QString("Правка"));
+    QCOMPARE(text_of("toolGroup_features"), QString("Операции"));
+    QCOMPARE(text_of("toolGroup_view"), QString("Вид"));
+
+    const auto group_of = [&](const QStringList& buttons,
+                              const QString& caption,
+                              const QString& next) {
+      const double from = item(caption.toUtf8().constData())
+                              ->mapToScene(QPointF(0, 0)).y();
+      const double to = next.isEmpty()
+                            ? item("toolRailFlick")->mapToScene(
+                                  QPointF(0, flick->height())).y()
+                            : item(next.toUtf8().constData())
+                                  ->mapToScene(QPointF(0, 0)).y();
+      for (const QString& name : buttons) {
+        QQuickItem* button = item(name.toUtf8().constData());
+        QVERIFY2(button, qPrintable(name));
+        const double y = button->mapToScene(QPointF(0, 0)).y();
+        QVERIFY2(y >= from && y < to, qPrintable(name));
+      }
+    };
+    group_of({"tool_select", "tool_line", "tool_polyline", "tool_spline",
+              "tool_rectangle", "tool_circle", "tool_arc", "tool_dimension"},
+             "toolGroup_geometry", "toolGroup_edit");
+    group_of({"tool_trim", "tool_extend", "tool_chamfer", "tool_fillet"},
+             "toolGroup_edit", "toolGroup_features");
+    group_of({"sketchText", "sketchFont", "sketchPattern",
+              "sketchCircularPattern", "sketchMirror", "sketchFill",
+              "sketchHoneycomb"},
+             "toolGroup_features", "toolGroup_view");
+    group_of({"snapToggle", "fingerToggle", "constraintsToggle",
+              "help_glossary"},
+             "toolGroup_view", QString());
+    QVERIFY(window_->grabWindow().save(
+        QCoreApplication::applicationDirPath() + "/sketch_u16_palette.png"));
+  }
+
   void initTestCase() { QQuickStyle::setStyle("Material"); }
   void draw_select_delete_undo_and_zoom() {
     SketchController controller;

@@ -9,6 +9,10 @@ Addresses user remarks 2 ("UI is far from the mockup") and 3 ("colours": purple 
 U02 testing; the user chose "mockup layout + nanoCAD style". The nanoCAD/ESKD dimension drawing style (remark 6) is U06
 and is not part of this increment: dimensions keep their U02 labels, recoloured with the theme tokens.
 
+NOTE: The single-column 72 dp tool rail described below is superseded for the
+sketch workspace by xref:sketch-tool-palette.adoc[U16] (two-column grouped
+palette, 136 dp). The rest of this shell remains valid.
+
 Not in this increment: projects menu and file state (F01/F02), portrait layout, loupe, RU/EN switch (R01), tools that do
 not exist yet (point, construction, trim, dimension tool: U04), constraint glyphs on the canvas, persistence of the theme
 choice (no settings storage before F01), device checks (P01).

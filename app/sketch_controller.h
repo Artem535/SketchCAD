@@ -98,6 +98,11 @@ class SketchController : public QObject {
   Q_PROPERTY(QString diagnosis_reason READ diagnosis_reason NOTIFY changed)
   // {id, x, y, text} in viewport pixels.
   Q_PROPERTY(QVariantList dimension_labels READ dimension_labels NOTIFY changed)
+  // U14: geometric constraint badges and their visibility.
+  Q_PROPERTY(QVariantList constraint_glyphs READ constraint_glyphs NOTIFY
+                 changed)
+  Q_PROPERTY(bool constraint_glyphs_enabled READ constraint_glyphs_enabled
+                 WRITE set_constraint_glyphs_enabled NOTIFY changed)
   // ESKD dimension graphics (dimension-style.adoc): lines/arcs and arrows.
   Q_PROPERTY(QString dimension_path READ dimension_path NOTIFY changed)
   Q_PROPERTY(QString dimension_arrows_path READ dimension_arrows_path
@@ -109,6 +114,9 @@ class SketchController : public QObject {
   // U08: automatic dimensions, dynamic input and live preview dimensions.
   Q_PROPERTY(bool auto_dimensions READ auto_dimensions WRITE
                  set_auto_dimensions NOTIFY changed)
+  // U15: horizontal/vertical inference while drawing lines/polylines.
+  Q_PROPERTY(bool auto_constraints READ auto_constraints WRITE
+                 set_auto_constraints NOTIFY changed)
   Q_PROPERTY(QString input_field READ input_field NOTIFY changed)
   Q_PROPERTY(double input_value READ input_value NOTIFY changed)
   Q_PROPERTY(QString preview_dimension_path READ preview_dimension_path
@@ -209,6 +217,11 @@ class SketchController : public QObject {
   int dof() const;
   QString diagnosis_reason() const;
   QVariantList dimension_labels() const;
+  QVariantList constraint_glyphs() const;
+  bool constraint_glyphs_enabled() const {
+    return constraint_glyphs_enabled_;
+  }
+  void set_constraint_glyphs_enabled(bool enabled);
   QVariantList selection_properties() const;
   QString selection_title() const;
   QString fixed_path() const { return fixed_path_; }
@@ -228,6 +241,8 @@ class SketchController : public QObject {
   double merge_tolerance() const { return merge_tolerance_; }
   bool auto_dimensions() const { return session_.auto_dimensions(); }
   void set_auto_dimensions(bool enabled);
+  bool auto_constraints() const { return session_.auto_constraints(); }
+  void set_auto_constraints(bool enabled);
   QString input_field() const;
   double input_value() const;
   QString preview_dimension_path() const { return preview_dimension_path_; }
@@ -351,6 +366,7 @@ class SketchController : public QObject {
   bool finger_draws_ = true;
   bool grid_on_curves_ = false;
   bool snap_hint_ = false;
+  bool constraint_glyphs_enabled_ = true;
   sketchcad::SolveStatus last_status_ = sketchcad::SolveStatus::kSolved;
   void refresh_tool_message();
   QString message_;

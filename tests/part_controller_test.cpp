@@ -1609,6 +1609,7 @@ class PartControllerTest : public QObject {
     SketchController sketch;
     PartController part(sketch);
     sketch.set_auto_dimensions(false);
+    sketch.set_auto_constraints(false);
     rectangle(sketch);
     QVERIFY(part.begin_preview());
     QVERIFY(part.preview_height(10));
@@ -2004,6 +2005,7 @@ class PartControllerTest : public QObject {
     SketchController sketch;
     PartController part(sketch);
     sketch.set_auto_dimensions(false);
+    sketch.set_auto_constraints(false);
     rectangle(sketch);
     const auto& drawn = sketch.document().sketch();
     std::vector<sketchcad::EntityId> lines;

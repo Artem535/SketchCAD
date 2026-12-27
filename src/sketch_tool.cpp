@@ -48,6 +48,22 @@ void add_auto_dimensions(
   }
 }
 
+// U15: adds an inferred axis constraint when the solve stays consistent.
+void add_auto_axis(Sketch& sk, ConstraintKind kind, EntityId line) {
+  Sketch trial = sk;
+  const auto added = trial.add_constraint(kind, line);
+  if (!added) return;
+  const Diagnosis d = diagnose(trial);
+  if (d.status == DiagnosisStatus::kUnknown ||
+      d.status == DiagnosisStatus::kConflicting ||
+      std::find(d.dependent.begin(), d.dependent.end(), *added) !=
+          d.dependent.end() ||
+      std::find(d.violated.begin(), d.violated.end(), *added) !=
+          d.violated.end())
+    return;
+  sk = std::move(trial);
+}
+
 // Points held by kOnCurve on any of `curves`, at their current positions.
 std::map<EntityId, Position> riders_of(const Sketch& s,
                                        const std::vector<EntityId>& curves) {
@@ -117,6 +133,50 @@ SnapResult ToolSession::snapped(Position p,
   return snap(document_.sketch(), p, snap_settings_, exclude);
 }
 
+bool ToolSession::set_auto_constraint_tolerance(double radians) {
+  if (!std::isfinite(radians) || radians <= 0 ||
+      radians > std::numbers::pi / 4)
+    return false;
+  auto_constraint_tolerance_ = radians;
+  return true;
+}
+
+ToolSession::AxisPlacement ToolSession::place_on_axis(SnapResult s) const {
+  if (!auto_constraints_ || vertices_.empty() ||
+      (tool_ != Tool::kLine && tool_ != Tool::kPolyline))
+    return {s, std::nullopt};
+  // Explicit point/curve snaps win over axis inference (U15).
+  if (s.kind == SnapKind::kPoint || s.kind == SnapKind::kIntersection ||
+      s.kind == SnapKind::kOnCurve)
+    return {s, std::nullopt};
+  if (tool_ == Tool::kPolyline) {
+    // Tapping an existing vertex finishes or closes the polyline; keep it.
+    const double near =
+        snap_settings_.enabled ? snap_settings_.point_tolerance_mm : 0.0;
+    for (const Vertex& vertex : vertices_)
+      if (distance(s.position, vertex.position) <= near)
+        return {s, std::nullopt};
+  }
+  const Position from = vertices_.back().position;
+  const double dx = std::abs(s.position.x - from.x);
+  const double dy = std::abs(s.position.y - from.y);
+  if (dx == 0 && dy == 0) return {s, std::nullopt};
+  const double angle = std::atan2(dy, dx);
+  if (angle <= auto_constraint_tolerance_) {
+    s.position.y = from.y;
+    return {s, ConstraintKind::kHorizontal};
+  }
+  if (std::numbers::pi / 2 - angle <= auto_constraint_tolerance_) {
+    s.position.x = from.x;
+    return {s, ConstraintKind::kVertical};
+  }
+  return {s, std::nullopt};
+}
+
+SnapResult ToolSession::preview_snap(Position p) const {
+  return place_on_axis(snapped(p)).snap;
+}
+
 void ToolSession::hover(Position p) {
   if (is_corner_tool()) {
     last_snap_.reset();
@@ -136,7 +196,7 @@ void ToolSession::hover(Position p) {
     update_preview(p);
     return;
   }
-  last_snap_ = snapped(p);
+  last_snap_ = preview_snap(p);
   hover_ = last_snap_->position;
   update_preview(last_snap_->position);
 }
@@ -213,10 +273,10 @@ void ToolSession::press(Position p) {
     });
     return;
   }
-  const SnapResult s = snapped(p);
-  last_snap_ = s;
-  hover_ = s.position;
-  place(s);
+  const AxisPlacement placement = place_on_axis(snapped(p));
+  last_snap_ = placement.snap;
+  hover_ = placement.snap.position;
+  place(placement.snap, placement.axis);
 }
 
 std::optional<ToolSession::DimensionPick> ToolSession::dimension_pick() const {
@@ -345,8 +405,10 @@ void ToolSession::preview_reference(Position cursor) {
     preview_.set_dimension_placement(*id, *placement);
 }
 
-// One drawing step at `s`, from a tap or from an entered value.
-void ToolSession::place(const SnapResult& s) {
+// One drawing step at `s`, from a tap or from an entered value. `axis` is
+// the relation inferred by `place_on_axis` for this candidate (U15).
+void ToolSession::place(const SnapResult& s,
+                        std::optional<ConstraintKind> axis) {
   // Exact match without snapping, snap tolerance with it.
   const double near =
       snap_settings_.enabled ? snap_settings_.point_tolerance_mm : 0;
@@ -364,6 +426,7 @@ void ToolSession::place(const SnapResult& s) {
           auto b = vertex_point(sk, s.position, s.point, s.curves);
           const auto line = a && b ? sk.create_line(*a, *b) : std::nullopt;
           if (!line) return false;
+          if (axis) add_auto_axis(sk, *axis, *line);
           // An end on a curve stretches with it, so no length (U04).
           if (auto_dimensions_ && start.curves.empty() && s.curves.empty())
             add_auto_dimensions(sk, {{ConstraintKind::kLength, *line}});
@@ -383,7 +446,7 @@ void ToolSession::place(const SnapResult& s) {
       else
         commit_polyline(true);
     } else if (s.position != vertices_.back().position) {
-      add_vertex(s);
+      add_vertex(s, spline ? std::nullopt : axis);
     }
   } else if (tool_ == Tool::kRectangle) {
     const Position a = vertices_.front().position;
@@ -616,8 +679,9 @@ bool ToolSession::redo() {
   return ok;
 }
 
-void ToolSession::add_vertex(const SnapResult& s) {
-  vertices_.push_back({s.position, s.point, s.curves});
+void ToolSession::add_vertex(const SnapResult& s,
+                             std::optional<ConstraintKind> axis) {
+  vertices_.push_back({s.position, s.point, s.curves, axis});
 }
 
 bool ToolSession::commit_spline(bool closed) {
@@ -657,6 +721,8 @@ bool ToolSession::commit_polyline(bool closed) {
     for (std::size_t i = 1; i < ids.size(); ++i) {
       const auto line = sk.create_line(ids[i - 1], ids[i]);
       if (!line) return false;
+      if (auto_constraints_ && i < vertices.size() && vertices[i].axis)
+        add_auto_axis(sk, *vertices[i].axis, *line);
       if (free(i - 1) && free(i)) dims.push_back({ConstraintKind::kLength, *line});
     }
     if (auto_dimensions_) add_auto_dimensions(sk, dims);
@@ -838,7 +904,9 @@ bool ToolSession::enter_value(double value) {
   }
   const std::size_t before = vertices_.size();
   const auto revision = document_.revision();
-  place({target, SnapKind::kNone, std::nullopt});
+  const AxisPlacement placement =
+      place_on_axis({target, SnapKind::kNone, std::nullopt});
+  place(placement.snap, placement.axis);
   if (in_progress()) update_preview(hover_);
   return vertices_.size() != before || document_.revision() != revision;
 }

@@ -826,6 +826,7 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(part.add_body_sketch(QStringLiteral("top")));
     sketch.set_snap_enabled(false);
     sketch.set_auto_dimensions(false);
+    sketch.set_auto_constraints(false);
     auto item = [&](const char* name) -> QQuickItem* {
       if (auto* found = window->findChild<QQuickItem*>(name)) return found;
       std::function<QQuickItem*(QQuickItem*)> find =
@@ -1626,6 +1627,7 @@ class PartWorkflowQmlTest : public QObject {
     QVERIFY(window);
     QTest::qWait(100);
     sketch.set_auto_dimensions(false);
+    sketch.set_auto_constraints(false);
     sketch.set_snap_enabled(false);
     sketch.set_tool("rectangle");
     for (const auto point : {sketch.screen_of(10, 10), sketch.screen_of(60, 30)}) {

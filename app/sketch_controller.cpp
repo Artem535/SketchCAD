@@ -1,5 +1,7 @@
 #include "sketch_controller.h"
 
+#include "sketchcad/constraint_glyph.h"
+
 #include <QCoreApplication>
 
 #include "plugins/plugin_registry.h"
@@ -1229,6 +1231,34 @@ QVariantList SketchController::dimension_labels() const {
   return list;
 }
 
+QVariantList SketchController::constraint_glyphs() const {
+  QVariantList list;
+  if (!constraint_glyphs_enabled_) return list;
+  const auto& sketch = document_.sketch();
+  const auto has = [](const std::vector<EntityId>& ids, EntityId id) {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+  };
+  for (const auto& glyph :
+       sketchcad::layout_constraint_glyphs(sketch, view_)) {
+    list.append(QVariantMap{
+        {"id", QVariant::fromValue<qulonglong>(glyph.constraint)},
+        {"kind", key_of(glyph.kind)},
+        {"x", glyph.position.x},
+        {"y", glyph.position.y},
+        {"dependent", has(diagnosis_.dependent, glyph.constraint)},
+        {"violated", has(diagnosis_.violated, glyph.constraint)},
+        {"selected", glyph.constraint == selected_constraint_},
+    });
+  }
+  return list;
+}
+
+void SketchController::set_constraint_glyphs_enabled(bool enabled) {
+  if (enabled == constraint_glyphs_enabled_) return;
+  constraint_glyphs_enabled_ = enabled;
+  emit changed();
+}
+
 qulonglong SketchController::apply(const QString& key) {
   qulonglong result = 0;
   if (!applicable_.contains(key)) {
@@ -1388,6 +1418,12 @@ void SketchController::dimension_paths(const Sketch& sketch, QString& lines,
 void SketchController::set_auto_dimensions(bool enabled) {
   if (enabled == session_.auto_dimensions()) return;
   session_.set_auto_dimensions(enabled);
+  emit changed();
+}
+
+void SketchController::set_auto_constraints(bool enabled) {
+  if (enabled == session_.auto_constraints()) return;
+  session_.set_auto_constraints(enabled);
   emit changed();
 }
 

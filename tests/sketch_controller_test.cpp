@@ -24,6 +24,7 @@ class SketchControllerTest : public QObject {
     c->set_snap_enabled(false);
     // U01-U07 cases predate automatic dimensions (U08).
     c->set_auto_dimensions(false);
+    c->set_auto_constraints(false);
     return c;
   }
   void tap(SketchController* c, double x_mm, double y_mm) {
@@ -755,9 +756,41 @@ class SketchControllerTest : public QObject {
     QVERIFY(c->undo());
     QVERIFY(c->dimensions().isEmpty());
     c->set_auto_dimensions(false);
+    c->set_auto_constraints(false);
     line(c);
     QVERIFY(c->dimensions().isEmpty());
   }
+  void auto_constraints_follow_the_setting() {
+    auto* c = make();
+    QVERIFY(!c->auto_constraints());
+    c->set_auto_constraints(true);
+    QVERIFY(c->auto_constraints());
+    c->set_tool("line");
+    tap(c, 10, 10);
+    tap(c, 60, 10.8);  // 0.9 degrees: inferred horizontal.
+    QCOMPARE(c->constraints().size(), 1);
+    QCOMPARE(c->constraints().first().toMap().value("kind").toString(),
+             QString("horizontal"));
+    QVERIFY(!c->constraint_glyphs().isEmpty());
+    for (const auto& [id, entity] : c->document().sketch().entities()) {
+      if (const auto* line = std::get_if<SketchLine>(&entity)) {
+        const auto a = c->document().sketch().entity(line->start).value();
+        const auto b = c->document().sketch().entity(line->end).value();
+        QVERIFY(near(std::get<SketchPoint>(a).position.y,
+                     std::get<SketchPoint>(b).position.y));
+      }
+      (void)id;
+    }
+    QVERIFY(c->undo());
+    QVERIFY(c->constraints().isEmpty());
+
+    c->set_auto_constraints(false);
+    c->set_tool("line");
+    tap(c, 10, 30);
+    tap(c, 60, 30.8);
+    QVERIFY(c->constraints().isEmpty());
+  }
+
   void dimensions_are_moved_by_dragging() {
     auto* c = make();
     line(c);  // (10,10)-(60,10)
@@ -957,6 +990,53 @@ class SketchControllerTest : public QObject {
     auto* c = make();
     c->set_tool("spline");
     QCOMPARE(c->tool(), QString("spline"));
+  }
+
+  void constraint_glyphs_show_select_and_hide() {
+    auto* c = make();
+    line(c);  // (10, 10)-(60, 10)
+    c->set_tool("select");
+    tap(c, 35, 10);
+    const qulonglong id = c->apply("horizontal");
+    QVERIFY(id != 0);
+    const auto glyphs = c->constraint_glyphs();
+    QCOMPARE(glyphs.size(), 1);
+    const auto glyph = glyphs.first().toMap();
+    QCOMPARE(glyph.value("id").toULongLong(), id);
+    QCOMPARE(glyph.value("kind").toString(), QString("horizontal"));
+    QVERIFY(glyph.value("x").toDouble() >= 0);
+    QVERIFY(glyph.value("x").toDouble() <= 800);
+    QVERIFY(glyph.value("y").toDouble() >= 0);
+    QVERIFY(glyph.value("y").toDouble() <= 600);
+    QCOMPARE(glyph.value("selected").toBool(), false);
+    c->set_selected_constraint(id);
+    QCOMPARE(c->constraint_glyphs().first().toMap().value("selected").toBool(),
+             true);
+    c->set_constraint_glyphs_enabled(false);
+    QVERIFY(!c->constraint_glyphs_enabled());
+    QVERIFY(c->constraint_glyphs().isEmpty());
+    c->set_constraint_glyphs_enabled(true);
+    QCOMPARE(c->constraint_glyphs().size(), 1);
+    QVERIFY(c->undo());
+    QVERIFY(c->constraint_glyphs().isEmpty());
+  }
+
+  void redundant_constraint_is_marked_on_its_glyph() {
+    auto* c = make();
+    line(c);
+    c->set_tool("select");
+    tap(c, 35, 10);
+    const qulonglong first = c->apply("horizontal");
+    QVERIFY(first != 0);
+    const qulonglong second = c->apply("horizontal");
+    QVERIFY2(second != 0, qPrintable(c->message()));
+    const auto glyphs = c->constraint_glyphs();
+    QCOMPARE(glyphs.size(), 2);
+    int dependent = 0;
+    for (const auto& value : glyphs)
+      dependent += value.toMap().value("dependent").toBool() ? 1 : 0;
+    QVERIFY(dependent > 0);
+    QCOMPARE(c->diagnosis(), QString("redundant"));
   }
 
   void reference_underlay_rect_tracks_center_width_and_aspect() {

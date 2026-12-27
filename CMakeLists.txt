@@ -7,7 +7,7 @@ find_package(reflectcpp CONFIG REQUIRED)
 add_library(sketchcad_core src/ai_provider.cpp src/openai_provider.cpp src/model_builder.cpp src/part_definition.cpp src/part_project_io.cpp src/project_io.cpp src/recovery_io.cpp src/autosave_schedule.cpp src/parameters.cpp src/script_model.cpp src/document.cpp src/sketch.cpp src/spline.cpp src/image_trace.cpp src/ai_examples.cpp
             src/sketch_frame.cpp
             src/sketch_tool.cpp src/sketch_tool_chamfer.cpp src/sketch_view.cpp src/constraint_solver.cpp
-            src/constraint_diagnostics.cpp src/drag.cpp
+            src/constraint_diagnostics.cpp src/constraint_glyphs.cpp src/drag.cpp
             src/dimension_layout.cpp src/sketch_edit.cpp src/sketch_chamfer.cpp src/sketch_fillet.cpp
             src/sketch_profile.cpp src/sketch_pattern.cpp src/sketch_import.cpp src/sketch_text.cpp src/sketch_fill.cpp src/gear_generator.cpp
             src/assembly_solver.cpp src/facade_layout.cpp src/house_plan.cpp src/house_levels.cpp src/house_project_io.cpp src/house_object_library.cpp
@@ -29,7 +29,7 @@ add_executable(document_test tests/document_test.cpp)
 target_link_libraries(document_test PRIVATE sketchcad_core GTest::gtest_main)
 gtest_discover_tests(document_test)
 foreach(name ai_provider_test openai_provider_test model_builder_test project_io_test recovery_io_test autosave_schedule_test sketch_view_test sketch_tool_test constraint_test dimension_test
-  constraint_diagnostics_test sketch_frame_test
+  constraint_diagnostics_test constraint_glyph_test sketch_frame_test
   constraint_solver_test drag_test dimension_layout_test sketch_edit_test sketch_fillet_test sketch_profile_test spline_test image_trace_test ai_examples_test parameters_test script_model_test sketch_pattern_test sketch_import_test sketch_text_test sketch_fill_test assembly_solver_test gear_generator_test facade_layout_test house_plan_test house_levels_test house_project_io_test house_object_library_test house_plan_object_test)
   add_executable(${name} tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE sketchcad_core GTest::gtest_main)

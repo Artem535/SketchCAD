@@ -30,6 +30,7 @@ struct Fixture {
     c.set_viewport_size(1000, 700);
     c.set_snap_enabled(false);
     c.set_auto_dimensions(false);
+    c.set_auto_constraints(false);
     auto store = std::make_unique<recovery::Store>(
         dir.path(),
         [this]() -> std::unique_ptr<project_file::detail::AtomicWriter> {

@@ -203,6 +203,53 @@ Item {
         }
     }
 
+    // Constraint badges (U14): geometric relations at a constant screen size.
+    // They are chosen/highlighted from the pointer handler below, so they do
+    // not steal drawing pointer events.
+    Repeater {
+        id: constraintGlyphs
+        objectName: "constraintGlyphs"
+        model: root.controller.constraint_glyphs
+        delegate: Item {
+            id: glyph
+            required property var modelData
+            required property int index
+            objectName: "constraintGlyph_" + index
+            width: 40
+            height: 40
+            x: modelData.x - width / 2
+            y: modelData.y - height / 2
+            readonly property bool bad: modelData.dependent || modelData.violated
+            readonly property color tint: modelData.selected ? root.accent
+                                            : bad ? root.theme.err
+                                            : root.theme.muted
+            Accessible.name: root.glyphName(modelData.kind)
+            Accessible.role: Accessible.Button
+            Rectangle {
+                anchors.centerIn: parent
+                width: 26
+                height: 26
+                radius: 8
+                color: glyph.modelData.selected ? root.theme.primaryContainer
+                                                : root.theme.surface
+                border.width: glyph.modelData.selected ? 2 : 1
+                border.color: glyph.modelData.selected ? root.accent
+                              : glyph.bad ? root.theme.err : root.theme.line
+                Label {
+                    anchors.centerIn: parent
+                    text: root.glyphSymbol(glyph.modelData.kind)
+                    color: glyph.tint
+                    font.pixelSize: 14
+                    font.weight: Font.Medium
+                }
+            }
+            HoverHandler { id: glyphHover }
+            ToolTip.visible: glyphHover.hovered
+            ToolTip.delay: 600
+            ToolTip.text: root.glyphName(glyph.modelData.kind)
+        }
+    }
+
     // Dimension texts above their dimension lines (ESKD), each a 48 px
     // touch target; (x, y) is the bottom centre of the text.
     Repeater {
@@ -248,6 +295,48 @@ Item {
             if (label && label.modelData.id === id) return label.modelData.reference === true
         }
         return false
+    }
+
+    // One-character visual of a geometric constraint (U14).
+    function glyphSymbol(kind) {
+        switch (kind) {
+        case "horizontal": return "H"
+        case "vertical": return "V"
+        case "parallel": return "∥"
+        case "perpendicular": return "⊥"
+        case "tangent": return "T"
+        case "equal": return "="
+        case "coincident": return "◦"
+        case "on_curve": return "◠"
+        case "fix": return "F"
+        }
+        return "?"
+    }
+
+    function glyphName(kind) {
+        switch (kind) {
+        case "horizontal": return qsTr("Горизонтально")
+        case "vertical": return qsTr("Вертикально")
+        case "parallel": return qsTr("Параллельно")
+        case "perpendicular": return qsTr("Перпендикулярно")
+        case "tangent": return qsTr("Касание")
+        case "equal": return qsTr("Равенство")
+        case "coincident": return qsTr("Совпадение")
+        case "on_curve": return qsTr("Точка на кривой")
+        case "fix": return qsTr("Фиксация")
+        }
+        return qsTr("Ограничение")
+    }
+
+    // Constraint identifier under `p` (canvas px), or 0. The 40 px item is a
+    // larger touch target than the 26 px badge.
+    function glyphAt(p) {
+        for (let i = 0; i < constraintGlyphs.count; ++i) {
+            const glyph = constraintGlyphs.itemAt(i)
+            if (glyph && glyph.contains(glyph.mapFromItem(root, p.x, p.y)))
+                return glyph.modelData.id
+        }
+        return 0
     }
 
     // ID of the committed dimension whose text is at `p` (canvas px), or 0.
@@ -414,6 +503,8 @@ Item {
         // The press started on a dimension text (U09): a tap edits it, a
         // drag moves it.
         property var dimensionId: 0
+        // The press started on a constraint badge (U14).
+        property var glyphId: 0
         property bool moved: false
         property point pressed
         acceptedButtons: Qt.LeftButton
@@ -430,19 +521,26 @@ Item {
                 moved = false
                 pressed = last
                 onLabel = dimensionId === 0 && root.onLiveLabel(last)
-                if (dimensionId === 0 && !onLabel) root.controller.press(last.x, last.y)
+                glyphId = dimensionId === 0 && !onLabel
+                          && root.controller.tool === "select"
+                          ? root.glyphAt(last) : 0
+                if (dimensionId === 0 && !onLabel && glyphId === 0)
+                    root.controller.press(last.x, last.y)
             } else if (dimensionId !== 0) {
                 if (moved) root.controller.end_dimension_drag()
                 else if (!root.isReference(dimensionId)) root.dimensionClicked(dimensionId)
                 dimensionId = 0
             } else if (onLabel) {
                 onLabel = false
+            } else if (glyphId !== 0) {
+                if (!moved) root.controller.selected_constraint = glyphId
+                glyphId = 0
             } else {
                 root.controller.release(last.x, last.y)
             }
         }
         onPointChanged: {
-            if (!active || onLabel) return
+            if (!active || onLabel || glyphId !== 0) return
             if (dimensionId !== 0) {
                 const p = point.position
                 if (!moved && Math.hypot(p.x - pressed.x, p.y - pressed.y) > 6)
